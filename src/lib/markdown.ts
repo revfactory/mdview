@@ -5,28 +5,6 @@ import { markedMathExtension, markedFootnoteExtension } from './marked-extension
 
 let turndownInstance: TurndownService | null = null;
 
-function isInTableCell(node: Node): boolean {
-  for (let parent = node.parentNode; parent; parent = parent.parentNode) {
-    if (parent.nodeName === 'TD' || parent.nodeName === 'TH') return true;
-    if (parent.nodeName === 'TABLE') return false;
-  }
-  return false;
-}
-
-function escapeTableCellPipes(content: string): string {
-  if (!content.includes('|')) return content;
-  const parts: string[] = [];
-  let start = 0;
-  for (let pipe = content.indexOf('|'); pipe !== -1; pipe = content.indexOf('|', start)) {
-    let backslashStart = pipe;
-    while (backslashStart > start && content[backslashStart - 1] === '\\') backslashStart--;
-    parts.push(content.slice(start, pipe), (pipe - backslashStart) % 2 === 0 ? '\\|' : '|');
-    start = pipe + 1;
-  }
-  parts.push(content.slice(start));
-  return parts.join('');
-}
-
 function getTurndownService(): TurndownService {
   if (turndownInstance) return turndownInstance;
 
@@ -43,29 +21,25 @@ function getTurndownService(): TurndownService {
 
   service.use(gfm);
 
-  // Marked splits GFM cells on unescaped pipes even inside backtick code.
-  // Turndown already escaped ordinary text backslashes; add a separator
-  // escape only when the converted cell has an even backslash run.
-  service.addRule('tableCellPipes', {
-    filter: ['th', 'td'],
-    replacement: (content, node) => {
-      const prefix = node.previousSibling ? ' ' : '| ';
-      return prefix + escapeTableCellPipes(content) + ' |';
-    },
-  });
-
-  // A literal backslash before a pipe in code can be mistaken for the
-  // separator escape. Render only that code span as fixed HTML with escaped
-  // text; do not copy table markup or input-derived attributes.
-  service.addRule('tableCodeBackslashPipes', {
-    filter: (node) => node.nodeName === 'CODE' &&
-      !node.textContent?.includes('\n') &&
-      /\\\|/.test(node.textContent ?? '') && isInTableCell(node),
-    replacement: (_content, node) => {
-      const value = (node.textContent ?? '').replace(/[\x21-\x2f\x3a-\x40\x5b-\x60\x7b-\x7e]/g, (char) =>
-        '&#' + char.charCodeAt(0) + ';'
-      );
-      return '<code>' + value + '</code>';
+  // TipTap nests its checkbox inside a label, while the GFM plugin only
+  // recognizes a checkbox directly inside a list item.
+  service.addRule('editorTaskItem', {
+    filter: (node) => node.nodeName === 'LI'
+      && node.getAttribute('data-type') === 'taskItem'
+      && node.parentElement?.getAttribute('data-type') === 'taskList',
+    replacement: (content, node, options) => {
+      const marker = node.getAttribute('data-checked') === 'true' ? '[x]' : '[ ]';
+      const prefix = `${options.bulletListMarker}   `;
+      const text = content.replace(/^\n+|\n+$/g, '');
+      // GFM requires content after the checkbox marker. A non-breaking
+      // space also keeps subsequent paragraphs and nested lists on new lines.
+      const bodyElement = Array.from(node.children).find(child => child.tagName === 'DIV');
+      const firstParagraph = bodyElement?.firstElementChild;
+      const emptyFirstParagraph = firstParagraph?.tagName === 'P' && !firstParagraph.textContent?.trim()
+        && !firstParagraph.children.length;
+      const body = emptyFirstParagraph ? '&nbsp;' + (text ? '\n\n' + text : '') : text;
+      const indented = body.replace(/\n(?=.)/g, `\n${' '.repeat(prefix.length)}`);
+      return `${prefix}${marker} ${indented || '&nbsp;'}${node.nextSibling ? '\n' : ''}`;
     },
   });
 

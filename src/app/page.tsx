@@ -7,6 +7,7 @@ import { Toolbar } from '@/components/layout/toolbar';
 import { StatusBar } from '@/components/layout/status-bar';
 import { PasteMarkdownDialog } from '@/components/growth/paste-markdown-form';
 import { WelcomePanel } from '@/components/growth/welcome-panel';
+import { SiteName } from '@/components/growth/site-name';
 import { readEntryAction, type EntryAction, type EntrySource } from '@/lib/entry-actions';
 import { Editor } from '@/components/features/editor/editor';
 import { PaginatedEditor } from '@/components/features/editor/paginated-editor';
@@ -87,9 +88,15 @@ export default function Home() {
     }
   }, [isLargeDocument, isChunked, viewMode]);
 
-  const handleNewDocument = useCallback(async () => {
+  const creatingDocument = useRef(false);
+  const handleCreateDocument = useCallback(async (kind: 'blank' | 'sample', showVisualEditor = false) => {
+    if (creatingDocument.current) return;
+    creatingDocument.current = true;
     try {
-      const id = await createDocument({ title: '제목 없음' });
+      const id = kind === 'blank'
+        ? await createDocument({ title: '제목 없음' })
+        : await createSampleDocument();
+      if (showVisualEditor) useUIStore.getState().actions.setViewMode('wysiwyg');
       actions.setActiveDocument(id);
       analytics.documentCreate();
       if (useUIStore.getState().isMobile) {
@@ -97,21 +104,18 @@ export default function Home() {
       }
     } catch (error) {
       console.error('Failed to create document:', error);
+      useToastStore.getState().actions.addToast(
+        kind === 'blank'
+          ? '새 문서를 저장하지 못했습니다. 다시 시도해 주세요.'
+          : '샘플 문서를 저장하지 못했습니다. 다시 시도해 주세요.',
+        'error',
+      );
+    } finally {
+      creatingDocument.current = false;
     }
   }, [actions]);
 
-  const handleSampleDocument = useCallback(async () => {
-    try {
-      const id = await createSampleDocument();
-      actions.setActiveDocument(id);
-      analytics.documentCreate();
-      if (useUIStore.getState().isMobile) {
-        useUIStore.getState().actions.closeSidebar();
-      }
-    } catch (error) {
-      console.error('Failed to create sample document:', error);
-    }
-  }, [actions]);
+  const handleNewDocument = useCallback(() => handleCreateDocument('blank'), [handleCreateDocument]);
 
   const handleStart = useCallback((action: EntryAction, source: EntrySource) => {
     analytics.startAction(action, source);
@@ -129,10 +133,9 @@ export default function Home() {
       setPasteSource(source);
     }
     if (action === 'new' || action === 'sample') {
-      useUIStore.getState().actions.setViewMode('wysiwyg');
-      void (action === 'new' ? handleNewDocument() : handleSampleDocument());
+      void handleCreateDocument(action === 'new' ? 'blank' : 'sample', true);
     }
-  }, [handleNewDocument, handleSampleDocument]);
+  }, [handleCreateDocument]);
 
   const entryHandled = useRef(false);
   useEffect(() => {
@@ -448,10 +451,12 @@ export default function Home() {
           onImport={() => handleStart('import-hwp', 'direct')}
           onImportMarkdown={() => handleStart('import-markdown', 'direct')}
           onImportPdf={() => handleStart('import-pdf', 'direct')}
+          onPasteMarkdown={() => handleStart('paste-markdown', 'direct')}
         />
       }
       focusMode={focusMode}
     >
+      <SiteName />
       <div ref={editorRegion} role="region" aria-label="문서 작업 영역" tabIndex={-1} className="flex h-full overflow-hidden">
         {isPdf && activeDocumentId ? (
           <PdfViewer
