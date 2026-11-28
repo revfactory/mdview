@@ -162,3 +162,14 @@ test('simple HWPX XML cell entities are decoded once and punctuation remains lit
     ['한글 <b>메모</b> &lt; \\|', '137']);
   assert.equal(doc.querySelectorAll('td b').length, 0);
 });
+
+test('table export handles quoted tag delimiters and preserves adjacent literal text boundaries', async () => {
+  const data = await generate('<table><tr><td><span title="측정 &gt; 기준">정상</span><!-- 안내 --> 표시</td><td>&l<b>t</b>;</td></tr><tr><td><span title="측정 > 기준">통과</span></td><td>137</td></tr></table>');
+  const zip = await JSZip.loadAsync(data);
+  const xml = await zip.file('Contents/section0.xml').async('text');
+  assert.match(xml, /<hp:t>정상 표시<\/hp:t>/);
+  assert.match(xml, /<hp:t>&amp;lt;<\/hp:t>/);
+  assert.match(xml, /<hp:t>통과<\/hp:t>/);
+  assert.match(xml, /<hp:t>137<\/hp:t>/);
+  assert.doesNotMatch(xml, /측정|안내/);
+});
