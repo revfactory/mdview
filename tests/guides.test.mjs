@@ -103,7 +103,7 @@ test('PDF guide adds a static before/after example without changing old anchors 
   assert.match(example.comparison.after, /금요일 오후까지/);
   assert.match(example.comparison.after, /확인한 항목 수: 48$/);
   assert.equal(getGuide('markdown-to-hwpx').previewSectionId, 'chatgpt-to-hwpx');
-  assert.ok(guides.filter(({ slug }) => !['pdf-to-markdown', 'markdown-to-hwpx'].includes(slug)).every(other => other.previewSectionId === undefined));
+  assert.ok(guides.filter(({ slug }) => !['pdf-to-markdown', 'markdown-to-hwpx', 'hwp-to-markdown'].includes(slug)).every(other => other.previewSectionId === undefined));
 });
 
 
@@ -113,4 +113,17 @@ test('HWP to PDF guide opens the HWP importer and distinguishes editable content
   assert.match(guide.summary, /원본의 페이지 모양을 그대로 보존하는 변환은 아닙니다/);
   assert.ok(guide.sections.some(section => section.id === 'original-layout'));
   assert.ok(guide.sections.some(section => section.id === 'no-print-menu' && section.paragraphs.join(' ').includes('페이지로 나뉜')));
+});
+
+test('HWP guide uses a separate static example while preserving the existing actual-file action and anchors', () => {
+  const guide = getGuide('hwp-to-markdown');
+  assert.equal(guide.previewSectionId, 'hwpx-conversion-example');
+  assert.deepEqual(guide.sections.slice(0, 3).map(({ id }, index) => id ?? `section-${index}`),
+    ['section-0', 'section-1', 'section-2']);
+  const example = guide.sections.find(section => section.id === guide.previewSectionId);
+  assert.equal(example.hwpxExample, true);
+  assert.equal(example.comparison, undefined);
+  assert.match(example.paragraphs.join(' '), /제목은 일반 문장/);
+  assert.match(example.paragraphs.join(' '), /HTML 표로 저장/);
+  assert.equal(guideActionHref(guide), '/?action=import-hwp&source=hwp-to-markdown');
 });

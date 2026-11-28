@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.28] - 2026-11-29
+
+### Added
+- 한글 파일을 마크다운으로 바꾸는 가이드에 회의록의 실제 변환 전후 예시를 넣었습니다. 표가 유지되는 모습과 제목 서식을 다시 지정해야 하는 경우를 파일을 열기 전에 확인할 수 있습니다.
+
 ## [0.3.27] - 2026-11-29
 
 ### Fixed
@@ -542,7 +547,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.27...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.28...HEAD
+[0.3.28]: https://github.com/revfactory/mdview/compare/v0.3.27...v0.3.28
 [0.3.27]: https://github.com/revfactory/mdview/compare/v0.3.26...v0.3.27
 [0.3.26]: https://github.com/revfactory/mdview/compare/v0.3.25...v0.3.26
 [0.3.25]: https://github.com/revfactory/mdview/compare/v0.3.24...v0.3.25

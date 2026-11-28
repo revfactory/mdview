@@ -57,6 +57,13 @@
 .guide-comparison figure { min-width: 0; margin: 0; padding: 14px 16px; background: var(--color-code-bg); border: 1px solid var(--color-border); border-radius: 10px; }
 .guide-comparison figcaption { margin-bottom: 10px; color: var(--color-text-secondary); font-size: 13px; font-weight: 650; }
 .guide-comparison pre { font-size: 14px; line-height: 1.65; white-space: pre-wrap; overflow-wrap: anywhere; }
+.guide-hwpx-example .guide-hwpx-paper { color: var(--color-text); overflow-wrap: anywhere; }
+.guide-hwpx-example .guide-hwpx-paper p { margin: 0 0 6px; font-size: 14px; line-height: 1.5; }
+.guide-hwpx-example .guide-hwpx-original p:first-child { font-size: 19px; font-weight: 750; }
+.guide-hwpx-example .guide-hwpx-original p:nth-child(2) { font-weight: 700; }
+.guide-hwpx-example table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
+.guide-hwpx-example th, .guide-hwpx-example td { padding: 5px 7px; text-align: start; border: 1px solid var(--color-border); }
+
 .guide-question + .guide-question { margin-top: 24px; }
 .guide-bottom-cta { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--color-border); }
 .guide-bottom-cta h2 { font-size: 22px; font-weight: 700; margin-bottom: 18px; }
