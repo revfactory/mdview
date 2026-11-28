@@ -32,6 +32,36 @@ export async function saveChunks(
 }
 
 /**
+ * Upgrade a legacy source without publishing its page records independently
+ * of the metadata. Existing pages may be newer than the loaded source.
+ */
+export async function paginateLegacyDocument(
+  docId: string,
+  source: string,
+  pages: { index: number; markdown: string }[],
+): Promise<boolean> {
+  return db.transaction('rw', db.documents, db.chunks, async () => {
+    const current = await db.documents.get(docId);
+    if (!current || current.kind === 'pdf' || current.content !== source) return false;
+    const existing = await db.chunks.where('docId').equals(docId).sortBy('chunkIndex');
+    if (existing.length) {
+      // An earlier non-atomic attempt may have left identical derived pages.
+      // Never replace pages which may contain independently saved edits.
+      if (current.isChunked || existing.length !== pages.length ||
+          existing.some((page, i) => page.chunkIndex !== pages[i].index || page.markdown !== pages[i].markdown)) return false;
+    } else {
+      await saveChunks(docId, pages);
+    }
+    await db.documents.update(docId, {
+      isChunked: true,
+      chunkCount: pages.length,
+      updatedAt: new Date(),
+    });
+    return true;
+  });
+}
+
+/**
  * 특정 청크 로드
  */
 export async function getChunk(
