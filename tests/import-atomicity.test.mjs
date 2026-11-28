@@ -189,3 +189,44 @@ test('legacy pagination adopts previously derived pages only when they exactly m
   assert.equal(doc.chunkCount, 2);
   assert.equal(await paginateLegacyDocument('legacy', doc.content, pages), false);
 }));
+
+test('a paginated source replacement abort preserves the old metadata and pages, including after reopen', () => withImport(async ({
+  db, createImportedDocument, replacePaginatedSource, getAllChunksMarkdown,
+}) => {
+  const { id, chunkCount } = await createImportedDocument(source, 'paged');
+  const changed = '# 전체 원문 변경';
+  const before = await db.chunks.where('docId').equals(id).sortBy('chunkIndex');
+  let aborted = false;
+  function abortMetadata(changes, key, _old, tx) {
+    if (key !== id || changes.content !== changed) return;
+    this.onsuccess = () => { aborted = true; tx.abort(); };
+  }
+  db.documents.hook('updating', abortMetadata);
+  try {
+    await assert.rejects(replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }]));
+  } finally {
+    db.documents.hook('updating').unsubscribe(abortMetadata);
+  }
+  assert.equal(aborted, true);
+  db.close();
+  await db.open();
+  assert.equal((await db.documents.get(id)).chunkCount, chunkCount);
+  assert.deepEqual(await db.chunks.where('docId').equals(id).sortBy('chunkIndex'), before);
+  assert.equal(await getAllChunksMarkdown(id), source);
+  await replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }]);
+  assert.equal((await db.documents.get(id)).content, changed);
+  assert.equal((await db.documents.get(id)).chunkCount, 1);
+  assert.equal(await getAllChunksMarkdown(id), changed);
+}));
+
+test('a delayed paginated source edit cannot reinsert chunks after document deletion', () => withImport(async ({
+  db, createImportedDocument, deleteDocument, replacePaginatedSource,
+}) => {
+  const { id } = await createImportedDocument(source, 'paged');
+  // IndexedDB serializes these overlapping transactions in invocation order.
+  const deleting = deleteDocument(id);
+  const saving = replacePaginatedSource(id, 'late edit', [{ index: 0, markdown: 'late edit' }]);
+  await Promise.all([deleting, assert.rejects(saving)]);
+  assert.equal(await db.documents.get(id), undefined);
+  assert.equal(await db.chunks.where('docId').equals(id).count(), 0);
+}));

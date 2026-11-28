@@ -28,7 +28,7 @@ import { useEditorManager } from '@/hooks/use-editor';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { SourceEditor } from '@/components/features/editor/source-editor';
 import { htmlToMarkdown as savedHtmlToMarkdown } from '@/lib/markdown';
-import { enqueueDocumentSave } from '@/lib/document-save-queue';
+import { createDocumentSaveQueue, enqueueDocumentSave } from '@/lib/document-save-queue';
 import { SplitView } from '@/components/features/editor/split-view';
 import { useRecentDocuments, useDocument } from '@/hooks/use-documents';
 import {
@@ -43,6 +43,14 @@ import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
 import { createImportedDocument } from '@/lib/import-document';
+import { chunkDocument } from '@/lib/chunk-document';
+
+const { enqueueDocumentSave: enqueuePaginatedSource } = createDocumentSaveQueue(async (id, source) => {
+  const { replacePaginatedSource } = await import('@/db/chunks');
+  const pages = chunkDocument(source);
+  await replacePaginatedSource(id, source, pages);
+  return pages.length;
+});
 
 export default function Home() {
   const activeDocumentId = useEditorStore((s) => s.activeDocumentId);
@@ -74,7 +82,7 @@ export default function Home() {
   }, [activeDocumentId, recentDocs, actions]);
 
 
-  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, saveCurrent, canSave } =
+  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, setSavedPageCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, saveCurrent, canSave } =
     useEditorManager(activeDocumentId);
   const isPdf = !!activeDocumentId && !isLoading && documentKind === 'pdf';
 
@@ -259,6 +267,9 @@ export default function Home() {
   const [exportDocumentTitle, setExportDocumentTitle] = useState('MDView');
   const [mergedSourceContent, setMergedSourceContent] = useState('');
   const [mergedSourceLoading, setMergedSourceLoading] = useState(false);
+  const latestSourceEdits = useRef(new Map<string, { source: string; failed: boolean }>());
+  const [chunkSaveStatus, setChunkSaveStatus] = useState<Record<string, 'saving' | 'failed'>>({});
+  const activeChunkSaveStatus = activeDocumentId ? chunkSaveStatus[activeDocumentId] : undefined;
 
   const prepareExportContent = useCallback(async () => {
     if (isChunked && viewMode === 'source') {
@@ -305,7 +316,8 @@ export default function Home() {
       const { getAllChunksMarkdown } = await import('@/db/chunks');
       const merged = await getAllChunksMarkdown(activeDocumentId);
       if (!cancelled) {
-        setMergedSourceContent(merged);
+        const draft = latestSourceEdits.current.get(activeDocumentId);
+        setMergedSourceContent(draft?.source ?? merged);
         setMergedSourceLoading(false);
       }
     })();
@@ -313,30 +325,44 @@ export default function Home() {
     return () => { cancelled = true; };
   }, [isChunked, activeDocumentId, viewMode]);
 
-  // Handle source editor changes for chunked documents — re-chunk and save
+  // The editable source is retained on failure; only a committed save updates the page count.
   const handleChunkedSourceChange = useCallback(
-    async (markdown: string, _html: string) => {
-      if (!activeDocumentId) return;
+    async (markdown: string) => {
+      if (!activeDocumentId || useEditorStore.getState().activeDocumentId !== activeDocumentId) return;
+      const edit = { source: markdown, failed: false };
+      latestSourceEdits.current.set(activeDocumentId, edit);
       setMergedSourceContent(markdown);
-
-      const { chunkDocument } = await import('@/lib/chunk-document');
-      const { saveChunks } = await import('@/db/chunks');
-      const { updateDocument } = await import('@/db/documents');
-
-      const chunks = chunkDocument(markdown);
-      await saveChunks(activeDocumentId, chunks);
-      await updateDocument(activeDocumentId, {
-        content: markdown,
-        isChunked: true,
-        chunkCount: chunks.length,
-      });
+      setChunkSaveStatus((previous) => ({ ...previous, [activeDocumentId]: 'saving' }));
+      actions.setSaveStatus('saving');
+      try {
+        const count = await enqueuePaginatedSource(activeDocumentId, markdown, '');
+        if (latestSourceEdits.current.get(activeDocumentId) !== edit) return;
+        latestSourceEdits.current.delete(activeDocumentId);
+        setChunkSaveStatus((previous) => {
+          const next = { ...previous };
+          delete next[activeDocumentId];
+          return next;
+        });
+        setSavedPageCount(activeDocumentId, count);
+        if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('saved');
+      } catch {
+        if (latestSourceEdits.current.get(activeDocumentId) !== edit) return;
+        edit.failed = true;
+        setChunkSaveStatus((previous) => ({ ...previous, [activeDocumentId]: 'failed' }));
+        if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
+      }
     },
-    [activeDocumentId]
+    [actions, activeDocumentId, setSavedPageCount]
   );
 
   const handleForceSave = useCallback(async () => {
     if (!activeDocumentId || isLoading || !canSave) return;
     if (!isChunked && (viewMode === 'source' || sourcePending || !tiptapEditor)) { await saveCurrent(); return; }
+    if (isChunked && viewMode === 'source') {
+      const draft = latestSourceEdits.current.get(activeDocumentId);
+      if (draft?.failed) await handleChunkedSourceChange(draft.source);
+      return;
+    }
     if (!tiptapEditor) return;
     actions.setSaveStatus('saving');
     try {
@@ -348,7 +374,7 @@ export default function Home() {
     } catch {
       if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
     }
-  }, [activeDocumentId, tiptapEditor, actions, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave]);
+  }, [activeDocumentId, tiptapEditor, actions, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave, handleChunkedSourceChange]);
 
   const handleEditorReady = useCallback((editor: TipTapEditor | null) => {
     setTiptapEditor(editor ?? null);
@@ -503,6 +529,16 @@ export default function Home() {
                       문서 로딩 중...
                     </div>
                   </div>
+                ) : isChunked && viewMode !== 'source' && activeChunkSaveStatus === 'saving' ? (
+                  <p role="status" className="p-4 text-sm text-[var(--color-text-muted)]">편집한 원문과 페이지를 저장하고 있습니다.</p>
+                ) : isChunked && viewMode !== 'source' && activeChunkSaveStatus === 'failed' ? (
+                  <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm text-[var(--color-text-secondary)]">
+                    <span>페이지 변경을 저장하지 못했습니다. 소스 보기에서 원문을 다시 저장하거나 복사할 수 있습니다.</span>
+                    <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
+                      onClick={() => useUIStore.getState().actions.setViewMode('source')}>
+                      복구할 원문 보기
+                    </button>
+                  </div>
                 ) : paginationBlocked ? (
                   <div className="flex h-full min-h-40 flex-col gap-3 p-4">
                     <p role="alert" className="text-sm text-[var(--color-text-secondary)]">
@@ -535,6 +571,15 @@ export default function Home() {
                     <div className={`w-full mx-auto ${isMobile ? 'px-4 pt-4' : 'px-[60px] pt-6'} shrink-0`}>
                       <DocumentTitle documentId={activeDocumentId} />
                     </div>
+                    {isChunked && activeChunkSaveStatus === 'failed' && (
+                      <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm text-[var(--color-text-secondary)]">
+                        <span>페이지 변경을 저장하지 못했습니다. 다시 저장하거나 아래 원문을 복사할 수 있습니다.</span>
+                        <button type="button" data-retry-chunked-source className="rounded border border-[var(--color-border)] px-2 py-1"
+                          onClick={() => { const draft = latestSourceEdits.current.get(activeDocumentId); if (draft) void handleChunkedSourceChange(draft.source); }}>
+                          다시 저장
+                        </button>
+                      </div>
+                    )}
                     {isChunked && mergedSourceLoading ? (
                       <div className="flex flex-col items-center justify-center flex-1 gap-3">
                         <div className="w-6 h-6 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
@@ -543,9 +588,10 @@ export default function Home() {
                     ) : (
                       <div className="flex-1 min-h-0 w-full mx-auto">
                         <SourceEditor
-                          onSourceChange={isChunked ? undefined : onSourceChange}
+                          key={activeDocumentId}
+                          onSourceChange={isChunked ? handleChunkedSourceChange : onSourceChange}
                           content={isChunked ? mergedSourceContent : content}
-                          onChange={isChunked ? handleChunkedSourceChange : onChange}
+                          onChange={onChange}
                         />
                       </div>
                     )}
