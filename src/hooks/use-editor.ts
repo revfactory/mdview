@@ -242,6 +242,10 @@ export function useEditorManager(documentId: string | null) {
     void save(markdown, html);
   }, [documentId, isChunked, sourcePending, documentKind, save]);
 
+  const setSavedPageCount = useCallback((id: string, count: number) => {
+    if (currentDocument.current === id && useEditorStore.getState().activeDocumentId === id) setChunkCount(count);
+  }, []);
+
   return {
     content,
     htmlContent,
@@ -249,6 +253,7 @@ export function useEditorManager(documentId: string | null) {
     isLargeDocument,
     isChunked,
     chunkCount,
+    setSavedPageCount,
     // 문서를 바꾼 직후 한 번의 렌더에서는 이전 문서의 종류가 남아 있으므로, 불러오기를 마친 뒤에만 알려 준다.
     documentKind: loadedId === documentId ? documentKind : null,
     onChange,

@@ -61,6 +61,26 @@ export async function paginateLegacyDocument(
   });
 }
 
+/** Replace the source and its derived pages together, never resurrecting a deleted document. */
+export async function replacePaginatedSource(
+  docId: string,
+  source: string,
+  pages: { index: number; markdown: string }[],
+): Promise<void> {
+  await db.transaction('rw', db.documents, db.chunks, async () => {
+    const document = await db.documents.get(docId);
+    if (!document?.isChunked || document.kind === 'pdf') {
+      throw new Error('페이지 문서를 찾을 수 없습니다.');
+    }
+    await saveChunks(docId, pages);
+    await db.documents.update(docId, {
+      content: source,
+      chunkCount: pages.length,
+      updatedAt: new Date(),
+    });
+  });
+}
+
 /**
  * 특정 청크 로드
  */

@@ -1,15 +1,15 @@
 import { updateContent } from '@/db/documents';
 
-type DocumentWriter = (id: string, markdown: string, html: string) => Promise<void>;
+type DocumentWriter<T> = (id: string, markdown: string, html: string) => Promise<T>;
 
 /** Serialize full-document snapshots, independently for each document. */
-export function createDocumentSaveQueue(write: DocumentWriter) {
-  const tails = new Map<string, Promise<void>>();
+export function createDocumentSaveQueue<T>(write: DocumentWriter<T>) {
+  const tails = new Map<string, Promise<T>>();
 
-  function enqueueDocumentSave(id: string, markdown: string, html: string): Promise<void> {
+  function enqueueDocumentSave(id: string, markdown: string, html: string): Promise<T> {
     const previous = tails.get(id);
     const invoke = () => write(id, markdown, html);
-    let save: Promise<void>;
+    let save: Promise<T>;
     if (previous) {
       // A failed snapshot must not poison subsequent saves.
       save = previous.catch(() => {}).then(invoke);
