@@ -205,6 +205,7 @@ export const guides: Guide[] = [
     questions: [
       { question: '마크다운 문법을 모두 알아야 하나요?', answer: '아니요. WYSIWYG 모드에서 도구 모음으로 제목, 굵게, 목록, 표 등을 편집할 수 있습니다. 소스 보기를 함께 사용하면 작성한 내용이 어떤 마크다운으로 표현되는지 익힐 수 있습니다.' },
       { question: '다른 에디터에서도 똑같이 보이나요?', answer: '기본 제목과 목록은 널리 지원되지만 체크리스트, HTML 표, 수식 등은 도구마다 지원 범위가 다릅니다. 최종 게시할 서비스에서 파일을 열어 확인하세요.' },
+      { question: '옛 한글 Windows에서 저장한 .txt 파일을 열 수 있나요?', answer: '.md 파일 열기에서 .txt도 선택할 수 있습니다. UTF-8로 읽을 수 없다는 안내가 나오고 한글 Windows에서 작성한 파일이라면 ‘한글 인코딩(CP949)으로 열기’를 선택해 미리보기를 확인하세요. 글자가 맞지 않으면 원래 편집기에서 UTF-8로 저장한 사본을 다시 여세요.' },
     ], related: ['markdown-cheatsheet', 'hwp-to-markdown', 'markdown-to-pdf'],
   },
   {

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.27] - 2026-11-29
+
+### Fixed
+- 예전 한글 Windows에서 만든 CP949 텍스트를 가져올 때 글자가 깨진 채로 저장되는 일을 막았습니다. UTF-8로 읽을 수 없으면 한글 인코딩을 직접 선택하고 미리보기에서 글자를 확인할 수 있습니다.
+
 ## [0.3.26] - 2026-11-29
 
 ### Fixed
@@ -537,7 +542,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.26...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.27...HEAD
+[0.3.27]: https://github.com/revfactory/mdview/compare/v0.3.26...v0.3.27
 [0.3.26]: https://github.com/revfactory/mdview/compare/v0.3.25...v0.3.26
 [0.3.25]: https://github.com/revfactory/mdview/compare/v0.3.24...v0.3.25
 [0.3.24]: https://github.com/revfactory/mdview/compare/v0.3.23...v0.3.24
