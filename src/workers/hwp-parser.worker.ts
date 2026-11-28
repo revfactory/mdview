@@ -1279,7 +1279,7 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
           // Simple table: render as GFM markdown
           const maxCols = Math.max(...parsedRows.map((r) => r.length));
           const rows: string[][] = parsedRows.map(r =>
-            r.map(c => c.text.replace(/~/g, '\\~').replace(/\|/g, '\\|').replace(/\n/g, ' '))
+            r.map(c => escapeHwpxTableCell(decodeXmlText(c.text)))
           );
           // Normalize rows
           for (const row of rows) {
@@ -1389,6 +1389,12 @@ function decodeXmlText(text: string): string {
     if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff) || code === 0) return entity;
     return String.fromCodePoint(code);
   });
+}
+
+// HWPX stores cell text, not Markdown. Escape original backslashes as well as
+// separators so GFM sees an odd run before any pipe and keeps the next cell.
+function escapeHwpxTableCell(text: string): string {
+  return text.replace(/[\\|~*_`\[\]<>$&]/g, (char) => '\\' + char).replace(/\r?\n/g, ' ');
 }
 
 function extractHwpxText(xml: string): string {

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.26] - 2026-11-29
+
+### Fixed
+- 한글 HWPX 표를 내보내고 다시 열 때, 백슬래시와 세로줄이 붙은 셀에서 문자가 바뀌거나 옆 셀의 수치가 빠지지 않도록 수정했습니다.
+
 ## [0.3.25] - 2026-11-29
 
 ### Added
@@ -532,7 +537,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.25...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.26...HEAD
+[0.3.26]: https://github.com/revfactory/mdview/compare/v0.3.25...v0.3.26
 [0.3.25]: https://github.com/revfactory/mdview/compare/v0.3.24...v0.3.25
 [0.3.24]: https://github.com/revfactory/mdview/compare/v0.3.23...v0.3.24
 [0.3.23]: https://github.com/revfactory/mdview/compare/v0.3.22...v0.3.23

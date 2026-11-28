@@ -6,6 +6,8 @@ import vm from 'node:vm';
 import { test } from 'node:test';
 import ts from 'typescript';
 import JSZip from 'jszip';
+import { marked } from 'marked';
+import domino from '@mixmark-io/domino';
 
 const require = createRequire(import.meta.url);
 const options = { paperSize: 'A4', orientation: 'portrait', marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20, fontSize: 10, fontFamily: '맑은 고딕', lineHeight: 1.6 };
@@ -121,4 +123,53 @@ test('HWPX export and reimport preserve the same merged cell picture and ordered
   assert.ok(content.includes(`<td colspan="2"><p>그림 전 설명</p><img src="${imageData}" alt="이미지"><p>그림 후 설명</p></td>`), content);
   assert.match(content, /<td>하나<\/td>\s*<td>둘<\/td>/);
   assert.ok(content.includes('뒤 문장'));
+});
+
+test('literal HWPX cell punctuation and adjacent values survive export and reimport', async () => {
+  const input = [
+    '| 항목\\|별칭 | 수량 |',
+    '| --- | --- |',
+    '| <code>홀짝 &#92;&#124; &#42;값&#42; &#38;lt&#59;</code> | 137 |',
+    '| <code>경로&#92;&#92;&#124;이름</code> | 149 |',
+    '| 한글 \\| 값 | 159 |',
+  ].join('\n');
+  const data = await generate(input);
+  const zip = await JSZip.loadAsync(data);
+  const xml = await zip.file('Contents/section0.xml').async('text');
+  assert.match(xml, /홀짝 \\\| \*값\* &amp;lt;/);
+  assert.doesNotMatch(xml, /&amp;#(?:92|124|42);/);
+  const markdown = await parse(data);
+  const html = marked.parse(markdown, { gfm: true });
+  const doc = domino.createDocument(html);
+  const rows = Array.from(doc.querySelectorAll('tr'), row => Array.from(row.cells, cell => cell.textContent));
+  assert.deepEqual(rows, [
+    ['항목|별칭', '수량'],
+    ['홀짝 \\| *값* &lt;', '137'],
+    ['경로\\\\|이름', '149'],
+    ['한글 | 값', '159'],
+  ]);
+  assert.equal(doc.querySelectorAll('tbody em').length, 0, 'literal stars in plain HWPX text are not Markdown');
+});
+
+test('simple HWPX XML cell entities are decoded once and punctuation remains literal', async () => {
+  const data = await generate('| 항목 | 수량 |\n| --- | --- |\n| 합성셀 | 137 |');
+  const zip = await JSZip.loadAsync(data);
+  const section = await zip.file('Contents/section0.xml').async('text');
+  zip.file('Contents/section0.xml', section.replace('합성셀', '&#xD55C;&#44544; &lt;b&gt;메모&lt;/b&gt; &amp;lt; &#92;|'));
+  const markdown = await parse(await zip.generateAsync({ type: 'arraybuffer' }));
+  const doc = domino.createDocument(marked.parse(markdown, { gfm: true }));
+  assert.deepEqual(Array.from(doc.querySelectorAll('td'), cell => cell.textContent),
+    ['한글 <b>메모</b> &lt; \\|', '137']);
+  assert.equal(doc.querySelectorAll('td b').length, 0);
+});
+
+test('table export handles quoted tag delimiters and preserves adjacent literal text boundaries', async () => {
+  const data = await generate('<table><tr><td><span title="측정 &gt; 기준">정상</span><!-- 안내 --> 표시</td><td>&l<b>t</b>;</td></tr><tr><td><span title="측정 > 기준">통과</span></td><td>137</td></tr></table>');
+  const zip = await JSZip.loadAsync(data);
+  const xml = await zip.file('Contents/section0.xml').async('text');
+  assert.match(xml, /<hp:t>정상 표시<\/hp:t>/);
+  assert.match(xml, /<hp:t>&amp;lt;<\/hp:t>/);
+  assert.match(xml, /<hp:t>통과<\/hp:t>/);
+  assert.match(xml, /<hp:t>137<\/hp:t>/);
+  assert.doesNotMatch(xml, /측정|안내/);
 });

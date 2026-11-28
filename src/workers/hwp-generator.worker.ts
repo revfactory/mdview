@@ -122,14 +122,14 @@ function cellParts(
       .find(([, name]) => name.toLowerCase() === 'src');
     const picture = src && register(src[2] ?? src[3] ?? src[4]);
     if (!picture) continue;
-    const before = stripHtml(html.slice(cursor, match.index)).trim();
+    const before = stripTableCellHtml(html.slice(cursor, match.index)).trim();
     if (before) parts.push({ text: before });
     parts.push(picture);
     cursor = match.index + match[0].length;
     found = true;
   }
   if (!found) return;
-  const after = stripHtml(html.slice(cursor)).trim();
+  const after = stripTableCellHtml(html.slice(cursor)).trim();
   if (after) parts.push({ text: after });
   return parts;
 }
@@ -159,7 +159,7 @@ function parseHtmlTable(
         if (name.toLowerCase() === 'colspan') colspan = Math.min(Number(value[1]) || 1, 1000);
         if (name.toLowerCase() === 'rowspan') rowspan = Math.min(Number(value[1]), 65534);
       }
-      cells.push({ text: stripHtml(cellHtml).trim(), parts: cellParts(cellHtml, register), colspan, rowspan });
+      cells.push({ text: stripTableCellHtml(cellHtml).trim(), parts: cellParts(cellHtml, register), colspan, rowspan });
     }
     group.push(cells);
   }
@@ -497,6 +497,59 @@ function htmlToHwpParagraphs(html: string): HwpParagraph[] {
   }
 
   return paragraphs;
+}
+
+// Extract text fragments without mistaking a quoted ">" for the end of
+// a tag. Decode each fragment before joining so an entity cannot be formed
+// across tags. The result is plain text and is still escaped at the XML sink.
+function stripTableCellHtml(html: string): string {
+  const parts: string[] = [];
+  let start = 0;
+  for (let i = 0; i < html.length; i++) {
+    if (html[i] !== '<') continue;
+    if (html.startsWith('<!--', i)) {
+      const end = html.indexOf('-->', i + 4);
+      if (end === -1) break;
+      parts.push(decodeTableText(html.slice(start, i)));
+      i = end + 2;
+      start = i + 1;
+      continue;
+    }
+    let j = i + (html[i + 1] === '/' ? 2 : 1);
+    const first = html.charCodeAt(j);
+    if (!(first >= 65 && first <= 90 || first >= 97 && first <= 122)) continue;
+    let quote = '';
+    for (; j < html.length; j++) {
+      const char = html[j];
+      if (quote) {
+        if (char === quote) quote = '';
+      } else if (char === '"' || char === "'") {
+        quote = char;
+      } else if (char === '<' || char === '>') {
+        break;
+      }
+    }
+    if (html[j] === '>') {
+      parts.push(decodeTableText(html.slice(start, i)));
+      start = j + 1;
+      i = j;
+    } else {
+      i = j - 1;
+    }
+  }
+  parts.push(decodeTableText(html.slice(start)));
+  return parts.join('');
+}
+
+function decodeTableText(text: string): string {
+  const named: Readonly<Record<string, string>> = {
+    amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
+  };
+  return text.replace(/&(amp|lt|gt|quot|apos|nbsp|#\d{1,3});/g, (entity, name: string) => {
+    if (name[0] !== '#') return named[name] ?? entity;
+    const value = Number(name.slice(1));
+    return value >= 32 && value <= 126 ? String.fromCharCode(value) : entity;
+  });
 }
 
 function stripHtml(html: string): string {
