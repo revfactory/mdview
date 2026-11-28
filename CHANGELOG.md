@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.29] - 2026-11-29
+
+### Fixed
+- 예전 버전에서 저장한 큰 문서를 처음 다시 열 때 자동 페이지 분할이 실패해도 원문과 페이지가 서로 다른 상태로 남지 않도록 수정했습니다. 저장된 페이지가 원문과 다르면 덮어쓰지 않고 원문을 복사할 수 있게 안내합니다.
+
 ## [0.3.28] - 2026-11-29
 
 ### Added
@@ -547,7 +552,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.28...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.29...HEAD
+[0.3.29]: https://github.com/revfactory/mdview/compare/v0.3.28...v0.3.29
 [0.3.28]: https://github.com/revfactory/mdview/compare/v0.3.27...v0.3.28
 [0.3.27]: https://github.com/revfactory/mdview/compare/v0.3.26...v0.3.27
 [0.3.26]: https://github.com/revfactory/mdview/compare/v0.3.25...v0.3.26

@@ -130,3 +130,62 @@ test('PDF original write failure rolls back metadata and preserves earlier origi
  assert.equal((await h.db.documents.get(retry)).pageCount,3);
  assert.equal(await (await h.db.files.get(retry)).blob.text(),'retry-bytes');
 }));
+
+test('legacy pagination rolls back derived pages when the metadata update aborts, then retries exactly', () => withImport(async ({
+  db, createDocument, paginateLegacyDocument, getAllChunksMarkdown,
+}) => {
+  const raw = '# 제목\n\n' + ('문단 유지\n\n'.repeat(45000));
+  const pages = load('lib/chunk-document.ts').chunkDocument(raw);
+  await createDocument({ id: 'legacy', content: raw, title: 'original' });
+  await createDocument({ id: 'other', content: 'keep' });
+  const before = await db.documents.toArray();
+  let aborted = false;
+  function abortUpdate(_changes, key, _object, trans) {
+    if (key === 'legacy') this.onsuccess = () => { aborted = true; trans.abort(); };
+  }
+  db.documents.hook('updating', abortUpdate);
+  try {
+    await assert.rejects(paginateLegacyDocument('legacy', raw, pages));
+  } finally {
+    db.documents.hook('updating').unsubscribe(abortUpdate);
+  }
+  assert.ok(aborted);
+  assert.equal(await db.chunks.count(), 0);
+  assert.deepEqual(await db.documents.toArray(), before);
+  assert.equal(await paginateLegacyDocument('legacy', raw, pages), true);
+  assert.equal(await getAllChunksMarkdown('legacy'), raw);
+  assert.equal((await db.documents.get('legacy')).chunkCount, pages.length);
+  assert.equal((await db.documents.get('legacy')).title, 'original');
+  assert.equal((await db.documents.get('other')).content, 'keep');
+}));
+
+test('legacy pagination ignores stale, missing and PDF records and never rewrites different saved pages', () => withImport(async ({
+  db, paginateLegacyDocument, saveChunks, createDocument,
+}) => {
+  const pages = [{ index: 0, markdown: 'old raw' }];
+  await createDocument({ id: 'legacy', content: 'new raw' });
+  await db.documents.add({ id: 'pdf', kind: 'pdf', content: 'old raw' });
+  for (const id of ['legacy', 'missing', 'pdf']) assert.equal(await paginateLegacyDocument(id, 'old raw', pages), false);
+  assert.equal(await db.chunks.count(), 0);
+
+  await saveChunks('legacy', [{ index: 0, markdown: 'saved in other tab' }]);
+  const before = await db.chunks.toArray();
+  assert.equal(await paginateLegacyDocument('legacy', 'new raw', [{ index: 0, markdown: 'new raw' }]), false);
+  assert.deepEqual(await db.chunks.toArray(), before);
+  assert.equal((await db.documents.get('legacy')).isChunked, undefined);
+}));
+
+test('legacy pagination adopts previously derived pages only when they exactly match the source', () => withImport(async ({
+  db, paginateLegacyDocument, saveChunks, createDocument,
+}) => {
+  const pages = [{ index: 0, markdown: 'first\n\n' }, { index: 1, markdown: 'second' }];
+  await createDocument({ id: 'legacy', content: 'first\n\nsecond' });
+  await saveChunks('legacy', pages);
+  const before = await db.chunks.toArray();
+  assert.equal(await paginateLegacyDocument('legacy', 'first\n\nsecond', pages), true);
+  assert.deepEqual(await db.chunks.toArray(), before);
+  const doc = await db.documents.get('legacy');
+  assert.equal(doc.isChunked, true);
+  assert.equal(doc.chunkCount, 2);
+  assert.equal(await paginateLegacyDocument('legacy', doc.content, pages), false);
+}));

@@ -74,7 +74,7 @@ export default function Home() {
   }, [activeDocumentId, recentDocs, actions]);
 
 
-  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, documentKind, onChange, onSourceChange, sourcePending, saveCurrent, canSave } =
+  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, saveCurrent, canSave } =
     useEditorManager(activeDocumentId);
   const isPdf = !!activeDocumentId && !isLoading && documentKind === 'pdf';
 
@@ -485,7 +485,7 @@ export default function Home() {
                 documentId={activeDocumentId}
                 isChunked={isChunked}
                 markdown={isChunked ? mergedSourceContent : content}
-                disabled={!activeDocumentId || isLoading || sourcePending || (isChunked && viewMode === 'source' && mergedSourceLoading) || preparingExport}
+                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || (isChunked && viewMode === 'source' && mergedSourceLoading) || preparingExport}
               />
             </div>
 
@@ -502,6 +502,13 @@ export default function Home() {
                     <div className="text-sm text-[var(--color-text-muted)]">
                       문서 로딩 중...
                     </div>
+                  </div>
+                ) : paginationBlocked ? (
+                  <div className="flex h-full min-h-40 flex-col gap-3 p-4">
+                    <p role="alert" className="text-sm text-[var(--color-text-secondary)]">
+                      페이지로 나누는 동안 저장된 문서가 바뀌었거나 이전 페이지와 내용이 다릅니다. 이 원문은 읽기 전용이며 복사할 수 있습니다. 최신 문서를 확인하려면 다른 문서를 선택했다가 다시 열거나 이 탭을 새로고침하세요.
+                    </p>
+                    <textarea aria-label="페이지 분할 전 복구 원문" readOnly value={content} className="min-h-24 flex-1 resize-none rounded border border-[var(--color-border)] p-3 font-mono text-sm" />
                   </div>
                 ) : viewMode === 'wysiwyg' ? (
                   isChunked ? (

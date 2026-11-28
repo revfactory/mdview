@@ -1,8 +1,8 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
-import { getDocument, updateDocument } from '@/db/documents';
-import { getChunkCount, saveChunks } from '@/db/chunks';
+import { getDocument } from '@/db/documents';
+import { getChunkCount, paginateLegacyDocument } from '@/db/chunks';
 import { chunkDocument } from '@/lib/chunk-document';
 import { useEditorStore } from '@/stores/editor-store';
 import { awaitDocumentSaves } from '@/lib/document-save-queue';
@@ -24,6 +24,7 @@ export function useEditorManager(documentId: string | null) {
   const [documentKind, setDocumentKind] = useState<DocumentKind>('markdown');
   const { actions } = useEditorStore();
   const [sourcePending, setSourcePending] = useState(false);
+  const [blockedPaginationId, setBlockedPaginationId] = useState<string | null>(null);
   const sourceRevision = useRef(0);
   const currentDocument = useRef(documentId);
   const loadedDocumentId = useRef(documentId);
@@ -56,6 +57,7 @@ export function useEditorManager(documentId: string | null) {
     setLoadedId(null);
     setIsLoading(true);
     setSourcePending(false);
+    setBlockedPaginationId(null);
 
     (async () => {
       try {
@@ -122,12 +124,16 @@ export function useEditorManager(documentId: string | null) {
             // Auto-chunk: split large document into chunks on the fly
             try {
               const chunks = chunkDocument(raw);
-              await saveChunks(documentId, chunks);
-              await updateDocument(documentId, {
-                isChunked: true,
-                chunkCount: chunks.length,
-              } as Partial<import('@/types').Document>);
+              const committed = await paginateLegacyDocument(documentId, raw, chunks);
               if (cancelled) return;
+              if (!committed) {
+                // A different tab changed this document. Allow copying the
+                // loaded text, but do not give it an autosave-capable editor.
+                setBlockedPaginationId(documentId);
+                setHtmlContent('');
+                actions.setSaveStatus('error');
+                return;
+              }
 
               setIsChunked(true);
               setChunkCount(chunks.length);
@@ -140,6 +146,7 @@ export function useEditorManager(documentId: string | null) {
 
               // Notify user
               import('@/stores/toast-store').then(({ useToastStore }) => {
+                if (cancelled) return;
                 useToastStore.getState().actions.addToast(
                   `대용량 문서를 ${chunks.length}개 페이지로 자동 분할했습니다.`,
                   'info'
@@ -147,9 +154,17 @@ export function useEditorManager(documentId: string | null) {
               });
               return;
             } catch (chunkErr) {
+              if (cancelled) return;
               console.error('Auto-chunking failed, falling back to source view:', chunkErr);
               setIsLargeDocument(true);
               setHtmlContent('');
+              import('@/stores/toast-store').then(({ useToastStore }) => {
+                if (cancelled) return;
+                useToastStore.getState().actions.addToast(
+                  '페이지로 나누지 못했습니다. 저장된 원문은 소스 보기에서 열 수 있습니다.',
+                  'error',
+                );
+              });
             }
           } else {
             // Normal doc: prefer stored htmlContent
@@ -239,6 +254,7 @@ export function useEditorManager(documentId: string | null) {
     onChange,
     onSourceChange,
     sourcePending,
+    paginationBlocked: documentId !== null && blockedPaginationId === documentId,
     canSave: loadedId === documentId && !isLoading && documentKind !== 'pdf',
     saveCurrent: () => loadedDocumentId.current === documentId && documentKind !== 'pdf' ? save(content, sourcePending ? '' : htmlContent) : Promise.resolve(),
   };
