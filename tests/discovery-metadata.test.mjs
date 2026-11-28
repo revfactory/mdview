@@ -28,7 +28,7 @@ const { PdfGuideExample } = load('../src/app/guides/pdf-guide-example.tsx', {
   '@/lib/analytics': { analytics: { pdfExampleComplete() { throw new Error('static rendering must not emit a completion'); } } },
 });
 const detail = load('../src/app/guides/[slug]/page.tsx', {
-  ...guideImports, '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
+  ...guideImports, '../hwpx-guide-example': load('../src/app/guides/hwpx-guide-example.tsx'), '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
 });
 const index = load('../src/app/guides/page.tsx', guideImports);
 const root = load('../src/app/layout.tsx', {
@@ -221,4 +221,18 @@ test('homepage site name is consistent with canonical metadata, without a second
   for (const { slug } of guideModule.guides) {
     assert.equal(structuredData(await detail.default(params(slug))).some(item => item['@type'] === 'WebSite'), false);
   }
+});
+
+test('static HWPX comparison mirrors the checked-in sample and only links to the actual-file action', async () => {
+  const html = renderToStaticMarkup(await detail.default(params('hwp-to-markdown')));
+  assert.match(html, /href="#hwpx-conversion-example"/);
+  const example = html.split('<section id="hwpx-conversion-example"')[1].split('</section>')[0];
+  const sample = await JSZip.loadAsync(asset('/examples/mdview-meeting-sample.hwpx'));
+  const xml = await sample.file('Contents/section0.xml').async('string');
+  const lines = Array.from(xml.matchAll(/<hp:t>([^<]+)<\/hp:t>/g), match => match[1]);
+  assert.equal(lines.length, 7);
+  for (const line of lines) assert.equal(example.split(`>${line}<`).length - 1, 2, line);
+  assert.equal((example.match(/<th scope="col">/g) ?? []).length, 4);
+  assert.match(example, /href="\/\?action=import-hwp&amp;source=hwp-to-markdown"/);
+  assert.doesNotMatch(example, /<button|download=|<script/);
 });
