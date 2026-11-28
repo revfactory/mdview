@@ -12,8 +12,8 @@ async function mounted(kind,strict,run,text='KEEP ME'){
  const window=domino.createWindow('<html><body><div id="root"></div></body></html>');
  const previous=new Map(['window','document','IS_REACT_ACT_ENVIRONMENT'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
  for(const[k,v]of Object.entries({window,document:window.document,IS_REACT_ACT_ENVIRONMENT:true}))Object.defineProperty(globalThis,k,{configurable:true,value:v});
- const load=(path,overrides={})=>{const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;const c={exports:{},require:n=>n in overrides?overrides[n]:require(n),document:window.document,window};vm.runInNewContext(code,c);return c.exports;};
- const overrides={'@/components/ui/modal':load('../src/components/ui/modal.tsx'),'@/components/ui/button':load('../src/components/ui/button.tsx'),'@/hooks/use-hwp':{useHwpImport:()=>({isImporting:false,reset(){},importFile:async()=>({content:text,warnings:[]})})}};
+ const load=(path,overrides={})=>{const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;const c={exports:{},require:n=>n in overrides?overrides[n]:require(n),document:window.document,window,TextDecoder};vm.runInNewContext(code,c);return c.exports;};
+ const overrides={'@/components/ui/modal':load('../src/components/ui/modal.tsx'),'@/components/ui/button':load('../src/components/ui/button.tsx'),'@/lib/text-import-encoding':load('../src/lib/text-import-encoding.ts'),'@/hooks/use-hwp':{useHwpImport:()=>({isImporting:false,reset(){},importFile:async()=>({content:text,warnings:[]})})}};
  const Component=load(`../src/components/features/import-export/${kind}-import.tsx`,overrides)[kind==='hwp'?'HwpImport':'MarkdownImport'];
  const root=require('react-dom/client').createRoot(window.document.getElementById('root')),container=window.document.getElementById('root');
  let open=true,closes=0,calls=0,unmounted=false;const save=deferred(),written=[];
@@ -21,7 +21,7 @@ async function mounted(kind,strict,run,text='KEEP ME'){
  const button=text=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent===text);
  try{
   await act(async()=>render());
-  const input=container.querySelector('input');Object.defineProperty(input,'files',{configurable:true,value:[{name:`example.${kind==='hwp'?'hwpx':'md'}`,size:10,text:async()=>text}]});
+  const input=container.querySelector('input');Object.defineProperty(input,'files',{configurable:true,value:[{name:`example.${kind==='hwp'?'hwpx':'md'}`,size:10,arrayBuffer:async()=>new TextEncoder().encode(text).buffer}]});
   await act(async()=>input.dispatchEvent(new window.Event('change',{bubbles:true})));
   await run({container,written,button,reopen:async()=>act(async()=>{open=true;render();}),counts:()=>({calls,closes}),start:async()=>act(async()=>{button('확인').click();button('확인').click();}),close:async()=>act(async()=>container.querySelector('[aria-label="닫기"]').click()),escape:async()=>act(async()=>{const e=new window.Event('keydown',{bubbles:true});Object.defineProperty(e,'key',{value:'Escape'});window.document.dispatchEvent(e);}),finish:async(fail)=>act(async()=>{if(fail)save.reject(new Error('synthetic failure after parent creation'));else save.resolve();}),unmount:async()=>{await act(async()=>root.unmount());unmounted=true;}});
  }finally{if(!unmounted)await act(async()=>root.unmount());for(const[k,d]of previous){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}

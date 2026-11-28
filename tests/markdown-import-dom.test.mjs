@@ -8,6 +8,7 @@ import domino from '@mixmark-io/domino';
 import ts from 'typescript';
 const require=createRequire(import.meta.url);
 const js=ts.transpileModule(readFileSync(new URL('../src/components/features/import-export/markdown-import.tsx',import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
+const toBytes=value=>typeof value==='string'?new TextEncoder().encode(value).buffer:value;
 const deferred=()=>{let resolve,reject;const promise=new Promise((r,j)=>{resolve=r;reject=j;});return{promise,resolve,reject};};
 async function mounted(strict,run){
  const window=domino.createWindow('<html><body><div id="root"></div></body></html>');
@@ -16,12 +17,13 @@ async function mounted(strict,run){
  let open=true;const imported=[];
  const loadUI = path => {
   const code=ts.transpileModule(readFileSync(new URL(path,import.meta.url),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText;
-  const ui={exports:{},require,document:window.document,window};vm.runInNewContext(code,ui);return ui.exports;
+  const ui={exports:{},require,document:window.document,window,TextDecoder};vm.runInNewContext(code,ui);return ui.exports;
  };
  const modal=loadUI('../src/components/ui/modal.tsx'),button=loadUI('../src/components/ui/button.tsx');
  const context={exports:{},require:name=>{
   if(name==='@/components/ui/modal')return modal;
   if(name==='@/components/ui/button')return button;
+  if(name==='@/lib/text-import-encoding')return loadUI('../src/lib/text-import-encoding.ts');
   return require(name);
  }};vm.runInNewContext(js,context);
  const container=window.document.getElementById('root'),root=require('react-dom/client').createRoot(container);
@@ -30,7 +32,7 @@ async function mounted(strict,run){
   await act(async()=>render());
   await run({container,imported,body:window.document.body,key:async(props={})=>act(async()=>{const e=new window.Event('keydown',{bubbles:true});for(const[k,v]of Object.entries({key:'Escape',...props}))Object.defineProperty(e,k,{value:v});window.document.dispatchEvent(e);}),select:async(name,d)=>{
    const input=container.querySelector('input');assert.ok(input);
-   Object.defineProperty(input,'files',{configurable:true,value:[{name,size:10,text:()=>d.promise}]});
+   Object.defineProperty(input,'files',{configurable:true,value:[{name,size:10,arrayBuffer:()=>d.promise.then(toBytes)}]});
    await act(async()=>input.dispatchEvent(new window.Event('change',{bubbles:true})));
   },keyboardPick:async(key)=>act(async()=>{
    const zone=container.querySelector('[aria-label="마크다운 파일 선택"]'), input=container.querySelector('input');
@@ -74,4 +76,32 @@ test('empty-file feedback remains recoverable in the real dialog',async()=>mount
 
 test('Markdown chooser activates once with either Enter or Space',async()=>mounted(false,async h=>{
  await h.keyboardPick('Enter'); await h.keyboardPick(' ');
+}));
+
+test('invalid UTF-8 cannot be saved until the user chooses Korean encoding and confirms an accurate preview',async()=>mounted(true,async h=>{
+ const read=deferred();await h.select('legacy.txt',read);
+ await h.settle(read,Uint8Array.from([0xbe,0xc8,0xb3,0xe7]).buffer);
+ assert.match(h.container.querySelector('[role="alert"]').textContent,/UTF-8/);
+ assert.ok(!h.container.querySelector('pre'));
+ const findButton=label=>Array.from(h.container.querySelectorAll('button')).find(b=>b.textContent===label);
+ assert.equal(findButton('확인'),undefined);assert.equal(h.imported.length,0);
+ const korean='한글 인코딩(CP949)으로 열기';
+ await act(async()=>findButton(korean).click());
+ assert.equal(h.container.querySelector('pre').textContent,'안녕');
+ assert.equal(h.imported.length,0);
+ await h.close();await h.reopen();
+ assert.equal(findButton(korean),undefined);assert.ok(!h.container.querySelector('pre'));
+ const again=deferred();await h.select('legacy.txt',again);
+ await h.settle(again,Uint8Array.from([0xbe,0xc8,0xb3,0xe7]).buffer);
+ await act(async()=>findButton(korean).click());await h.confirm();
+ assert.deepEqual(h.imported,[['안녕','legacy']]);
+}));
+
+test('malformed CP949 retry shows a helpful error but never a confirmable preview',async()=>mounted(false,async h=>{
+ const read=deferred();await h.select('broken.txt',read);
+ await h.settle(read,Uint8Array.of(0xbe).buffer);
+ const korean=Array.from(h.container.querySelectorAll('button')).find(b=>b.textContent.includes('CP949'));
+ await act(async()=>korean.click());
+ assert.match(h.container.querySelector('[role="alert"]').textContent,/UTF-8로 저장한 사본/);
+ assert.ok(!h.container.querySelector('pre'));assert.equal(h.imported.length,0);
 }));

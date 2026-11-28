@@ -4,6 +4,7 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, FileText, CheckCircle, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { decodeImportedText } from '@/lib/text-import-encoding';
 
 interface MarkdownImportProps {
   open: boolean;
@@ -18,6 +19,7 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
   const [isReading, setIsReading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [legacyBytes, setLegacyBytes] = useState<ArrayBuffer | null>(null);
 
   // Ignore obsolete file reads after replacement, close, or unmount.
   const readRunRef = useRef(0);
@@ -45,11 +47,13 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
     setIsDragOver(false);
     setIsReading(false);
     setError(null);
+    setLegacyBytes(null);
     onClose();
   }, [onClose]);
 
   const processFile = useCallback(async (file: File) => {
     const run = ++readRunRef.current;
+    setLegacyBytes(null);
     const validExts = /\.(md|markdown|txt|mdx)$/i;
     if (!validExts.test(file.name)) {
       setSelectedFile(null);
@@ -65,8 +69,19 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
     setIsReading(true);
 
     try {
-      const text = await file.text();
+      const bytes = await file.arrayBuffer();
       if (run !== readRunRef.current) return;
+      const decoded = decodeImportedText(bytes);
+      if (decoded.kind === 'needs-encoding') {
+        setLegacyBytes(bytes);
+        setError('UTF-8로 읽을 수 없습니다. 한글 Windows에서 만든 파일이라면 CP949로 다시 열어 보세요.');
+        return;
+      }
+      if (decoded.kind !== 'decoded') {
+        setError('지원하지 않거나 손상된 텍스트입니다. 원본 프로그램에서 UTF-8로 저장한 사본을 선택해 주세요.');
+        return;
+      }
+      const { text } = decoded;
       if (text.length === 0) {
         setError('파일에 텍스트 내용이 없습니다. 다른 파일을 선택하거나 새 문서를 만들어 주세요.');
         return;
@@ -79,6 +94,18 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
       if (run === readRunRef.current) setIsReading(false);
     }
   }, []);
+
+  const openKoreanText = () => {
+    if (!legacyBytes) return;
+    const decoded = decodeImportedText(legacyBytes, true);
+    setLegacyBytes(null);
+    if (decoded.kind === 'decoded' && decoded.text.length > 0) {
+      setContent(decoded.text);
+      setError(null);
+    } else {
+      setError('한글 인코딩(CP949)으로도 읽을 수 없습니다. 원본 프로그램에서 UTF-8로 저장한 사본을 선택해 주세요.');
+    }
+  };
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -190,13 +217,13 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
             />
             {error ? (
               <>
-                <div className="flex items-center justify-center w-12 h-12 rounded-full bg-[var(--color-danger)]/10">
+                <div aria-hidden="true" className="flex items-center justify-center w-12 h-12 rounded-full bg-[var(--color-danger)]/10">
                   <X className="w-6 h-6 text-[var(--color-danger)]" />
                 </div>
                 <p className="text-sm font-medium text-[var(--color-danger)]">
                   파일 읽기 실패
                 </p>
-                <p className="text-xs text-[var(--color-danger)]/80 text-center max-w-[320px]">
+                <p role="alert" className="text-xs text-[var(--color-danger)]/80 text-center max-w-[320px]">
                   {error}
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)] mt-1">
@@ -217,6 +244,12 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
               </>
             )}
           </div>
+        )}
+
+        {legacyBytes && (
+          <Button variant="secondary" onClick={openKoreanText}>
+            한글 인코딩(CP949)으로 열기
+          </Button>
         )}
 
         {/* Reading indicator */}
@@ -255,6 +288,7 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
             </div>
 
             {/* Preview */}
+            <p className="text-xs text-[var(--color-text-muted)]">글자가 올바르게 보이는지 확인한 다음 문서를 여세요.</p>
             <div className="p-3 rounded-xl bg-[var(--color-surface)] border border-[var(--color-border)] max-h-[120px] overflow-y-auto">
               <pre className="text-xs text-[var(--color-text-muted)] whitespace-pre-wrap break-words font-mono leading-relaxed">
                 {content.slice(0, 500)}{content.length > 500 ? '...' : ''}
