@@ -5,7 +5,7 @@ import { DocxImportConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = 'Word 마크다운 변환 (.docx → .md) | MDView';
-const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 브라우저에서 내려받으세요.';
+const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 .md로 받거나 편집기에서 바로 열 수 있습니다.';
 const url = GUIDE_SITE_URL + '/tools/docx-to-markdown';
 export const metadata: Metadata = {
   title, description, alternates: { canonical: url },
@@ -27,8 +27,8 @@ export default function DocxImportPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
           <h1>Word를 마크다운으로 변환</h1>
-          <p className="guide-lead">회의록이나 보고서의 Word 파일(.docx)을 골라 .md로 받으세요.
-            변환은 브라우저에서 이루어지며 원본과 결과를 MDView 문서 목록에 저장하지 않습니다.</p>
+          <p className="guide-lead">회의록이나 보고서의 Word 파일(.docx)을 골라 .md로 받거나 편집을 이어가세요.
+            변환만 할 때는 원본이나 결과를 문서 목록에 저장하지 않습니다.</p>
         </header>
         <DocxImportConverter />
         <section className="guide-section mt-9">
