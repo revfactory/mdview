@@ -6,9 +6,9 @@ type DocumentWriter<T> = (id: string, markdown: string, html: string) => Promise
 export function createDocumentSaveQueue<T>(write: DocumentWriter<T>) {
   const tails = new Map<string, Promise<T>>();
 
-  function enqueueDocumentSave(id: string, markdown: string, html: string): Promise<T> {
+  function enqueueDocumentSave(id: string, markdown: string, html: string, writer = write): Promise<T> {
     const previous = tails.get(id);
-    const invoke = () => write(id, markdown, html);
+    const invoke = () => writer(id, markdown, html);
     let save: Promise<T>;
     if (previous) {
       // A failed snapshot must not poison subsequent saves.

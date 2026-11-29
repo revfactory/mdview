@@ -206,3 +206,32 @@ export async function updateContent(
     updatedAt: new Date(),
   });
 }
+
+export interface PlainContentBaseline {
+  content: string;
+  htmlContent: string;
+}
+
+export class PlainContentConflict extends Error {
+  constructor() {
+    super('Stored Markdown no longer matches this editing session.');
+    this.name = 'PlainContentConflict';
+  }
+}
+
+/** Compare only document data, not title, favorite status, or other metadata. */
+export async function updatePlainContentIfUnchanged(
+  id: string,
+  expected: PlainContentBaseline,
+  content: string,
+  htmlContent: string,
+): Promise<void> {
+  await db.transaction('rw', db.documents, async () => {
+    const current = await db.documents.get(id);
+    if (!current || current.kind === 'pdf' || current.isChunked ||
+        (current.content || '') !== expected.content || (current.htmlContent || '') !== expected.htmlContent) {
+      throw new PlainContentConflict();
+    }
+    await updateContent(id, content, htmlContent);
+  });
+}
