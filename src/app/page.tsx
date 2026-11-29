@@ -659,7 +659,11 @@ export default function Home() {
                   <p className="min-w-0 flex-1">{activePdfNotice}</p>
                   <button type="button" aria-label="PDF 변환 안내 닫기"
                     className="rounded border border-[var(--color-border)] px-2 py-1"
-                    onClick={() => setPdfNotice(null)}>닫기</button>
+                    onClick={() => {
+                      if (!activeDocumentId || useEditorStore.getState().activeDocumentId !== activeDocumentId) return;
+                      setPdfNotice((notice) => notice?.id === activeDocumentId ? null : notice);
+                      actions.dismissPdfConversionNotice(activeDocumentId);
+                    }}>닫기</button>
                 </div>
               )}
             </div>
