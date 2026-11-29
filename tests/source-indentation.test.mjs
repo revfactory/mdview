@@ -105,7 +105,7 @@ for (const [file, name] of [
       '@/lib/source-indentation': helpers,
       '@/hooks/use-paginated-chunks': { usePaginatedChunks: () => ({
         currentPage: 0, chunkHtml: '', chunkMarkdown: '', editorRef: { current: null },
-        handleChange: markdown => changes.push(markdown),
+        stageSourceEdit: markdown => changes.push(markdown),
       }) },
       '@/lib/markdown': { markdownToHtml: value => value },
     };

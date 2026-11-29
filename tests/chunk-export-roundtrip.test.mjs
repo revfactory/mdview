@@ -51,3 +51,52 @@ test('exact comparison rejects a mere source prefix and preserves legacy fallbac
 test('exact offsets use UTF-16 units without normalizing stored Unicode',()=>withDb(async(db,api)=>{
  const content='한😀e\u0301끝';await db.documents.add({id:'target',content});await api.saveChunks('target',[{index:0,markdown:'한\ud83d'},{index:1,markdown:'\ude00e\u0301끝'}]);assert.equal(await api.getAllChunksMarkdown('target'),content);
 }));
+
+test('same-page simultaneous saves have one winner and do not rewrite adjacent pages or source',()=>withDb(async(db,api)=>{
+ await db.documents.add({id:'target',isChunked:true,content:'left\nright'});
+ await api.saveChunks('target',[{index:0,markdown:'left'},{index:1,markdown:'right'}]);
+ const initial=await api.getChunk('target',0);
+ const right=await api.getChunk('target',1);
+ const saves=await Promise.allSettled([
+  api.savePageVersion(initial,'winner','<p>winner</p>'),
+  api.savePageVersion(initial,'stale','<p>stale</p>'),
+ ]);
+ assert.equal(saves[0].status,'fulfilled');
+ assert.equal(saves[1].status,'rejected');
+ assert.equal(saves[1].reason.name,'PaginatedSourceConflict');
+ const latest=await api.savePageVersion(saves[0].value,'second edit','<p>second edit</p>');
+ assert.equal(latest.markdown,'second edit');
+ assert.equal((await api.getChunk('target',0)).markdown,'second edit');
+ assert.deepEqual(await api.getChunk('target',1),right);
+ assert.equal((await db.documents.get('target')).content,'left\nright');
+}));
+
+test('different pages can be edited without losing formatting or conflicting',()=>withDb(async(db,api)=>{
+ await db.documents.add({id:'target',isChunked:true,content:'left\nright'});
+ await api.saveChunks('target',[{index:0,markdown:'left'},{index:1,markdown:'right'}]);
+ const a=await api.getChunk('target',0);
+ const b=await api.getChunk('target',1);
+ await Promise.all([
+  api.savePageVersion(a,'left','<p style="text-align:center">left</p>'),
+  api.savePageVersion(b,'right updated','<p>right updated</p>'),
+ ]);
+ await assert.rejects(api.savePageVersion(a,'old left','<p>old left</p>'),{name:'PaginatedSourceConflict'});
+ assert.match((await api.getChunk('target',0)).htmlContent,/text-align/);
+ assert.equal((await api.getChunk('target',1)).markdown,'right updated');
+}));
+
+test('same-position identical page after re-split is a different version; deletes never recreate rows',()=>withDb(async(db,api)=>{
+ await db.documents.add({id:'target',isChunked:true,content:'left'});
+ await api.saveChunks('target',[{index:0,markdown:'left'}]);
+ const old=await api.getChunk('target',0);
+ const snapshot=await api.getPaginatedSourceSnapshot('target');
+ await api.replacePaginatedSource('target','left',[{index:0,markdown:'left'}],snapshot);
+ const fresh=await api.getChunk('target',0);
+ assert.notEqual(old.id,fresh.id);
+ await assert.rejects(api.savePageVersion(old,'old save','<p>old save</p>'),{name:'PaginatedSourceConflict'});
+ assert.deepEqual(await api.getChunk('target',0),fresh);
+ await db.documents.delete('target');
+ await api.deleteChunks('target');
+ await assert.rejects(api.savePageVersion(fresh,'after delete','<p>after delete</p>'),{name:'PaginatedSourceConflict'});
+ assert.equal(await api.getChunkCount('target'),0);
+}));

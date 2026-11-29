@@ -35,7 +35,7 @@ async function mounted(file, name, run) {
     '@/hooks/use-paginated-chunks': { usePaginatedChunks: id => ({
       currentPage: 0, chunkHtml: '', chunkMarkdown: storedSources.get(id) ?? 'Synthetic source', editorRef: { current: null }, conflictRaw: null,
       // Like the real hook, publish saved raw text on subsequent renders.
-      handleChange: markdown => { changes.push(markdown); storedSources.set(id, markdown); },
+      stageSourceEdit: markdown => { changes.push(markdown); storedSources.set(id, markdown); },
       handleSourceInput: async markdown => { changes.push(markdown); storedSources.set(id, markdown); }, publishSourcePreview() {},
     }) },
   });

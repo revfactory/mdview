@@ -162,6 +162,29 @@ export async function updateChunk(
   }
 }
 
+export type SavedPageVersion = Pick<ChunkRecord, 'docId' | 'chunkIndex' | 'markdown' | 'htmlContent'> & { id: number };
+
+/** Compare and update the same saved page, never the page now occupying its position. */
+export async function savePageVersion(
+  expected: SavedPageVersion,
+  markdown: string,
+  htmlContent: string,
+): Promise<SavedPageVersion> {
+  return db.transaction('rw', db.documents, db.chunks, async () => {
+    const document = await db.documents.get(expected.docId);
+    const current = await db.chunks.get(expected.id);
+    if (!document?.isChunked || document.kind === 'pdf' || !current ||
+      current.docId !== expected.docId || current.chunkIndex !== expected.chunkIndex ||
+      current.markdown !== expected.markdown || current.htmlContent !== expected.htmlContent) {
+      throw new PaginatedSourceConflict();
+    }
+    if (markdown !== current.markdown || htmlContent !== current.htmlContent) {
+      await db.chunks.update(expected.id, { markdown, htmlContent, updatedAt: new Date() });
+    }
+    return { ...expected, markdown, htmlContent };
+  });
+}
+
 export function mergePaginatedSource({ source, pages }: PaginatedSourceSnapshot): string {
   let offset = 0;
   const matchesSource = typeof source === 'string' && pages.length > 0 &&
