@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { DocxConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '마크다운 Word 변환 (.md → .docx) | MDView';
+const description = 'AI 답변이나 마크다운 파일을 편집 가능한 Word 문서(.docx)로 바꾸세요. 제목, 목록과 표를 옮길 수 있으며 설치, 가입, 파일 업로드가 필요 없습니다.';
+const url = `${GUIDE_SITE_URL}/tools/markdown-to-docx`;
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function DocxPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#docx-content">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/guides" className="guide-editor-link">전체 사용법 ↗</Link>
+        </nav>
+      </header>
+      <main id="docx-content" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치나 가입 없이 · 브라우저에서 변환</p>
+          <h1>마크다운을 Word로 변환</h1>
+          <p className="guide-lead">ChatGPT 답변, 회의록, 보고서 초안을 붙여넣거나 .md 파일을 여세요.
+            Word에서 제목, 표와 본문을 계속 편집할 수 있는 .docx 파일로 받습니다. 원문은 서버로 보내지 않습니다.</p>
+        </header>
+        <DocxConverter />
+        <section className="guide-section mt-9">
+          <h2>어떤 서식이 유지되나요?</h2>
+          <p>제목, 굵게·기울임, 번호·글머리 목록, 기본 표, 인용, 코드 블록을 옮깁니다. 이미지와 링크는 글자로 표시하고, HTML은 실행하지 않습니다.
+            수식, 각주, 복잡한 레이아웃은 변환 결과를 직접 확인해 주세요.</p>
+          <p>한컴오피스용 .hwpx가 필요하면 <Link href="/guides/markdown-to-hwpx" className="guide-editor-link">마크다운 → 한글 변환</Link>을 이용하세요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}

@@ -37,6 +37,9 @@ const batch = load('../src/app/tools/hwp-batch/page.tsx', {
 const reverseBatch = load('../src/app/tools/markdown-to-hwpx-batch/page.tsx', {
   'next/link': 'a', './converter': { HwpxBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
+const docx = load('../src/app/tools/markdown-to-docx/page.tsx', {
+  ...guideImports, './converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
+});
 const root = load('../src/app/layout.tsx', {
   'next/script': 'script',
   sonner: { Toaster: 'aside' },
@@ -55,6 +58,7 @@ const pages = [
   { path: '/guides', metadata: index.metadata },
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
+  { path: '/tools/markdown-to-docx', metadata: docx.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),
   }))),

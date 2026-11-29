@@ -1,0 +1,201 @@
+import JSZip from 'jszip';
+import { marked, type Token, type Tokens } from 'marked';
+import { checkDocxInput, DocxLimitError } from './docx-input';
+
+const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const PACKAGE = 'http://schemas.openxmlformats.org/package/2006';
+const BASE_TYPE = 'application/vnd.openxmlformats-officedocument.wordprocessingml';
+const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+const MAX_DEPTH = 30;
+const MAX_NODES = 18_000;
+const MAX_XML = 4 * 1024 * 1024;
+const PAGE_TEXT_WIDTH = 9026; // A4 width minus left/right 1440 dxa margins.
+
+function xml(text: string) {
+  return text.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '\ufffd')
+    .replace(/[&<>]/g, c => c === '&' ? '&amp;' : c === '<' ? '&lt;' : '&gt;');
+}
+
+const entities: Readonly<Record<string, string>> = {
+  amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: '\u00a0', copy: '©', reg: '®',
+};
+function textEntities(text: string) {
+  return text.replace(/&(#x[\da-f]{1,8}|#\d{1,10}|amp|lt|gt|quot|apos|nbsp|copy|reg);/gi, (raw, encoded: string) => {
+    const key = encoded.toLowerCase();
+    if (!key.startsWith('#')) return entities[key] ?? raw;
+    const n = key.startsWith('#x') ? parseInt(key.slice(2), 16) : Number(key.slice(1));
+    return n > 0 && n <= 0x10ffff ? String.fromCodePoint(n) : '\ufffd';
+  });
+}
+
+function run(text: string, props = '') {
+  if (!text) return '';
+  const parts = text.split(/([\n\t])/).filter(Boolean).map(piece => piece === '\n' ? '<w:br/>'
+    : piece === '\t' ? '<w:tab/>' : `<w:t xml:space="preserve">${xml(piece)}</w:t>`);
+  return `<w:r>${props ? `<w:rPr>${props}</w:rPr>` : ''}${parts.join('')}</w:r>`;
+}
+
+const codeFont = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>';
+type Format = { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean };
+const runProps = (f: Format) => (f.code ? codeFont : '') + (f.bold ? '<w:b/>' : '')
+  + (f.italic ? '<w:i/>' : '') + (f.strike ? '<w:strike/>' : '');
+const paragraph = (runs: string, props = '') =>
+  `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ''}${runs}</w:p>`;
+const style = (name: string) => `<w:pStyle w:val="${name}"/>`;
+
+type NumberList = { id: number; ordered: boolean; start: number; level: number };
+type Position = { depth: number; indent: number; styleName?: string; list?: NumberList; prefix?: string };
+function numbering(lists: NumberList[]) {
+  const abstracts = [false, true].map(ordered =>
+    `<w:abstractNum w:abstractNumId="${Number(ordered)}"><w:multiLevelType w:val="multilevel"/>`
+    + Array.from({ length: 9 }, (_, i) => {
+      const left = (i + 1) * 420;
+      return `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${ordered ? 'decimal' : 'bullet'}"/><w:lvlText w:val="${ordered ? `%${i + 1}.` : '•'}"/><w:lvlJc w:val="left"/><w:pPr><w:tabs><w:tab w:val="num" w:pos="${left}"/></w:tabs><w:ind w:left="${left}" w:hanging="360"/></w:pPr></w:lvl>`;
+    }).join('') + '</w:abstractNum>');
+  return `${DECL}<w:numbering xmlns:w="${WORD}">${abstracts.join('')}${lists.map(list =>
+    `<w:num w:numId="${list.id}"><w:abstractNumId w:val="${Number(list.ordered)}"/><w:lvlOverride w:ilvl="${list.level}"><w:startOverride w:val="${list.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
+}
+
+function styles() {
+  const headings = [34, 29, 26, 24, 22, 22].map((size, i) =>
+    `<w:style w:type="paragraph" w:styleId="Heading${i + 1}"><w:name w:val="heading ${i + 1}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="100"/><w:outlineLvl w:val="${i}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`);
+  return `${DECL}<w:styles xmlns:w="${WORD}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:lang w:val="ko-KR" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>${headings.join('')}<w:style w:type="paragraph" w:styleId="MDViewCode"><w:name w:val="MDView Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:fill="F1F5F9"/><w:spacing w:before="80" w:after="80"/></w:pPr><w:rPr>${codeFont}<w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="MDViewQuote"><w:name w:val="MDView Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="94A3B8"/></w:pBdr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/></w:rPr></w:style></w:styles>`;
+}
+
+export async function markdownToDocx(input: string) {
+  checkDocxInput(input);
+  if (!input.trim()) throw new Error('empty');
+  const tokens = marked.lexer(input.replace(/^\uFEFF/, ''), { gfm: true });
+  const lists: NumberList[] = [];
+  const body: string[] = [];
+  let nodes = 0;
+  let bodySize = 0;
+  let hasFallback = false;
+  const visit = (depth: number) => {
+    if (depth > MAX_DEPTH || ++nodes > MAX_NODES) throw new DocxLimitError('structure');
+  };
+  const add = (part: string) => {
+    bodySize += part.length;
+    if (bodySize > MAX_XML) throw new DocxLimitError('output');
+    body.push(part);
+  };
+  function inline(items: Token[], depth: number, f: Format = {}): string {
+    return items.map(item => {
+      visit(depth);
+      switch (item.type) {
+        case 'strong': return inline((item as Tokens.Strong).tokens, depth + 1, { ...f, bold: true });
+        case 'em': return inline((item as Tokens.Em).tokens, depth + 1, { ...f, italic: true });
+        case 'del': return inline((item as Tokens.Del).tokens, depth + 1, { ...f, strike: true });
+        case 'link':
+          hasFallback = true;
+          return inline((item as Tokens.Link).tokens, depth + 1, f);
+        case 'image': {
+          hasFallback = true;
+          const alt = textEntities((item as Tokens.Image).text);
+          return run(alt ? `[이미지: ${alt}]` : '[이미지]', runProps(f));
+        }
+        case 'codespan': return run((item as Tokens.Codespan).text, runProps({ ...f, code: true }));
+        case 'br': return '<w:r><w:br/></w:r>';
+        case 'checkbox': return ''; // Task state is emitted once by the containing list item.
+        case 'text': {
+          const t = item as Tokens.Text;
+          return t.tokens ? inline(t.tokens, depth + 1, f) : run(textEntities(t.text).replace(/\n/g, ' '), runProps(f));
+        }
+        case 'escape': return run((item as Tokens.Escape).text, runProps(f));
+        default:
+          hasFallback = true;
+          return run(item.raw, runProps(f));
+      }
+    }).join('');
+  }
+  function table(t: Tokens.Table, depth: number) {
+    const columns = t.header.length;
+    if (!columns || columns > 24 || t.rows.length > 500) throw new DocxLimitError('table');
+    const width = Math.floor(PAGE_TEXT_WIDTH / columns);
+    const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side =>
+      `<w:${side} w:val="single" w:sz="6" w:color="CBD5E1"/>`).join('');
+    add(`<w:tbl><w:tblPr><w:tblW w:w="${PAGE_TEXT_WIDTH}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>`);
+    for (const [i, row] of [t.header, ...t.rows].entries()) {
+      visit(depth);
+      add(i === 0 ? '<w:tr><w:trPr><w:tblHeader/></w:trPr>' : '<w:tr>');
+      for (const [col, cell] of row.entries()) {
+        visit(depth);
+        const align = t.align[col];
+        const alignXml = align === 'left' || align === 'center' || align === 'right' ? `<w:jc w:val="${align}"/>` : '';
+        add(`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${i === 0 ? '<w:shd w:fill="E2E8F0"/>' : ''}</w:tcPr>${paragraph(inline(cell.tokens, depth + 1, { bold: i === 0 }), alignXml)}</w:tc>`);
+      }
+      add('</w:tr>');
+    }
+    add('</w:tbl>');
+  }
+  function blocks(items: Token[], pos: Position) {
+    let list = pos.list;
+    let prefix = pos.prefix;
+    const emit = (runs: string, styleName = pos.styleName, extra = '') => {
+      const numbering = list ? `<w:numPr><w:ilvl w:val="${list.level}"/><w:numId w:val="${list.id}"/></w:numPr>` : '';
+      const indent = !list && pos.indent ? `<w:ind w:left="${pos.indent}"/>` : '';
+      add(paragraph(run(prefix ?? '') + runs, (styleName ? style(styleName) : '') + numbering + extra + indent));
+      list = undefined;
+      prefix = undefined;
+    };
+    for (const t of items) {
+      visit(pos.depth);
+      switch (t.type) {
+        case 'space': case 'def': case 'checkbox': break;
+        case 'heading': {
+          const heading = t as Tokens.Heading;
+          emit(inline(heading.tokens, pos.depth + 1), `Heading${heading.depth}`);
+          break;
+        }
+        case 'text': case 'paragraph': {
+          const p = t as Tokens.Paragraph;
+          emit(p.tokens ? inline(p.tokens, pos.depth + 1) : run(p.text.trimEnd()));
+          break;
+        }
+        case 'code': {
+          const content = (t as Tokens.Code).text;
+          emit(run(content), 'MDViewCode');
+          break;
+        }
+        case 'blockquote':
+          if (list) emit('');
+          blocks((t as Tokens.Blockquote).tokens, { depth: pos.depth + 1, indent: pos.indent || 420, styleName: 'MDViewQuote' });
+          break;
+        case 'list': {
+          if (list) emit('');
+          const token = t as Tokens.List;
+          const level = Math.min(8, Math.floor(pos.indent / 420));
+          const n = { id: lists.length + 1, ordered: token.ordered, start: token.start === '' ? 1 : token.start, level };
+          lists.push(n);
+          for (const item of token.items) {
+            visit(pos.depth + 1);
+            blocks(item.tokens, { depth: pos.depth + 1, indent: (level + 1) * 420, list: n, prefix: item.task ? (item.checked ? '☑ ' : '☐ ') : undefined });
+          }
+          break;
+        }
+        case 'table':
+          if (list) emit('');
+          table(t as Tokens.Table, pos.depth + 1);
+          break;
+        case 'hr':
+          emit('', undefined, '<w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="94A3B8"/></w:pBdr>');
+          break;
+        default:
+          hasFallback = true;
+          emit(run(t.raw.trimEnd()));
+      }
+    }
+    if (list) emit('');
+  }
+  blocks(tokens, { depth: 0, indent: 0 });
+  if (!body.length) throw new Error('empty');
+  const zip = new JSZip();
+  zip.file('[Content_Types].xml', `${DECL}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${BASE_TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${BASE_TYPE}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${BASE_TYPE}.numbering+xml"/></Types>`);
+  zip.file('_rels/.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/officeDocument" Target="word/document.xml"/></Relationships>`);
+  zip.file('word/_rels/document.xml.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OFFICE_REL}/numbering" Target="numbering.xml"/></Relationships>`);
+  zip.file('word/styles.xml', styles());
+  zip.file('word/numbering.xml', numbering(lists));
+  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="${WORD}"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  return { bytes: await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }), hasFallback };
+}

@@ -71,6 +71,8 @@ export const analytics = {
     gtag('event', 'hwp_batch_zip_ready', {}),
   hwpxBatchZipReady: () =>
     gtag('event', 'hwpx_batch_zip_ready', {}),
+  docxReady: () =>
+    gtag('event', 'markdown_docx_ready', {}),
 
   pdfExampleComplete: () =>
     gtag('event', 'pdf_example_complete', {}),
