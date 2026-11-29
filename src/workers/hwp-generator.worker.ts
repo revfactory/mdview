@@ -9,6 +9,7 @@ declare const self: DedicatedWorkerGlobalScope;
 interface GenerateMessage {
   type: 'generate';
   markdown: string;
+  requireContent?: boolean;
   options: {
     paperSize: 'A4' | 'Letter' | 'B5';
     orientation: 'portrait' | 'landscape';
@@ -821,7 +822,7 @@ function generateSection(paragraphs: HwpParagraph[], options: GenerateMessage['o
 
 // ---------- Main generation pipeline ----------
 
-async function generateHwpx(markdown: string, options: GenerateMessage['options']): Promise<ArrayBuffer> {
+async function generateHwpx(markdown: string, options: GenerateMessage['options'], requireContent = false): Promise<ArrayBuffer> {
   postProgress(10, '마크다운 변환 중...');
 
   // Convert markdown to HTML
@@ -831,6 +832,9 @@ async function generateHwpx(markdown: string, options: GenerateMessage['options'
 
   // Convert HTML to paragraph structures
   const paragraphs = htmlToHwpParagraphs(html);
+  if (requireContent && !paragraphs.some(p => p.text.trim() || p.isHr || p.isImage || p.isTable)) {
+    throw new Error('변환할 본문을 찾지 못했습니다.');
+  }
 
   postProgress(50, 'HWPX XML 생성 중...');
 
@@ -892,7 +896,7 @@ async function generateHwpx(markdown: string, options: GenerateMessage['options'
 // ---------- Message handler ----------
 
 self.onmessage = async (e: MessageEvent<GenerateMessage>) => {
-  const { type, markdown, options } = e.data;
+  const { type, markdown, options, requireContent } = e.data;
 
   if (type !== 'generate') {
     self.postMessage({ type: 'error', error: `알 수 없는 메시지 타입: ${type}` } as WorkerResponse);
@@ -900,7 +904,7 @@ self.onmessage = async (e: MessageEvent<GenerateMessage>) => {
   }
 
   try {
-    const buffer = await generateHwpx(markdown, options);
+    const buffer = await generateHwpx(markdown, options, requireContent);
     self.postMessage({ type: 'complete', buffer } as WorkerResponse, [buffer]);
   } catch (err) {
     const message = err instanceof Error ? err.message : '알 수 없는 오류가 발생했습니다.';
