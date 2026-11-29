@@ -61,16 +61,45 @@ export async function paginateLegacyDocument(
   });
 }
 
+export interface PaginatedSourceSnapshot {
+  readonly source: string | undefined;
+  readonly pages: readonly Pick<ChunkRecord, 'id' | 'chunkIndex' | 'markdown'>[];
+}
+
+export class PaginatedSourceConflict extends Error {
+  constructor() {
+    super('저장된 페이지가 변경되었습니다.');
+    this.name = 'PaginatedSourceConflict';
+  }
+}
+
+async function readPages(docId: string): Promise<PaginatedSourceSnapshot['pages']> {
+  const rows = await db.chunks.where('docId').equals(docId).sortBy('chunkIndex');
+  return rows.map(({ id, chunkIndex, markdown }) => ({ id, chunkIndex, markdown }));
+}
+
+function sameSourceSnapshot(expected: PaginatedSourceSnapshot, current: PaginatedSourceSnapshot) {
+  return expected.source === current.source && expected.pages.length === current.pages.length &&
+    expected.pages.every((page, index) => {
+      const saved = current.pages[index];
+      return page.id === saved.id && page.chunkIndex === saved.chunkIndex && page.markdown === saved.markdown;
+    });
+}
+
 /** Replace the source and its derived pages together, never resurrecting a deleted document. */
 export async function replacePaginatedSource(
   docId: string,
   source: string,
   pages: { index: number; markdown: string }[],
-): Promise<void> {
-  await db.transaction('rw', db.documents, db.chunks, async () => {
+  expected: PaginatedSourceSnapshot,
+): Promise<PaginatedSourceSnapshot> {
+  return db.transaction('rw', db.documents, db.chunks, async () => {
     const document = await db.documents.get(docId);
     if (!document?.isChunked || document.kind === 'pdf') {
-      throw new Error('페이지 문서를 찾을 수 없습니다.');
+      throw new PaginatedSourceConflict();
+    }
+    if (!sameSourceSnapshot(expected, { source: document.content, pages: await readPages(docId) })) {
+      throw new PaginatedSourceConflict();
     }
     await saveChunks(docId, pages);
     await db.documents.update(docId, {
@@ -78,6 +107,7 @@ export async function replacePaginatedSource(
       chunkCount: pages.length,
       updatedAt: new Date(),
     });
+    return { source, pages: await readPages(docId) };
   });
 }
 
@@ -132,31 +162,31 @@ export async function updateChunk(
   }
 }
 
-/**
- * 전체 청크 마크다운 병합 (내보내기용)
- */
-export async function getAllChunksMarkdown(docId: string): Promise<string> {
-  return db.transaction('r', db.documents, db.chunks, async () => {
-    const chunks = await db.chunks
-      .where('docId')
-      .equals(docId)
-      .sortBy('chunkIndex');
-    const document = await db.documents.get(docId);
-    const source = document?.content;
-    let offset = 0;
-    const matchesSource = typeof source === 'string' && chunks.length > 0 &&
-      chunks.every((chunk, index) => {
-        if (chunk.chunkIndex !== index || !source.startsWith(chunk.markdown, offset)) return false;
-        offset += chunk.markdown.length;
-        return true;
-      }) && offset === source.length;
+export function mergePaginatedSource({ source, pages }: PaginatedSourceSnapshot): string {
+  let offset = 0;
+  const matchesSource = typeof source === 'string' && pages.length > 0 &&
+    pages.every((chunk, index) => {
+      if (chunk.chunkIndex !== index || !source.startsWith(chunk.markdown, offset)) return false;
+      offset += chunk.markdown.length;
+      return true;
+    }) && offset === source.length;
 
-    // Splitter output already contains its original boundary whitespace. Only
-    // omit extra separators when the saved source proves exact continuity.
-    // Independently edited or legacy pages keep their existing join behavior.
-    if (matchesSource) return source;
-    return chunks.map((chunk) => chunk.markdown).join('\n');
+  // Splitter output already contains its original boundary whitespace. Only
+  // omit extra separators when the saved source proves exact continuity.
+  return matchesSource ? source : pages.map((chunk) => chunk.markdown).join('\n');
+}
+
+export function getPaginatedSourceSnapshot(docId: string): Promise<PaginatedSourceSnapshot> {
+  return db.transaction('r', db.documents, db.chunks, async () => {
+    const pages = await readPages(docId);
+    const document = await db.documents.get(docId);
+    return { source: document?.content, pages };
   });
+}
+
+/** 전체 청크 마크다운 병합 (내보내기용) */
+export async function getAllChunksMarkdown(docId: string): Promise<string> {
+  return mergePaginatedSource(await getPaginatedSourceSnapshot(docId));
 }
 
 /**

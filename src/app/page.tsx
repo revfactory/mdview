@@ -45,12 +45,15 @@ import { createSampleDocument } from '@/lib/sample-document';
 import { createImportedDocument } from '@/lib/import-document';
 import { chunkDocument } from '@/lib/chunk-document';
 
-const { enqueueDocumentSave: enqueuePaginatedSource } = createDocumentSaveQueue(async (id, source) => {
-  const { replacePaginatedSource } = await import('@/db/chunks');
-  const pages = chunkDocument(source);
-  await replacePaginatedSource(id, source, pages);
-  return pages.length;
-});
+import { PaginatedSourceConflict, type PaginatedSourceSnapshot } from '@/db/chunks';
+
+const { enqueueDocumentSave: enqueuePaginatedSource, awaitDocumentSaves: awaitPaginatedSource } =
+  createDocumentSaveQueue<number>(async () => { throw new Error('Missing paginated source session'); });
+
+interface PaginatedSourceSession {
+  snapshot: PaginatedSourceSnapshot;
+  conflicted: boolean;
+}
 
 export default function Home() {
   const activeDocumentId = useEditorStore((s) => s.activeDocumentId);
@@ -267,6 +270,12 @@ export default function Home() {
   const [exportDocumentTitle, setExportDocumentTitle] = useState('MDView');
   const [mergedSourceContent, setMergedSourceContent] = useState('');
   const [mergedSourceLoading, setMergedSourceLoading] = useState(false);
+  const [mergedSourceId, setMergedSourceId] = useState<string>();
+  const [mergedSourceLoadFailed, setMergedSourceLoadFailed] = useState(false);
+  const [mergedSourceRetry, setMergedSourceRetry] = useState(0);
+  const paginatedSessions = useRef(new Map<string, PaginatedSourceSession>());
+  const [chunkConflicts, setChunkConflicts] = useState<Record<string, string>>({});
+  const recoverySource = plainSaveConflict ?? (activeDocumentId ? chunkConflicts[activeDocumentId] : undefined);
   const latestSourceEdits = useRef(new Map<string, { source: string; failed: boolean }>());
   const [chunkSaveStatus, setChunkSaveStatus] = useState<Record<string, 'saving' | 'failed'>>({});
   const activeChunkSaveStatus = activeDocumentId ? chunkSaveStatus[activeDocumentId] : undefined;
@@ -285,7 +294,7 @@ export default function Home() {
   }, [isChunked, activeDocumentId, content, viewMode, tiptapEditor, mergedSourceContent]);
 
   const handleOpenExport = useCallback(async () => {
-    if (preparingExportRef.current || !activeDocumentId || sourcePending || plainSaveConflict !== undefined) return;
+    if (preparingExportRef.current || !activeDocumentId || sourcePending || recoverySource !== undefined) return;
     const exportDocumentId = activeDocumentId;
     const title = activeDocument?.title ?? 'MDView';
     preparingExportRef.current = true;
@@ -303,39 +312,70 @@ export default function Home() {
       preparingExportRef.current = false;
       setPreparingExport(false);
     }
-  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending, plainSaveConflict]);
+  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending, recoverySource]);
 
-  // Load merged chunks when switching to source view for chunked docs
-  useEffect(() => {
+  // Load a coherent read snapshot before allowing queued full-source edits.
+  useLayoutEffect(() => {
     if (!isChunked || !activeDocumentId || viewMode !== 'source') return;
     let cancelled = false;
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- The loading flag synchronizes the async IndexedDB chunk read with the current document.
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- Reset the editor before painting a previous active document's source.
     setMergedSourceLoading(true);
+    setMergedSourceLoadFailed(false);
+    for (const id of paginatedSessions.current.keys()) {
+      if (id !== activeDocumentId && !latestSourceEdits.current.has(id)) paginatedSessions.current.delete(id);
+    }
 
-    (async () => {
-      const { getAllChunksMarkdown } = await import('@/db/chunks');
-      const merged = await getAllChunksMarkdown(activeDocumentId);
-      if (!cancelled) {
+    void (async () => {
+      try {
+        // A failed local save retains its draft and original comparison baseline.
+        try { await awaitPaginatedSource(activeDocumentId); } catch { /* read or resume below */ }
+        if (cancelled) return;
         const draft = latestSourceEdits.current.get(activeDocumentId);
-        setMergedSourceContent(draft?.source ?? merged);
-        setMergedSourceLoading(false);
+        const session = paginatedSessions.current.get(activeDocumentId);
+        if (draft && session) {
+          setMergedSourceContent(draft.source);
+        } else {
+          const { getPaginatedSourceSnapshot, mergePaginatedSource } = await import('@/db/chunks');
+          const snapshot = await getPaginatedSourceSnapshot(activeDocumentId);
+          if (cancelled) return;
+          paginatedSessions.current.set(activeDocumentId, { snapshot, conflicted: false });
+          setMergedSourceContent(mergePaginatedSource(snapshot));
+        }
+        setMergedSourceId(activeDocumentId);
+      } catch {
+        if (!cancelled) setMergedSourceLoadFailed(true);
+      } finally {
+        if (!cancelled) setMergedSourceLoading(false);
       }
     })();
 
     return () => { cancelled = true; };
-  }, [isChunked, activeDocumentId, viewMode]);
+  }, [isChunked, activeDocumentId, viewMode, mergedSourceRetry]);
 
   // The editable source is retained on failure; only a committed save updates the page count.
   const handleChunkedSourceChange = useCallback(
     async (markdown: string) => {
       if (!activeDocumentId || useEditorStore.getState().activeDocumentId !== activeDocumentId) return;
+      const session = paginatedSessions.current.get(activeDocumentId);
+      if (!session) return;
       const edit = { source: markdown, failed: false };
       latestSourceEdits.current.set(activeDocumentId, edit);
       setMergedSourceContent(markdown);
       setChunkSaveStatus((previous) => ({ ...previous, [activeDocumentId]: 'saving' }));
       actions.setSaveStatus('saving');
       try {
-        const count = await enqueuePaginatedSource(activeDocumentId, markdown, '');
+        const count = await enqueuePaginatedSource(activeDocumentId, markdown, '', async (id, source) => {
+          if (session.conflicted) throw new PaginatedSourceConflict();
+          const { replacePaginatedSource } = await import('@/db/chunks');
+          const pages = chunkDocument(source);
+          try {
+            session.snapshot = await replacePaginatedSource(id, source, pages, session.snapshot);
+          } catch (error) {
+            if (error instanceof PaginatedSourceConflict) session.conflicted = true;
+            throw error;
+          }
+          return pages.length;
+        });
         if (latestSourceEdits.current.get(activeDocumentId) !== edit) return;
         latestSourceEdits.current.delete(activeDocumentId);
         setChunkSaveStatus((previous) => {
@@ -345,9 +385,12 @@ export default function Home() {
         });
         setSavedPageCount(activeDocumentId, count);
         if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('saved');
-      } catch {
+      } catch (error) {
         if (latestSourceEdits.current.get(activeDocumentId) !== edit) return;
         edit.failed = true;
+        if (error instanceof PaginatedSourceConflict) {
+          setChunkConflicts(previous => ({ ...previous, [activeDocumentId]: edit.source }));
+        }
         setChunkSaveStatus((previous) => ({ ...previous, [activeDocumentId]: 'failed' }));
         if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
       }
@@ -356,7 +399,7 @@ export default function Home() {
   );
 
   const handleForceSave = useCallback(async () => {
-    if (!activeDocumentId || isLoading || !canSave) return;
+    if (!activeDocumentId || isLoading || !canSave || recoverySource !== undefined) return;
     if (!isChunked && (viewMode === 'source' || sourcePending || !tiptapEditor)) { await saveCurrent(); return; }
     if (isChunked && viewMode === 'source') {
       const draft = latestSourceEdits.current.get(activeDocumentId);
@@ -377,7 +420,7 @@ export default function Home() {
     } catch {
       if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
     }
-  }, [activeDocumentId, tiptapEditor, actions, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave, handleChunkedSourceChange]);
+  }, [activeDocumentId, tiptapEditor, actions, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave, handleChunkedSourceChange, recoverySource]);
 
   const handleEditorReady = useCallback((editor: TipTapEditor | null) => {
     setTiptapEditor(editor ?? null);
@@ -520,7 +563,7 @@ export default function Home() {
                 documentId={activeDocumentId}
                 isChunked={isChunked}
                 markdown={isChunked ? mergedSourceContent : content}
-                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || plainSaveConflict !== undefined || (isChunked && viewMode === 'source' && mergedSourceLoading) || preparingExport}
+                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || recoverySource !== undefined || (isChunked && viewMode === 'source' && (mergedSourceLoading || mergedSourceLoadFailed || mergedSourceId !== activeDocumentId)) || preparingExport}
               />
             </div>
 
@@ -538,13 +581,13 @@ export default function Home() {
                       문서 로딩 중...
                     </div>
                   </div>
-                ) : plainSaveConflict !== undefined ? (
+                ) : recoverySource !== undefined ? (
                   <div className="flex h-full min-h-40 flex-col gap-3 p-4">
                     <p role="alert" className="text-sm text-[var(--color-text-secondary)]">저장된 문서가 이 탭에서 열었던 버전과 다릅니다. 기존 저장본은 덮어쓰지 않았습니다. 새로고침하기 전에 편집 원문을 내려받거나 복사해 보관하세요.</p>
                     <button type="button" className="w-fit rounded border border-[var(--color-border)] px-3 py-2 text-sm"
                       onClick={() => {
                         try {
-                          const url = URL.createObjectURL(new Blob([plainSaveConflict], { type: 'text/markdown;charset=utf-8' }));
+                          const url = URL.createObjectURL(new Blob([recoverySource], { type: 'text/markdown;charset=utf-8' }));
                           const link = document.createElement('a');
                           link.href = url;
                           link.download = 'MDView-복구-초안.md';
@@ -559,7 +602,7 @@ export default function Home() {
                           useToastStore.getState().actions.addToast('초안을 내려받지 못했습니다. 아래 원문을 복사해 보관하세요.', 'error');
                         }
                       }}>복구 초안 내려받기 (.md)</button>
-                    <textarea aria-label="저장 충돌 복구 원문" readOnly value={plainSaveConflict}
+                    <textarea aria-label="저장 충돌 복구 원문" readOnly value={recoverySource}
                       className="min-h-24 flex-1 resize-none rounded border border-[var(--color-border)] p-3 font-mono text-sm" />
                   </div>
                 ) : isChunked && viewMode !== 'source' && activeChunkSaveStatus === 'saving' ? (
@@ -613,7 +656,13 @@ export default function Home() {
                         </button>
                       </div>
                     )}
-                    {isChunked && mergedSourceLoading ? (
+                    {isChunked && mergedSourceLoadFailed ? (
+                      <div role="alert" className="flex flex-wrap items-center gap-2 px-4 py-2 text-sm">
+                        <span>저장된 페이지를 불러오지 못했습니다. 기존 문서는 수정하지 않았습니다.</span>
+                        <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
+                          onClick={() => setMergedSourceRetry(retry => retry + 1)}>다시 불러오기</button>
+                      </div>
+                    ) : isChunked && (mergedSourceLoading || mergedSourceId !== activeDocumentId) ? (
                       <div className="flex flex-col items-center justify-center flex-1 gap-3">
                         <div className="w-6 h-6 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
                         <div className="text-sm text-[var(--color-text-muted)]">청크 병합 중...</div>
