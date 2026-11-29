@@ -25,6 +25,7 @@ import { useEditorStore } from '@/stores/editor-store';
 import { useUIStore } from '@/stores/ui-store';
 import { useToastStore } from '@/stores/toast-store';
 import { useEditorManager } from '@/hooks/use-editor';
+import { awaitPageSaves, type PageRecovery, type PaginatedSaveControls } from '@/hooks/use-paginated-chunks';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { SourceEditor } from '@/components/features/editor/source-editor';
 import { htmlToMarkdown as savedHtmlToMarkdown } from '@/lib/markdown';
@@ -37,7 +38,6 @@ import {
   updateDocument,
   deleteDocument,
   duplicateSavedPages,
-  updateContent,
 } from '@/db/documents';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
@@ -276,6 +276,22 @@ export default function Home() {
   const [mergedSourceRetry, setMergedSourceRetry] = useState(0);
   const paginatedSessions = useRef(new Map<string, PaginatedSourceSession>());
   const [chunkConflicts, setChunkConflicts] = useState<Record<string, string>>({});
+  const pageSaveControls = useRef<PaginatedSaveControls | null>(null);
+  const [pageRecoveries, setPageRecoveries] = useState<Record<string, PageRecovery>>({});
+  const pageRecovery = activeDocumentId ? pageRecoveries[activeDocumentId] : undefined;
+  const onPageRecovery = useCallback((id: string, issue: PageRecovery | null) => {
+    setPageRecoveries(previous => {
+      if (issue) return { ...previous, [id]: issue };
+      if (!(id in previous)) return previous;
+      const next = { ...previous };
+      delete next[id];
+      return next;
+    });
+  }, []);
+  const flushLoadedPage = useCallback(async () => {
+    const controls = pageSaveControls.current;
+    return controls ? controls.flushPage() : true;
+  }, []);
   const recoverySource = plainSaveConflict ?? (activeDocumentId ? chunkConflicts[activeDocumentId] : undefined);
   const latestSourceEdits = useRef(new Map<string, { source: string; failed: boolean }>());
   const [chunkSaveStatus, setChunkSaveStatus] = useState<Record<string, 'saving' | 'failed'>>({});
@@ -285,6 +301,8 @@ export default function Home() {
     if (isChunked && viewMode === 'source') {
       setExportContent(mergedSourceContent);
     } else if (isChunked && activeDocumentId) {
+      if (!await flushLoadedPage()) throw new Error('Page was not saved');
+      await awaitPageSaves(activeDocumentId);
       const { getAllChunksMarkdown } = await import('@/db/chunks');
       const merged = await getAllChunksMarkdown(activeDocumentId);
       setExportContent(merged);
@@ -292,10 +310,10 @@ export default function Home() {
       const { htmlToMarkdown } = await import('@/lib/markdown');
       setExportContent(viewMode !== 'source' && tiptapEditor ? htmlToMarkdown(tiptapEditor.getHTML()) : content);
     }
-  }, [isChunked, activeDocumentId, content, viewMode, tiptapEditor, mergedSourceContent]);
+  }, [isChunked, activeDocumentId, content, viewMode, tiptapEditor, mergedSourceContent, flushLoadedPage]);
 
   const handleOpenExport = useCallback(async () => {
-    if (preparingExportRef.current || !activeDocumentId || sourcePending || recoverySource !== undefined) return;
+    if (preparingExportRef.current || !activeDocumentId || sourcePending || pageRecovery || recoverySource !== undefined) return;
     const exportDocumentId = activeDocumentId;
     const title = activeDocument?.title ?? 'MDView';
     preparingExportRef.current = true;
@@ -313,7 +331,7 @@ export default function Home() {
       preparingExportRef.current = false;
       setPreparingExport(false);
     }
-  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending, recoverySource]);
+  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending, recoverySource, pageRecovery]);
 
   // Load a coherent read snapshot before allowing queued full-source edits.
   useLayoutEffect(() => {
@@ -330,6 +348,7 @@ export default function Home() {
       try {
         // A failed local save retains its draft and original comparison baseline.
         try { await awaitPaginatedSource(activeDocumentId); } catch { /* read or resume below */ }
+        try { await awaitPageSaves(activeDocumentId); } catch { /* page recovery is reported independently */ }
         if (cancelled) return;
         const draft = latestSourceEdits.current.get(activeDocumentId);
         const session = paginatedSessions.current.get(activeDocumentId);
@@ -401,27 +420,18 @@ export default function Home() {
 
   const handleForceSave = useCallback(async () => {
     if (!activeDocumentId || isLoading || !canSave || recoverySource !== undefined) return;
-    if (!isChunked && (viewMode === 'source' || sourcePending || !tiptapEditor)) { await saveCurrent(); return; }
-    if (isChunked && viewMode === 'source') {
+    if (pageRecovery) { await pageRecovery.retry?.(); return; }
+    if (isChunked) {
+      if (viewMode !== 'source') { await flushLoadedPage(); return; }
       const draft = latestSourceEdits.current.get(activeDocumentId);
       if (draft?.failed) await handleChunkedSourceChange(draft.source);
       return;
     }
-    if (!tiptapEditor) return;
-    try {
-      const html = tiptapEditor.getHTML();
-      const md = savedHtmlToMarkdown(html);
-      if (!isChunked) {
-        await saveCurrent(md, html);
-        return;
-      }
-      actions.setSaveStatus('saving');
-      await updateContent(activeDocumentId, md, html);
-      if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('saved');
-    } catch {
-      if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
-    }
-  }, [activeDocumentId, tiptapEditor, actions, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave, handleChunkedSourceChange, recoverySource]);
+    if (viewMode === 'source' || sourcePending || !tiptapEditor) { await saveCurrent(); return; }
+    const html = tiptapEditor.getHTML();
+    await saveCurrent(savedHtmlToMarkdown(html), html);
+  }, [activeDocumentId, tiptapEditor, isChunked, saveCurrent, viewMode, sourcePending, isLoading, canSave,
+    handleChunkedSourceChange, recoverySource, pageRecovery, flushLoadedPage]);
 
   const handleEditorReady = useCallback((editor: TipTapEditor | null) => {
     setTiptapEditor(editor ?? null);
@@ -565,12 +575,13 @@ export default function Home() {
               <Toolbar
                 editor={tiptapEditor}
                 onExport={handleOpenExport}
+                flushLoadedPage={flushLoadedPage}
                 onToggleToc={() => useUIStore.getState().actions.toggleToc()}
                 documentTitle={activeDocument?.title}
                 documentId={activeDocumentId}
                 isChunked={isChunked}
                 markdown={isChunked ? mergedSourceContent : content}
-                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || recoverySource !== undefined || (isChunked && viewMode === 'source' && (mergedSourceLoading || mergedSourceLoadFailed || mergedSourceId !== activeDocumentId)) || preparingExport}
+                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || !!pageRecovery || recoverySource !== undefined || (isChunked && viewMode === 'source' && (mergedSourceLoading || mergedSourceLoadFailed || mergedSourceId !== activeDocumentId)) || preparingExport}
               />
             </div>
 
@@ -597,6 +608,33 @@ export default function Home() {
                     <div className="text-sm text-[var(--color-text-muted)]">
                       문서 로딩 중...
                     </div>
+                  </div>
+                ) : pageRecovery ? (
+                  <div className="flex h-full min-h-40 flex-col gap-3 p-4">
+                    <p role="alert" className="text-sm text-[var(--color-text-secondary)]">
+                      {pageRecovery.conflict
+                        ? `${pageRecovery.page}페이지의 저장본이 이 탭에서 열었던 버전과 다릅니다. 다른 탭의 저장본을 덮어쓰지 않았습니다.`
+                        : `${pageRecovery.page}페이지의 편집 내용을 저장하지 못했습니다.`}
+                      {' '}새로고침하기 전에 아래 페이지 초안을 복사하거나 내려받으세요.
+                      {pageRecovery.format === 'html' ? ' 마크다운으로 바꾸지 못해 편집기 원본(HTML)을 표시합니다.' : null}
+                    </p>
+                    <div className="flex flex-wrap gap-2">
+                      <button type="button" className="rounded border px-2 py-1 text-sm"
+                        onClick={() => {
+                          const htmlFallback = pageRecovery.format === 'html';
+                          const url = URL.createObjectURL(new Blob([pageRecovery.content], { type: htmlFallback ? 'text/plain;charset=utf-8' : 'text/markdown;charset=utf-8' }));
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = `MDView-${pageRecovery.page}페이지-복구-초안.${htmlFallback ? 'txt' : 'md'}`;
+                          document.body.appendChild(link);
+                          try { link.click(); }
+                          finally { link.remove(); window.setTimeout(() => URL.revokeObjectURL(url), 1000); }
+                        }}>페이지 초안 내려받기 ({pageRecovery.format === 'html' ? '.txt' : '.md'})</button>
+                      {pageRecovery.retry && <button type="button" className="rounded border px-2 py-1 text-sm"
+                        onClick={() => void pageRecovery.retry?.()}>페이지 다시 저장</button>}
+                    </div>
+                    <textarea aria-label="페이지 저장 복구 원문" readOnly value={pageRecovery.content}
+                      className="min-h-24 flex-1 resize-none rounded border border-[var(--color-border)] p-3 font-mono text-sm" />
                   </div>
                 ) : recoverySource !== undefined ? (
                   <div className="flex h-full min-h-40 flex-col gap-3 p-4">
@@ -644,6 +682,8 @@ export default function Home() {
                     <PaginatedEditor
                       documentId={activeDocumentId}
                       totalChunks={chunkCount}
+                      saveControls={pageSaveControls}
+                      onPageRecovery={onPageRecovery}
                       onEditorReady={handleEditorReady}
                     />
                   ) : (
@@ -700,6 +740,8 @@ export default function Home() {
                     <PaginatedSplitView
                       documentId={activeDocumentId}
                       totalChunks={chunkCount}
+                      saveControls={pageSaveControls}
+                      onPageRecovery={onPageRecovery}
                       onEditorReady={handleEditorReady}
                     />
                   ) : (

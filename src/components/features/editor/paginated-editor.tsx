@@ -4,11 +4,11 @@ import { useCallback } from 'react';
 import { Editor } from '@/components/features/editor/editor';
 import { PageNavigator } from '@/components/features/editor/page-navigator';
 import { DocumentTitle } from '@/components/features/editor/document-title';
-import { usePaginatedChunks } from '@/hooks/use-paginated-chunks';
+import { usePaginatedChunks, type PaginatedSaveCallbacks } from '@/hooks/use-paginated-chunks';
 import { useUIStore } from '@/stores/ui-store';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 
-interface PaginatedEditorProps {
+interface PaginatedEditorProps extends PaginatedSaveCallbacks {
   documentId: string;
   totalChunks: number;
   onEditorReady?: (editor: TipTapEditor | null) => void;
@@ -18,6 +18,8 @@ export function PaginatedEditor({
   documentId,
   totalChunks,
   onEditorReady,
+  saveControls,
+  onPageRecovery,
 }: PaginatedEditorProps) {
   const isMobile = useUIStore((s) => s.isMobile);
   const {
@@ -28,8 +30,9 @@ export function PaginatedEditor({
     editorRef,
     markVisualEdit,
     handlePageChange,
-    handleChange,
-  } = usePaginatedChunks(documentId, totalChunks);
+    loadFailed,
+    retryPageLoad,
+  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery });
 
   const handleEditorReady = useCallback(
     (editor: TipTapEditor | null) => {
@@ -38,6 +41,13 @@ export function PaginatedEditor({
     },
     [editorRef, onEditorReady]
   );
+
+  if (loadFailed) {
+    return <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm">
+      <span>저장된 페이지를 불러오지 못했습니다. 기존 문서는 변경하지 않았습니다.</span>
+      <button type="button" className="rounded border px-2 py-1" onClick={retryPageLoad}>다시 불러오기</button>
+    </div>;
+  }
 
   if (isPageLoading) {
     return (
@@ -59,7 +69,7 @@ export function PaginatedEditor({
           <Editor
             key={`${documentId}-${currentPage}`}
             content={chunkHtml}
-            onChange={handleChange}
+            editable={!pageChanging}
             onVisualEdit={markVisualEdit}
             onEditorReady={handleEditorReady}
           />

@@ -83,6 +83,7 @@ function getActiveBlockLabel(editor: TipTapEditor | null): string {
 export interface ToolbarProps {
   editor?: TipTapEditor | null;
   onExport?: () => void;
+  flushLoadedPage?: () => Promise<boolean>;
   onToggleToc?: () => void;
   documentTitle?: string;
   documentId?: string | null;
@@ -91,7 +92,7 @@ export interface ToolbarProps {
   disabled?: boolean;
 }
 
-export function Toolbar({ editor = null, onExport, onToggleToc, documentTitle, documentId, isChunked, markdown: sourceMarkdown, disabled = false }: ToolbarProps) {
+export function Toolbar({ editor = null, onExport, flushLoadedPage, onToggleToc, documentTitle, documentId, isChunked, markdown: sourceMarkdown, disabled = false }: ToolbarProps) {
   const viewMode = useUIStore((s) => s.viewMode);
   const isMobile = useUIStore((s) => s.isMobile);
   const { setViewMode, toggleSidebar } = useUIStore((s) => s.actions);
@@ -154,7 +155,8 @@ export function Toolbar({ editor = null, onExport, onToggleToc, documentTitle, d
         // Use full source including edits still saving to IndexedDB.
         markdown = sourceMarkdown;
       } else if (isChunked && documentId) {
-        // Merge all chunks for full document export
+        // Merge all chunks only after the visible page has safely saved.
+        if (flushLoadedPage && !await flushLoadedPage()) return;
         const { getAllChunksMarkdown } = await import('@/db/chunks');
         markdown = await getAllChunksMarkdown(documentId);
       } else if (sourceMarkdown !== undefined && (viewMode === 'source' || !editor)) {
@@ -176,7 +178,7 @@ export function Toolbar({ editor = null, onExport, onToggleToc, documentTitle, d
     } catch {
       toast.error('마크다운 내보내기에 실패했습니다. 다시 시도해 주세요.');
     }
-  }, [editor, documentTitle, documentId, isChunked, sourceMarkdown, viewMode, exportDisabled]);
+  }, [editor, documentTitle, documentId, isChunked, sourceMarkdown, viewMode, exportDisabled, flushLoadedPage]);
 
   // Side panels can make the editor narrow even on a desktop-width viewport.
   return (

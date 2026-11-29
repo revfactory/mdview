@@ -2,14 +2,13 @@
 
 import { indentSourceTextarea, shouldIndentSourceKey, SOURCE_KEYBOARD_HELP } from '@/lib/source-indentation';
 
-import React, { useCallback, useRef, useEffect, useState } from 'react';
+import React, { useCallback, useRef, useState } from 'react';
 import { Editor } from '@/components/features/editor/editor';
 import { PageNavigator } from '@/components/features/editor/page-navigator';
-import { usePaginatedChunks } from '@/hooks/use-paginated-chunks';
-import { updateChunk } from '@/db/chunks';
+import { usePaginatedChunks, type PaginatedSaveCallbacks } from '@/hooks/use-paginated-chunks';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 
-interface PaginatedSplitViewProps {
+interface PaginatedSplitViewProps extends PaginatedSaveCallbacks {
   documentId: string;
   totalChunks: number;
   onEditorReady?: (editor: TipTapEditor | null) => void;
@@ -19,9 +18,9 @@ export function PaginatedSplitView({
   documentId,
   totalChunks,
   onEditorReady,
+  saveControls,
+  onPageRecovery,
 }: PaginatedSplitViewProps) {
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const updatingFromSource = useRef(false);
   const [dividerX, setDividerX] = useState(50);
 
   const {
@@ -30,22 +29,14 @@ export function PaginatedSplitView({
     chunkMarkdown,
     isPageLoading,
     pageChanging,
+    previewPending,
     editorRef,
     markVisualEdit,
     handlePageChange,
-    handleChange,
-  } = usePaginatedChunks(documentId, totalChunks);
-
-  // Sync textarea when chunk markdown changes (page switch or WYSIWYG edit)
-  useEffect(() => {
-    if (updatingFromSource.current) {
-      updatingFromSource.current = false;
-      return;
-    }
-    if (textareaRef.current && textareaRef.current.value !== chunkMarkdown) {
-      textareaRef.current.value = chunkMarkdown;
-    }
-  }, [chunkMarkdown]);
+    loadFailed,
+    retryPageLoad,
+    stageSourceEdit,
+  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery });
 
   const handleEditorReady = useCallback(
     (editor: TipTapEditor | null) => {
@@ -55,47 +46,21 @@ export function PaginatedSplitView({
     [editorRef, onEditorReady]
   );
 
-  // WYSIWYG → source sync
-  const handleWysiwygChange = useCallback(
-    (markdown: string, html: string) => {
-      if (textareaRef.current) {
-        textareaRef.current.value = markdown;
-      }
-      handleChange(markdown, html);
-    },
-    [handleChange]
-  );
-
-  // Source → WYSIWYG sync
-  const handleSourceChange = useCallback(
-    async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-      updatingFromSource.current = true;
-      const markdown = e.target.value;
-      const { markdownToHtmlAsync, markdownToHtml } = await import('@/lib/markdown');
-      const html = markdown.length > 50_000
-        ? await markdownToHtmlAsync(markdown)
-        : markdownToHtml(markdown);
-      handleChange(markdown, html);
-    },
-    [handleChange]
-  );
-
   // Tab key handling in source textarea
   const tabEscapeRef = useRef(false);
   const keyboardHintId = React.useId();
 
   const handleKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-      if (shouldIndentSourceKey(e, tabEscapeRef)) {
+      if (!e.currentTarget.readOnly && shouldIndentSourceKey(e, tabEscapeRef)) {
         e.preventDefault();
         const textarea = e.currentTarget;
         if (!indentSourceTextarea(textarea, e.shiftKey)) return;
 
-        const syntheticEvent = { target: textarea } as React.ChangeEvent<HTMLTextAreaElement>;
-        handleSourceChange(syntheticEvent);
+        stageSourceEdit(textarea.value);
       }
     },
-    [handleSourceChange]
+    [stageSourceEdit]
   );
 
   // Draggable divider
@@ -121,6 +86,13 @@ export function PaginatedSplitView({
     document.addEventListener('mousemove', onMouseMove);
     document.addEventListener('mouseup', onMouseUp);
   }, []);
+
+  if (loadFailed) {
+    return <div role="alert" className="flex flex-wrap items-center gap-2 p-4 text-sm">
+      <span>저장된 페이지를 불러오지 못했습니다. 기존 문서는 변경하지 않았습니다.</span>
+      <button type="button" className="rounded border px-2 py-1" onClick={retryPageLoad}>다시 불러오기</button>
+    </div>;
+  }
 
   if (isPageLoading) {
     return (
@@ -148,7 +120,7 @@ export function PaginatedSplitView({
             <Editor
               key={`split-${documentId}-${currentPage}`}
               content={chunkHtml}
-              onChange={handleWysiwygChange}
+              editable={!pageChanging && previewPending !== 'visual'}
               onVisualEdit={markVisualEdit}
               onEditorReady={handleEditorReady}
             />
@@ -182,9 +154,9 @@ export function PaginatedSplitView({
             {SOURCE_KEYBOARD_HELP}
           </p>
           <textarea
-            ref={textareaRef}
-            defaultValue={chunkMarkdown}
-            onChange={handleSourceChange}
+            value={chunkMarkdown}
+            readOnly={pageChanging || previewPending === 'source'}
+            onChange={(event) => stageSourceEdit(event.currentTarget.value)}
             onKeyDown={handleKeyDown}
             onBlur={() => { tabEscapeRef.current = false; }}
             aria-label="마크다운 소스"

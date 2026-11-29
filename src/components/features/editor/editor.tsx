@@ -129,6 +129,7 @@ export function Editor({ content, onChange, onVisualEdit, editable = true, onEdi
 
       // Debounce the expensive htmlToMarkdown conversion (300ms) via Worker
       if (markdownTimerRef.current) clearTimeout(markdownTimerRef.current);
+      if (!onChangeRef.current) return;
       markdownTimerRef.current = setTimeout(() => {
         markdownTimerRef.current = null;
         if (revision !== editRevision.current) return;
