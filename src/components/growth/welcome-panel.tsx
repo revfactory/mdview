@@ -27,6 +27,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown }: WelcomePanelProps) {
         <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>
       </div>
+      <Link href="/tools/hwp-batch" className="mt-4 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">한글 파일 여러 개 일괄 변환</Link>
       <button className="mt-4 w-fit cursor-pointer text-sm text-[var(--color-accent)] underline underline-offset-4" onClick={() => onStart('sample')}>파일 없이 샘플 문서로 체험하기</button>
       <PasteMarkdownForm onCreate={onPasteMarkdown} />
       <div className="mt-7 rounded-xl border border-[var(--color-border)] bg-[var(--color-surface)] p-4 text-xs leading-6 text-[var(--color-text-secondary)]">문서는 현재 브라우저에 자동저장됩니다. 브라우저 데이터 삭제나 다른 기기·주소로 이동하기 전에 파일로 내보내세요. 복잡한 표와 서식은 변환 후 확인이 필요합니다.</div>

@@ -1,0 +1,40 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { HwpBatchConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '한글 HWP·HWPX 여러 파일을 마크다운으로 일괄 변환 | MDView';
+const description = '설치나 회원가입 없이 브라우저에서 한글 HWP·HWPX 파일을 최대 10개까지 변환하고 .md 파일을 ZIP으로 받으세요.';
+const url = 'https://www.mdview.kr/tools/hwp-batch';
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function HwpBatchPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#batch-content">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/guides/hwp-to-markdown" className="guide-editor-link">한 파일만 편집하기 ↗</Link>
+        </nav>
+      </header>
+      <main id="batch-content" className="guide-container guide-main">
+        <section className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치 없는 한글 문서 일괄 변환</p>
+          <h1>HWP·HWPX 여러 파일을 마크다운으로 변환</h1>
+          <p className="guide-lead">한글 문서를 여러 개 고르면 성공한 결과를 .md 파일로 묶어 ZIP으로 받을 수 있습니다. 파일은 내 브라우저에서 처리하며, MDView 문서 목록에도 추가하지 않습니다.</p>
+        </section>
+        <HwpBatchConverter />
+        <section className="guide-section mt-9">
+          <h2>변환 후 확인할 점</h2>
+          <p>본문과 표를 옮기는 용도입니다. 속도와 메모리 사용량을 위해 그림은 제외하며, 복잡한 표와 원본 페이지 배치는 달라질 수 있습니다. 검토 전에는 원본을 지우지 마세요.</p>
+          <p>일부 파일이 실패해도 성공한 파일은 받을 수 있습니다. 암호가 있거나 큰 문서, 그림을 함께 확인하려는 문서는 <Link href="/guides/hwp-to-markdown" className="guide-editor-link">개별 변환 안내</Link>를 참고하세요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}

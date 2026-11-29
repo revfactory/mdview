@@ -67,6 +67,9 @@ export const analytics = {
   convertPdf: (source?: EntrySource) =>
     trackFileAction('convert', 'pdf', source),
 
+  hwpBatchZipReady: () =>
+    gtag('event', 'hwp_batch_zip_ready', {}),
+
   pdfExampleComplete: () =>
     gtag('event', 'pdf_example_complete', {}),
 

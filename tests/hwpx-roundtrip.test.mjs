@@ -192,3 +192,19 @@ test('only direct HWPX outline properties become headings and literal terminal h
   zip.file('Contents/header.xml', 'x'.repeat(2 * 1024 * 1024 + 10));
   assert.deepEqual((await parseFixture()).split('\n'), values);
 });
+
+test('batch HWPX keeps ordinary Korean sections and tables without images', async () => {
+  const original = await generate(`# 회의록\n\n| 작업 | 담당 |\n| --- | --- |\n| 검토 | 작성자 |\n\n![예제 그림](${imageData})\n\n마지막 문장`);
+  const { content } = await runWorker('hwp-parser', { type: 'parse', file: original, batchTextOnly: true });
+  for (const text of ['회의록', '| 작업 | 담당 |', '| 검토 | 작성자 |', '마지막 문장']) assert.ok(content.includes(text));
+  assert.doesNotMatch(content, /data:image/);
+});
+
+test('only batch parsing enforces its section count limit before converting', async () => {
+  const zip = await JSZip.loadAsync(await generate('# 기본 문서\n\n본문'));
+  const section = await zip.file('Contents/section0.xml').async('text');
+  for (let i = 1; i <= 128; i++) zip.file(`Contents/section${i}.xml`, section);
+  const file = await zip.generateAsync({ type: 'arraybuffer' });
+  await assert.rejects(runWorker('hwp-parser', { type: 'parse', file, batchTextOnly: true }), /일괄 변환에서 처리할 수 있는 문서 크기/);
+  assert.match(await parse(file), /기본 문서/);
+});

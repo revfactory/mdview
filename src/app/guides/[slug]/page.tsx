@@ -49,7 +49,7 @@ export default async function GuidePage({ params }: GuidePageProps) {
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, '\\u003c') }} />
       <nav aria-label="현재 위치" className="guide-breadcrumb"><Link href="/guides">사용 가이드</Link><span aria-hidden="true">/</span><span>{guide.title}</span></nav>
       <article>
-        <header className="guide-hero guide-article-hero"><p className="guide-eyebrow">{guide.eyebrow}</p><h1>{guide.title}</h1><p className="guide-lead">{guide.summary}</p><p className="guide-outcome">{guide.outcome}</p><div className="guide-actions">{entryLinks}{guide.previewSectionId && <a className="guide-button guide-button-secondary" href={`#${guide.previewSectionId}`}>변환 예시 보기</a>}</div></header>
+        <header className="guide-hero guide-article-hero"><p className="guide-eyebrow">{guide.eyebrow}</p><h1>{guide.title}</h1><p className="guide-lead">{guide.summary}</p><p className="guide-outcome">{guide.outcome}</p><div className="guide-actions">{entryLinks}{slug === 'hwp-to-markdown' && <Link className="guide-button guide-button-secondary" href="/tools/hwp-batch">여러 파일 일괄 변환<span aria-hidden="true">↗</span></Link>}{guide.previewSectionId && <a className="guide-button guide-button-secondary" href={`#${guide.previewSectionId}`}>변환 예시 보기</a>}</div></header>
         <div className="guide-article-layout">
           <nav className="guide-toc" aria-label="이 가이드의 목차"><p>이 가이드에서</p><a href="#steps">작업 순서</a>{guide.sections.map((section, index) => <a key={section.title} href={`#${section.id ?? `section-${index}`}`}>{section.title}</a>)}<a href="#questions">자주 묻는 질문</a></nav>
           <div className="guide-body">

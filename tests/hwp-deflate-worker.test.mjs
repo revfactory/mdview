@@ -46,7 +46,7 @@ function fixture(compress, damaged = false) {
   return Uint8Array.from(CFB.write(container, { type: 'buffer' })).buffer;
 }
 
-async function parse(file) {
+async function parse(file, batchTextOnly = false) {
   const messages = [];
   const self = { postMessage: message => messages.push(message) };
   // Preserve the real package's ESM surface; CommonJS interop must not synthesize a default.
@@ -54,7 +54,7 @@ async function parse(file) {
   script.runInNewContext({ exports: {}, self, Uint8Array, ArrayBuffer, btoa, Error,
     require: name => name === 'pako' ? browserPako : requireWithEmbeddedRaster(require, name),
   });
-  await self.onmessage({ data: { type: 'parse', file } });
+  await self.onmessage({ data: { type: 'parse', file, batchTextOnly } });
   return messages.filter(message => message.type !== 'progress');
 }
 
@@ -75,3 +75,12 @@ test('a broken compressed body reports an error rather than a completed document
   assert.equal(result?.type, 'error');
   assert.match(result.error, /텍스트를 추출할 수 없습니다/);
 });
+
+for (const [name, compress] of [['raw deflate', deflateRawSync], ['zlib', deflateSync]]) {
+  test(`batch HWP worker keeps Korean text and deliberately omits embedded images from ${name}`, async () => {
+    const [result] = await parse(fixture(compress), true);
+    assert.equal(result?.type, 'complete', JSON.stringify(result));
+    assert.match(result.content, /합성 레거시 한글 문서/);
+    assert.doesNotMatch(result.content, /data:image/);
+  });
+}

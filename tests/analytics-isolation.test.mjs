@@ -153,3 +153,10 @@ test('HWP/HWPX and Markdown import completion retain the existing event and reje
     ['event', 'import', { event_category: 'file', event_label: 'markdown' }],
   ]);
 });
+
+test('ready HWP batch ZIP is a separate fixed aggregate event, without file data or download claims', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.hwpBatchZipReady('ignored private filename');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'hwp_batch_zip_ready', {}]]);
+});

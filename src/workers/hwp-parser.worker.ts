@@ -1,7 +1,7 @@
 /// <reference lib="webworker" />
 
 import * as CFB from 'cfb';
-import { inflate, inflateRaw } from 'pako';
+import { Inflate, inflate, inflateRaw } from 'pako';
 import { isSmallEmbeddedRaster } from '../lib/embedded-raster';
 
 declare const self: DedicatedWorkerGlobalScope;
@@ -9,6 +9,7 @@ declare const self: DedicatedWorkerGlobalScope;
 interface ParseMessage {
   type: 'parse';
   file: ArrayBuffer;
+  batchTextOnly?: boolean;
   options?: {
     preserveStyles: boolean;
     convertTables: boolean;
@@ -832,12 +833,40 @@ function docTreeToMarkdown(nodes: DocNode[]): string {
   return lines.join('\n').trim();
 }
 
+const BATCH_EXPANSION_LIMIT = 20 * 1024 * 1024;
+const BATCH_SECTION_LIMIT = 128;
+const BATCH_ZIP_ENTRY_LIMIT = 2048;
+const BATCH_MARKDOWN_LIMIT = 4 * 1024 * 1024;
+
+class BatchDocumentLimit extends Error {
+  constructor() { super('일괄 변환에서 처리할 수 있는 문서 크기를 넘었습니다.'); }
+}
+
+function boundedInflate(raw: Uint8Array, limit: number, rawFormat: boolean): Uint8Array {
+  const inflator = new Inflate({ raw: rawFormat, chunkSize: 64 * 1024 });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  inflator.onData = (chunk) => {
+    size += chunk.byteLength;
+    if (size > limit) throw new BatchDocumentLimit();
+    chunks.push(chunk);
+  };
+  if (!inflator.push(raw, true) || inflator.err || !inflator.ended) throw new Error('본문 압축을 풀지 못했습니다.');
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
+
 // =============================================
 // HWP Binary Parser (main entry)
 // =============================================
 
 function parseHwpBinary(
-  buffer: ArrayBuffer
+  buffer: ArrayBuffer, batchTextOnly = false
 ): { content: string; warnings: string[] } {
   const warnings: string[] = [];
 
@@ -866,7 +895,7 @@ function parseHwpBinary(
   postProgress(20, '이미지 데이터 추출 중...');
 
   // Extract images from BinData/ entries
-  const imageMap = extractBinDataImages(cfb, isCompressed, warnings);
+  const imageMap = batchTextOnly ? new Map<string, string>() : extractBinDataImages(cfb, isCompressed, warnings);
   if (imageMap.size > 0) {
     postProgress(25, `이미지 ${imageMap.size}개 추출 완료`);
   }
@@ -885,9 +914,12 @@ function parseHwpBinary(
     throw new Error('HWP 파일에서 본문 섹션을 찾을 수 없습니다.');
   }
 
+  if (batchTextOnly && sectionPaths.length > BATCH_SECTION_LIMIT) throw new BatchDocumentLimit();
   sectionPaths.sort();
 
   const allMarkdown: string[] = [];
+  let expandedRemaining = BATCH_EXPANSION_LIMIT;
+  let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
   for (let si = 0; si < sectionPaths.length; si++) {
     const sectionEntry = CFB.find(cfb, sectionPaths[si]);
@@ -901,11 +933,13 @@ function parseHwpBinary(
 
     if (isCompressed) {
       try {
-        sectionData = inflate(raw);
-      } catch {
+        sectionData = batchTextOnly ? boundedInflate(raw, expandedRemaining, false) : inflate(raw);
+      } catch (error) {
+        if (error instanceof BatchDocumentLimit) throw error;
         try {
-          sectionData = inflateRaw(raw);
-        } catch {
+          sectionData = batchTextOnly ? boundedInflate(raw, expandedRemaining, true) : inflateRaw(raw);
+        } catch (error) {
+          if (batchTextOnly) throw error;
           warnings.push(`섹션 ${si} 압축 해제 실패, 원본 데이터 사용`);
           sectionData = raw;
         }
@@ -914,6 +948,10 @@ function parseHwpBinary(
       sectionData = raw;
     }
 
+    if (batchTextOnly) {
+      expandedRemaining -= sectionData.byteLength;
+      if (expandedRemaining < 0) throw new BatchDocumentLimit();
+    }
     postProgress(percent + 10, '레코드 파싱 중...');
 
     const records = parseRecords(sectionData);
@@ -921,6 +959,7 @@ function parseHwpBinary(
     const markdown = docTreeToMarkdown(docTree);
 
     if (markdown) {
+      if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
       allMarkdown.push(markdown);
     }
   }
@@ -1089,6 +1128,32 @@ function readBoundedOutlineHeader(file: unknown): Promise<string | undefined> {
   });
 }
 
+function readBatchZipText(file: unknown, budget: { remaining: number }): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const source = file as { internalStream: (type: 'uint8array') => ZipTextStream };
+    const stream = source.internalStream('uint8array');
+    const decoder = new TextDecoder();
+    const parts: string[] = [];
+    let finished = false;
+    stream.on('data', (bytes) => {
+      if (finished) return;
+      budget.remaining -= bytes.byteLength;
+      if (budget.remaining < 0) {
+        finished = true;
+        parts.length = 0;
+        stream.pause();
+        reject(new BatchDocumentLimit());
+        return;
+      }
+      parts.push(decoder.decode(bytes, { stream: true }));
+    }).on('error', () => {
+      if (!finished) reject(new Error('본문 압축을 풀지 못했습니다.'));
+    }).on('end', () => {
+      if (!finished) resolve(parts.join('') + decoder.decode());
+    }).resume();
+  });
+}
+
 function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, number>): number {
   if (!levels.size || attributes.length > MAX_TAG_LENGTH) return 0;
   const ref = attrs(attributes)?.get('paraPrIDRef') ?? '';
@@ -1096,13 +1161,16 @@ function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, n
 }
 
 async function parseHwpx(
-  buffer: ArrayBuffer
+  buffer: ArrayBuffer, batchTextOnly = false
 ): Promise<{ content: string; warnings: string[] }> {
   const warnings: string[] = [];
   const { default: JSZip } = await import('jszip');
 
   postProgress(10, 'HWPX 파일 압축 해제 중...');
   const zip = await JSZip.loadAsync(buffer);
+  if (batchTextOnly && Object.keys(zip.files).length > BATCH_ZIP_ENTRY_LIMIT) throw new BatchDocumentLimit();
+  const budget = { remaining: BATCH_EXPANSION_LIMIT };
+  let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
   postProgress(20, 'HWPX 이미지 추출 중...');
 
@@ -1113,7 +1181,7 @@ async function parseHwpx(
   const cellImageUrls = new Set<string>();
   const binDataFiles: string[] = [];
   zip.forEach((relativePath) => {
-    if (/BinData\//i.test(relativePath) && !/\/$/.test(relativePath)) {
+    if (!batchTextOnly && /BinData\//i.test(relativePath) && !/\/$/.test(relativePath)) {
       binDataFiles.push(relativePath);
     }
   });
@@ -1187,7 +1255,7 @@ async function parseHwpx(
   if (sectionFiles.length === 0) {
     const allXml = zip.file(/\.xml$/i);
     for (const f of allXml) {
-      const content = await f.async('text');
+      const content = batchTextOnly ? await readBatchZipText(f, budget) : await f.async('text');
       if (content.includes('<hp:t>') || content.includes('<hp:p>')) {
         sectionFiles.push(f.name);
       }
@@ -1198,6 +1266,7 @@ async function parseHwpx(
     throw new Error('HWPX 파일에서 본문 섹션을 찾을 수 없습니다.');
   }
 
+  if (batchTextOnly && sectionFiles.length > BATCH_SECTION_LIMIT) throw new BatchDocumentLimit();
   sectionFiles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   postProgress(60, '텍스트 변환 중...');
 
@@ -1208,9 +1277,12 @@ async function parseHwpx(
   for (const sectionPath of sectionFiles) {
     const file = zip.file(sectionPath);
     if (!file) continue;
-    const xmlContent = await file.async('text');
+    const xmlContent = batchTextOnly ? await readBatchZipText(file, budget) : await file.async('text');
     const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels);
-    if (markdown) allMarkdown.push(markdown);
+    if (markdown) {
+      if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
+      allMarkdown.push(markdown);
+    }
   }
 
   postProgress(100, '변환 완료');
@@ -1570,7 +1642,7 @@ function extractHwpxText(xml: string): string {
 // =============================================
 
 self.onmessage = async (e: MessageEvent<ParseMessage>) => {
-  const { type, file } = e.data;
+  const { type, file, batchTextOnly } = e.data;
 
   if (type !== 'parse') {
     postError(`알 수 없는 메시지 타입: ${type}`);
@@ -1589,9 +1661,9 @@ self.onmessage = async (e: MessageEvent<ParseMessage>) => {
     let result: { content: string; warnings: string[] };
 
     if (isZip) {
-      result = await parseHwpx(file);
+      result = await parseHwpx(file, batchTextOnly === true);
     } else if (isOle) {
-      result = parseHwpBinary(file);
+      result = parseHwpBinary(file, batchTextOnly === true);
     } else {
       throw new Error(
         '지원하지 않는 파일 형식입니다. HWP 또는 HWPX 파일을 선택해주세요.'
