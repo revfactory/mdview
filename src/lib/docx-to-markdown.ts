@@ -1,0 +1,188 @@
+import { DOCX_MAX_BYTES, readDocxParts } from './docx-package';
+
+const typeNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const relNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const wordNs = new Set([
+  'http://schemas.openxmlformats.org/wordprocessingml/2006/main',
+  'http://purl.oclc.org/ooxml/wordprocessingml/main',
+]);
+const officeTypes = new Set([
+  'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument',
+  'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument',
+]);
+const mainType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+const maxOutput = 1024 * 1024;
+
+type Omitted = 'format' | 'objects' | 'table' | 'revision';
+export type DocxMarkdownResult = { markdown: string; omitted: Omitted[] };
+
+function badDocument(): never {
+  throw new Error('Invalid or unsupported Word document');
+}
+
+function parse(xml: string): Element {
+  // Bound markup count before building a DOM; no external declarations are
+  // accepted by readDocxParts. The parsed DOM is never mounted.
+  let markup = 0;
+  for (let i = xml.indexOf('<'); i !== -1; i = xml.indexOf('<', i + 1)) {
+    if (++markup > 40000) badDocument();
+  }
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.doctype || doc.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror').length) badDocument();
+  return doc.documentElement;
+}
+
+function cleanText(value: string) {
+  return value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/[\u0000-\u0020]+/g, ' ')
+    .replace(/[\\`*_{}\[\]()#+!|~]/g, '\\$&')
+    .replace(/^(\s*\d{1,9})([.])(?=\s)/, '$1\\$2')
+    .replace(/^(\s*)-(?=\s|---)/, '$1\\-')
+    .replace(/^\s*(?:-\s*){3,}$/, v => v.replace(/-/g, '\\-'))
+    .replace(/^\s*=+\s*$/, v => v.replace(/=/g, '\\='));
+}
+
+export async function convertDocxFile(file: File, signal?: AbortSignal): Promise<DocxMarkdownResult> {
+  if (!/\.docx$/i.test(file.name)) throw new Error('DOCX_TYPE');
+  if (file.size > DOCX_MAX_BYTES) throw new Error('DOCX_SIZE');
+  const buffer = await file.arrayBuffer();
+  signal?.throwIfAborted();
+  return docxToMarkdown(buffer, signal);
+}
+
+export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal): Promise<DocxMarkdownResult> {
+  const { contentTypesXml, relationshipsXml, documentXml } = await readDocxParts(buffer, signal);
+  signal?.throwIfAborted();
+  const types = parse(contentTypesXml);
+  const rels = parse(relationshipsXml);
+  const doc = parse(documentXml);
+  if (types.namespaceURI !== typeNs || types.localName !== 'Types' ||
+      rels.namespaceURI !== relNs || rels.localName !== 'Relationships' ||
+      !doc.namespaceURI || !wordNs.has(doc.namespaceURI) || doc.localName !== 'document') badDocument();
+  const overrides = [...types.children].filter(e => e.namespaceURI === typeNs && e.localName === 'Override' &&
+    e.getAttribute('PartName')?.toLowerCase() === '/word/document.xml');
+  if (overrides.length !== 1 || overrides[0].getAttribute('PartName') !== '/word/document.xml' ||
+    overrides[0].getAttribute('ContentType') !== mainType) badDocument();
+  const main = [...rels.children].filter(e => e.namespaceURI === relNs && e.localName === 'Relationship' &&
+    officeTypes.has(e.getAttribute('Type') ?? ''));
+  if (main.length !== 1 || !['', 'Internal'].includes(main[0].getAttribute('TargetMode') ?? '') ||
+    !['/word/document.xml', 'word/document.xml'].includes(main[0].getAttribute('Target') ?? '')) badDocument();
+
+  const ns = doc.namespaceURI;
+  const tag = (e: Element | null, name: string) => !!e && e.namespaceURI === ns && e.localName === name;
+  const child = (e: Element | undefined, name: string) => e && [...e.children].find(c => tag(c, name));
+  const all = (e: Element, name: string) => [...e.children].filter(c => tag(c, name));
+  const on = (e: Element | undefined) => !!e && !['false', '0', 'off'].includes(e.getAttributeNS(ns, 'val') ?? '');
+  const bodies = all(doc, 'body');
+  if (bodies.length !== 1) badDocument();
+  const omit = new Set<Omitted>();
+  const blocks: string[] = [];
+  let added = 0;
+  let field = 0;
+  let visible = false;
+
+  const objects = new Set(['drawing', 'pict', 'object', 'altChunk', 'footnoteReference', 'endnoteReference', 'commentReference', 'txbxContent']);
+  const revisions = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'delText', 'pPrChange', 'rPrChange']);
+  function mark(e: Element) {
+    if (revisions.has(e.localName)) omit.add('revision');
+    else if (objects.has(e.localName)) omit.add('objects');
+    else omit.add('format');
+  }
+  function run(r: Element, inlineBreak: string) {
+    const prop = child(r, 'rPr');
+    if (on(child(prop, 'vanish')) || on(child(prop, 'webHidden'))) {
+      omit.add('format');
+      return '';
+    }
+    const bold = on(child(prop, 'b')), italic = on(child(prop, 'i'));
+    let text = '';
+    for (const token of r.children) {
+      if (tag(token, 'rPr')) continue;
+      if (tag(token, 'fldChar')) {
+        omit.add('format');
+        const type = token.getAttributeNS(ns, 'fldCharType');
+        if (type === 'begin') field++;
+        if (type === 'end') field = Math.max(0, field - 1);
+        continue;
+      }
+      if (field) continue;
+      if (tag(token, 't') && !token.children.length) text += cleanText(token.textContent ?? '');
+      else if (tag(token, 'tab')) text += ' ';
+      else if (tag(token, 'br') || tag(token, 'cr')) text += inlineBreak;
+      else mark(token);
+    }
+    if (!text.trim()) return text;
+    visible = true;
+    // Leave whitespace outside delimiters and do not span hard line breaks.
+    const w = bold && italic ? '***' : bold ? '**' : italic ? '*' : '';
+    return w ? text.split(inlineBreak).map(line => line.replace(/^(\s*)(\S(?:.*\S)?)(\s*)$/, '$1' + w + '$2' + w + '$3')).join(inlineBreak) : text;
+  }
+  function paragraph(p: Element, inlineBreak = '  \n') {
+    const prop = child(p, 'pPr');
+    let text = '';
+    for (const token of p.children) {
+      if (tag(token, 'pPr') || tag(token, 'bookmarkStart') || tag(token, 'bookmarkEnd') ||
+        tag(token, 'proofErr')) continue;
+      if (tag(token, 'r')) text += run(token, inlineBreak);
+      else if (tag(token, 'hyperlink')) {
+        omit.add('format'); // Keep the label; never read the destination.
+        for (const r of all(token, 'r')) text += run(r, inlineBreak);
+      } else mark(token);
+    }
+    const value = text.trim();
+    if (!value) return '';
+    const style = child(prop, 'pStyle')?.getAttributeNS(ns, 'val') ?? '';
+    const named = /^Heading([1-6])$/i.exec(style)?.[1];
+    const explicit = child(prop, 'outlineLvl')?.getAttributeNS(ns, 'val') ?? '';
+    const depth = named ? Number(named) : /^[0-5]$/.test(explicit) ? Number(explicit) + 1 : 0;
+    if (child(prop, 'numPr')) omit.add('format'); // Never invent bullets or numbering.
+    return depth && inlineBreak !== ' ' ? '#'.repeat(depth) + ' ' + value : value;
+  }
+  function table(t: Element) {
+    const rows = all(t, 'tr');
+    let rectangular = rows.length > 1 && on(child(child(rows[0], 'trPr'), 'tblHeader')) &&
+      rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    let width = 0;
+    const values: string[][] = [];
+    for (const [i, row] of rows.entries()) {
+      const cells = all(row, 'tc');
+      const props = child(row, 'trPr');
+      if (!i) width = cells.length;
+      if (!width || width > 40 || width !== cells.length || child(props, 'gridBefore') || child(props, 'gridAfter') ||
+        [...row.children].some(c => !tag(c, 'tc') && !tag(c, 'trPr'))) rectangular = false;
+      values.push(cells.map(cell => {
+        const p = child(cell, 'tcPr'), paragraphs = all(cell, 'p');
+        if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') || paragraphs.length !== 1 ||
+          [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
+        return [...cell.children].map(e => {
+          if (tag(e, 'p')) return paragraph(e, ' ');
+          if (!tag(e, 'tcPr')) mark(e);
+          return '';
+        }).filter(Boolean).join(' ');
+      }));
+    }
+    if ([...t.children].some(e => !tag(e, 'tblPr') && !tag(e, 'tblGrid') && !tag(e, 'tr'))) rectangular = false;
+    if (!rectangular || !values[0]?.some(Boolean)) {
+      omit.add('table');
+      return values.flat().filter(Boolean).join('\n\n');
+    }
+    const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
+    return [line(values[0]), line(values[0].map(() => '---')), ...values.slice(1).map(line)].join('\n');
+  }
+  function add(line: string) {
+    if (!line) return;
+    added += line.length + 2;
+    if (added > maxOutput) throw new Error('DOCX_SIZE');
+    blocks.push(line);
+  }
+  for (const e of bodies[0].children) {
+    if (tag(e, 'p')) add(paragraph(e));
+    else if (tag(e, 'tbl')) add(table(e));
+    else if (!tag(e, 'sectPr')) mark(e);
+  }
+  if (!visible || !blocks.length) throw new Error('DOCX_EMPTY');
+  return { markdown: blocks.join('\n\n') + '\n', omitted: [...omit] };
+}

@@ -40,6 +40,9 @@ const reverseBatch = load('../src/app/tools/markdown-to-hwpx-batch/page.tsx', {
 const docx = load('../src/app/tools/markdown-to-docx/page.tsx', {
   ...guideImports, './converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const docxImport = load('../src/app/tools/docx-to-markdown/page.tsx', {
+  ...guideImports, './converter': { DocxImportConverter: 'section' }, '../../guides/guides.css': {},
+});
 const quickPdf = load('../src/app/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -62,6 +65,7 @@ const pages = [
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
+  { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),
