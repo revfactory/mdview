@@ -1,12 +1,12 @@
 'use client';
 
 import { useState, useEffect, useCallback, useRef, useLayoutEffect } from 'react';
-import { getDocument } from '@/db/documents';
+import { getDocument, PlainContentConflict } from '@/db/documents';
 import { getChunkCount, paginateLegacyDocument } from '@/db/chunks';
 import { chunkDocument } from '@/lib/chunk-document';
 import { useEditorStore } from '@/stores/editor-store';
 import { awaitDocumentSaves } from '@/lib/document-save-queue';
-import { useAutosave } from '@/hooks/use-autosave';
+import { useAutosave, type PlainSaveSession } from '@/hooks/use-autosave';
 import { markdownToHtml, markdownToHtmlAsync } from '@/lib/markdown';
 import type { DocumentKind } from '@/types';
 
@@ -28,13 +28,24 @@ export function useEditorManager(documentId: string | null) {
   const sourceRevision = useRef(0);
   const currentDocument = useRef(documentId);
   const loadedDocumentId = useRef(documentId);
+  const plainSession = useRef<PlainSaveSession | null>(null);
+  const plainDrafts = useRef(new Map<string, string>());
+  const [plainConflicts, setPlainConflicts] = useState<Map<string, string>>(new Map());
+  const rememberPlainConflict = useCallback((id: string, draft: string) => {
+    plainDrafts.current.set(id, draft);
+    setPlainConflicts(new Map(plainDrafts.current));
+  }, []);
+  const plainSaveConflict = documentId ? plainConflicts.get(documentId) : undefined;
   useLayoutEffect(() => {
-    if (currentDocument.current !== documentId) loadedDocumentId.current = null;
+    if (currentDocument.current !== documentId) {
+      loadedDocumentId.current = null;
+      plainSession.current = null;
+    }
     currentDocument.current = documentId;
     sourceRevision.current++;
     return () => { sourceRevision.current++; };
   }, [documentId]);
-  const save = useAutosave(documentId);
+  const save = useAutosave(documentId, rememberPlainConflict);
   const prevDocId = useRef<string | null>(null);
 
   // Load document when ID changes
@@ -64,13 +75,26 @@ export function useEditorManager(documentId: string | null) {
         try {
           await awaitDocumentSaves(documentId);
         } catch (error) {
-          console.error('Previous save failed; loading last stored document:', error);
-          if (!cancelled) {
+          if (!(error instanceof PlainContentConflict)) console.error('Previous save failed; loading last stored document:', error);
+          if (!cancelled && !(error instanceof PlainContentConflict)) {
             const { useToastStore } = await import('@/stores/toast-store');
             useToastStore.getState().actions.addToast('이전 변경을 저장하지 못했습니다. 마지막 저장된 문서를 불러옵니다.', 'error');
           }
         }
         if (cancelled) return;
+        if (plainDrafts.current.has(documentId)) {
+          // Do not resume a conflicting editor just by leaving and reopening it.
+          // Its draft remains available to back up; reload after saving a copy.
+          setContent('');
+          setHtmlContent('');
+          setDocumentKind('markdown');
+          setIsChunked(false);
+          setChunkCount(0);
+          setIsLargeDocument(false);
+          setLoadedId(documentId);
+          actions.setSaveStatus('error');
+          return;
+        }
         const doc = await getDocument(documentId);
         if (cancelled) return;
 
@@ -179,6 +203,9 @@ export function useEditorManager(documentId: string | null) {
             if (cancelled) return;
             setHtmlContent(html);
           }
+          if (!doc.isChunked) {
+            plainSession.current = { id: documentId, baseline: { content: raw, htmlContent: doc.htmlContent || '' }, draft: raw };
+          }
           actions.setActiveDocument(documentId);
           actions.setSaveStatus('saved');
         } else {
@@ -210,12 +237,12 @@ export function useEditorManager(documentId: string | null) {
 
   // Source text is authoritative: persist before any asynchronous preview work.
   const onSourceChange = useCallback((markdown: string) => {
-    if (!documentId || currentDocument.current !== documentId || loadedDocumentId.current !== documentId || isChunked || documentKind === 'pdf') return;
+    if (!documentId || currentDocument.current !== documentId || loadedDocumentId.current !== documentId || isChunked || plainSession.current?.conflict || documentKind === 'pdf') return;
     const revision = ++sourceRevision.current;
     setContent(markdown);
     setSourcePending(true);
     // Empty HTML invalidates the derived cache; reopening reconstructs it from Markdown.
-    void save(markdown, '');
+    void save(markdown, '', plainSession.current);
     const conversion = markdown.length > 50_000
       ? markdownToHtmlAsync(markdown)
       : Promise.resolve().then(() => markdownToHtml(markdown));
@@ -223,7 +250,7 @@ export function useEditorManager(documentId: string | null) {
       if (currentDocument.current !== documentId || revision !== sourceRevision.current) return;
       setHtmlContent(html);
       setSourcePending(false);
-      void save(markdown, html);
+      void save(markdown, html, plainSession.current);
     }).catch(error => {
       if (currentDocument.current !== documentId || revision !== sourceRevision.current) return;
       console.error('Preview conversion failed; source is preserved:', error);
@@ -235,11 +262,11 @@ export function useEditorManager(documentId: string | null) {
   }, [documentId, isChunked, documentKind, save]);
 
   const onChange = useCallback((markdown: string, html: string) => {
-    if (!documentId || currentDocument.current !== documentId || loadedDocumentId.current !== documentId || isChunked || sourcePending || documentKind === 'pdf') return;
+    if (!documentId || currentDocument.current !== documentId || loadedDocumentId.current !== documentId || isChunked || sourcePending || plainSession.current?.conflict || documentKind === 'pdf') return;
     sourceRevision.current++;
     setContent(markdown);
     setHtmlContent(html);
-    void save(markdown, html);
+    void save(markdown, html, plainSession.current);
   }, [documentId, isChunked, sourcePending, documentKind, save]);
 
   const setSavedPageCount = useCallback((id: string, count: number) => {
@@ -259,8 +286,12 @@ export function useEditorManager(documentId: string | null) {
     onChange,
     onSourceChange,
     sourcePending,
+    plainSaveConflict,
     paginationBlocked: documentId !== null && blockedPaginationId === documentId,
-    canSave: loadedId === documentId && !isLoading && documentKind !== 'pdf',
-    saveCurrent: () => loadedDocumentId.current === documentId && documentKind !== 'pdf' ? save(content, sourcePending ? '' : htmlContent) : Promise.resolve(),
+    canSave: loadedId === documentId && !isLoading && plainSaveConflict === undefined && documentKind !== 'pdf',
+    saveCurrent: (markdown = content, html = sourcePending ? '' : htmlContent) =>
+      loadedDocumentId.current === documentId && documentKind !== 'pdf'
+        ? save(markdown, html, plainSession.current)
+        : Promise.resolve(),
   };
 }

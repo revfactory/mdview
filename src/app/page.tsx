@@ -28,7 +28,7 @@ import { useEditorManager } from '@/hooks/use-editor';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { SourceEditor } from '@/components/features/editor/source-editor';
 import { htmlToMarkdown as savedHtmlToMarkdown } from '@/lib/markdown';
-import { createDocumentSaveQueue, enqueueDocumentSave } from '@/lib/document-save-queue';
+import { createDocumentSaveQueue } from '@/lib/document-save-queue';
 import { SplitView } from '@/components/features/editor/split-view';
 import { useRecentDocuments, useDocument } from '@/hooks/use-documents';
 import {
@@ -82,9 +82,9 @@ export default function Home() {
   }, [activeDocumentId, recentDocs, actions]);
 
 
-  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, setSavedPageCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, saveCurrent, canSave } =
+  const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, setSavedPageCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, plainSaveConflict, saveCurrent, canSave } =
     useEditorManager(activeDocumentId);
-  const isPdf = !!activeDocumentId && !isLoading && documentKind === 'pdf';
+  const isPdf = !!activeDocumentId && !isLoading && plainSaveConflict === undefined && documentKind === 'pdf';
 
   // Auto-switch to source view for large non-chunked documents
   useEffect(() => {
@@ -285,7 +285,7 @@ export default function Home() {
   }, [isChunked, activeDocumentId, content, viewMode, tiptapEditor, mergedSourceContent]);
 
   const handleOpenExport = useCallback(async () => {
-    if (preparingExportRef.current || !activeDocumentId || sourcePending) return;
+    if (preparingExportRef.current || !activeDocumentId || sourcePending || plainSaveConflict !== undefined) return;
     const exportDocumentId = activeDocumentId;
     const title = activeDocument?.title ?? 'MDView';
     preparingExportRef.current = true;
@@ -303,7 +303,7 @@ export default function Home() {
       preparingExportRef.current = false;
       setPreparingExport(false);
     }
-  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending]);
+  }, [prepareExportContent, activeDocumentId, activeDocument?.title, sourcePending, plainSaveConflict]);
 
   // Load merged chunks when switching to source view for chunked docs
   useEffect(() => {
@@ -364,12 +364,15 @@ export default function Home() {
       return;
     }
     if (!tiptapEditor) return;
-    actions.setSaveStatus('saving');
     try {
       const html = tiptapEditor.getHTML();
       const md = savedHtmlToMarkdown(html);
-      if (isChunked) await updateContent(activeDocumentId, md, html);
-      else await enqueueDocumentSave(activeDocumentId, md, html);
+      if (!isChunked) {
+        await saveCurrent(md, html);
+        return;
+      }
+      actions.setSaveStatus('saving');
+      await updateContent(activeDocumentId, md, html);
       if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('saved');
     } catch {
       if (useEditorStore.getState().activeDocumentId === activeDocumentId) actions.setSaveStatus('error');
@@ -517,11 +520,11 @@ export default function Home() {
                 documentId={activeDocumentId}
                 isChunked={isChunked}
                 markdown={isChunked ? mergedSourceContent : content}
-                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || (isChunked && viewMode === 'source' && mergedSourceLoading) || preparingExport}
+                disabled={!activeDocumentId || isLoading || sourcePending || paginationBlocked || plainSaveConflict !== undefined || (isChunked && viewMode === 'source' && mergedSourceLoading) || preparingExport}
               />
             </div>
 
-            {sourcePending && !isLoading && (
+            {sourcePending && !isLoading && plainSaveConflict === undefined && (
               <div role="status" className="px-4 py-2 text-sm text-[var(--color-text-muted)]">
                 미리보기를 갱신하는 동안 시각 편집이 잠겨 있습니다. 소스 보기에서 원문을 계속 편집할 수 있습니다.
               </div>
@@ -534,6 +537,30 @@ export default function Home() {
                     <div className="text-sm text-[var(--color-text-muted)]">
                       문서 로딩 중...
                     </div>
+                  </div>
+                ) : plainSaveConflict !== undefined ? (
+                  <div className="flex h-full min-h-40 flex-col gap-3 p-4">
+                    <p role="alert" className="text-sm text-[var(--color-text-secondary)]">저장된 문서가 이 탭에서 열었던 버전과 다릅니다. 기존 저장본은 덮어쓰지 않았습니다. 새로고침하기 전에 편집 원문을 내려받거나 복사해 보관하세요.</p>
+                    <button type="button" className="w-fit rounded border border-[var(--color-border)] px-3 py-2 text-sm"
+                      onClick={() => {
+                        try {
+                          const url = URL.createObjectURL(new Blob([plainSaveConflict], { type: 'text/markdown;charset=utf-8' }));
+                          const link = document.createElement('a');
+                          link.href = url;
+                          link.download = 'MDView-복구-초안.md';
+                          try {
+                            document.body.appendChild(link);
+                            link.click();
+                          } finally {
+                            link.remove();
+                            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+                          }
+                        } catch {
+                          useToastStore.getState().actions.addToast('초안을 내려받지 못했습니다. 아래 원문을 복사해 보관하세요.', 'error');
+                        }
+                      }}>복구 초안 내려받기 (.md)</button>
+                    <textarea aria-label="저장 충돌 복구 원문" readOnly value={plainSaveConflict}
+                      className="min-h-24 flex-1 resize-none rounded border border-[var(--color-border)] p-3 font-mono text-sm" />
                   </div>
                 ) : isChunked && viewMode !== 'source' && activeChunkSaveStatus === 'saving' ? (
                   <p role="status" className="p-4 text-sm text-[var(--color-text-muted)]">편집한 원문과 페이지를 저장하고 있습니다.</p>
