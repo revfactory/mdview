@@ -16,6 +16,7 @@ interface EditorState {
 interface EditorActions {
   setActiveDocument: (id: string | null) => void;
   setPdfConversionNotice: (notice: PdfConversionNotice) => void;
+  dismissPdfConversionNotice: (id: string) => void;
   setSaveStatus: (status: 'idle' | 'saving' | 'saved' | 'error') => void;
   updateCounts: (wordCount: number, charCount: number) => void;
   setCursorPosition: (line: number, col: number) => void;
@@ -35,6 +36,9 @@ export const useEditorStore = create<EditorStore>()((set) => ({
       ? state
       : { activeDocumentId: id, wordCount: 0, charCount: 0 }),
     setPdfConversionNotice: (pdfConversionNotice) => set({ pdfConversionNotice }),
+    dismissPdfConversionNotice: (id) => set((state) => state.pdfConversionNotice?.id === id
+      ? { pdfConversionNotice: null }
+      : state),
     setSaveStatus: (status) => set({ saveStatus: status }),
     updateCounts: (wordCount, charCount) => set({ wordCount, charCount }),
     setCursorPosition: (line, col) => set({ cursorPosition: { line, col } }),
