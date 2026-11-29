@@ -44,6 +44,7 @@ import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
 import { createImportedDocument } from '@/lib/import-document';
 import { chunkDocument } from '@/lib/chunk-document';
+import { pdfCoverageNotice, type PdfMarkdownResult } from '@/lib/pdf-to-markdown';
 
 import { PaginatedSourceConflict, type PaginatedSourceSnapshot } from '@/db/chunks';
 
@@ -438,14 +439,14 @@ export default function Home() {
           );
         });
       }
-      return importedChunks;
+      return { id, chunkCount: importedChunks };
     },
     [actions]
   );
 
   const handleImportComplete = useCallback(
     async (importedContent: string, title: string) => {
-      const chunkCount = await openImportedDocument(importedContent, title);
+      const { chunkCount } = await openImportedDocument(importedContent, title);
       if (shouldOpenPrintImportVisually('import-hwp', hwpImportSource, chunkCount)) {
         useUIStore.getState().actions.setViewMode('wysiwyg');
       }
@@ -456,7 +457,7 @@ export default function Home() {
 
   const handleMdImportComplete = useCallback(
     async (importedContent: string, title: string) => {
-      const chunkCount = await openImportedDocument(importedContent, title);
+      const { chunkCount } = await openImportedDocument(importedContent, title);
       if (shouldOpenPrintImportVisually('import-markdown', mdImportSource, chunkCount)) {
         useUIStore.getState().actions.setViewMode('wysiwyg');
       }
@@ -487,12 +488,17 @@ export default function Home() {
 
   const activePdfTitle = activeDocument?.title ?? '';
   const activePdfFolderId = activeDocument?.folderId ?? null;
+  // Coverage belongs to the current converted result, not to exported Markdown or GA.
+  const [pdfNotice, setPdfNotice] = useState<{ id: string; message: string } | null>(null);
+  const activePdfNotice = pdfNotice?.id === activeDocumentId ? pdfNotice.message : null;
   const handlePdfConvert = useCallback(
-    async (markdown: string) => {
+    async (result: PdfMarkdownResult) => {
       const source = activeDocumentId ? pdfSourceByDocument.current.get(activeDocumentId) : undefined;
-      const importedChunks = await openImportedDocument(markdown, activePdfTitle || '제목 없음', activePdfFolderId);
+      const { id, chunkCount } = await openImportedDocument(result.markdown, activePdfTitle || '제목 없음', activePdfFolderId);
+      const message = pdfCoverageNotice(result);
+      setPdfNotice(message ? { id, message } : null);
       analytics.convertPdf(source);
-      if (importedChunks === null) {
+      if (chunkCount === null && !message) {
         const { useToastStore } = await import('@/stores/toast-store');
         useToastStore.getState().actions.addToast(
           '마크다운 문서를 만들었습니다. 표와 여러 단으로 된 부분은 원본과 비교해 확인해 주세요.',
@@ -535,6 +541,7 @@ export default function Home() {
       focusMode={focusMode}
     >
       <SiteName />
+      <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{activePdfNotice}</div>
       <div ref={editorRegion} role="region" aria-label="문서 작업 영역" tabIndex={-1} className="flex h-full overflow-hidden">
         {isPdf && activeDocumentId ? (
           <PdfViewer
@@ -567,6 +574,16 @@ export default function Home() {
               />
             </div>
 
+            <div className="shrink-0">
+              {activePdfNotice && (
+                <div data-pdf-coverage-notice className="flex items-start gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)]">
+                  <p className="min-w-0 flex-1">{activePdfNotice}</p>
+                  <button type="button" aria-label="PDF 변환 안내 닫기"
+                    className="rounded border border-[var(--color-border)] px-2 py-1"
+                    onClick={() => setPdfNotice(null)}>닫기</button>
+                </div>
+              )}
+            </div>
             {sourcePending && !isLoading && plainSaveConflict === undefined && (
               <div role="status" className="px-4 py-2 text-sm text-[var(--color-text-muted)]">
                 미리보기를 갱신하는 동안 시각 편집이 잠겨 있습니다. 소스 보기에서 원문을 계속 편집할 수 있습니다.

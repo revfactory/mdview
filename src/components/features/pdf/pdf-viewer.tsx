@@ -36,12 +36,14 @@ import {
 } from '@/lib/pdf-layout';
 import {
   describePdfError,
-  extractPdfMarkdown,
+  extractPdfMarkdownResult,
   loadPdfJs,
   openPdfDocument,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from '@/lib/pdfjs';
+
+import type { PdfMarkdownResult } from '@/lib/pdf-to-markdown';
 
 const PAGE_GAP = 16;
 /** iOS Safari 캔버스 면적 상한(4096×4096). 넘으면 빈 캔버스가 된다. */
@@ -53,7 +55,7 @@ interface PdfViewerProps {
   documentId: string;
   title: string;
   /** 추출한 마크다운으로 새 문서를 만든다. 실패하면 reject. */
-  onConvert: (markdown: string) => Promise<void>;
+  onConvert: (result: PdfMarkdownResult) => Promise<void>;
 }
 
 type LoadState =
@@ -266,16 +268,16 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     setConvertProgress(0);
     const { addToast } = useToastStore.getState().actions;
     try {
-      const markdown = await extractPdfMarkdown(pdf, {
+      const result = await extractPdfMarkdownResult(pdf, {
         signal: controller.signal,
         onProgress: (done, total) => setConvertProgress(Math.floor((done / total) * 100)),
       });
       if (controller.signal.aborted) return;
-      if (!markdown) {
+      if (!result.markdown) {
         addToast('PDF에서 글자를 찾지 못했습니다. 스캔한 이미지로 된 PDF는 변환할 수 없습니다.', 'error');
         return;
       }
-      await onConvert(markdown);
+      await onConvert(result);
     } catch (error) {
       if (controller.signal.aborted) return;
       console.error('PDF to Markdown conversion failed:', error);

@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/pdf-to-markdown.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { pdfPagesToMarkdown, escapeMarkdownInline, escapeMarkdownBlockStart } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { pdfPagesToMarkdownResult, pdfCoverageNotice, pdfPagesToMarkdown, escapeMarkdownInline, escapeMarkdownBlockStart } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 /** 한 줄에 조각 하나씩 놓는 합성 페이지. y는 위에서 아래로 줄어든다. */
 function page(lines, { top = 800, lineGap = 14 } = {}) {
@@ -110,4 +110,24 @@ test('entity-looking PDF text remains literal through the Markdown renderer', as
     const escapedHtml = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     assert.equal(marked.parse(md), `<p>${escapedHtml}</p>\n`);
   }
+});
+
+
+test('records only one-based pages with no rendered text without altering Markdown or numeric lines', () => {
+  const pages = [page(['FIRST']), page([]), page(['  ']), page(['2']), page(['LAST'])];
+  const result = pdfPagesToMarkdownResult(pages);
+  assert.deepEqual(result.firstNoTextPages, [2, 3]);
+  assert.equal(result.noTextPageCount, 2);
+  assert.equal(result.markdown, 'FIRST\n\n2\n\nLAST');
+  assert.equal(result.markdown, pdfPagesToMarkdown(pages));
+  assert.match(pdfCoverageNotice(result), /2, 3페이지에서 추출된 텍스트가 없습니다/);
+});
+
+test('counts all skipped pages while bounding the visible examples and leaves all-text output unmarked', () => {
+  const blank = pdfPagesToMarkdownResult(Array.from({ length: 12 }, () => page([])));
+  assert.equal(blank.markdown, '');
+  assert.deepEqual(blank.firstNoTextPages, [1, 2, 3, 4, 5, 6]);
+  assert.equal(blank.noTextPageCount, 12);
+  assert.match(pdfCoverageNotice(blank), /외 6개 페이지/);
+  assert.equal(pdfCoverageNotice(pdfPagesToMarkdownResult([page(['1']), page(['2'])])), undefined);
 });

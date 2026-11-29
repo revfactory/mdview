@@ -43,20 +43,45 @@ const BULLET_GLYPH = /^([•●○◦▪▫■□◆◇▶▷►‣⁃∙ㆍ])\s
 const BULLET_ASCII = /^([-–*·])\s+(.*)$/;
 const MAX_HEADING_LENGTH = 100;
 
-export function pdfPagesToMarkdown(pages: PdfPageText[]): string {
+export interface PdfMarkdownResult {
+  markdown: string;
+  noTextPageCount: number;
+  firstNoTextPages: number[];
+}
+
+export function pdfPagesToMarkdownResult(pages: PdfPageText[]): PdfMarkdownResult {
   // PDF text extraction does not identify page-number fields. Preserve ambiguous
   // numeric lines, including at the beginning and end of a page.
   const pageLines = pages.map((page) => buildLines(page.items));
   const bodySize = dominantFontSize(pageLines.flat());
   const sections: string[] = [];
 
-  for (const lines of pageLines) {
+  let noTextPageCount = 0;
+  const firstNoTextPages: number[] = [];
+  for (const [index, lines] of pageLines.entries()) {
     const blocks = buildBlocks(lines, bodySize);
     const rendered = renderBlocks(blocks);
     if (rendered) sections.push(rendered);
+    else {
+      noTextPageCount++;
+      if (firstNoTextPages.length < 6) firstNoTextPages.push(index + 1);
+    }
   }
 
-  return sections.join('\n\n').trim();
+  return { markdown: sections.join('\n\n').trim(), noTextPageCount, firstNoTextPages };
+}
+
+export function pdfPagesToMarkdown(pages: PdfPageText[]): string {
+  return pdfPagesToMarkdownResult(pages).markdown;
+}
+
+export function pdfCoverageNotice({ noTextPageCount, firstNoTextPages }: PdfMarkdownResult): string | undefined {
+  if (!noTextPageCount) return;
+  const remaining = noTextPageCount - firstNoTextPages.length;
+  const list = firstNoTextPages.join(', ');
+  return remaining
+    ? `${list}페이지 외 ${remaining}개 페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`
+    : `${list}페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`;
 }
 
 function normalizeSpaces(text: string): string {

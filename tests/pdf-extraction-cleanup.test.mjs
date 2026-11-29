@@ -8,7 +8,7 @@ const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind
 const exports = {};
 vm.runInNewContext(js, { exports, DOMException, Error, require: name => {
   assert.equal(name, './pdf-to-markdown');
-  return { pdfPagesToMarkdown: pages => pages.map(page => page.items.map(item => item.str).join('')).join('\n') };
+  return { pdfPagesToMarkdownResult: pages => ({ markdown: pages.map(page => page.items.map(item => item.str).join('')).join('\n') }) };
 }});
 const { readPdfExcerpt, extractPdfMarkdown } = exports;
 function page(read = async () => ({ items: [{ str: 'hello', transform: [1, 0, 0, 10, 0, 0], width: 20, hasEOL: true }] })) {
