@@ -1,0 +1,54 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { marked } from 'marked';
+import ts from 'typescript';
+
+const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8');
+const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const { delimitedToMarkdown, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+
+test('CSV BOM and CRLF, quoting, Korean, trailing empties and signed values keep record structure', () => {
+  const r = delimitedToMarkdown('\uFEFF지역,내용,금액,비고\r\n"부산, A","문자 ""인용""",0,\r\n제주,완료,-5,\r\n', 'csv', true);
+  assert.equal(r.markdown, '| 지역 | 내용 | 금액 | 비고 |\n| --- | --- | --- | --- |\n| 부산, A | 문자 "인용" | 0 |  |\n| 제주 | 완료 | -5 |  |\n');
+  assert.equal(r.normalizedWhitespaceCells, 0);
+});
+
+test('TSV treats in-cell quotes as text and never drops the first data row', () => {
+  // A spreadsheet safely doubles a leading collection of quotes.
+  const d = delimitedToMarkdown('드릴\t12" 규격\n노트\t""""', 'tsv', false);
+  assert.equal(d.syntheticHeaders, true);
+  assert.match(d.markdown, /^\| 열 1 \| 열 2 \|/);
+  assert.match(d.markdown, /\| 드릴 \| 12" 규격 \|[\s\S]*\| 노트 \| " \|/);
+});
+
+test('quoted newlines or tabs become explicit spaces and are counted per cell', () => {
+  const r = delimitedToMarkdown('A,B\n" 첫\r\n둘\t셋 ",값', 'csv', true);
+  assert.equal(r.normalizedWhitespaceCells, 1);
+  assert.match(r.markdown, /&#32;첫 둘 셋&#32;/);
+});
+
+test('Markdown punctuation remains inert literal content and pipes do not split cells', () => {
+  const r = delimitedToMarkdown('A\tB\n**a|b**\\c\t<literal> www.example.test https://example.test x@example.test', 'tsv', true);
+  const h = marked.parse(r.markdown, { gfm: true });
+  assert.match(h, /<table>/);
+  assert.equal((h.match(/<td>/g)??[]).length, 2);
+  assert.doesNotMatch(h, /<(?:a|strong|literal)\b/i);
+  assert.match(h, /&#124;|&amp;#124;/);
+});
+
+test('wrong row width, malformed data and resource limits fail without guessing the shape', () => {
+  const err = (input, format, head, code, record) => {
+    assert.throws(() => delimitedToMarkdown(input, format, head), e => e.code === code && (record === undefined || e.record === record));
+  };
+  err('A,B\n1\n', 'csv', true, 'shape', 2);
+  err('A,B\n"1"junk,2', 'csv', true, 'quote', 2);
+  err('A,B\n"1,2', 'csv', true, 'quote', 2);
+  err('A,B\n1"', 'csv', true, 'quote', 2);
+  err('A,B\n', 'csv', true, 'records');
+  err('A,B\n1,2', 'tsv', true, 'columns', 1);
+  err('A,B\n\u0000,3', 'csv', true, 'control');
+  err('가'.repeat(Math.ceil(TABLE_MAX_BYTES/3)+1), 'csv', true, 'size');
+  err('x,y\n'.repeat(502), 'csv', true, 'records');
+  err(Array.from({length:51},()=> '열').join(','), 'csv', false, 'columns', 1);
+});
