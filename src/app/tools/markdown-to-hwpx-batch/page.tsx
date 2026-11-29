@@ -4,7 +4,7 @@ import { HwpxBatchConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '마크다운 여러 파일을 한글 HWPX로 일괄 변환 | MDView';
-const description = '마크다운(.md) 파일 최대 10개를 설치나 회원가입 없이 브라우저에서 한글 HWPX로 바꾸고 ZIP으로 받으세요.';
+const description = '마크다운(.md) 파일 최대 10개를 설치나 회원가입 없이 브라우저에서 한글 HWPX로 바꾸고 하나씩 또는 ZIP으로 받으세요.';
 const url = 'https://www.mdview.kr/tools/markdown-to-hwpx-batch';
 export const metadata: Metadata = {
   title, description, alternates: { canonical: url },
@@ -26,7 +26,7 @@ export default function HwpxBatchPage() {
         <section className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치나 가입 없이 문서 일괄 변환</p>
           <h1>마크다운 여러 파일을 한글 HWPX로 변환</h1>
-          <p className="guide-lead">회의록이나 AI 답변을 .md로 저장해 여러 개 고르세요. 변환에 성공한 .hwpx 문서를 ZIP으로 받을 수 있습니다. 파일을 서버에 올리거나 MDView 문서 목록에 추가하지 않습니다.</p>
+          <p className="guide-lead">회의록이나 AI 답변을 .md로 저장해 여러 개 고르세요. 변환에 성공한 .hwpx 문서를 하나씩 받거나 ZIP으로 한꺼번에 받을 수 있습니다. 파일을 서버에 올리거나 MDView 문서 목록에 추가하지 않습니다.</p>
         </section>
         <HwpxBatchConverter />
         <section className="guide-section mt-9">
