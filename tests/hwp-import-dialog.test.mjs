@@ -9,7 +9,7 @@ const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind
 function render(isImporting, error = null) {
   let resets = 0, closed = 0, picks = 0;
   const imported = [];
-  const react = { useState: initial => [initial, () => {}], useRef: current => ({ current: current === null ? { click: () => picks++ } : current }), useCallback: fn => fn, useEffect: () => {} };
+  const react = { useState: initial => [initial, () => {}], useRef: current => ({ current: current === null ? { click: () => picks++ } : current }), useCallback: fn => fn, useEffect: () => {}, useLayoutEffect: () => {}, useId: () => "warning-id" };
   const jsx = (type, props) => ({ type, props });
   const exports = {};
   vm.runInNewContext(js, { exports, require(name) {

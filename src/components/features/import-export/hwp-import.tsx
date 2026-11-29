@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useId, useLayoutEffect } from 'react';
 import { Upload, FileText, AlertTriangle, CheckCircle, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
@@ -18,6 +18,20 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
   const [result, setResult] = useState<{ content: string; warnings: string[] } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+  const openButtonRef = useRef<HTMLButtonElement>(null);
+  const warningId = useId();
+
+  useLayoutEffect(() => {
+    if (!open || isImporting) return;
+    const next = result ? openButtonRef.current : error ? pickerRef.current : null;
+    const dialog = next?.closest('[role="dialog"]');
+    if (!next || !dialog) return;
+    const doc = next.ownerDocument;
+    // The file picker disappears while the worker runs. Recover focus only
+    // when it was lost, not if the user deliberately moved to Close.
+    if (doc.activeElement === doc.body || doc.activeElement === dialog) next.focus();
+  }, [open, isImporting, result, error]);
 
   const [isSaving, setIsSaving] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -114,9 +128,14 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
     : '';
 
   return (
-    <Modal open={open} onClose={handleClose} title="HWP 가져오기" size="md">
+    <Modal open={open} onClose={handleClose} title="HWP 가져오기" size="md" dismissible={!isSaving}>
       <div className="flex flex-col gap-4">
-        {isSaving && <p role="status" className="text-sm text-[var(--color-text-muted)]">문서를 저장하는 중입니다. 중복 저장을 막기 위해 확인과 닫기를 잠시 제한합니다.</p>}
+        <p data-hwp-import-status role="status" aria-atomic="true" className="sr-only">
+          {isSaving ? '문서를 저장하는 중입니다.' : saveError ? '' :
+            result ? (result.warnings.length ? `파일을 읽었습니다. 경고 ${result.warnings.length}건을 확인해 주세요.` : '파일을 읽었습니다.') :
+            error ? '파일을 읽지 못했습니다. 파일을 다시 선택해 주세요.' : isImporting ? '한글 파일을 읽는 중입니다.' : ''}
+        </p>
+        {isSaving && <p className="text-sm text-[var(--color-text-muted)]">문서를 저장하는 중입니다. 완료될 때까지 잠시 기다려 주세요.</p>}
         {saveError && <p role="alert" className="text-sm text-[var(--color-danger)]">{saveError}</p>}
         {saveError && result && (
           <textarea aria-label="저장 실패 복구 원문" readOnly value={result.content} className="w-full min-h-32 p-3 rounded border border-[var(--color-border)] text-sm" />
@@ -124,6 +143,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
         {/* Drop zone - shown when no file is selected or after error */}
         {!isImporting && !result && (
           <div
+            ref={pickerRef}
             role="button"
             tabIndex={0}
             data-modal-initial-focus
@@ -225,10 +245,10 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
               <CheckCircle className="w-5 h-5 text-[var(--color-accent)] shrink-0" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-[var(--color-text)]">
-                  변환 완료!
+                  파일을 읽었습니다
                 </p>
                 <p className="text-xs text-[var(--color-text-muted)]">
-                  &ldquo;{titleFromFile}&rdquo; 문서를 열까요?
+                  &ldquo;{titleFromFile}&rdquo;의 편집 가능한 사본을 엽니다. 원본 파일은 바뀌지 않습니다.
                 </p>
               </div>
             </div>
@@ -242,7 +262,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
                     경고 ({result.warnings.length}건)
                   </p>
                 </div>
-                <ul className="flex flex-col gap-1 pl-6">
+                <ul id={warningId} className="flex flex-col gap-1 pl-6">
                   {result.warnings.map((warning, idx) => (
                     <li
                       key={idx}
@@ -260,8 +280,15 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
               <Button variant="secondary" size="sm" onClick={handleClose} disabled={isSaving}>
                 취소
               </Button>
-              <Button variant="primary" size="sm" onClick={handleConfirm} disabled={isSaving || !!saveError}>
-                확인
+              <Button ref={openButtonRef} variant="primary" size="md" onClick={handleConfirm}
+                disabled={isSaving || !!saveError}
+                aria-describedby={result.warnings.length ? warningId : undefined}
+                onKeyDown={(e) => {
+                  if ((e.key === 'Enter' || e.key === ' ') && (e.repeat || e.nativeEvent.isComposing || e.keyCode === 229)) {
+                    e.preventDefault();
+                  }
+                }}>
+                편집할 문서 열기
               </Button>
             </div>
           </div>

@@ -18,20 +18,21 @@ async function mounted(kind,strict,run,text='KEEP ME'){
  const root=require('react-dom/client').createRoot(window.document.getElementById('root')),container=window.document.getElementById('root');
  let open=true,closes=0,calls=0,unmounted=false;const save=deferred(),written=[];
  const render=()=>root.render(React.createElement(strict?React.StrictMode:React.Fragment,null,React.createElement(Component,{open,onClose(){closes++;open=false;render();},onImportComplete:(content,title)=>{calls++;written.push({content,title});return save.promise;}})));
+ const confirmLabel=kind==='hwp'?'편집할 문서 열기':'확인';
  const button=text=>Array.from(container.querySelectorAll('button')).find(b=>b.textContent===text);
  try{
   await act(async()=>render());
   const input=container.querySelector('input');Object.defineProperty(input,'files',{configurable:true,value:[{name:`example.${kind==='hwp'?'hwpx':'md'}`,size:10,arrayBuffer:async()=>new TextEncoder().encode(text).buffer}]});
   await act(async()=>input.dispatchEvent(new window.Event('change',{bubbles:true})));
-  await run({container,written,button,reopen:async()=>act(async()=>{open=true;render();}),counts:()=>({calls,closes}),start:async()=>act(async()=>{button('확인').click();button('확인').click();}),close:async()=>act(async()=>container.querySelector('[aria-label="닫기"]').click()),escape:async()=>act(async()=>{const e=new window.Event('keydown',{bubbles:true});Object.defineProperty(e,'key',{value:'Escape'});window.document.dispatchEvent(e);}),finish:async(fail)=>act(async()=>{if(fail)save.reject(new Error('synthetic failure after parent creation'));else save.resolve();}),unmount:async()=>{await act(async()=>root.unmount());unmounted=true;}});
+  await run({container,written,button,confirmLabel,reopen:async()=>act(async()=>{open=true;render();}),counts:()=>({calls,closes}),start:async()=>act(async()=>{button(confirmLabel).click();button(confirmLabel).click();}),close:async()=>act(async()=>container.querySelector('[aria-label="닫기"]').click()),escape:async()=>act(async()=>{const e=new window.Event('keydown',{bubbles:true});Object.defineProperty(e,'key',{value:'Escape'});window.document.dispatchEvent(e);}),finish:async(fail)=>act(async()=>{if(fail)save.reject(new Error('synthetic failure after parent creation'));else save.resolve();}),unmount:async()=>{await act(async()=>root.unmount());unmounted=true;}});
  }finally{if(!unmounted)await act(async()=>root.unmount());for(const[k,d]of previous){if(d)Object.defineProperty(globalThis,k,d);else delete globalThis[k];}}
 }
 for(const kind of ['markdown','hwp'])for(const strict of [false,true]){
  test(`${kind} confirmation preserves preview and blocks duplicate/close/uncertain retry (StrictMode=${strict})`,async()=>mounted(kind,strict,async h=>{
-  await h.start();assert.deepEqual(h.counts(),{calls:1,closes:0});assert.ok(h.button('확인').disabled);assert.ok(h.container.querySelector('[role="status"]'));
+  await h.start();assert.deepEqual(h.counts(),{calls:1,closes:0});assert.ok(h.button(h.confirmLabel).disabled);assert.ok(h.container.querySelector('[role="status"]'));
   await h.close();await h.escape();assert.equal(h.counts().closes,0);
   await h.finish(true);assert.ok(h.container.querySelector('[role="dialog"]'));assert.match(h.container.querySelector('[role="alert"]').textContent,/일부 문서.*재시도는 막았습니다/);assert.equal(h.container.querySelector('[aria-label="저장 실패 복구 원문"]').value,'KEEP ME');
-  assert.ok(h.button('확인').disabled);await act(async()=>h.button('확인').click());assert.equal(h.counts().calls,1);assert.equal(h.written.length,1);
+  assert.ok(h.button(h.confirmLabel).disabled);await act(async()=>h.button(h.confirmLabel).click());assert.equal(h.counts().calls,1);assert.equal(h.written.length,1);
   await h.close();assert.equal(h.counts().closes,1);await h.reopen();assert.equal(h.counts().calls,1);assert.ok(h.container.querySelector('input'));assert.ok(!h.container.querySelector('[role="alert"]'));
  }));
  test(`${kind} closes only after successful persistence (StrictMode=${strict})`,async()=>mounted(kind,strict,async h=>{await h.start();assert.equal(h.counts().closes,0);await h.finish(false);assert.equal(h.counts().closes,1);assert.ok(!h.container.querySelector('[role="dialog"]'));}));
