@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useRef, useEffect } from 'react';
+import React, { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Upload, FileText, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { validatePdfFileMeta, hasPdfHeader, pdfTitleFromFileName, PDF_HEADER_SEARCH_BYTES, PDF_MAX_FILE_SIZE, formatFileSize } from '@/lib/pdf-file';
@@ -27,6 +27,18 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
   const [isDragOver, setIsDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    if (!open || isProcessing || !error) return;
+    const picker = pickerRef.current;
+    const dialog = picker?.closest('[role="dialog"]');
+    if (!picker || !dialog) return;
+    const doc = picker.ownerDocument;
+    // The picker was removed while reading/saving. Restore lost focus, but
+    // leave focus on the Close control if the user moved there on purpose.
+    if (doc.activeElement === doc.body || doc.activeElement === dialog) picker.focus();
+  }, [open, isProcessing, error]);
   // 처리 중에 닫거나 다른 파일을 고르면 이전 결과를 버린다.
   const runRef = useRef(0);
 
@@ -146,8 +158,12 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
   return (
     <Modal open={open} onClose={handleClose} title="PDF 열기" size="md" dismissible={!isSaving}>
       <div className="flex flex-col gap-4">
+        <p role="status" aria-atomic="true" className="sr-only">
+          {isSaving ? 'PDF를 브라우저에 저장하는 중입니다.' : isProcessing ? 'PDF 파일을 확인하는 중입니다.' : ''}
+        </p>
         {!isProcessing && (
           <div
+            ref={pickerRef}
             role="button"
             tabIndex={0}
             data-modal-initial-focus
@@ -159,7 +175,7 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
                 e.preventDefault();
-                fileInputRef.current?.click();
+                if (!e.repeat && !e.nativeEvent.isComposing && e.keyCode !== 229) fileInputRef.current?.click();
               }
             }}
             className={`
@@ -207,7 +223,7 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
         )}
 
         {isProcessing && selectedFile && (
-          <div role="status" className="flex flex-col gap-3 p-4 rounded-xl bg-[var(--color-surface)]">
+          <div className="flex flex-col gap-3 p-4 rounded-xl bg-[var(--color-surface)]">
             <div className="flex items-center gap-3">
               <FileText className="w-5 h-5 text-[var(--color-accent)] shrink-0" />
               <div className="flex-1 min-w-0">

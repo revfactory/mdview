@@ -13,7 +13,7 @@ function setup({ opening, excerpt, destroyRejects = false, importError } = {}) {
   const stateUpdates = [];
   const loading = deferred();
   const task = { promise: loading.promise, destroy() { destroyed++; return destroyRejects ? Promise.reject(new Error('cleanup failed')) : Promise.resolve(); } };
-  const react = { useState: initial => [initial, value => stateUpdates.push(value)], useRef: current => ({ current }), useCallback: fn => fn, useEffect: fn => { unmount = fn(); } };
+  const react = { useState: initial => [initial, value => stateUpdates.push(value)], useRef: current => ({ current }), useCallback: fn => fn, useEffect: fn => { unmount = fn(); }, useLayoutEffect: () => {} };
   const jsx = (type, props) => ({ type, props });
   const exports = {};
   vm.runInNewContext(js, { exports, Error, Promise, require(name) {
