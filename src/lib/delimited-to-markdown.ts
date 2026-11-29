@@ -1,0 +1,108 @@
+export const TABLE_MAX_BYTES = 256 * 1024;
+export const TABLE_MAX_RECORDS = 501;
+export const TABLE_MAX_COLUMNS = 50;
+const maxMarkdownChars = 2 * 1024 * 1024;
+
+export type TableDelimiter = 'csv' | 'tsv';
+type TableErrorCode = 'empty' | 'size' | 'columns' | 'records' | 'shape' | 'quote' | 'control';
+
+export class DelimitedTableError extends Error {
+  constructor(readonly code: TableErrorCode, readonly record?: number, readonly expectedColumns?: number) {
+    super(code);
+    this.name = 'DelimitedTableError';
+  }
+}
+
+export interface DelimitedMarkdownResult {
+  markdown: string;
+  normalizedWhitespaceCells: number;
+  syntheticHeaders: boolean;
+}
+
+// Single pass; quoted fields can contain delimiters and line breaks. No formula,
+// URL or markup interpretation occurs at the input boundary.
+export function delimitedToMarkdown(raw: string, format: TableDelimiter, firstRowHeader: boolean): DelimitedMarkdownResult {
+  if (raw.length > TABLE_MAX_BYTES || new TextEncoder().encode(raw).length > TABLE_MAX_BYTES) {
+    throw new DelimitedTableError('size');
+  }
+  const input = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
+  if (!input.trim()) throw new DelimitedTableError('empty');
+  if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input)) throw new DelimitedTableError('control');
+  const delimiter = format === 'tsv' ? '\t' : ',';
+  const records: string[][] = [];
+  let row: string[] = [];
+  let value = '';
+  let state: 'field' | 'quoted' | 'closed' = 'field';
+  let pending = false;
+
+  const cell = () => {
+    if (row.length >= TABLE_MAX_COLUMNS) throw new DelimitedTableError('columns', records.length + 1);
+    row.push(value);
+    value = '';
+    state = 'field';
+  };
+  const record = () => {
+    cell();
+    if (records.length >= TABLE_MAX_RECORDS) throw new DelimitedTableError('records');
+    if (records.length && row.length !== records[0].length) {
+      throw new DelimitedTableError('shape', records.length + 1, records[0].length);
+    }
+    records.push(row);
+    row = [];
+    pending = false;
+  };
+
+  for (let i = 0; i < input.length; i++) {
+    const char = input[i];
+    pending = true;
+    if (state === 'quoted') {
+      if (char !== '"') value += char;
+      else if (input[i + 1] === '"') { value += '"'; i++; }
+      else state = 'closed';
+      continue;
+    }
+    if (char === delimiter) { cell(); continue; }
+    if (char === '\r' || char === '\n') {
+      if (char === '\r' && input[i + 1] === '\n') i++;
+      record();
+      continue;
+    }
+    if (state === 'closed') throw new DelimitedTableError('quote', records.length + 1);
+    if (char === '"' && !value) state = 'quoted';
+    else if (char === '"' && format === 'csv') throw new DelimitedTableError('quote', records.length + 1);
+    else value += char;
+  }
+  if (state === 'quoted') throw new DelimitedTableError('quote', records.length + 1);
+  if (pending) record();
+  const width = records[0]?.length ?? 0;
+  if (width < 2) throw new DelimitedTableError('columns', 1);
+  if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');
+
+  const syntheticHeaders = !firstRowHeader;
+  const headers = firstRowHeader ? records[0] : records[0].map((_, i) => '열 ' + (i + 1));
+  const body = firstRowHeader ? records.slice(1) : records;
+  let normalizedWhitespaceCells = 0;
+  function encodeCell(rawCell: string): string {
+    // Explicitly describe the only lossy transformation to the user.
+    const flat = rawCell.replace(/\r\n|[\t\r\n]/g, ' ');
+    if (flat !== rawCell) normalizedWhitespaceCells++;
+    const encoded = flat
+      .replace(/[!&*@<>`_~\\|\[\]():]/g, c => '&#' + c.charCodeAt(0) + ';')
+      .replace(/www\./gi, match => match.slice(0, -1) + '&#46;');
+    // Markdown trims leading/trailing spaces that are not encoded.
+    let first = 0, last = encoded.length;
+    while (first < last && encoded[first] === ' ') first++;
+    while (last > first && encoded[last - 1] === ' ') last--;
+    return '&#32;'.repeat(first) + encoded.slice(first, last) + '&#32;'.repeat(encoded.length - last);
+  }
+  const line = (items: string[]) => '| ' + items.join(' | ') + ' |\n';
+  const lines = [line(headers.map(encodeCell)), line(headers.map(() => '---'))];
+  let chars = lines[0].length + lines[1].length;
+  for (const item of body) {
+    const next = line(item.map(encodeCell));
+    chars += next.length;
+    if (chars > maxMarkdownChars) throw new DelimitedTableError('size');
+    lines.push(next);
+  }
+  return { markdown: lines.join(''), normalizedWhitespaceCells, syntheticHeaders };
+}
