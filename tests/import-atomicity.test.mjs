@@ -191,10 +191,11 @@ test('legacy pagination adopts previously derived pages only when they exactly m
 }));
 
 test('a paginated source replacement abort preserves the old metadata and pages, including after reopen', () => withImport(async ({
-  db, createImportedDocument, replacePaginatedSource, getAllChunksMarkdown,
+  db, createImportedDocument, replacePaginatedSource, getAllChunksMarkdown, getPaginatedSourceSnapshot,
 }) => {
   const { id, chunkCount } = await createImportedDocument(source, 'paged');
   const changed = '# 전체 원문 변경';
+  const expected = await getPaginatedSourceSnapshot(id);
   const before = await db.chunks.where('docId').equals(id).sortBy('chunkIndex');
   let aborted = false;
   function abortMetadata(changes, key, _old, tx) {
@@ -203,7 +204,7 @@ test('a paginated source replacement abort preserves the old metadata and pages,
   }
   db.documents.hook('updating', abortMetadata);
   try {
-    await assert.rejects(replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }]));
+    await assert.rejects(replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }], expected));
   } finally {
     db.documents.hook('updating').unsubscribe(abortMetadata);
   }
@@ -213,20 +214,57 @@ test('a paginated source replacement abort preserves the old metadata and pages,
   assert.equal((await db.documents.get(id)).chunkCount, chunkCount);
   assert.deepEqual(await db.chunks.where('docId').equals(id).sortBy('chunkIndex'), before);
   assert.equal(await getAllChunksMarkdown(id), source);
-  await replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }]);
+  await replacePaginatedSource(id, changed, [{ index: 0, markdown: changed }], expected);
   assert.equal((await db.documents.get(id)).content, changed);
   assert.equal((await db.documents.get(id)).chunkCount, 1);
   assert.equal(await getAllChunksMarkdown(id), changed);
 }));
 
 test('a delayed paginated source edit cannot reinsert chunks after document deletion', () => withImport(async ({
-  db, createImportedDocument, deleteDocument, replacePaginatedSource,
+  db, createImportedDocument, deleteDocument, replacePaginatedSource, getPaginatedSourceSnapshot, PaginatedSourceConflict,
 }) => {
   const { id } = await createImportedDocument(source, 'paged');
+  const expected = await getPaginatedSourceSnapshot(id);
   // IndexedDB serializes these overlapping transactions in invocation order.
   const deleting = deleteDocument(id);
-  const saving = replacePaginatedSource(id, 'late edit', [{ index: 0, markdown: 'late edit' }]);
-  await Promise.all([deleting, assert.rejects(saving)]);
+  const saving = replacePaginatedSource(id, 'late edit', [{ index: 0, markdown: 'late edit' }], expected);
+  await Promise.all([deleting, assert.rejects(saving, PaginatedSourceConflict)]);
   assert.equal(await db.documents.get(id), undefined);
   assert.equal(await db.chunks.where('docId').equals(id).count(), 0);
+}));
+
+test('paginated source compare-and-swap refuses a stale second tab and returns a baseline for sequential saves', () => withImport(async ({
+  db, createImportedDocument, getPaginatedSourceSnapshot, replacePaginatedSource, PaginatedSourceConflict,
+}) => {
+  const { id } = await createImportedDocument(source, 'two source tabs');
+  const [first, second] = await Promise.all([getPaginatedSourceSnapshot(id), getPaginatedSourceSnapshot(id)]);
+  const published = '# newer source\n';
+  const saved = await replacePaginatedSource(id, published, [{ index: 0, markdown: published }], first);
+  assert.equal((await db.documents.get(id)).content, published);
+  await assert.rejects(replacePaginatedSource(id, 'stale input', [{index: 0, markdown: 'stale input'}], second), PaginatedSourceConflict);
+  assert.deepEqual(await getPaginatedSourceSnapshot(id), saved);
+  const next = await replacePaginatedSource(id, 'second edit', [{index: 0, markdown: 'second edit'}], saved);
+  assert.equal(next.source, 'second edit');
+  assert.equal(next.pages[0].markdown, 'second edit');
+}));
+
+test('paginated source detects a visual Markdown page edit even without parent metadata changes', () => withImport(async ({
+  db, createImportedDocument, getPaginatedSourceSnapshot, updateChunk, replacePaginatedSource, PaginatedSourceConflict,
+}) => {
+  const { id } = await createImportedDocument(source, 'visual tab');
+  const shown = await getPaginatedSourceSnapshot(id);
+  await updateChunk(id, 0, 'newer page', '<p>newer page</p>');
+  assert.equal((await db.documents.get(id)).content, shown.source);
+  await assert.rejects(replacePaginatedSource(id, 'stale input', [{index: 0, markdown: 'stale input'}], shown), PaginatedSourceConflict);
+  assert.equal((await getPaginatedSourceSnapshot(id)).pages[0].markdown, 'newer page');
+}));
+
+test('cache-only HTML population does not conflict with an unchanged Markdown baseline', () => withImport(async ({
+  createImportedDocument, getPaginatedSourceSnapshot, updateChunk, replacePaginatedSource,
+}) => {
+  const { id } = await createImportedDocument(source, 'visual reader');
+  const shown = await getPaginatedSourceSnapshot(id);
+  await updateChunk(id, 0, shown.pages[0].markdown, '<p>cache only</p>');
+  const saved = await replacePaginatedSource(id, 'new source', [{index: 0, markdown: 'new source'}], shown);
+  assert.equal(saved.source, 'new source');
 }));
