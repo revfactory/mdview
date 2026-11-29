@@ -171,3 +171,14 @@ test('DOCX result readiness and saved edit copy are distinct and carry no docume
     ['event', 'docx_markdown_saved_to_editor', {}],
   ]);
 });
+
+test('PDF direct conversion ready and editor save are separate fixed events', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.pdfMarkdownReady(true);
+  analytics.pdfResultSaved('ignored private document');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'pdf_markdown_ready', { coverage: 'partial' }],
+    ['event', 'pdf_markdown_saved_to_editor', {}],
+  ]);
+});
