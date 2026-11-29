@@ -38,11 +38,20 @@ function cleanText(value: string) {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/[\u0000-\u0020]+/g, ' ')
-    .replace(/[\\`*_{}\[\]()#+!|~]/g, '\\$&')
-    .replace(/^(\s*\d{1,9})([.])(?=\s)/, '$1\\$2')
-    .replace(/^(\s*)-(?=\s|---)/, '$1\\-')
-    .replace(/^\s*(?:-\s*){3,}$/, v => v.replace(/-/g, '\\-'))
-    .replace(/^\s*=+\s*$/, v => v.replace(/=/g, '\\='));
+    .replace(/[\\`*_{}\[\]()#+!|~]/g, '\\$&');
+}
+
+// Use entities for punctuation that would otherwise create list markers,
+// thematic breaks or setext headings across neighboring Word runs.
+function literalLine(line: string) {
+  const trimmed = line.trimStart();
+  const leading = line.slice(0, line.length - trimmed.length);
+  const ordered = /^([0-9]{1,9})\.(?= |$)/.exec(trimmed);
+  if (ordered) return leading + ordered[1] + '&#46;' + trimmed.slice(ordered[0].length);
+  if (trimmed.startsWith('-') && (trimmed.length === 1 || trimmed[1] === ' ' ||
+    /^[ -]+$/.test(trimmed))) return leading + '&#45;' + trimmed.slice(1);
+  if (/^=+$/.test(trimmed.trimEnd())) return leading + '&#61;' + trimmed.slice(1);
+  return line;
 }
 
 export async function convertDocxFile(file: File, signal?: AbortSignal): Promise<DocxMarkdownResult> {
@@ -132,7 +141,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
         for (const r of all(token, 'r')) text += run(r, inlineBreak);
       } else mark(token);
     }
-    const value = text.trim();
+    const value = text.trim().split('\n').map(literalLine).join('\n');
     if (!value) return '';
     const style = child(prop, 'pStyle')?.getAttributeNS(ns, 'val') ?? '';
     const named = /^Heading([1-6])$/i.exec(style)?.[1];
