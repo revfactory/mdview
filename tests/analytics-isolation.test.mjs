@@ -160,3 +160,14 @@ test('ready HWP batch ZIP is a separate fixed aggregate event, without file data
   analytics.hwpBatchZipReady('ignored private filename');
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'hwp_batch_zip_ready', {}]]);
 });
+
+test('DOCX result readiness and saved edit copy are distinct and carry no document data', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.docxMarkdownReady('ignored file name');
+  analytics.docxResultSaved('ignored content and ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'docx_markdown_ready', {}],
+    ['event', 'docx_markdown_saved_to_editor', {}],
+  ]);
+});

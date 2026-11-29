@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import { analytics } from '@/lib/analytics';
 import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
@@ -16,24 +17,35 @@ function errorText(problem: unknown) {
 }
 
 export function DocxImportConverter() {
+  const router = useRouter();
+  const mounted = useRef(false);
+  const saving = useRef(false);
+  const saved = useRef<{ result: Result; id: string } | undefined>(undefined);
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState('');
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => () => {
-    current.current?.abort();
-    current.current = null;
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      current.current?.abort();
+      current.current = null;
+      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+      objectUrl.current = null;
+    };
   }, []);
 
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || saving.current) return;
+    setOpenError('');
     current.current?.abort();
     const job = new AbortController();
     current.current = job;
@@ -50,6 +62,7 @@ export function DocxImportConverter() {
       const old = objectUrl.current;
       objectUrl.current = url;
       if (old) URL.revokeObjectURL(old);
+      saved.current = undefined;
       setResult({ ...data, name, url });
       setNotice('마크다운 파일을 받을 수 있습니다.');
       analytics.docxMarkdownReady();
@@ -66,6 +79,37 @@ export function DocxImportConverter() {
     }
   }
 
+  async function openInEditor() {
+    if (!result || current.current || saving.current) return;
+    saving.current = true;
+    setOpening(true);
+    setOpenError('');
+    try {
+      const [{ createImportedDocument }, { useEditorStore }, { useUIStore }] = await Promise.all([
+        import('@/lib/import-document'), import('@/stores/editor-store'), import('@/stores/ui-store'),
+      ]);
+      if (!mounted.current) return;
+      let id = saved.current?.result === result ? saved.current.id : undefined;
+      if (!id) {
+        ({ id } = await createImportedDocument(result.markdown, result.name.slice(0, -3)));
+        saved.current = { result, id };
+        analytics.docxResultSaved();
+      }
+      if (!mounted.current) return;
+      const ui = useUIStore.getState();
+      if (ui.isMobile) ui.actions.closeSidebar();
+      useEditorStore.getState().actions.setActiveDocument(id);
+      router.push('/');
+    } catch {
+      if (mounted.current) setOpenError(saved.current?.result === result
+        ? '문서는 저장했습니다. 다시 열거나 홈의 문서 목록에서 찾을 수 있습니다.'
+        : '변환 결과를 이 브라우저에 저장하지 못했습니다. 다시 시도하거나 .md로 다운로드하세요.');
+    } finally {
+      saving.current = false;
+      if (mounted.current) setOpening(false);
+    }
+  }
+
   return (
     <section className="guide-section grid gap-4" aria-labelledby="docx-import-title">
       <div>
@@ -73,7 +117,7 @@ export function DocxImportConverter() {
         <label className="sr-only" htmlFor="docx-import-file">변환할 Word 파일</label>
         <input id="docx-import-file" type="file"
           accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={select} aria-describedby="docx-import-limits"
+          onChange={select} disabled={opening} aria-describedby="docx-import-limits"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id="docx-import-limits" className="mt-2 text-sm">.docx 파일 한 개 · 최대 16 MB · .doc 미지원</p>
       </div>
@@ -98,7 +142,15 @@ export function DocxImportConverter() {
             readOnly value={result.markdown.slice(0, 12000)} rows={8} />
           {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드에는 변환된 전체 텍스트가 들어 있습니다.</p>}
         </div>
-        <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">.md 다운로드</a>
+        <div className="flex flex-wrap gap-3">
+          <a href={result.url} download={result.name} className="guide-button guide-button-primary">.md 다운로드</a>
+          <button type="button" onClick={openInEditor} disabled={busy || opening}
+            className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="docx-edit-storage">
+            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
+          </button>
+        </div>
+        <p id="docx-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>
+        {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
   );
