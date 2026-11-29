@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import JSZip from 'jszip';
+import ts from 'typescript';
+
+function load(name, rewrite = source => source) {
+  const source = rewrite(readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8'));
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
+}
+const inputUrl = load('docx-input');
+const { checkDocxInput, DOCX_MAX_INPUT, docxFilename } = await import(inputUrl);
+const { markdownToDocx } = await import(load('markdown-to-docx', source => source
+  .replace("'./docx-input'", JSON.stringify(inputUrl))
+  .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
+  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
+
+test('creates editable Korean headings, styled runs, lists and tables in a valid DOCX package', async () => {
+  const { bytes, hasFallback } = await markdownToDocx([
+    '# 출시 검토', '', '문자 &amp; &lt; A 😀 **우선순위** *담당자*', '',
+    '7. 첫째', '   - [x] 하위 항목', '8. 둘째', '', '다른 목록', '', '9. 셋째', '',
+    '| 지표 | 담당 |', '| --- | ---: |', '| 신규 사용자 | 운영 |', '',
+    '~~~text', '내용\t값', '다음 줄', '~~~', '', '> 인용',
+  ].join('\n'));
+  assert.equal(hasFallback, false);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  const numbering = await zip.file('word/numbering.xml').async('string');
+  const styles = await zip.file('word/styles.xml').async('string');
+  const relationships = await zip.file('word/_rels/document.xml.rels').async('string');
+  const contentTypes = await zip.file('[Content_Types].xml').async('string');
+  assert.match(body, /<w:pStyle w:val="Heading1"\/>.*출시 검토/);
+  assert.match(body, /<w:b\/>.*우선순위/);
+  assert.match(body, /<w:i\/>.*담당자/);
+  assert.match(body, /문자 &amp; &lt; A 😀/);
+  assert.match(body, /<w:numPr><w:ilvl w:val="1"\/>.*☑ .*하위 항목/);
+  assert.match(body, /<w:tbl>.*<w:tblHeader\/>.*신규 사용자/);
+  assert.match(body, /<w:jc w:val="right"\/>/);
+  assert.match(body, /내용<\/w:t><w:tab\/>.*값<\/w:t><w:br\/>.*다음 줄/);
+  assert.match(body, /<w:pStyle w:val="MDViewQuote"\/>/);
+  assert.match(styles, /w:styleId="Heading6".*w:outlineLvl w:val="5"/);
+  assert.match(numbering, /<w:startOverride w:val="7"\/>/);
+  assert.match(numbering, /<w:startOverride w:val="9"\/>/);
+  assert.match(relationships, /Target="numbering.xml"/);
+  assert.match(contentTypes, /PartName="\/word\/document.xml"/);
+});
+
+test('keeps unsupported markup inert, leaves links and images out of relationships', async () => {
+  const { bytes, hasFallback } = await markdownToDocx([
+    '[링크](https://example.invalid/path) ![그림](https://example.invalid/a.png)', '',
+    '<span>원문</span> &#65; &#x1F600; &#0; \x01', '', '\uD800',
+  ].join('\n'));
+  assert.equal(hasFallback, true);
+  const zip = await JSZip.loadAsync(bytes);
+  const body = await zip.file('word/document.xml').async('string');
+  assert.match(body, /링크.*\[이미지: 그림\]/);
+  assert.match(body, /&lt;span&gt;.*원문.*&lt;\/span&gt;.*A 😀 � �/);
+  assert.doesNotMatch(body, /example\.invalid|<span|\x01/);
+  assert.equal(Object.keys(zip.files).filter(k => !zip.files[k].dir).length, 6);
+  assert.doesNotMatch(await zip.file('word/_rels/document.xml.rels').async('string'), /TargetMode|example\.invalid/);
+});
+
+test('limits UTF-8 bytes and complex documents, never silently truncates', async () => {
+  assert.doesNotThrow(() => checkDocxInput('x'.repeat(DOCX_MAX_INPUT)));
+  assert.throws(() => checkDocxInput('한'.repeat(88_000)), /input-size/);
+  await assert.rejects(markdownToDocx('  \n '), /empty/);
+  await assert.rejects(markdownToDocx('[note]: https://example.invalid'), /empty/);
+  const row = '|' + ' x |'.repeat(25);
+  await assert.rejects(markdownToDocx([row, '|' + ' --- |'.repeat(25), row].join('\n')), /table/);
+  await assert.rejects(markdownToDocx('### a\n\n'.repeat(9500)), /structure/);
+});
+test('generates a portable download name without losing Korean', () => {
+  assert.equal(docxFilename('회의록'.normalize('NFD') + '.MARKDOWN'), '회의록.docx');
+  assert.equal(docxFilename('.md'), 'MDView.docx');
+  assert.equal(docxFilename('a/b?.txt'), 'a_b_.docx');
+  assert.equal(docxFilename('CON.note.md'), '_CON.note.docx');
+  assert.equal(Buffer.byteLength(docxFilename('한'.repeat(200) + '.md')), 185);
+});
