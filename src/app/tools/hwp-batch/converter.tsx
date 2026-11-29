@@ -1,6 +1,7 @@
 'use client';
 
 import { analytics } from '@/lib/analytics';
+import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { useEffect, useRef, useState } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
   HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
@@ -13,7 +14,7 @@ const messages = {
   'output-limit': '전체 마크다운 출력 용량을 초과했습니다.',
   unreadable: '변환하지 못했습니다. 파일이 정상적으로 열리는지와 암호 설정을 확인하세요.',
 };
-type ResultSummary = { fileName: string; outputName?: string; error?: keyof typeof messages; warnings?: string[] };
+type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[] };
 const toMB = (bytes: number) => bytes / (1024 * 1024);
 
 export function HwpBatchConverter() {
@@ -25,16 +26,24 @@ export function HwpBatchConverter() {
   const [results, setResults] = useState<ResultSummary[]>([]);
   const [archive, setArchive] = useState<string>();
   const job = useRef<AbortController | null>(null);
+  const rowDownloads = useRef<(() => void) | null>(null);
+
+  function clearRowDownloads() {
+    rowDownloads.current?.();
+    rowDownloads.current = null;
+  }
 
   useEffect(() => () => {
     const pending = job.current;
     job.current = null;
     pending?.abort();
+    clearRowDownloads();
   }, []);
   useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
 
   function select(list: File[]) {
     if (job.current) return;
+    clearRowDownloads();
     setArchive(undefined);
     setResults([]);
     setError('');
@@ -58,6 +67,7 @@ export function HwpBatchConverter() {
     job.current = controller;
     setRunning(true);
     setResults([]);
+    clearRowDownloads();
     setArchive(undefined);
     setError('');
     setStatus('파일을 읽고 있습니다.');
@@ -70,18 +80,31 @@ export function HwpBatchConverter() {
           setStatus(`${total}개 중 ${finished}개 처리`);
         },
       });
-      const success = items.filter(item => item.outputName !== undefined).length;
-      if (success) {
+      const outputs = items.filter(item => item.outputName !== undefined);
+      let zip: Blob | undefined;
+      if (outputs.length) {
         setStatus('ZIP 파일을 만드는 중입니다.');
-        const zip = await createHwpBatchZip(items);
-        controller.signal.throwIfAborted();
-        if (job.current !== controller) return;
-        setArchive(URL.createObjectURL(zip));
-        analytics.hwpBatchZipReady();
+        try { zip = await createHwpBatchZip(items); } catch { /* Publish the individual files even if packaging fails. */ }
       }
+      controller.signal.throwIfAborted();
       if (job.current !== controller) return;
-      setResults(items.map(({ fileName, outputName, warnings, error }) => ({ fileName, outputName, warnings, error })));
-      setStatus(`${success}개 변환 완료, ${items.length - success}개 실패`);
+      const { urls, release } = createBatchDownloadUrls(outputs, item =>
+        new Blob([item.markdown], { type: 'text/markdown;charset=utf-8' }));
+      rowDownloads.current = release;
+      setResults(items.map(({ fileName, outputName, warnings, error }) => ({
+        fileName, outputName, warnings, error, downloadUrl: outputName === undefined ? undefined : urls.get(outputName),
+      })));
+      let archiveUrl: string | undefined;
+      if (zip) {
+        try { archiveUrl = URL.createObjectURL(zip); } catch { /* Per-file downloads remain available. */ }
+      }
+      if (archiveUrl) {
+        setArchive(archiveUrl);
+        analytics.hwpBatchZipReady();
+      } else if (outputs.length) {
+        setError('ZIP을 만들지 못했습니다. 변환된 파일을 아래에서 하나씩 받을 수 있습니다.');
+      }
+      setStatus(`${outputs.length}개 변환 완료, ${items.length - outputs.length}개 실패`);
     } catch {
       if (job.current !== controller) return;
       if (controller.signal.aborted) setStatus('변환을 취소했습니다. 선택한 파일은 그대로입니다.');
@@ -125,6 +148,10 @@ export function HwpBatchConverter() {
         {results.map((result, index) => <li key={index}>
           <strong>{result.fileName}</strong>{' · '}
           {result.error ? messages[result.error] : <>완료: {result.outputName}{result.warnings?.length ? ` (경고 ${result.warnings.length}건)` : ''}</>}
+          {result.downloadUrl && <div className="mt-1">
+            <a className="guide-button guide-button-secondary" href={result.downloadUrl} download={result.outputName}
+              aria-label={`${result.outputName} 다운로드`}>이 파일 다운로드</a>
+          </div>}
           {result.warnings && result.warnings.length > 0 && <details><summary>경고 보기</summary><ul className="ml-5 list-disc">
             {result.warnings.slice(0, 8).map((warning, i) => <li key={i}>{warning}</li>)}
             {result.warnings.length > 8 && <li>나머지 경고는 개별 파일을 열어 확인하세요.</li>}
