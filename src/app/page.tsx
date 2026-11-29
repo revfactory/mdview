@@ -8,7 +8,7 @@ import { StatusBar } from '@/components/layout/status-bar';
 import { PasteMarkdownDialog } from '@/components/growth/paste-markdown-form';
 import { WelcomePanel } from '@/components/growth/welcome-panel';
 import { SiteName } from '@/components/growth/site-name';
-import { readEntryAction, type EntryAction, type EntrySource } from '@/lib/entry-actions';
+import { readEntryAction, shouldOpenPrintImportVisually, type EntryAction, type EntrySource } from '@/lib/entry-actions';
 import { Editor } from '@/components/features/editor/editor';
 import { PaginatedEditor } from '@/components/features/editor/paginated-editor';
 import { PaginatedSplitView } from '@/components/features/editor/paginated-split-view';
@@ -399,7 +399,10 @@ export default function Home() {
 
   const handleImportComplete = useCallback(
     async (importedContent: string, title: string) => {
-      await openImportedDocument(importedContent, title);
+      const chunkCount = await openImportedDocument(importedContent, title);
+      if (shouldOpenPrintImportVisually('import-hwp', hwpImportSource, chunkCount)) {
+        useUIStore.getState().actions.setViewMode('wysiwyg');
+      }
       analytics.importHwp(hwpImportSource ?? undefined);
     },
     [openImportedDocument, hwpImportSource]
@@ -407,7 +410,10 @@ export default function Home() {
 
   const handleMdImportComplete = useCallback(
     async (importedContent: string, title: string) => {
-      await openImportedDocument(importedContent, title);
+      const chunkCount = await openImportedDocument(importedContent, title);
+      if (shouldOpenPrintImportVisually('import-markdown', mdImportSource, chunkCount)) {
+        useUIStore.getState().actions.setViewMode('wysiwyg');
+      }
       analytics.importMarkdown(mdImportSource ?? undefined);
     },
     [openImportedDocument, mdImportSource]
