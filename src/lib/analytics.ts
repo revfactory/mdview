@@ -79,6 +79,8 @@ export const analytics = {
     gtag('event', 'docx_markdown_ready', {}),
   docxResultSaved: () =>
     gtag('event', 'docx_markdown_saved_to_editor', {}),
+  pdfResultSaved: () =>
+    gtag('event', 'pdf_markdown_saved_to_editor', {}),
   pdfMarkdownReady: (partial: boolean) =>
     gtag('event', 'pdf_markdown_ready', { coverage: partial ? 'partial' : 'text_on_every_page' }),
 

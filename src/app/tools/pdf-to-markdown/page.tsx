@@ -5,7 +5,7 @@ import { PdfDirectConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = 'PDF 마크다운 변환 (.pdf → .md) | MDView';
-const description = 'PDF를 선택하면 브라우저에서 바로 마크다운(.md)으로 변환합니다. 파일을 서버에 올리거나 편집기에 저장하지 않고 결과를 내려받으세요.';
+const description = 'PDF를 선택하면 브라우저에서 바로 마크다운(.md)으로 변환합니다. 서버 업로드 없이 .md로 내려받거나 편집기에서 바로 열 수 있습니다.';
 const url = `${GUIDE_SITE_URL}/tools/pdf-to-markdown`;
 export const metadata: Metadata = {
   title, description, alternates: { canonical: url },
@@ -27,8 +27,7 @@ export default function PdfDirectPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·서버 업로드 없이 브라우저에서 변환</p>
           <h1>PDF를 마크다운으로 바로 변환</h1>
-          <p className="guide-lead">파일을 고르면 변환을 시작합니다. 보고서나 문서의 텍스트를 복사하거나 .md로 받으세요.
-            원본과 결과는 MDView 문서 목록에 추가하지 않습니다.</p>
+          <p className="guide-lead">파일을 고르면 변환을 시작합니다. 텍스트를 .md로 받거나 편집을 이어가세요. 변환만 할 때는 원본이나 결과를 문서 목록에 추가하지 않습니다.</p>
         </header>
         <PdfDirectConverter />
         <section className="guide-section mt-9">

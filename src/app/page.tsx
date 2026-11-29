@@ -566,7 +566,9 @@ export default function Home() {
   const activePdfFolderId = activeDocument?.folderId ?? null;
   // Coverage belongs to the current converted result, not to exported Markdown or GA.
   const [pdfNotice, setPdfNotice] = useState<{ id: string; message: string } | null>(null);
-  const activePdfNotice = pdfNotice?.id === activeDocumentId ? pdfNotice.message : null;
+  const directPdfNotice = useEditorStore((s) => s.pdfConversionNotice);
+  const activePdfNotice = pdfNotice?.id === activeDocumentId ? pdfNotice.message
+    : directPdfNotice?.id === activeDocumentId ? directPdfNotice.message : null;
   const handlePdfConvert = useCallback(
     async (result: PdfMarkdownResult) => {
       const source = activeDocumentId ? pdfSourceByDocument.current.get(activeDocumentId) : undefined;

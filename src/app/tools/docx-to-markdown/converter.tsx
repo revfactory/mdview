@@ -1,8 +1,8 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
-import { useRouter } from 'next/navigation';
 import { analytics } from '@/lib/analytics';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
 type Result = DocxMarkdownResult & { name: string; url: string };
@@ -17,35 +17,26 @@ function errorText(problem: unknown) {
 }
 
 export function DocxImportConverter() {
-  const router = useRouter();
-  const mounted = useRef(false);
-  const saving = useRef(false);
-  const saved = useRef<{ result: Result; id: string } | undefined>(undefined);
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('docx');
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [openError, setOpenError] = useState('');
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-      current.current?.abort();
-      current.current = null;
-      if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-      objectUrl.current = null;
-    };
+  useEffect(() => () => {
+    current.current?.abort();
+    current.current = null;
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = null;
   }, []);
 
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || saving.current) return;
-    setOpenError('');
+    if (!file || locked.current) return;
+    clearOpenError();
     current.current?.abort();
     const job = new AbortController();
     current.current = job;
@@ -62,7 +53,7 @@ export function DocxImportConverter() {
       const old = objectUrl.current;
       objectUrl.current = url;
       if (old) URL.revokeObjectURL(old);
-      saved.current = undefined;
+      discardSavedResult();
       setResult({ ...data, name, url });
       setNotice('마크다운 파일을 받을 수 있습니다.');
       analytics.docxMarkdownReady();
@@ -76,37 +67,6 @@ export function DocxImportConverter() {
         current.current = null;
         setBusy(false);
       }
-    }
-  }
-
-  async function openInEditor() {
-    if (!result || current.current || saving.current) return;
-    saving.current = true;
-    setOpening(true);
-    setOpenError('');
-    try {
-      const [{ createImportedDocument }, { useEditorStore }, { useUIStore }] = await Promise.all([
-        import('@/lib/import-document'), import('@/stores/editor-store'), import('@/stores/ui-store'),
-      ]);
-      if (!mounted.current) return;
-      let id = saved.current?.result === result ? saved.current.id : undefined;
-      if (!id) {
-        ({ id } = await createImportedDocument(result.markdown, result.name.slice(0, -3)));
-        saved.current = { result, id };
-        analytics.docxResultSaved();
-      }
-      if (!mounted.current) return;
-      const ui = useUIStore.getState();
-      if (ui.isMobile) ui.actions.closeSidebar();
-      useEditorStore.getState().actions.setActiveDocument(id);
-      router.push('/');
-    } catch {
-      if (mounted.current) setOpenError(saved.current?.result === result
-        ? '문서는 저장했습니다. 다시 열거나 홈의 문서 목록에서 찾을 수 있습니다.'
-        : '변환 결과를 이 브라우저에 저장하지 못했습니다. 다시 시도하거나 .md로 다운로드하세요.');
-    } finally {
-      saving.current = false;
-      if (mounted.current) setOpening(false);
     }
   }
 
@@ -144,7 +104,7 @@ export function DocxImportConverter() {
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">.md 다운로드</a>
-          <button type="button" onClick={openInEditor} disabled={busy || opening}
+          <button type="button" onClick={() => { if (!current.current) void openInEditor(result); }} disabled={busy || opening}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="docx-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>
