@@ -94,6 +94,23 @@ export async function createPdfDocument(input: PdfDocumentInput): Promise<string
   return id;
 }
 
+/** Copy one current plain Markdown snapshot without changing its source. */
+export async function duplicatePlainDocument(id: string): Promise<string> {
+  return db.transaction('rw', db.documents, async () => {
+    const source = await db.documents.get(id);
+    if (!source || source.isChunked || source.kind === 'pdf') {
+      throw new Error('복제할 마크다운 문서를 찾을 수 없습니다.');
+    }
+    return createDocument({
+      title: `${source.title} (복사본)`,
+      content: source.content,
+      htmlContent: source.htmlContent,
+      folderId: source.folderId,
+      tags: [...source.tags],
+    });
+  });
+}
+
 /** Preserve the current saved pages without rewriting or reopening the source. */
 export async function duplicateSavedPages(id: string): Promise<string> {
   const newId = nanoid();

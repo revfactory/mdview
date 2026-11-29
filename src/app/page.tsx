@@ -29,7 +29,7 @@ import { awaitPageSaves, type PageRecovery, type PaginatedSaveControls } from '@
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { SourceEditor } from '@/components/features/editor/source-editor';
 import { htmlToMarkdown as savedHtmlToMarkdown } from '@/lib/markdown';
-import { createDocumentSaveQueue } from '@/lib/document-save-queue';
+import { awaitDocumentSaves, createDocumentSaveQueue } from '@/lib/document-save-queue';
 import { SplitView } from '@/components/features/editor/split-view';
 import { useRecentDocuments, useDocument } from '@/hooks/use-documents';
 import {
@@ -38,6 +38,7 @@ import {
   updateDocument,
   deleteDocument,
   duplicateSavedPages,
+  duplicatePlainDocument,
 } from '@/db/documents';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
@@ -88,6 +89,24 @@ export default function Home() {
 
   const { content, htmlContent, isLoading, isLargeDocument, isChunked, chunkCount, setSavedPageCount, documentKind, onChange, onSourceChange, sourcePending, paginationBlocked, plainSaveConflict, saveCurrent, canSave } =
     useEditorManager(activeDocumentId);
+  const pendingPlainVisual = useRef<{ id: string; editor: TipTapEditor } | null>(null);
+  const plainInteraction = useRef(0);
+  useLayoutEffect(() => {
+    pendingPlainVisual.current = null;
+    plainInteraction.current++;
+  }, [activeDocumentId]);
+  const handlePlainVisualEdit = useCallback((editor: TipTapEditor) => {
+    if (activeDocumentId && canSave && !isChunked && !sourcePending &&
+        useEditorStore.getState().activeDocumentId === activeDocumentId) {
+      pendingPlainVisual.current = { id: activeDocumentId, editor };
+      plainInteraction.current++;
+    }
+  }, [activeDocumentId, canSave, isChunked, sourcePending]);
+  const handlePlainSourceChange = useCallback((markdown: string) => {
+    pendingPlainVisual.current = null;
+    plainInteraction.current++;
+    onSourceChange(markdown);
+  }, [onSourceChange]);
   const isPdf = !!activeDocumentId && !isLoading && plainSaveConflict === undefined && documentKind === 'pdf';
 
   // Auto-switch to source view for large non-chunked documents
@@ -221,9 +240,24 @@ export default function Home() {
     [activeDocumentId, actions]
   );
 
+  const copying = useRef(new Set<string>());
   const handleDuplicateDocument = useCallback(
     async (id: string) => {
+      if (copying.current.has(id)) return;
+      copying.current.add(id);
+      const previousSelection = useEditorStore.getState().activeDocumentId;
+      const previousInteraction = plainInteraction.current;
       try {
+        // Capture only a real edit owned by the currently mounted plain editor.
+        // In visual views its 300 ms conversion may not have reached the queue.
+        const visual = pendingPlainVisual.current;
+        if (id === previousSelection && id === activeDocumentId && canSave && !isChunked &&
+            !sourcePending && viewMode !== 'source' && visual?.id === id &&
+            visual.editor === tiptapEditor && !visual.editor.isDestroyed &&
+            visual.editor.view.dom.isConnected) {
+          const html = visual.editor.getHTML();
+          if (html !== htmlContent) void saveCurrent(savedHtmlToMarkdown(html), html);
+        }
         const { db } = await import('@/db');
         const doc = await db.documents.get(id);
         if (doc?.kind === 'pdf') {
@@ -248,22 +282,27 @@ export default function Home() {
           useToastStore.getState().actions.addToast('저장된 페이지를 복제했습니다. 문서 목록에서 복사본을 열 수 있습니다.', 'success');
           analytics.documentDuplicate();
         } else if (doc) {
-          const newId = await createDocument({
-            title: `${doc.title} (복사본)`,
-            content: doc.content,
-            htmlContent: doc.htmlContent,
-            folderId: doc.folderId,
-            tags: [...doc.tags],
-          });
-          actions.setActiveDocument(newId);
+          try {
+            await awaitDocumentSaves(id);
+          } catch {
+            useToastStore.getState().actions.addToast(
+              '최신 변경을 저장하지 못해 복제하지 않았습니다. 원문을 백업하거나 다시 저장한 후 시도해 주세요.', 'error');
+            return;
+          }
+          const newId = await duplicatePlainDocument(id);
+          if (useEditorStore.getState().activeDocumentId === previousSelection &&
+              plainInteraction.current === previousInteraction) actions.setActiveDocument(newId);
+          else useToastStore.getState().actions.addToast('문서 목록에 복사본을 만들었습니다.', 'success');
           analytics.documentDuplicate();
         }
       } catch (error) {
         console.error('Failed to duplicate document:', error);
         useToastStore.getState().actions.addToast('문서를 복제하지 못했습니다. 다시 시도해 주세요.', 'error');
+      } finally {
+        copying.current.delete(id);
       }
     },
-    [actions]
+    [actions, activeDocumentId, canSave, htmlContent, isChunked, saveCurrent, sourcePending, tiptapEditor, viewMode]
   );
 
   // For chunked documents: merged content for export and source view
@@ -695,6 +734,7 @@ export default function Home() {
                         editable={!sourcePending}
                         content={htmlContent}
                         onChange={onChange}
+                        onVisualEdit={handlePlainVisualEdit}
                         onEditorReady={handleEditorReady}
                       />
                     </div>
@@ -728,7 +768,7 @@ export default function Home() {
                       <div className="flex-1 min-h-0 w-full mx-auto">
                         <SourceEditor
                           key={activeDocumentId}
-                          onSourceChange={isChunked ? handleChunkedSourceChange : onSourceChange}
+                          onSourceChange={isChunked ? handleChunkedSourceChange : handlePlainSourceChange}
                           content={isChunked ? mergedSourceContent : content}
                           onChange={onChange}
                         />
@@ -754,7 +794,8 @@ export default function Home() {
                           key={activeDocumentId}
                           content={content}
                           htmlContent={htmlContent}
-                          onSourceChange={onSourceChange}
+                          onSourceChange={handlePlainSourceChange}
+                          onVisualEdit={handlePlainVisualEdit}
                           previewPending={sourcePending}
                           onChange={onChange}
                           onEditorReady={handleEditorReady}
