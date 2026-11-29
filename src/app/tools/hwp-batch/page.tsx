@@ -33,6 +33,7 @@ export default function HwpBatchPage() {
           <h2>변환 후 확인할 점</h2>
           <p>본문과 표를 옮기는 용도입니다. 속도와 메모리 사용량을 위해 그림은 제외하며, 복잡한 표와 원본 페이지 배치는 달라질 수 있습니다. 검토 전에는 원본을 지우지 마세요.</p>
           <p>일부 파일이 실패해도 성공한 파일은 받을 수 있습니다. 암호가 있거나 큰 문서, 그림을 함께 확인하려는 문서는 <Link href="/guides/hwp-to-markdown" className="guide-editor-link">개별 변환 안내</Link>를 참고하세요.</p>
+          <p>반대로 변환하려면 <Link href="/tools/markdown-to-hwpx-batch" className="guide-editor-link">마크다운 → 한글 HWPX 일괄 변환</Link>을 이용하세요.</p>
         </section>
       </main>
     </div>

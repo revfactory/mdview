@@ -31,15 +31,15 @@ export function validateHwpBatch(files: readonly BatchInput[]): void {
 }
 
 /** Flat, portable ZIP entry names. No directory paths or case-equivalent collisions. */
-export function reserveBatchOutputName(fileName: string, used: Set<string>): string {
-  const sanitized = fileName.normalize('NFC').replace(HWP_EXTENSION, '')
+export function reserveBatchOutputName(fileName: string, used: Set<string>, reverse = false): string {
+  const sanitized = fileName.normalize('NFC').replace(reverse ? /\.(?:md|markdown)$/i : HWP_EXTENSION, '')
     // Remove control characters, bidi controls, and invalid Windows filename characters.
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
     .replace(/^[.\s]+|[.\s]+$/g, '');
   let stem = Array.from(sanitized).slice(0, 58).join('').replace(/[.\s]+$/g, '') || '문서';
   if (WINDOWS_DEVICE.test(stem)) stem = '_' + stem;
   for (let index = 1; ; index++) {
-    const name = stem + (index === 1 ? '' : ` (${index})`) + '.md';
+    const name = stem + (index === 1 ? '' : ` (${index})`) + (reverse ? '.hwpx' : '.md');
     const key = name.toLowerCase();
     if (!used.has(key)) {
       used.add(key);
