@@ -173,3 +173,22 @@ test('table export handles quoted tag delimiters and preserves adjacent literal 
   assert.match(xml, /<hp:t>137<\/hp:t>/);
   assert.doesNotMatch(xml, /측정|안내/);
 });
+
+test('only direct HWPX outline properties become headings and literal terminal hashes survive', async () => {
+  const zip = new JSZip();
+  zip.file('Contents/header.xml', `<hh:head xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head"><hh:refList><hh:paraProperties>
+    <hh:paraPr id="2"><hh:heading type="OUTLINE" level="0"/></hh:paraPr>
+    <hh:paraPr id="3"><hh:heading type="OUTLINE" level="1"/></hh:paraPr>
+    <hh:paraPr id="4"><hh:heading type="NUMBER" level="0"/></hh:paraPr>
+    <hh:paraPr id="5"><!--<hh:heading type="OUTLINE" level="0"/>--></hh:paraPr>
+    <hh:paraPr id="6"><hp:switch><hp:case><hh:heading type="OUTLINE" level="1"/></hp:case></hp:switch></hh:paraPr>
+  </hh:paraProperties></hh:refList></hh:head>`);
+  const values = ['제목 ##', '목적', '번호 문단', '일반 문단', '분기 문단'];
+  zip.file('Contents/section0.xml', values.map((v, i) => `<hp:p paraPrIDRef="${i + 2}"><hp:t>${v}</hp:t></hp:p>`).join(''));
+  const parseFixture = async () => parse(await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }));
+  const content = await parseFixture();
+  assert.deepEqual(content.split('\n'), ['# 제목 \\#\\#', '## 목적', ...values.slice(2)]);
+  assert.match(marked.parse(content), /<h1>제목 ##<\/h1>/);
+  zip.file('Contents/header.xml', 'x'.repeat(2 * 1024 * 1024 + 10));
+  assert.deepEqual((await parseFixture()).split('\n'), values);
+});

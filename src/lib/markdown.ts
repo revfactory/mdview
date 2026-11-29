@@ -21,6 +21,17 @@ function getTurndownService(): TurndownService {
 
   service.use(gfm);
 
+  // A literal hash run at the end of a visual heading would otherwise
+  // become CommonMark's optional closing delimiter on the next import.
+  service.addRule('literalHeadingClosingHashes', {
+    filter: (node) => /^H[1-6]$/.test(node.nodeName) && /(^|[ \t])#+[ \t]*$/.test(node.textContent ?? ''),
+    replacement: (content, node) => {
+      const text = content.replace(/(^|[ \t])(#+)([ \t]*)$/, (_all, space: string, hashes: string, tail: string) =>
+        space + hashes.replaceAll('#', '\\#') + tail);
+      return `\n\n${'#'.repeat(Number(node.nodeName[1]))} ${text}\n\n`;
+    },
+  });
+
   // TipTap nests its checkbox inside a label, while the GFM plugin only
   // recognizes a checkbox directly inside a list item.
   service.addRule('editorTaskItem', {

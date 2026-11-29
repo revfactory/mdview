@@ -951,6 +951,150 @@ function parseHwpBinary(
 // HWPX (ZIP-based) parser
 // =============================================
 
+// Narrow OWPML metadata reader. Read only direct declarations under the
+// standard header path, with no entity expansion or alternate markup branches.
+const MAX_OUTLINE_HEADER_BYTES = 2 * 1024 * 1024;
+const MAX_TAG_LENGTH = 8192;
+const MAX_DEPTH = 64;
+const pathToProperties = ['hh:head', 'hh:refList', 'hh:paraProperties'];
+const headingNamespace = new Set([
+  'http://www.hancom.co.kr/hwpml/2011/head',
+  'http://www.owpml.org/owpml/2021/head',
+]);
+
+function attrs(raw: string): Map<string, string> | null {
+  const out = new Map<string, string>();
+  const pattern = /\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gy;
+  while (pattern.lastIndex < raw.length) {
+    const cursor = pattern.lastIndex;
+    const match = pattern.exec(raw);
+    if (!match) return raw.slice(cursor).trim() === '' ? out : null;
+    if (out.has(match[1])) return null;
+    out.set(match[1], match[2] ?? match[3]);
+  }
+  return out;
+}
+
+function readOutlineLevels(xml: string): Map<string, number> {
+  const none = () => new Map<string, number>();
+  if (xml.length > MAX_OUTLINE_HEADER_BYTES) return none();
+  const levels = none(), seen = new Set<string>();
+  const tags: string[] = [];
+  let cursor = 0, rootSeen = false;
+  let shape: { id: string; count: number; level?: number } | undefined;
+  while (cursor < xml.length) {
+    const start = xml.indexOf('<', cursor);
+    if (start < 0) break;
+    const close = xml.startsWith('<!--', start) ? '-->' :
+      xml.startsWith('<![CDATA[', start) ? ']]>' :
+      xml.startsWith('<?', start) ? '?>' : '';
+    if (close) {
+      const end = xml.indexOf(close, start + (close === '-->' ? 4 : close === ']]>' ? 9 : 2));
+      if (end < 0) return none();
+      cursor = end + close.length;
+      continue;
+    }
+    if (xml.startsWith('<!', start)) return none(); // DTD and entity declarations
+    let quote = '', end = start + 1;
+    for (; end < xml.length && end - start <= MAX_TAG_LENGTH; end++) {
+      const ch = xml[end];
+      if (quote) { if (ch === quote) quote = ''; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '>') break;
+      else if (ch === '<') return none();
+    }
+    if (xml[end] !== '>' || quote || end - start > MAX_TAG_LENGTH) return none();
+    cursor = end + 1;
+    const token = xml.slice(start + 1, end);
+    if (token.startsWith('/')) {
+      const tag = token.slice(1).trim();
+      if (tags.pop() !== tag) return none();
+      if (tag === 'hh:paraPr' && tags.length === 3 && shape) {
+        if (shape.count === 1 && shape.level !== undefined) levels.set(shape.id, shape.level);
+        shape = undefined;
+      }
+      continue;
+    }
+    const match = /^([A-Za-z_][\w.:-]*)(?=\s|\/|$)/.exec(token);
+    if (!match || tags.length >= MAX_DEPTH) return none();
+    const tag = match[1];
+    const empty = token.endsWith('/');
+    const fields = attrs(token.slice(tag.length, empty ? -1 : token.length));
+    if (!fields) return none();
+    if (!tags.length) {
+      if (rootSeen || tag !== 'hh:head' || !headingNamespace.has(fields.get('xmlns:hh') ?? '')) return none();
+      rootSeen = true;
+    } else if (fields.has('xmlns:hh')) {
+      // Don't reinterpret a nested element from an unknown namespace.
+      return none();
+    }
+    if (tags.length === 3 && pathToProperties.every((t, i) => tags[i] === t) && tag === 'hh:paraPr') {
+      const id = fields.get('id') ?? '';
+      if (!/^\d{1,10}$/.test(id) || seen.has(id)) return none();
+      seen.add(id);
+      if (!empty) shape = { id, count: 0 };
+    } else if (shape && tags.length === 4 && tag === 'hh:heading') {
+      shape.count++;
+      const level = fields.get('level') ?? '';
+      // Markdown has six heading levels; don't coerce deeper/unknown levels.
+      if (fields.get('type') === 'OUTLINE' && /^[0-5]$/.test(level)) shape.level = Number(level) + 1;
+    }
+    if (!empty) tags.push(tag);
+  }
+  return rootSeen && !tags.length ? levels : none();
+}
+
+// JSZip public stream API (older bundled types omit internalStream).
+type ZipTextStream = {
+  on(event: 'data', callback: (chunk: Uint8Array) => void): ZipTextStream;
+  on(event: 'error', callback: () => void): ZipTextStream;
+  on(event: 'end', callback: () => void): ZipTextStream;
+  pause(): void;
+  resume(): void;
+};
+function readBoundedOutlineHeader(file: unknown): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const source = file as { internalStream?: (type: 'uint8array') => ZipTextStream } | null;
+    if (!source?.internalStream) { resolve(undefined); return; }
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let parts: string[] = [];
+    let count = 0;
+    let finished = false;
+    try {
+      const stream = source.internalStream('uint8array');
+      const fail = () => {
+        if (finished) return;
+        finished = true;
+        parts = [];
+        stream.pause();
+        resolve(undefined);
+      };
+      stream.on('data', (chunk) => {
+        if (finished) return;
+        count += chunk.byteLength;
+        if (count > MAX_OUTLINE_HEADER_BYTES) { fail(); return; }
+        try { parts.push(decoder.decode(chunk, { stream: true })); } catch { fail(); }
+      }).on('error', fail).on('end', () => {
+        if (finished) return;
+        try {
+          const result = parts.join('') + decoder.decode();
+          finished = true;
+          parts = [];
+          resolve(result);
+        } catch { fail(); }
+      }).resume();
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, number>): number {
+  if (!levels.size || attributes.length > MAX_TAG_LENGTH) return 0;
+  const ref = attrs(attributes)?.get('paraPrIDRef') ?? '';
+  return levels.get(ref) ?? 0;
+}
+
 async function parseHwpx(
   buffer: ArrayBuffer
 ): Promise<{ content: string; warnings: string[] }> {
@@ -1058,12 +1202,14 @@ async function parseHwpx(
   postProgress(60, '텍스트 변환 중...');
 
   const allMarkdown: string[] = [];
+  const header = await readBoundedOutlineHeader(zip.file('Contents/header.xml'));
+  const outlineLevels = header === undefined ? new Map<string, number>() : readOutlineLevels(header);
 
   for (const sectionPath of sectionFiles) {
     const file = zip.file(sectionPath);
     if (!file) continue;
     const xmlContent = await file.async('text');
-    const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls);
+    const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels);
     if (markdown) allMarkdown.push(markdown);
   }
 
@@ -1167,7 +1313,7 @@ function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowe
   return parts.join('');
 }
 
-function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>): string {
+function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>, outlineLevels: ReadonlyMap<string, number>): string {
   const lines: string[] = [];
 
   // Split XML into text and table segments using balanced tag matching
@@ -1299,6 +1445,7 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
       // Parse paragraphs
       let pMatch;
       const pRegex = /<hp:p[\s>]([\s\S]*?)<\/hp:p>/g;
+      const paragraphStart = /^<hp:p(?=[\s>])((?:[^'"<>]|"[^"]*"|'[^']*')*)>/;
       while ((pMatch = pRegex.exec(segment.content)) !== null) {
         const paraContent = pMatch[1];
 
@@ -1364,9 +1511,20 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
         }
 
         const text = extractHwpxText(paraContent);
+        // Keep legacy inline heading handling unchanged. Recognize only
+        // single-line text with a real explicit outline property reference.
+        let outlineLevel = 0;
+        if (!headingLevel && outlineLevels.size && !/[\r\n]/.test(text)) {
+          const attributes = paragraphStart.exec(pMatch[0].slice(0, MAX_TAG_LENGTH))?.[1];
+          if (attributes !== undefined) outlineLevel = paragraphOutlineLevel(attributes, outlineLevels);
+        }
 
         if (text.trim() === '') {
           lines.push('');
+        } else if (outlineLevel > 0) {
+          const label = escapeMarkdownTilde(text).replace(/(^|[ \t])(#+)([ \t]*)$/, (_all, space: string, hashes: string, tail: string) =>
+            space + hashes.replaceAll('#', '\\#') + tail);
+          lines.push(`${'#'.repeat(outlineLevel)} ${label}`);
         } else if (headingLevel > 0) {
           lines.push(`${'#'.repeat(headingLevel)} ${escapeMarkdownTilde(text)}`);
         } else {
