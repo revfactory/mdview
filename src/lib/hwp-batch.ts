@@ -1,0 +1,98 @@
+/** Browser-only HWP/HWPX batch policy; no document contents or names go to analytics. */
+export const HWP_BATCH_MAX_FILES = 10;
+export const HWP_BATCH_MAX_FILE_BYTES = 20 * 1024 * 1024;
+export const HWP_BATCH_MAX_INPUT_BYTES = 50 * 1024 * 1024;
+export const HWP_BATCH_MAX_OUTPUT_BYTES = 32 * 1024 * 1024;
+const HWP_EXTENSION = /\.(?:hwp|hwpx)$/i;
+const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
+
+type BatchInput = Pick<File, 'name' | 'size'>;
+type Converted = { content: string; warnings: string[] };
+type BatchCode = 'format' | 'size' | 'empty' | 'output-limit' | 'unreadable';
+export type HwpBatchItem =
+  | { fileName: string; outputName: string; markdown: string; warnings: string[]; error?: never }
+  | { fileName: string; error: BatchCode; outputName?: never; markdown?: never; warnings?: never };
+
+export class HwpBatchLimitError extends Error {
+  constructor(readonly code: 'count' | 'total-size') {
+    super(code);
+    this.name = 'HwpBatchLimitError';
+  }
+}
+
+export function validateHwpBatch(files: readonly BatchInput[]): void {
+  if (!files.length || files.length > HWP_BATCH_MAX_FILES) throw new HwpBatchLimitError('count');
+  let total = 0;
+  for (const file of files) {
+    if (!Number.isSafeInteger(file.size) || file.size < 0) throw new HwpBatchLimitError('total-size');
+    total += file.size;
+    if (total > HWP_BATCH_MAX_INPUT_BYTES) throw new HwpBatchLimitError('total-size');
+  }
+}
+
+/** Flat, portable ZIP entry names. No directory paths or case-equivalent collisions. */
+export function reserveBatchOutputName(fileName: string, used: Set<string>): string {
+  const sanitized = fileName.normalize('NFC').replace(HWP_EXTENSION, '')
+    // Remove control characters, bidi controls, and invalid Windows filename characters.
+    .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
+    .replace(/^[.\s]+|[.\s]+$/g, '');
+  let stem = Array.from(sanitized).slice(0, 58).join('').replace(/[.\s]+$/g, '') || '문서';
+  if (WINDOWS_DEVICE.test(stem)) stem = '_' + stem;
+  for (let index = 1; ; index++) {
+    const name = stem + (index === 1 ? '' : ` (${index})`) + '.md';
+    const key = name.toLowerCase();
+    if (!used.has(key)) {
+      used.add(key);
+      return name;
+    }
+  }
+}
+
+interface HwpBatchOptions<F extends BatchInput> {
+  parse: (file: F, signal?: AbortSignal) => Promise<Converted>;
+  signal?: AbortSignal;
+  onProgress?: (completed: number, total: number) => void;
+}
+
+/** Use only one parser worker at a time to limit memory pressure on mobile. */
+export async function convertHwpBatch<F extends BatchInput>(
+  files: readonly F[],
+  { parse, signal, onProgress }: HwpBatchOptions<F>,
+): Promise<HwpBatchItem[]> {
+  validateHwpBatch(files);
+  const items: HwpBatchItem[] = [];
+  const used = new Set<string>();
+  const encoder = new TextEncoder();
+  let remaining = HWP_BATCH_MAX_OUTPUT_BYTES;
+  onProgress?.(0, files.length);
+  for (const file of files) {
+    signal?.throwIfAborted();
+    let item: HwpBatchItem;
+    if (!HWP_EXTENSION.test(file.name)) item = { fileName: file.name, error: 'format' };
+    else if (!file.size || file.size > HWP_BATCH_MAX_FILE_BYTES) item = { fileName: file.name, error: 'size' };
+    else {
+      try {
+        const result = await parse(file, signal);
+        signal?.throwIfAborted();
+        if (result.content.length > remaining) item = { fileName: file.name, error: 'output-limit' };
+        else if (!result.content.trim()) item = { fileName: file.name, error: 'empty' };
+        else {
+          const size = encoder.encode(result.content).byteLength;
+          if (size > remaining) item = { fileName: file.name, error: 'output-limit' };
+          else {
+            remaining -= size;
+            item = { fileName: file.name, outputName: reserveBatchOutputName(file.name, used),
+              markdown: result.content, warnings: result.warnings };
+          }
+        }
+      } catch {
+        signal?.throwIfAborted();
+        item = { fileName: file.name, error: 'unreadable' };
+      }
+    }
+    items.push(item);
+    onProgress?.(items.length, files.length);
+  }
+  signal?.throwIfAborted();
+  return items;
+}

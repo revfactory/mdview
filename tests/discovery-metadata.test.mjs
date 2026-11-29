@@ -31,6 +31,9 @@ const detail = load('../src/app/guides/[slug]/page.tsx', {
   ...guideImports, '../hwpx-guide-example': load('../src/app/guides/hwpx-guide-example.tsx'), '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
 });
 const index = load('../src/app/guides/page.tsx', guideImports);
+const batch = load('../src/app/tools/hwp-batch/page.tsx', {
+  'next/link': 'a', './converter': { HwpBatchConverter: 'section' }, '../../guides/guides.css': {},
+});
 const root = load('../src/app/layout.tsx', {
   'next/script': 'script',
   sonner: { Toaster: 'aside' },
@@ -47,6 +50,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/guides', metadata: index.metadata },
+  { path: '/tools/hwp-batch', metadata: batch.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),
   }))),
