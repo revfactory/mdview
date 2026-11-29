@@ -73,6 +73,8 @@ export const analytics = {
     gtag('event', 'hwpx_batch_zip_ready', {}),
   docxReady: () =>
     gtag('event', 'markdown_docx_ready', {}),
+  docxMarkdownReady: () =>
+    gtag('event', 'docx_markdown_ready', {}),
   pdfMarkdownReady: (partial: boolean) =>
     gtag('event', 'pdf_markdown_ready', { coverage: partial ? 'partial' : 'text_on_every_page' }),
 

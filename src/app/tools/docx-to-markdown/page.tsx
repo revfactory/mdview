@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { DocxImportConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = 'Word 마크다운 변환 (.docx → .md) | MDView';
+const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 브라우저에서 내려받으세요.';
+const url = GUIDE_SITE_URL + '/tools/docx-to-markdown';
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function DocxImportPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#docx-import-content">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+        </nav>
+      </header>
+      <main id="docx-import-content" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
+          <h1>Word를 마크다운으로 변환</h1>
+          <p className="guide-lead">회의록이나 보고서의 Word 파일(.docx)을 골라 .md로 받으세요.
+            변환은 브라우저에서 이루어지며 원본과 결과를 MDView 문서 목록에 저장하지 않습니다.</p>
+        </header>
+        <DocxImportConverter />
+        <section className="guide-section mt-9">
+          <h2>어떤 서식이 옮겨지나요?</h2>
+          <p>본문, 기본 제목, 직접 적용한 굵게·기울임과 제목 행이 명시된 단순 표를 옮깁니다.
+            연결된 주소나 외부 파일은 불러오지 않습니다. 이미지, 각주, 목록 번호, 변경 내용 추적, 페이지 꾸밈은 유지하지 않습니다.</p>
+          <p>반대로 Word 파일을 만들려면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word 변환</Link>을 이용하세요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
