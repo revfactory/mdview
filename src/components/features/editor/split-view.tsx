@@ -12,6 +12,7 @@ interface SplitViewProps {
   onSourceChange?: (markdown: string) => void;
   previewPending?: boolean;
   onChange?: (markdown: string, html: string) => void;
+  onVisualEdit?: (editor: TipTapEditor) => void;
   onEditorReady?: (editor: TipTapEditor | null) => void;
 }
 
@@ -19,6 +20,7 @@ export function SplitView({
   content,
   htmlContent,
   onChange,
+  onVisualEdit,
   onSourceChange,
   previewPending = false,
   onEditorReady,
@@ -142,6 +144,7 @@ export function SplitView({
           <Editor
             sourceContent={content}
             editable={!previewPending}
+            onVisualEdit={onVisualEdit}
             content={htmlContent}
             onChange={handleWysiwygChange}
             onEditorReady={onEditorReady}
