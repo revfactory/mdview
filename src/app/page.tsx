@@ -186,20 +186,56 @@ export default function Home() {
     return () => window.clearTimeout(timer);
   }, [handleStart]);
 
+  const capturePlainVisualSave = useCallback((id: string) => {
+    // An actual edit in the mounted editor may still be in its visual debounce.
+    const visual = pendingPlainVisual.current;
+    if (id !== activeDocumentId || useEditorStore.getState().activeDocumentId !== id ||
+        !canSave || isChunked || sourcePending || viewMode === 'source' ||
+        visual?.id !== id || visual.editor !== tiptapEditor || visual.editor.isDestroyed ||
+        !visual.editor.view.dom.isConnected) return;
+    const html = visual.editor.getHTML();
+    if (html !== htmlContent) void saveCurrent(savedHtmlToMarkdown(html), html);
+  }, [activeDocumentId, canSave, htmlContent, isChunked, saveCurrent, sourcePending, tiptapEditor, viewMode]);
+
+  const selectionRequest = useRef(0);
   const handleSelectDocument = useCallback(
-    (id: string) => {
+    async (id: string) => {
+      const request = ++selectionRequest.current;
+      const leavingId = useEditorStore.getState().activeDocumentId;
+      const leaveRevision = plainInteraction.current;
+      const ownsSelection = () => request === selectionRequest.current &&
+        useEditorStore.getState().activeDocumentId === leavingId;
+
+      if (leavingId && leavingId !== id && leavingId === activeDocumentId &&
+          documentKind === 'markdown' && !isChunked && plainSaveConflict === undefined) {
+        try {
+          capturePlainVisualSave(leavingId);
+          await awaitDocumentSaves(leavingId);
+        } catch {
+          if (ownsSelection()) useToastStore.getState().actions.addToast(
+            '최신 변경을 저장하지 못해 문서를 전환하지 않았습니다. 원문을 백업하거나 다시 저장한 후 시도해 주세요.', 'error');
+          return;
+        }
+        if (!ownsSelection()) return;
+        if (plainInteraction.current !== leaveRevision) {
+          useToastStore.getState().actions.addToast(
+            '편집을 계속해 문서 전환을 멈췄습니다. 다른 문서를 다시 선택할 수 있습니다.', 'info');
+          return;
+        }
+      }
+
       actions.setActiveDocument(id);
       analytics.documentOpen();
       if (useUIStore.getState().isMobile) {
         useUIStore.getState().actions.closeSidebar();
       }
     },
-    [actions]
+    [actions, activeDocumentId, capturePlainVisualSave, documentKind, isChunked, plainSaveConflict]
   );
 
   const handleQuickOpenSelect = useCallback((id: string, viaKeyboard: boolean) => {
     focusAfterQuickOpen.current = viaKeyboard;
-    handleSelectDocument(id);
+    void handleSelectDocument(id);
   }, [handleSelectDocument]);
 
   useLayoutEffect(() => {
@@ -248,16 +284,7 @@ export default function Home() {
       const previousSelection = useEditorStore.getState().activeDocumentId;
       const previousInteraction = plainInteraction.current;
       try {
-        // Capture only a real edit owned by the currently mounted plain editor.
-        // In visual views its 300 ms conversion may not have reached the queue.
-        const visual = pendingPlainVisual.current;
-        if (id === previousSelection && id === activeDocumentId && canSave && !isChunked &&
-            !sourcePending && viewMode !== 'source' && visual?.id === id &&
-            visual.editor === tiptapEditor && !visual.editor.isDestroyed &&
-            visual.editor.view.dom.isConnected) {
-          const html = visual.editor.getHTML();
-          if (html !== htmlContent) void saveCurrent(savedHtmlToMarkdown(html), html);
-        }
+        if (id === previousSelection) capturePlainVisualSave(id);
         const { db } = await import('@/db');
         const doc = await db.documents.get(id);
         if (doc?.kind === 'pdf') {
@@ -302,7 +329,7 @@ export default function Home() {
         copying.current.delete(id);
       }
     },
-    [actions, activeDocumentId, canSave, htmlContent, isChunked, saveCurrent, sourcePending, tiptapEditor, viewMode]
+    [actions, capturePlainVisualSave]
   );
 
   // For chunked documents: merged content for export and source view
