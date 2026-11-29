@@ -3,7 +3,9 @@ import type {
   PDFDocumentProxy,
   PDFPageProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import type { TextItem } from 'pdfjs-dist/types/src/display/api';
 import { pdfPagesToMarkdownResult, type PdfMarkdownResult, type PdfPageText, type PdfTextItem } from './pdf-to-markdown';
+import { matchTaggedTables, taggedTablePlan, type MarkedPageItem } from './pdf-tagged-tables';
 
 export type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy };
 type PdfJsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -58,22 +60,42 @@ export function describePdfError(error: unknown): string {
   return 'PDF를 열지 못했습니다. 파일이 손상되지 않았는지 확인해 주세요.';
 }
 
+function convertTextItem(item: TextItem): PdfTextItem {
+  const [, , c, d, x, y] = item.transform as number[];
+  return { str: item.str, x, y, width: item.width, fontSize: Math.hypot(c, d) || item.height, hasEOL: item.hasEOL };
+}
+
 export async function readPageText(page: PDFPageProxy): Promise<PdfPageText> {
   const content = await page.getTextContent();
-  const items: PdfTextItem[] = [];
-  for (const item of content.items) {
-    if (!('str' in item)) continue;
-    const [, , c, d, x, y] = item.transform as number[];
-    items.push({
-      str: item.str,
-      x,
-      y,
-      width: item.width,
-      fontSize: Math.hypot(c, d) || item.height,
-      hasEOL: item.hasEOL,
-    });
+  return { items: content.items.filter(item => 'str' in item).map(convertTextItem) };
+}
+
+function throwIfConversionAborted(signal?: AbortSignal) {
+  if (signal?.aborted) throw new DOMException('변환이 취소되었습니다.', 'AbortError');
+}
+
+async function readPageForConversion(page: PDFPageProxy, signal?: AbortSignal): Promise<PdfPageText> {
+  try {
+    const plan = taggedTablePlan(await page.getStructTree());
+    throwIfConversionAborted(signal);
+    if (plan) {
+      const content = await page.getTextContent({ includeMarkedContent: true });
+      throwIfConversionAborted(signal);
+      const items: MarkedPageItem[] = [];
+      for (const item of content.items) {
+        if ('str' in item) items.push(convertTextItem(item));
+        else if (item.type === 'beginMarkedContent' || item.type === 'beginMarkedContentProps' || item.type === 'endMarkedContent') {
+          items.push({ type: item.type, id: item.id });
+        }
+      }
+      const matched = matchTaggedTables(plan, items);
+      if (matched) return matched;
+    }
+  } catch {
+    // A malformed or unavailable structure tree must not block plain-text recovery.
+    throwIfConversionAborted(signal);
   }
-  return { items };
+  return readPageText(page);
 }
 
 /** 첫 페이지 글자로 문서 목록에 보일 미리보기 문구를 만든다. 스캔본이면 빈 문자열. */
@@ -101,12 +123,12 @@ export interface ExtractOptions {
 export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
   const pages: PdfPageText[] = [];
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
-    if (signal?.aborted) throw new DOMException('변환이 취소되었습니다.', 'AbortError');
+    throwIfConversionAborted(signal);
     const page = await doc.getPage(pageNumber);
     try {
-      if (signal?.aborted) throw new DOMException('변환이 취소되었습니다.', 'AbortError');
-      const text = await readPageText(page);
-      if (signal?.aborted) throw new DOMException('변환이 취소되었습니다.', 'AbortError');
+      throwIfConversionAborted(signal);
+      const text = await readPageForConversion(page, signal);
+      throwIfConversionAborted(signal);
       pages.push(text);
     } finally {
       page.cleanup();

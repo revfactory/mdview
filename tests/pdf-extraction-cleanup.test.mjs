@@ -7,13 +7,14 @@ const source = readFileSync(new URL('../src/lib/pdfjs.ts', import.meta.url), 'ut
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 const exports = {};
 vm.runInNewContext(js, { exports, DOMException, Error, require: name => {
+  if (name === './pdf-tagged-tables') return { taggedTablePlan: tree => tree, matchTaggedTables: () => undefined };
   assert.equal(name, './pdf-to-markdown');
   return { pdfPagesToMarkdownResult: pages => ({ markdown: pages.map(page => page.items.map(item => item.str).join('')).join('\n') }) };
 }});
 const { readPdfExcerpt, extractPdfMarkdown } = exports;
 function page(read = async () => ({ items: [{ str: 'hello', transform: [1, 0, 0, 10, 0, 0], width: 20, hasEOL: true }] })) {
   let cleaned = 0;
-  return { getTextContent: read, cleanup() { cleaned++; }, cleaned: () => cleaned };
+  return { getTextContent: read, getStructTree: async () => null, cleanup() { cleaned++; }, cleaned: () => cleaned };
 }
 for (const [name, run] of [['excerpt', readPdfExcerpt], ['markdown', extractPdfMarkdown]]) {
   test(`${name}: text failure cleans the acquired page and preserves the error`, async () => {
@@ -59,4 +60,29 @@ test('markdown: failure stops before later pages and reports only completed page
   assert.deepEqual(progress, [[1, 3]]);
   assert.equal(first.cleaned(), 1);
   assert.equal(second.cleaned(), 1);
+});
+
+test('tag failure falls back to plain extraction without affecting cleanup', async () => {
+  const reads = [];
+  const p = page(async options => {
+    reads.push(options);
+    if (options) throw new Error('bad marked text');
+    return { items: [{ str: 'plain', transform: [1, 0, 0, 10, 0, 0], width: 20, hasEOL: true }] };
+  });
+  p.getStructTree = async () => ({ role: 'Root' });
+  assert.equal(await extractPdfMarkdown({ numPages: 1, getPage: async () => p }), 'plain');
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].includeMarkedContent, true);
+  assert.equal(reads[1], undefined);
+  assert.equal(p.cleaned(), 1);
+});
+
+test('cancelling during optional metadata retrieval does not extract text', async () => {
+  const controller = new AbortController();
+  let reads = 0;
+  const p = page(async () => { reads++; return { items: [] }; });
+  p.getStructTree = async () => { controller.abort(); return null; };
+  await assert.rejects(extractPdfMarkdown({ numPages: 1, getPage: async () => p }, { signal: controller.signal }), { name: 'AbortError' });
+  assert.equal(reads, 0);
+  assert.equal(p.cleaned(), 1);
 });
