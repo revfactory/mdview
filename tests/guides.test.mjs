@@ -127,3 +127,14 @@ test('HWP guide uses a separate static example while preserving the existing act
   assert.match(example.paragraphs.join(' '), /HTML 표로 저장/);
   assert.equal(guideActionHref(guide), '/?action=import-hwp&source=hwp-to-markdown');
 });
+
+
+test('the HWPX guide prioritizes copied answers but keeps the separate Markdown file action', () => {
+  const guide = getGuide('markdown-to-hwpx');
+  assert.equal(guide.preferPaste, true);
+  assert.match(guide.pasteLabel, /복사한 답변/);
+  assert.match(guide.summary, /파일을 먼저 만들 필요가 없습니다/);
+  assert.equal(guidePasteHref(guide), '/?action=paste-markdown&source=markdown-to-hwpx');
+  assert.equal(guideActionHref(guide), '/?action=import-markdown&source=markdown-to-hwpx');
+  assert.deepEqual(guides.filter(other => other.preferPaste).map(other => other.slug), [guide.slug]);
+});
