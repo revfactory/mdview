@@ -1,6 +1,6 @@
 /**
  * pdf.js 가 돌려준 페이지별 텍스트 조각을 마크다운으로 조립한다.
- * PDF에는 문단·제목 구조가 없으므로 글자 위치와 크기로 추정한다.
+ * 명시적 태그가 검증된 표 이외의 문단·제목 구조는 글자 위치와 크기로 추정한다.
  * - 같은 높이(y)의 조각은 한 줄로 합친다.
  * - 줄 간격이 평소보다 넓거나 글자 크기가 바뀌면 문단을 나눈다.
  * - 본문보다 큰 글자로 된 짧은 줄은 제목(#, ##, ###)으로 만든다.
@@ -20,8 +20,15 @@ export interface PdfTextItem {
   hasEOL: boolean;
 }
 
+export interface PdfPageTable {
+  start: number;
+  end: number;
+  rows: PdfTextItem[][][];
+}
+
 export interface PdfPageText {
   items: PdfTextItem[];
+  tables?: PdfPageTable[];
 }
 
 interface Line {
@@ -52,15 +59,24 @@ export interface PdfMarkdownResult {
 export function pdfPagesToMarkdownResult(pages: PdfPageText[]): PdfMarkdownResult {
   // PDF text extraction does not identify page-number fields. Preserve ambiguous
   // numeric lines, including at the beginning and end of a page.
-  const pageLines = pages.map((page) => buildLines(page.items));
-  const bodySize = dominantFontSize(pageLines.flat());
+  const segments = pages.map(({ items, tables = [] }) => {
+    const blocks: ({ lines: Line[] } | { table: PdfPageTable })[] = [];
+    let start = 0;
+    for (const table of tables) {
+      blocks.push({ lines: buildLines(items.slice(start, table.start)) }, { table });
+      start = table.end;
+    }
+    blocks.push({ lines: buildLines(items.slice(start)) });
+    return blocks;
+  });
+  const bodySize = dominantFontSize(segments.flatMap(page => page.flatMap(part => 'lines' in part ? part.lines : [])));
   const sections: string[] = [];
 
   let noTextPageCount = 0;
   const firstNoTextPages: number[] = [];
-  for (const [index, lines] of pageLines.entries()) {
-    const blocks = buildBlocks(lines, bodySize);
-    const rendered = renderBlocks(blocks);
+  for (const [index, blocks] of segments.entries()) {
+    const rendered = blocks.map(part => 'table' in part ? renderPdfTable(part.table)
+      : renderBlocks(buildBlocks(part.lines, bodySize))).filter(Boolean).join('\n\n');
     if (rendered) sections.push(rendered);
     else {
       noTextPageCount++;
@@ -286,4 +302,14 @@ function renderBlocks(blocks: Block[]): string {
     prevType = block.type;
   }
   return output;
+}
+
+function renderPdfTable(table: PdfPageTable): string {
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const cells = table.rows.map(items => row(items.map(cell => {
+    const text = buildLines(cell).map(line => line.text).join(' ');
+    // An entity cannot be mistaken for a column separator next to a literal backslash.
+    return escapeMarkdownInline(text).replace(/\|/g, '&#124;');
+  })));
+  return [cells[0], row(table.rows[0].map(() => '---')), ...cells.slice(1)].join('\n');
 }
