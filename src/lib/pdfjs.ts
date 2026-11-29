@@ -3,7 +3,7 @@ import type {
   PDFDocumentProxy,
   PDFPageProxy,
 } from 'pdfjs-dist/legacy/build/pdf.mjs';
-import { pdfPagesToMarkdown, type PdfPageText, type PdfTextItem } from './pdf-to-markdown';
+import { pdfPagesToMarkdownResult, type PdfMarkdownResult, type PdfPageText, type PdfTextItem } from './pdf-to-markdown';
 
 export type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy };
 type PdfJsModule = typeof import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -98,7 +98,7 @@ export interface ExtractOptions {
   signal?: AbortSignal;
 }
 
-export async function extractPdfMarkdown(doc: PDFDocumentProxy, { onProgress, signal }: ExtractOptions = {}): Promise<string> {
+export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
   const pages: PdfPageText[] = [];
   for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
     if (signal?.aborted) throw new DOMException('변환이 취소되었습니다.', 'AbortError');
@@ -113,5 +113,9 @@ export async function extractPdfMarkdown(doc: PDFDocumentProxy, { onProgress, si
     }
     onProgress?.(pageNumber, doc.numPages);
   }
-  return pdfPagesToMarkdown(pages);
+  return pdfPagesToMarkdownResult(pages);
+}
+
+export async function extractPdfMarkdown(doc: PDFDocumentProxy, options?: ExtractOptions): Promise<string> {
+  return (await extractPdfMarkdownResult(doc, options)).markdown;
 }
