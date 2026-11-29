@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import JSZip from 'jszip';
 import ts from 'typescript';
+import vm from 'node:vm';
 
 function load(name, rewrite = source => source) {
   const source = rewrite(readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8'));
@@ -76,4 +77,25 @@ test('generates a portable download name without losing Korean', () => {
   assert.equal(docxFilename('a/b?.txt'), 'a_b_.docx');
   assert.equal(docxFilename('CON.note.md'), '_CON.note.docx');
   assert.equal(Buffer.byteLength(docxFilename('한'.repeat(200) + '.md')), 185);
+});
+
+test('dedicated worker accepts only authentic parent-port string messages', async () => {
+  const workerSource = readFileSync(new URL('../src/workers/markdown-to-docx.worker.ts', import.meta.url), 'utf8');
+  const js = ts.transpileModule(workerSource, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  } }).outputText;
+  const responses = [];
+  const worker = { postMessage: (...args) => responses.push(args) };
+  const modules = { '../lib/docx-input': await import(inputUrl), '../lib/markdown-to-docx': { markdownToDocx } };
+  vm.runInNewContext(js, { exports: {}, self: worker, require: name => modules[name] });
+  const handler = worker.onmessage;
+  const correct = { isTrusted: true, origin: '', source: null, data: '# 제목' };
+  for (const change of [{ isTrusted: false }, { origin: 'https://elsewhere.invalid' }, { source: {} }, { data: 1 }]) {
+    await handler({ ...correct, ...change });
+  }
+  assert.deepEqual(responses, []);
+  await handler(correct);
+  const zip = await JSZip.loadAsync(responses[0][0].bytes);
+  assert.match(await zip.file('word/document.xml').async('string'), /제목/);
+  assert.equal(responses[0][1].transfer[0], responses[0][0].bytes);
 });
