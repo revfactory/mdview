@@ -82,3 +82,10 @@ test('a newly emptied visual item does not lose its checkbox or following subtre
   assert.deepEqual(describe(fromMd(markdown)).map(([checked, text]) => [checked, text.trim()]),
     [[true, ''], [false, '하위'], [false, '다음']]);
 });
+
+test('visual ATX headings do not drop literal closing hash runs on export and reimport', () => {
+  const source = htmlToMarkdown('<h1>제목 ##</h1><h2>C#</h2><h3>###</h3>');
+  assert.match(source, /^# 제목 \\#\\#$/m);
+  assert.match(source, /^## C#$/m);
+  assert.match(fromMd(source).textContent, /제목 ##/);
+});
