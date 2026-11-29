@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { decodeImportedText } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
 type Result = DelimitedMarkdownResult & { url: string };
@@ -9,13 +10,13 @@ type Result = DelimitedMarkdownResult & { url: string };
 function errorMessage(error: unknown) {
   if (!(error instanceof DelimitedTableError)) return '표를 읽지 못했습니다. 입력은 그대로 두었습니다.';
   switch (error.code) {
-    case 'empty': return '표를 붙여넣거나 CSV·TSV 파일을 선택하세요.';
+    case 'empty': return '표를 붙여넣거나 CSV·TSV·TXT 파일을 선택하세요.';
     case 'size': return '표가 너무 큽니다. 256 KB보다 작게 나누어 변환해 주세요.';
     case 'columns': return '각 행에 열이 2개 이상 50개 이하여야 합니다. 쉼표 또는 탭 구분 설정을 확인하세요.';
     case 'records': return '표는 데이터 행이 최소 하나 있어야 하며, 제목을 포함해 최대 501행까지 변환할 수 있습니다.';
     case 'shape': return `${error.record}번째 레코드의 열 수가 첫 행(${error.expectedColumns}개)과 다릅니다. 빈 칸까지 같은 열 수를 유지해 주세요.`;
     case 'quote': return `${error.record}번째 레코드의 큰따옴표 짝이나 구분 기호를 확인하세요.`;
-    case 'control': return '일반 텍스트가 아닌 제어 문자가 들어 있습니다. CSV·TSV를 다시 저장해 주세요.';
+    case 'control': return '일반 텍스트가 아닌 제어 문자가 들어 있습니다. 표 파일을 다시 저장해 주세요.';
   }
 }
 
@@ -24,6 +25,7 @@ export function TableConverter() {
   const [format, setFormat] = useState<TableDelimiter>('tsv');
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
+  const [pendingKorean, setPendingKorean] = useState<{ bytes: ArrayBuffer; format: TableDelimiter }>();
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<Result>();
@@ -40,6 +42,7 @@ export function TableConverter() {
   function restart() {
     generation.current++;
     setReading(false);
+    setPendingKorean(undefined);
     setError('');
     setStatus('');
     setStale(true);
@@ -51,32 +54,57 @@ export function TableConverter() {
     if (!file) return;
     restart();
     const id = generation.current;
-    if (!/\.(csv|tsv)$/i.test(file.name)) {
-      setError('CSV 또는 TSV 파일을 선택하세요. .xlsx 파일은 CSV로 저장한 뒤 열어 주세요.');
+    if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
+      setError('CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 먼저 CSV로 저장해 주세요.');
       return;
     }
     if (file.size > TABLE_MAX_BYTES) {
-      setError('256 KB 이하의 CSV·TSV 파일을 선택하세요.');
+      setError('256 KB 이하의 CSV·TSV·TXT 파일을 선택하세요.');
       return;
     }
     setReading(true);
     try {
       const bytes = await file.arrayBuffer();
       if (generation.current !== id) return;
-      const value = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-      setInput(value);
-      setFormat(/\.tsv$/i.test(file.name) ? 'tsv' : 'csv');
-      setStatus('파일을 불러왔습니다. 첫 행 설정을 확인하고 표를 변환하세요.');
+      const fileFormat = /\.csv$/i.test(file.name) ? 'csv' : 'tsv';
+      const decoded = decodeImportedText(bytes);
+      if (decoded.kind === 'needs-encoding') {
+        setPendingKorean({ bytes, format: fileFormat });
+        setError('UTF-8로 읽을 수 없습니다. 한글 Windows에서 저장한 파일이라면 CP949로 다시 읽어 보세요.');
+      } else if (decoded.kind === 'decoded') {
+        applyFileText(decoded.text, fileFormat);
+      } else {
+        setError('파일의 인코딩이 손상되었거나 지원되지 않습니다. 기존 입력은 그대로 두었습니다.');
+      }
     } catch {
-      if (generation.current === id) setError('UTF-8 CSV·TSV로 저장한 파일을 선택하세요. 기존 입력은 그대로 두었습니다.');
+      if (generation.current === id) setError('파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
     } finally {
       if (generation.current === id) setReading(false);
     }
   }
 
+  function applyFileText(value: string, fileFormat: TableDelimiter) {
+    if (new TextEncoder().encode(value).byteLength > TABLE_MAX_BYTES) {
+      setError('파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
+      return;
+    }
+    setInput(value);
+    setFormat(fileFormat);
+    setStatus('파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+  }
+
+  function retryKorean() {
+    if (!pendingKorean) return;
+    const { bytes, format: fileFormat } = pendingKorean;
+    restart();
+    const decoded = decodeImportedText(bytes, true);
+    if (decoded.kind === 'decoded') applyFileText(decoded.text, fileFormat);
+    else setError('CP949로도 읽을 수 없습니다. UTF-8로 다시 저장해 주세요. 기존 입력은 그대로 두었습니다.');
+  }
+
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (reading) return;
+    if (reading || pendingKorean) return;
     generation.current++;
     setError('');
     setStatus('');
@@ -139,10 +167,14 @@ export function TableConverter() {
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
         </div>
         <div>
-          <label htmlFor="table-file" className="block font-semibold">또는 CSV·TSV 파일 열기</label>
-          <input id="table-file" type="file" accept=".csv,.tsv,text/csv,text/tab-separated-values" onChange={choose}
+          <label htmlFor="table-file" className="block font-semibold">또는 CSV·TSV·TXT 파일 열기</label>
+          <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
             className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         </div>
+        {pendingKorean && <div className="flex flex-wrap gap-3">
+          <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>한글 Windows 인코딩(CP949)으로 다시 읽기</button>
+          <button type="button" className="guide-button guide-button-secondary" onClick={restart}>파일 읽기 취소</button>
+        </div>}
         <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
           <label className="flex items-center gap-2 font-semibold">구분 기호
             <select value={format} onChange={event => { restart(); setFormat(event.target.value === 'csv' ? 'csv' : 'tsv'); }}
@@ -153,8 +185,8 @@ export function TableConverter() {
           <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
             onChange={event => { restart(); setHeader(event.target.checked); }} />첫 행을 제목으로 사용</label>
         </div>
-        <p id="table-converter-limits" className="text-sm">UTF-8 · 최대 256 KB · 제목 포함 501행 · 2~50열</p>
-        <button type="submit" disabled={reading} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">마크다운 표로 변환</button>
+        <p id="table-converter-limits" className="text-sm">UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열</p>
+        <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">마크다운 표로 변환</button>
       </form>
       <p role="status">{reading ? '파일을 읽는 중입니다.' : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}

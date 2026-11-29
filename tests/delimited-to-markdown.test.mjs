@@ -52,3 +52,24 @@ test('wrong row width, malformed data and resource limits fail without guessing 
   err('x,y\n'.repeat(502), 'csv', true, 'records');
   err(Array.from({length:51},()=> '열').join(','), 'csv', false, 'columns', 1);
 });
+
+test('Excel-style tab-delimited TXT and legacy Korean CSV preserve zero and blank cells', async () => {
+  const source = readFileSync(new URL('../src/lib/text-import-encoding.ts', import.meta.url), 'utf8');
+  const decoderJs = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText;
+  const { decodeImportedText } = await import('data:text/javascript;base64,' + Buffer.from(decoderJs).toString('base64'));
+  const original = Buffer.from('항목\t값\r\n한글\t0\r\n제주\t\r\n', 'utf16le');
+  const legacy = Uint8Array.from(Buffer.from('c7d7b8f12cb0aa0d0ac7d1b1db2c300d0ac1a6c1d62c0d0a', 'hex')).buffer;
+  assert.equal(decodeImportedText(legacy).kind, 'needs-encoding');
+  for (const [bytes, format, retry, cell] of [
+    [Buffer.concat([Buffer.from([0xff, 0xfe]), original]), 'tsv', false, '한글'],
+    [Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(original).swap16()]), 'tsv', false, '한글'],
+    [new Uint8Array(legacy), 'csv', true, '한글'],
+  ]) {
+    const decoded = decodeImportedText(Uint8Array.from(bytes).buffer, retry);
+    assert.equal(decoded.kind, 'decoded');
+    assert.equal(delimitedToMarkdown(decoded.text, format, true).markdown,
+      '| 항목 | 값 |\n| --- | --- |\n| ' + cell + ' | 0 |\n| 제주 |  |\n');
+  }
+});
