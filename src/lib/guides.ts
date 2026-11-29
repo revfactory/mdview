@@ -21,6 +21,7 @@ export interface Guide {
   action: 'import-hwp' | 'import-markdown' | 'import-pdf' | 'new';
   actionLabel: string;
   pasteLabel?: string;
+  preferPaste?: true;
   importMarkdownLabel?: string;
   previewSectionId?: string;
   steps: { title: string; text: string }[];
@@ -120,9 +121,9 @@ export const guides: Guide[] = [
     slug: 'markdown-to-hwpx', title: '마크다운을 HWPX 한글 문서로 내보내기',
     description: 'ChatGPT 답변이나 .md 파일을 MDView에서 편집하고 한글에서 열 수 있는 .hwpx로 저장하세요. 가입 없이 브라우저에서 변환하며, 표·수식·이미지는 내보낸 파일에서 확인하세요.',
     eyebrow: '작성한 내용을 한글 문서로',
-    summary: 'ChatGPT 등에서 복사한 마크다운 답변이나 직접 쓴 보고서를 편집 가능한 한글 문서(.hwpx)로 바꿀 수 있습니다. 별도의 파일을 먼저 만들거나 가입할 필요 없이 브라우저에서 편집하고 내보내세요.',
+    summary: 'ChatGPT 답변을 복사했다면 파일을 먼저 만들 필요가 없습니다. 붙여넣고 편집한 뒤 한글에서 열 수 있는 .hwpx로 저장하세요.',
     outcome: '텍스트 붙여넣기 또는 .md 열기 → 편집·검토 → .hwpx', action: 'import-markdown', actionLabel: '마크다운 파일 가져오기',
-    pasteLabel: '복사한 마크다운 붙여넣기',
+    preferPaste: true, pasteLabel: '복사한 답변 붙여넣기',
     previewSectionId: 'chatgpt-to-hwpx',
     steps: [
       { title: '복사한 답변 붙여넣기 또는 파일 열기', text: '마크다운 원문이나 화면에서 복사한 답변을 붙여넣으세요. 단순한 표를 복사했다면 ‘복사한 표 살리기’를 선택할 수 있습니다. .md 파일이 있다면 파일 가져오기를 사용하고 편집 화면에서 내용과 표를 확인하세요.' },
