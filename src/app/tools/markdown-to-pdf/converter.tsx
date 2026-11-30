@@ -1,14 +1,43 @@
 'use client';
 
-import { createElement, Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
 function elements(nodes: PrintNode[]): ReactNode {
-  return nodes.map((node, i) => typeof node === 'string' ? <Fragment key={i}>{node}</Fragment>
-    : node.tag === 'br' || node.tag === 'hr' ? createElement(node.tag, { key: i })
-      : createElement(node.tag, node.tag === 'ol' ? { key: i, start: node.start } : { key: i }, elements(node.children)));
+  return nodes.map((node, i) => {
+    if (typeof node === 'string') return <Fragment key={i}>{node}</Fragment>;
+    const children = elements(node.children);
+    // Keep the view's own explicit allowlist, independent of the Worker's parser.
+    switch (node.tag) {
+      case 'h1': return <h1 key={i}>{children}</h1>;
+      case 'h2': return <h2 key={i}>{children}</h2>;
+      case 'h3': return <h3 key={i}>{children}</h3>;
+      case 'h4': return <h4 key={i}>{children}</h4>;
+      case 'h5': return <h5 key={i}>{children}</h5>;
+      case 'h6': return <h6 key={i}>{children}</h6>;
+      case 'p': return <p key={i}>{children}</p>;
+      case 'strong': return <strong key={i}>{children}</strong>;
+      case 'em': return <em key={i}>{children}</em>;
+      case 'del': return <del key={i}>{children}</del>;
+      case 'code': return <code key={i}>{children}</code>;
+      case 'pre': return <pre key={i}>{children}</pre>;
+      case 'blockquote': return <blockquote key={i}>{children}</blockquote>;
+      case 'ol': return <ol key={i} start={node.start}>{children}</ol>;
+      case 'ul': return <ul key={i}>{children}</ul>;
+      case 'li': return <li key={i}>{children}</li>;
+      case 'table': return <table key={i}>{children}</table>;
+      case 'thead': return <thead key={i}>{children}</thead>;
+      case 'tbody': return <tbody key={i}>{children}</tbody>;
+      case 'tr': return <tr key={i}>{children}</tr>;
+      case 'th': return <th key={i}>{children}</th>;
+      case 'td': return <td key={i}>{children}</td>;
+      case 'hr': return <hr key={i} />;
+      case 'br': return <br key={i} />;
+      case 'span': return <span key={i}>{children}</span>;
+    }
+  });
 }
 
 const fileError = 'UTF-8로 저장한 256 KB 이하의 .md, .markdown, .txt 파일을 선택해 주세요.';
@@ -75,8 +104,9 @@ export function MarkdownPrintConverter() {
     try {
       const job = new Worker(new URL('../../../workers/markdown-print.worker.ts', import.meta.url));
       worker.current = job;
-      job.onmessage = ({ data }: MessageEvent<PrintReply>) => {
-        if (id !== generation.current) return;
+      job.onmessage = (event: MessageEvent<PrintReply>) => {
+        if (id !== generation.current || !event.isTrusted || event.origin !== '' || event.source !== null) return;
+        const { data } = event;
         if ('error' in data) {
           fail(data.error === 'empty' ? '인쇄할 내용을 찾지 못했습니다.' : data.error === 'limit'
             ? '표나 목록이 너무 크거나 복잡합니다. 문서를 나누어 다시 시도해 주세요.'
