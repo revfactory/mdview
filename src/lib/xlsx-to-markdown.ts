@@ -121,15 +121,25 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
   }
   const list = one(book, n.sheet, 'sheets')!;
   const sheets: Sheet[] = [];
-  for (const el of children(list, n.sheet, 'sheet')) {
+  const workbookSheets = children(list, n.sheet, 'sheet');
+  const hiddenParts = new Set<string>();
+  const targetPart = (target: string) => target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+  for (const el of workbookSheets) {
+    if (!['hidden', 'veryHidden'].includes(attr(el, 'state'))) continue;
+    const rel = relations.get(el.getAttributeNS(n.rel, 'id') ?? '');
+    if (rel && internal(rel) && relationshipType(rel) === n.rel + '/worksheet') {
+      hiddenParts.add(targetPart(attr(rel, 'Target')).toLowerCase());
+    }
+  }
+  for (const el of workbookSheets) {
     const state = attr(el, 'state');
     if (['hidden', 'veryHidden'].includes(state)) continue;
     if (state && state !== 'visible') fail();
     const elRel = relations.get(el.getAttributeNS(n.rel, 'id') ?? '');
     if (!elRel || !internal(elRel)) fail();
     if (relationshipType(elRel) !== n.rel + '/worksheet') continue;
-    const target = attr(elRel, 'Target');
-    const part = target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+    const part = targetPart(attr(elRel, 'Target'));
+    if (hiddenParts.has(part.toLowerCase())) fail('XLSX_HIDDEN_ALIAS');
     if (!sheetPart.test(part) || overrides.get('/' + part) !== worksheetType || !archive.hasPart(part)) fail();
     const name = attr(el, 'name');
     if (!name || name.length > 128) fail();
@@ -162,7 +172,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const sheetData = one(worksheet, ns, 'sheetData')!;
       const rows = children(sheetData, ns, 'row');
       // Do not silently publish cells that the workbook hides.
-      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field));
+      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field).trim());
       if (rows.some(row => truthy(row, 'hidden')) ||
         children(worksheet, ns, 'cols').some(cols => children(cols, ns, 'col').some(col => truthy(col, 'hidden'))) ||
         children(worksheet, ns, 'sheetFormatPr').some(format => truthy(format, 'zeroHeight'))) fail('XLSX_HIDDEN');
