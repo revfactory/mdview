@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.74] - 2026-12-01
+
+### Changed
+
+- React와 React DOM을 19.3.1로 함께 업데이트했습니다. 문서 저장 형식은 변경하지 않았습니다.
+
 ## [0.3.73] - 2026-12-01
 
 ### Fixed
@@ -832,7 +838,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.73...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.74...HEAD
+[0.3.74]: https://github.com/revfactory/mdview/compare/v0.3.73...v0.3.74
 [0.3.73]: https://github.com/revfactory/mdview/compare/v0.3.72...v0.3.73
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63

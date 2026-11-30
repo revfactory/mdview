@@ -1,6 +1,6 @@
 {
   "name": "mdview",
-  "version": "0.3.73",
+  "version": "0.3.74",
   "private": true,
   "description": "한글 친화 블록 기반 마크다운 에디터 — HWP/HWPX 임포트·내보내기 지원",
   "license": "Apache-2.0",
@@ -81,8 +81,8 @@
     "next": "16.4.6",
     "pako": "^3.0.3",
     "pdfjs-dist": "^6.5.438",
-    "react": "19.2.8",
-    "react-dom": "19.2.8",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.1",
     "tesseract.js": "7.0.0",
