@@ -27,7 +27,7 @@ self.onmessage = async event => {
         workerBlobURL: false,
         errorHandler: fail,
       });
-      await engine.setParameters({ tessedit_pageseg_mode: '3' });
+      await engine.setParameters({ tessedit_pageseg_mode: '6' });
     }
     const result = await engine.recognize(request.png);
     const { text, confidence } = result.data;
