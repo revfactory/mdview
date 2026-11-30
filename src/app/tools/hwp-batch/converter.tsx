@@ -5,6 +5,7 @@ import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { useEffect, useRef, useState } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
   HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
+import { HWP_SOURCE_BUNDLE_MAX_BYTES, makeHwpSourceBundle } from '@/lib/hwp-batch-source-bundle';
 import { createHwpBatchZip, parseBatchHwpFile } from '@/lib/hwp-batch-browser';
 
 const messages = {
@@ -25,6 +26,8 @@ export function HwpBatchConverter() {
   const [status, setStatus] = useState('');
   const [results, setResults] = useState<ResultSummary[]>([]);
   const [archive, setArchive] = useState<string>();
+  const [bundle, setBundle] = useState<string>();
+  const [bundleTooLarge, setBundleTooLarge] = useState(false);
   const job = useRef<AbortController | null>(null);
   const rowDownloads = useRef<(() => void) | null>(null);
 
@@ -40,11 +43,14 @@ export function HwpBatchConverter() {
     clearRowDownloads();
   }, []);
   useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
+  useEffect(() => () => { if (bundle) URL.revokeObjectURL(bundle); }, [bundle]);
 
   function select(list: File[]) {
     if (job.current) return;
     clearRowDownloads();
     setArchive(undefined);
+    setBundle(undefined);
+    setBundleTooLarge(false);
     setResults([]);
     setError('');
     setStatus('');
@@ -69,6 +75,8 @@ export function HwpBatchConverter() {
     setResults([]);
     clearRowDownloads();
     setArchive(undefined);
+    setBundle(undefined);
+    setBundleTooLarge(false);
     setError('');
     setStatus('파일을 읽고 있습니다.');
     setDone(0);
@@ -104,6 +112,13 @@ export function HwpBatchConverter() {
       } else if (outputs.length) {
         setError('ZIP을 만들지 못했습니다. 변환된 파일을 아래에서 하나씩 받을 수 있습니다.');
       }
+      try {
+        const combined = makeHwpSourceBundle(items);
+        if (combined.kind === 'ready') {
+          const file = new Blob(combined.parts, { type: 'text/markdown;charset=utf-8' });
+          setBundle(URL.createObjectURL(file));
+        } else if (combined.kind === 'size') setBundleTooLarge(true);
+      } catch { /* Do not disturb ZIP or per-file links. */ }
       setStatus(`${outputs.length}개 변환 완료, ${items.length - outputs.length}개 실패`);
     } catch {
       if (job.current !== controller) return;
@@ -141,7 +156,11 @@ export function HwpBatchConverter() {
           onClick={() => void convert()}>마크다운으로 변환</button>
         {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>취소</button>}
         {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">변환 결과 ZIP 다운로드</a>}
+        {bundle && <a className="guide-button guide-button-secondary" href={bundle} download="MDView-Sources.md"
+          aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>본문 묶음 .md 다운로드</a>}
       </div>
+      {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.</p>}
+      {bundleTooLarge && <p className="mt-2 text-sm">본문 묶음은 {toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)}MB까지입니다. ZIP 또는 개별 파일은 받을 수 있습니다.</p>}
       {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label="변환 진행률" />}
       <p role="status" className="mt-3">{status}</p>
       {results.length > 0 && <ul aria-label="파일별 변환 결과" className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">

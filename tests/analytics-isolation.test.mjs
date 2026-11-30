@@ -202,3 +202,10 @@ test('delimited table readiness and explicit editor save are separate content-fr
     ['event', 'table_markdown_ready', {}], ['event', 'table_markdown_saved_to_editor', {}],
   ]);
 });
+
+test('HWP source bundle download click does not include document data', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.hwpBatchBundleDownload('private filename', 'private HWP data');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'hwp_batch_bundle_download_click', {}]]);
+});

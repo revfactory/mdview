@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.61] - 2026-11-30
+
+### Added
+
+- 한글 문서 일괄 변환에서 성공한 본문을 원본 파일명과 함께 하나의 마크다운으로 받을 수 있습니다. ZIP과 개별 다운로드도 그대로 유지합니다.
+
 ## [0.3.60] - 2026-11-30
 
 ### Added
@@ -754,7 +760,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.60...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.61...HEAD
+[0.3.61]: https://github.com/revfactory/mdview/compare/v0.3.60...v0.3.61
 [0.3.60]: https://github.com/revfactory/mdview/compare/v0.3.59...v0.3.60
 [0.3.59]: https://github.com/revfactory/mdview/compare/v0.3.58...v0.3.59
 [0.3.58]: https://github.com/revfactory/mdview/compare/v0.3.57...v0.3.58
