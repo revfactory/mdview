@@ -69,6 +69,8 @@ export const analytics = {
 
   hwpBatchZipReady: () =>
     gtag('event', 'hwp_batch_zip_ready', {}),
+  hwpBatchBundleDownload: () =>
+    gtag('event', 'hwp_batch_bundle_download_click', {}),
   hwpxBatchZipReady: () =>
     gtag('event', 'hwpx_batch_zip_ready', {}),
   docxReady: () =>
