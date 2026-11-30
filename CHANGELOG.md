@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.72] - 2026-12-01
+
+### Added
+
+- 엑셀의 지역 설정에 따라 세미콜론으로 저장된 CSV도 변환할 수 있습니다. 파일을 열면 명확한 경우에만 구분 기호를 자동 선택하고 수동으로도 바꿀 수 있습니다.
+
 ## [0.3.71] - 2026-12-01
 
 ### Changed
@@ -820,7 +826,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.71...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.72...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
