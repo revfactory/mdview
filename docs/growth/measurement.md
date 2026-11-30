@@ -14,6 +14,9 @@
 - 기존 `import` + `event_label`(hwp/markdown)
 - 기존 `export` + `event_label`(hwp/markdown)
 
+- `scanned_pdf_markdown_ready`: 사용자가 선택한 PDF에서 읽을 수 있는 OCR 결과가 준비된 경우만 기록. 다운로드나 저장을 뜻하지 않는다.
+- `scanned_pdf_example_ready`: 고정 가상 문서 체험용. 실제 첫 변환과 신규 사용자의 작업 완료 집계에서 제외한다. 두 이벤트 모두 문서 관련 매개변수를 보내지 않는다.
+
 새 추적 서비스는 없다. 파일명·본문·임의 query 값은 새 이벤트에 포함하지 않는다. `editor_start`는 의도/진입이며 변환 성공이 아니다. HWPX export는 생성 완료 시 발생한다. PDF 저장 성공 여부는 브라우저가 알려주지 않으므로 성공으로 계측하지 않는다. 광고 차단 등으로 누락될 수 있다.
 
 ## 검색 보고서와 배포 확인
