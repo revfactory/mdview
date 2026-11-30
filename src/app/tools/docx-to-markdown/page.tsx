@@ -33,7 +33,7 @@ export default function DocxImportPage() {
         <DocxImportConverter />
         <section className="guide-section mt-9">
           <h2>어떤 서식이 옮겨지나요?</h2>
-          <p>본문, 기본 제목, 직접 적용한 굵게·기울임과 제목 행이 명시된 단순 표를 옮깁니다.
+          <p>본문, 기본 제목, 직접 적용한 굵게·기울임과 병합이 없는 단순 표를 옮깁니다. 제목 행이 없는 표는 열 이름을 추가하고 원래 첫 행을 데이터로 보존합니다.
             연결된 주소나 외부 파일은 불러오지 않습니다. 이미지, 각주, 목록 번호, 변경 내용 추적, 페이지 꾸밈은 유지하지 않습니다.</p>
           <p>반대로 Word 파일을 만들려면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word 변환</Link>을 이용하세요.</p>
         </section>

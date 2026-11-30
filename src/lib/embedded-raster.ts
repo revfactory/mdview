@@ -21,7 +21,7 @@ function jpegSize(bytes: DataView, size: number): [number, number] | undefined {
   }
 }
 
-function rasterSize(type: string, bytes: DataView, size: number): [number, number] | undefined {
+export function rasterSize(type: string, bytes: DataView, size: number): [number, number] | undefined {
   if (size < 26) return;
   if (type === 'png' && bytes.getUint32(0) === 0x89504e47 && bytes.getUint32(4) === 0x0d0a1a0a
     && bytes.getUint32(8) === 13 && bytes.getUint32(12) === 0x49484452) {
