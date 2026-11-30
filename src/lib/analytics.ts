@@ -94,6 +94,8 @@ export const analytics = {
   pdfMarkdownReady: (partial: boolean) =>
     gtag('event', 'pdf_markdown_ready', { coverage: partial ? 'partial' : 'text_on_every_page' }),
 
+  imageOcrReady: () =>
+    gtag('event', 'image_ocr_text_ready', {}),
   pdfScanReady: () =>
     gtag('event', 'scanned_pdf_markdown_ready', {}),
   pdfScanExampleReady: () =>

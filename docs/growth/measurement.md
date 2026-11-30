@@ -14,6 +14,7 @@
 - 기존 `import` + `event_label`(hwp/markdown)
 - 기존 `export` + `event_label`(hwp/markdown)
 
+- `image_ocr_text_ready`: 사용자가 고른 이미지에서 비어 있지 않고 도구가 재확인 필요로 표시하지 않은 글자가 준비된 경우만 기록. 이미지, 파일명, 글자, 정확도 값은 보내지 않는다. 실제 복사·다운로드와는 구분한다.
 - `scanned_pdf_markdown_ready`: 사용자가 선택한 PDF에서 읽을 수 있는 OCR 결과가 준비된 경우만 기록. 다운로드나 저장을 뜻하지 않는다.
 - `scanned_pdf_example_ready`: 고정 가상 문서 체험용. 실제 첫 변환과 신규 사용자의 작업 완료 집계에서 제외한다. 두 이벤트 모두 문서 관련 매개변수를 보내지 않는다.
 
