@@ -86,3 +86,14 @@ test('cancelling during optional metadata retrieval does not extract text', asyn
   assert.equal(reads, 0);
   assert.equal(p.cleaned(), 1);
 });
+
+test('range uses only requested pages and progress refers to selected length', async () => {
+  const acquired = [], progress = [];
+  const p = page();
+  assert.equal(await extractPdfMarkdown({
+    numPages: 12, getPage: async n => { acquired.push(n); return p; },
+  }, { range: { start: 9, end: 10 }, onProgress: (...args) => progress.push(args) }), 'hello\nhello');
+  assert.deepEqual(acquired, [9, 10]);
+  assert.deepEqual(progress, [[1, 2], [2, 2]]);
+  assert.equal(p.cleaned(), 2);
+});

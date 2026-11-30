@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.62] - 2026-11-30
+
+### Added
+
+- PDF 바로 변환에서 필요한 페이지 범위만 브라우저에서 마크다운으로 변환할 수 있습니다. 추출할 글자가 없는 페이지는 원본 PDF의 페이지 번호로 안내합니다.
+
 ## [0.3.61] - 2026-11-30
 
 ### Added
@@ -760,7 +766,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.61...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.62...HEAD
+[0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
 [0.3.61]: https://github.com/revfactory/mdview/compare/v0.3.60...v0.3.61
 [0.3.60]: https://github.com/revfactory/mdview/compare/v0.3.59...v0.3.60
 [0.3.59]: https://github.com/revfactory/mdview/compare/v0.3.58...v0.3.59

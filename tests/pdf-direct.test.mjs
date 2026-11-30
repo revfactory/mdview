@@ -17,6 +17,7 @@ const output = {markdown: '# 자료', noTextPageCount: 1, firstNoTextPages: [2]}
 const opts = (controller = new AbortController(), onProgress = () => {}) => ({ signal: controller.signal, onProgress });
 function setup({ pages = 2, result = output, error, afterOpen } = {}) {
   let open = 0, read = 0, destroy = 0;
+  const ranges = [];
   const api = load('pdf-direct', {
     './pdf-file': pdfFile,
     './pdfjs': {
@@ -25,14 +26,16 @@ function setup({ pages = 2, result = output, error, afterOpen } = {}) {
         afterOpen?.();
         return { promise: error ? Promise.reject(error) : Promise.resolve({ numPages: pages }), destroy: async () => { destroy++; } };
       },
-      extractPdfMarkdownResult: async (_doc, { onProgress }) => {
+      extractPdfMarkdownResult: async (_doc, { onProgress, range }) => {
         read++;
-        onProgress(pages, pages);
+        ranges.push(range);
+        const total = range ? range.end - range.start + 1 : pages;
+        onProgress(total, total);
         return result;
       },
     },
   });
-  return { ...api, counts: () => [open, read, destroy] };
+  return { ...api, ranges, counts: () => [open, read, destroy] };
 }
 
 test('rejects bad format and oversized files before task creation or whole-file read', async () => {
@@ -71,4 +74,33 @@ test('cancellation racing a late loader observes promise rejection and frees the
   const late = setup({ afterOpen: () => controller.abort(), error: new Error('late rejection') });
   await assert.rejects(late.convertDirectPdf(good, opts(controller)), { name: 'AbortError' });
   assert.deepEqual(late.counts(), [1, 0, 1]);
+});
+
+test('allows a bounded range in a long PDF and names the requested pages', async () => {
+  const a = setup({ pages: 600 });
+  const progress = [];
+  const range = { start: 201, end: 225 };
+  assert.deepEqual(await a.convertDirectPdf(good, { ...opts(undefined, (...args) => progress.push(args)), range }), output);
+  assert.deepEqual(a.ranges, [range]);
+  assert.deepEqual(progress, [[0, 25], [25, 25]]);
+  assert.equal(a.directPdfOutputName('검토.pdf', range), '검토-p201-225.md');
+  assert.equal(a.directPdfOutputName('검토.pdf', { start: 201, end: 201 }), '검토-p201.md');
+});
+
+test('invalid, reversed, and oversized ranges do not open the PDF', async () => {
+  const a = setup();
+  for (const range of [{start: 0, end: 2}, {start: 1.5, end: 2}, {start: 2, end: 1}, {start: 1, end: Infinity}]) {
+    await assert.rejects(a.convertDirectPdf(good, { ...opts(), range }), /정수/);
+  }
+  await assert.rejects(a.convertDirectPdf(good, { ...opts(), range: {start: 1, end: 201} }), /200페이지/);
+  assert.deepEqual(a.counts(), [0, 0, 0]);
+});
+
+test('out-of-bounds page and original page cap are checked before extracting and release the task', async () => {
+  const a = setup({ pages: 2 });
+  await assert.rejects(a.convertDirectPdf(good, { ...opts(), range: {start: 2, end: 3} }), /2페이지/);
+  assert.deepEqual(a.counts(), [1, 0, 1]);
+  const large = setup({ pages: 2001 });
+  await assert.rejects(large.convertDirectPdf(good, { ...opts(), range: {start: 1, end: 1} }), /2000페이지/);
+  assert.deepEqual(large.counts(), [1, 0, 1]);
 });
