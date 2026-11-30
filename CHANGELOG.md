@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.58] - 2026-11-30
+
+### Changed
+
+- 마크다운 파서 Marked를 18.3.0으로 업데이트했습니다. 표의 특수문자가 단순 텍스트로 유지되고, 엑셀로 내보낼 수 없는 문자는 기존과 같이 안내합니다.
+
 ## [0.3.57] - 2026-11-30
 
 ### Added
@@ -736,7 +742,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.57...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.58...HEAD
+[0.3.58]: https://github.com/revfactory/mdview/compare/v0.3.57...v0.3.58
 [0.3.57]: https://github.com/revfactory/mdview/compare/v0.3.56...v0.3.57
 [0.3.56]: https://github.com/revfactory/mdview/compare/v0.3.55...v0.3.56
 [0.3.29]: https://github.com/revfactory/mdview/compare/v0.3.28...v0.3.29

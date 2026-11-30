@@ -38,7 +38,9 @@ function plain(items: Token[], depth = 0): string {
       case 'image': return plain((item as Tokens.Image).tokens, depth + 1);
       case 'text': {
         const token = item as Tokens.Text;
-        return token.tokens ? plain(token.tokens, depth + 1) : entities(token.text);
+        // Marked can normalize numeric entities in text. Decode the source once so
+        // invalid XML characters still reach our validation instead of disappearing.
+        return token.tokens ? plain(token.tokens, depth + 1) : entities(token.raw);
       }
       case 'codespan': return (item as Tokens.Codespan).text;
       case 'escape': return (item as Tokens.Escape).text;

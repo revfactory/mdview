@@ -14,9 +14,9 @@ test('finds one GFM table in a UTF-8 Markdown document and reads display text', 
   const input = [
     '\ufeff# 보고서', '', '| **항목** | 코드 | 담당 |', '| ---- | :---: | ---: |',
     '| A\\|B &amp; C | 00123 | [민호](https://example.org) |',
-    '| ![미리보기](sample.png) | &#x1f603; | |', '', '다음 설명',
+    '| ![미리보기](sample.png) | &#x1f603; | &#38;#124; |', '', '다음 설명',
   ].join('\r\n');
-  assert.deepEqual(parseMarkdownTable(input), [['항목', '코드', '담당'], ['A|B & C', '00123', '민호'], ['미리보기', '😃', '']]);
+  assert.deepEqual(parseMarkdownTable(input), [['항목', '코드', '담당'], ['A|B & C', '00123', '민호'], ['미리보기', '😃', '&#124;']]);
   assert.deepEqual(parseMarkdownTable('| 제목 |\n| --- |\n| 행 |'), [['제목'], ['행']]);
 });
 
@@ -33,6 +33,7 @@ test('reports malformed, overflowing, and competing tables rather than dropping 
   assertCode(valid + '\n' + 'x'.repeat(32768) + ' | y', 'limit');
   assertCode(valid + '\n' + '한'.repeat(90000), 'limit');
   assertCode(valid + '\n\u0000 | foo', 'characters');
+  assertCode(valid + '\n&#xD800; | foo', 'characters');
 });
 
 test('writes a standard XLSX with text cells only and correctly escapes XML', async () => {
