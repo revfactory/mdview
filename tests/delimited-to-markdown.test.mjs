@@ -29,12 +29,18 @@ test('quoted newlines or tabs become explicit spaces and are counted per cell', 
 });
 
 test('Markdown punctuation remains inert literal content and pipes do not split cells', () => {
-  const r = delimitedToMarkdown('A\tB\n**a|b**\\c\t<literal> www.example.test https://example.test x@example.test', 'tsv', true);
+  const r = delimitedToMarkdown('A\tB\n**a|b**\\c\t<literal> www.example.test https://example.test x@example.test\n&#124;\t&copy;', 'tsv', true);
   const h = marked.parse(r.markdown, { gfm: true });
   assert.match(h, /<table>/);
-  assert.equal((h.match(/<td>/g)??[]).length, 2);
   assert.doesNotMatch(h, /<(?:a|strong|literal)\b/i);
-  assert.match(h, /&#124;|&amp;#124;/);
+  const text = html => html.replace(/&#(\d+);|&(amp|lt|gt|quot);/g, (_, dec, name) => dec
+    ? String.fromCodePoint(Number(dec)) : { amp: '&', lt: '<', gt: '>', quot: '"' }[name]);
+  const rows = [...h.matchAll(/<tbody>([\s\S]*?)<\/tbody>/g)];
+  assert.equal(rows.length, 1);
+  assert.deepEqual([...rows[0][1].matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(([, row]) => {
+    const cells = [...row.matchAll(/<td>([^<]*)<\/td>/g)];
+    return cells.map(([, cell]) => text(cell));
+  }), [['**a|b**\\c', '<literal> www.example.test https://example.test x@example.test'], ['&#124;', '&copy;']]);
 });
 
 test('wrong row width, malformed data and resource limits fail without guessing the shape', () => {
