@@ -1,13 +1,20 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
-import { convertDirectPdf, directPdfError, directPdfOutputName, type PdfDirectRange } from '@/lib/pdf-direct';
+import { convertDirectPdf, describeDirectPdfFailure, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 
 type Result = { name: string; url: string; markdown: string; coverage?: string };
 type Stage = { name: string; completed: number; total?: number };
+
+function ScanRecoveryLink() {
+  return <p className="text-sm">
+    스캔한 페이지라면 <Link href="/tools/scanned-pdf-to-markdown" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">스캔 PDF 글자 인식(OCR)</Link>을 시도해 보세요. 파일을 다시 선택하고 연속된 페이지를 최대 5페이지까지 지정할 수 있습니다.
+  </p>;
+}
 
 export function PdfDirectConverter() {
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pdf');
@@ -16,7 +23,7 @@ export function PdfDirectConverter() {
   const [stage, setStage] = useState<Stage>();
   const [result, setResult] = useState<Result>();
   const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [error, setError] = useState<PdfDirectFailure>();
   const [selected, setSelected] = useState<File>();
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
@@ -35,7 +42,7 @@ export function PdfDirectConverter() {
     if (!file || locked.current) return;
     setSelected(file);
     if (chooseRange) {
-      setError('');
+      setError(undefined);
       setMessage('');
       return;
     }
@@ -49,7 +56,7 @@ export function PdfDirectConverter() {
     const controller = new AbortController();
     current.current = controller;
     const live = () => current.current === controller && !controller.signal.aborted;
-    setError('');
+    setError(undefined);
     setMessage('');
     setStage({ name: file.name, completed: 0 });
     try {
@@ -71,7 +78,7 @@ export function PdfDirectConverter() {
       setMessage('마크다운 파일을 받을 수 있습니다.');
       analytics.pdfMarkdownReady(data.noTextPageCount > 0);
     } catch (problem) {
-      if (live()) setError(directPdfError(problem));
+      if (live()) setError(describeDirectPdfFailure(problem));
     } finally {
       if (current.current === controller) {
         current.current = null;
@@ -93,7 +100,7 @@ export function PdfDirectConverter() {
           <input type="checkbox" checked={chooseRange} disabled={!!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {
               setChooseRange(event.currentTarget.checked);
-              setError('');
+              setError(undefined);
               setMessage('');
             }} />
           페이지 범위 지정
@@ -140,11 +147,17 @@ export function PdfDirectConverter() {
       <p role="status" className="text-sm">{stage
         ? stage.total === undefined ? 'PDF를 읽는 중…' : `변환 중… ${stage.completed} / ${stage.total}페이지`
         : message}</p>
-      {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
+      {error && <div className="grid gap-2 rounded-lg border border-red-500/50 px-3 py-2">
+        <p role="alert" className="text-sm">{error.message}</p>
+        {error.kind === 'no-text' && <ScanRecoveryLink />}
+      </div>}
       {result && <section className="guide-note grid min-w-0 gap-3" aria-label="마지막 변환 결과">
         <h2>마지막 변환 결과</h2>
         <p className="break-all text-sm">{result.name}</p>
-        {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
+        {result.coverage && <div className="grid gap-2">
+          <p className="text-sm font-semibold" role="status">{result.coverage}</p>
+          {!stage && !error && <ScanRecoveryLink />}
+        </div>}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">마크다운 받기 (.md)</a>
           <button type="button" disabled={!!stage || opening} aria-describedby="pdf-edit-storage"

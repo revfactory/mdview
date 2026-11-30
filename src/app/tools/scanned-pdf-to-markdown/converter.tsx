@@ -5,11 +5,13 @@ import Link from 'next/link';
 import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
-import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRotation } from '@/lib/pdf-scan-output';
+import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
+import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 
-type Result = { markdown: string; pages: ScanPage[]; url: string; name: string };
+type Result = { markdown: string; pages: ScanPage[]; url: string; name: string; isExample: boolean };
+type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation };
 type Run = { controller: AbortController; timer: number };
 
 export function ScanConverter() {
@@ -51,18 +53,29 @@ export function ScanConverter() {
       setError('25 MB 이하의 PDF만 열 수 있습니다.');
       return;
     }
+    await runScan({ kind: 'own', file, range, rotation });
+  }
+
+  async function runScan(source: Source) {
+    if (active.current) return;
+    const isExample = source.kind === 'example';
+    setError('');
+    setNotice('');
+    const range = source.kind === 'example' ? { start: 1, end: 1 } : source.range;
+    const scanRotation = source.kind === 'example' ? 0 : source.rotation;
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
       if (active.current !== run) return;
       stop();
       setStage('');
-      setError('처리 시간이 길어 중단했습니다. 페이지 수를 줄여 다시 시도해 주세요.');
+      setError(isExample ? '예제 처리 시간이 길어 중단했습니다. 연결을 확인하고 다시 시도해 주세요.' : '처리 시간이 길어 중단했습니다. 페이지 수를 줄여 다시 시도해 주세요.');
     }, SCAN_DEADLINE_MS) };
     active.current = run;
-    setStage('PDF를 여는 중…');
+    setStage(isExample ? '스캔 예제를 불러오는 중…' : 'PDF를 여는 중…');
     try {
+      const file = source.kind === 'example' ? await loadScanExample(controller.signal) : source.file;
       const pages = await scanPdf(file, {
-        signal: controller.signal, range, rotation,
+        signal: controller.signal, range, rotation: scanRotation,
         progress: (n, step) => {
           if (active.current === run) setStage(`원본 ${n}페이지 ${step === 'ocr' ? '글자 인식 중…' : '읽는 중…'}`);
         },
@@ -79,13 +92,16 @@ export function ScanConverter() {
       if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
       lastUrl.current = url;
       const name = directPdfOutputName(file.name, range).replace(/\.md$/, '-scan.md');
-      setResult({ markdown, pages, url, name });
+      setResult({ markdown, pages, url, name, isExample });
       setNotice(pages.some(page => page.state === 'failed' || page.state === 'empty' || page.state === 'low-confidence')
         ? '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
-        : '마크다운을 준비했습니다.');
-      if (pages.some(page => page.state === 'recognized')) analytics.pdfScanReady();
+        : isExample ? '예제 변환을 완료했습니다.' : '마크다운을 준비했습니다.');
+      if (pages.some(page => page.state === 'recognized')) {
+        if (isExample) analytics.pdfScanExampleReady();
+        else analytics.pdfScanReady();
+      }
     } catch (reason) {
-      if (active.current === run) setError(describeScanError(reason));
+      if (active.current === run) setError(reason instanceof ScanExampleError ? reason.message : describeScanError(reason));
     } finally {
       if (active.current === run) {
         clearTimeout(run.timer);
@@ -105,6 +121,12 @@ export function ScanConverter() {
     <>
       <section className="guide-section" aria-labelledby="scan-input-heading">
         <h2 id="scan-input-heading">스캔 PDF 선택</h2>
+        <div className="guide-note mb-6" aria-labelledby="scan-example-heading">
+          <h3 id="scan-example-heading">내 PDF 없이 먼저 써보기</h3>
+          <p>한 장짜리 가상 회의록의 한글과 영어를 실제로 인식합니다. 예제를 눌러도 선택한 내 파일이나 페이지 범위는 바뀌지 않습니다.</p>
+          <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+            onClick={() => void runScan({ kind: 'example' })}>예제 스캔 PDF 변환해 보기</button>
+        </div>
         <form className="grid gap-4" onSubmit={submit}>
           <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
             <label className="grid gap-1">PDF 파일
@@ -140,7 +162,7 @@ export function ScanConverter() {
       </section>
       {result && (
         <section className="guide-section" aria-labelledby="scan-result-heading">
-          <h2 id="scan-result-heading">마지막 변환 결과</h2>
+          <h2 id="scan-result-heading">{result.isExample ? '예제 변환 결과' : '마지막 변환 결과'}</h2>
           <p className="break-all">{result.name}</p>
           <ul className="guide-bullets">
             {result.pages.map(page => <li key={page.number}>원본 {page.number}페이지: {scanPageLabel(page.state)}</li>)}

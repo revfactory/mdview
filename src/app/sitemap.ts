@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${GUIDE_SITE_URL}/tools/markdown-to-hwpx-batch`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/markdown-to-pdf`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/markdown-to-docx`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${GUIDE_SITE_URL}/tools/image-to-text`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/docx-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },

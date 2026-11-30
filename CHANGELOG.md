@@ -9,6 +9,36 @@
 
 ## [Unreleased]
 
+## [0.3.70] - 2026-12-01
+
+### Changed
+
+- 편집기 UI 상태와 환경설정에 사용하는 Zustand를 5.1.0으로 올렸습니다. 기존 테마·편집 모드 설정과 문서 저장 형식은 그대로 유지합니다.
+
+## [0.3.69] - 2026-12-01
+
+### Added
+
+- 이미지 글자 추출에서 캡처를 클립보드에서 바로 붙여넣거나 PNG·JPG 한 장을 끌어다 놓을 수 있습니다.
+
+## [0.3.68] - 2026-11-30
+
+### Added
+
+- PNG·JPG 사진과 스크린샷에서 한글·영어를 인식해 복사하거나 마크다운으로 받을 수 있습니다. 원본과 결과는 브라우저에서만 처리합니다.
+
+## [0.3.67] - 2026-11-30
+
+### Added
+
+- 스캔 PDF 글자 인식을 내 파일 없이 가상 회의록 예제로 바로 체험할 수 있습니다. 예제 사용은 실제 문서 변환 집계와 구분합니다.
+
+## [0.3.66] - 2026-11-30
+
+### Fixed
+
+- 일반 PDF 변환에서 글자가 없는 페이지를 발견하면 스캔 PDF 글자 인식으로 이어갈 수 있습니다. 이전 다운로드 또는 이번에 추출한 페이지는 그대로 유지됩니다.
+
 ## [0.3.65] - 2026-11-30
 
 ### Added
@@ -784,7 +814,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.64...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.70...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
