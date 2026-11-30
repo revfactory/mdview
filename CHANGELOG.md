@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.73] - 2026-12-01
+
+### Fixed
+
+- Word 파일의 제목 행이 지정되지 않은 단순 표도 마크다운 표로 옮깁니다. 열 이름을 자동으로 붙이고 원래 첫 행은 데이터로 보존합니다.
+
 ## [0.3.72] - 2026-12-01
 
 ### Added
@@ -826,7 +832,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.72...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.73...HEAD
+[0.3.73]: https://github.com/revfactory/mdview/compare/v0.3.72...v0.3.73
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62

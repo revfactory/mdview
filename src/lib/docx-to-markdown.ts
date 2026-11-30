@@ -14,7 +14,7 @@ const mainType = 'application/vnd.openxmlformats-officedocument.wordprocessingml
 const maxOutput = 1024 * 1024;
 
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
-export type DocxMarkdownResult = { markdown: string; omitted: Omitted[] };
+export type DocxMarkdownResult = { markdown: string; omitted: Omitted[]; addedTableHeaders: boolean };
 
 function badDocument(): never {
   throw new Error('Invalid or unsupported Word document');
@@ -92,6 +92,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
   let added = 0;
   let field = 0;
   let visible = false;
+  let addedTableHeaders = false;
 
   const objects = new Set(['drawing', 'pict', 'object', 'altChunk', 'footnoteReference', 'endnoteReference', 'commentReference', 'txbxContent']);
   const revisions = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'delText', 'pPrChange', 'rPrChange']);
@@ -152,8 +153,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
   }
   function table(t: Element) {
     const rows = all(t, 'tr');
-    let rectangular = rows.length > 1 && on(child(child(rows[0], 'trPr'), 'tblHeader')) &&
-      rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
+    // Multiple Word header rows cannot be represented by a single GFM header.
+    let rectangular = rows.length > 1 && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
     let width = 0;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
@@ -174,12 +176,14 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
       }));
     }
     if ([...t.children].some(e => !tag(e, 'tblPr') && !tag(e, 'tblGrid') && !tag(e, 'tr'))) rectangular = false;
-    if (!rectangular || !values[0]?.some(Boolean)) {
+    if (!rectangular || (hasHeader ? !values[0]?.some(Boolean) : !values.some(row => row.some(Boolean)))) {
       omit.add('table');
       return values.flat().filter(Boolean).join('\n\n');
     }
     const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
-    return [line(values[0]), line(values[0].map(() => '---')), ...values.slice(1).map(line)].join('\n');
+    const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `열 ${i + 1}`);
+    if (!hasHeader) addedTableHeaders = true;
+    return [line(header), line(header.map(() => '---')), ...values.slice(hasHeader ? 1 : 0).map(line)].join('\n');
   }
   function add(line: string) {
     if (!line) return;
@@ -193,5 +197,5 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
     else if (!tag(e, 'sectPr')) mark(e);
   }
   if (!visible || !blocks.length) throw new Error('DOCX_EMPTY');
-  return { markdown: blocks.join('\n\n') + '\n', omitted: [...omit] };
+  return { markdown: blocks.join('\n\n') + '\n', omitted: [...omit], addedTableHeaders };
 }

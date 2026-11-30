@@ -92,6 +92,7 @@ export function DocxImportConverter() {
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
+        {result.addedTableHeaders && <p className="guide-note">제목 행이 없던 표에는 ‘열 1’, ‘열 2’처럼 열 이름을 추가했습니다. 원본의 첫 행은 데이터로 남겼습니다.</p>}
         {result.omitted.length > 0 && <p className="guide-note">
           이 문서의 일부 서식이나 내용은 옮기지 못했습니다. {result.omitted.includes('table') && '표의 셀 내용은 가능한 범위에서 일반 텍스트로 옮겼습니다. '}
           변환 결과를 원본과 비교해 주세요.
