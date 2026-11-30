@@ -192,3 +192,13 @@ test('Excel workbook readiness is fixed and does not include filenames, sheet na
     ['event', 'xlsx_markdown_ready', {}], ['event', 'xlsx_markdown_saved_to_editor', {}],
   ]);
 });
+
+test('delimited table readiness and explicit editor save are separate content-free events', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.tableMarkdownReady('internal TSV');
+  analytics.tableResultSaved('private filename', 'private text', 'document ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'table_markdown_ready', {}], ['event', 'table_markdown_saved_to_editor', {}],
+  ]);
+});
