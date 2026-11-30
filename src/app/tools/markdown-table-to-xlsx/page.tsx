@@ -5,7 +5,7 @@ import { MarkdownTableToXlsxConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '마크다운 표를 엑셀로 변환 (.md → .xlsx) | MDView';
-const description = 'GitHub·ChatGPT의 마크다운 표를 붙여넣거나 .md 파일을 열어 엑셀 .xlsx로 내려받으세요. 가입이나 파일 업로드 없이 브라우저에서 변환합니다.';
+const description = 'GitHub·ChatGPT의 마크다운 표를 붙여넣거나 .md 파일을 열어 엑셀 .xlsx로 내려받으세요. 표가 여러 개면 각각 별도 시트로 저장합니다. 가입이나 파일 업로드 없이 브라우저에서 변환합니다.';
 const url = GUIDE_SITE_URL + '/tools/markdown-table-to-xlsx';
 
 export const metadata: Metadata = {
@@ -28,12 +28,12 @@ export default function MarkdownTableToXlsxPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
           <h1>마크다운 표를 엑셀로 변환</h1>
-          <p className="guide-lead">GitHub나 ChatGPT에서 복사한 마크다운 표를 편집 가능한 엑셀 파일(.xlsx)로 내려받으세요.</p>
+          <p className="guide-lead">GitHub나 ChatGPT에서 복사한 마크다운 표를 편집 가능한 엑셀 파일(.xlsx)로 내려받으세요. 여러 표가 있는 문서도 표마다 별도 시트로 저장합니다.</p>
         </header>
         <MarkdownTableToXlsxConverter />
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
-          <p>본문에 있는 마크다운 표 하나를 옮깁니다. 다른 문단은 포함하지 않으며, 이미지와 링크는 설명이나 표시 텍스트만 남깁니다. HTML 표나 코드 블록 안에 있는 표는 변환하지 않습니다.</p>
+          <p>본문의 마크다운 표를 원래 순서대로 옮깁니다. 표가 여러 개면 ‘표 1’, ‘표 2’처럼 시트 이름을 붙입니다. 다른 문단이나 인용문은 포함하지 않으며, 이미지와 링크는 설명이나 표시 텍스트만 남깁니다. HTML 표나 코드 블록 안에 있는 표는 변환하지 않습니다.</p>
           <p>앞자리 0이 있는 코드와 날짜 문자열을 그대로 유지하기 위해 모든 셀을 텍스트로 저장합니다. 수식은 만들지 않으며 글꼴, 정렬, 색상은 옮기지 않습니다.</p>
           <p>반대 변환은 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일을 마크다운으로</Link>에서 할 수 있습니다.</p>
         </section>
