@@ -55,7 +55,7 @@ export function TableConverter() {
     restart();
     const id = generation.current;
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
-      setError('CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 먼저 CSV로 저장해 주세요.');
+      setError('CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
       return;
     }
     if (file.size > TABLE_MAX_BYTES) {

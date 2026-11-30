@@ -33,7 +33,7 @@ export default function TableConverterPage() {
         <section className="guide-section mt-9">
           <h2>스프레드시트에서 가져오는 방법</h2>
           <p>셀 범위를 복사해 붙일 때는 탭(TSV)을, 쉼표로 구분된 CSV 텍스트를 붙일 때는 쉼표(CSV)를 고르세요. 제목까지 복사하지 않았다면 첫 행을 제목으로 사용 옵션을 끄면 됩니다.</p>
-          <p>엑셀에서 탭으로 구분된 텍스트(.txt)로 저장한 파일도 바로 열 수 있습니다. TXT와 TSV는 기본값이 탭입니다. .xlsx는 셀을 복사하거나 먼저 UTF-8 CSV로 저장해 주세요. 수식과 셀 서식은 계산하거나 재현하지 않습니다. 파일과 텍스트는 서버나 MDView 문서 목록에 저장하지 않습니다.</p>
+          <p>엑셀에서 탭으로 구분된 텍스트(.txt)로 저장한 파일도 바로 열 수 있습니다. TXT와 TSV는 기본값이 탭입니다. .xlsx 파일 전체는 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일 변환</Link>에서 시트를 골라 바꿀 수 있습니다. 수식과 셀 서식은 계산하거나 재현하지 않습니다. 파일과 텍스트는 서버나 MDView 문서 목록에 저장하지 않습니다.</p>
           <p>변환한 표를 편집하려면 <Link href="/?action=import-markdown" className="guide-editor-link">MDView에서 .md 열기</Link>를 이용하세요.</p>
         </section>
       </main>

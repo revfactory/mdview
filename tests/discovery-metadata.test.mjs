@@ -46,6 +46,9 @@ const docxImport = load('../src/app/tools/docx-to-markdown/page.tsx', {
 const tableTools = load('../src/app/tools/csv-to-markdown/page.tsx', {
   ...guideImports, './converter': { TableConverter: 'section' }, '../../guides/guides.css': {},
 });
+const xlsx = load('../src/app/tools/xlsx-to-markdown/page.tsx', {
+  ...guideImports, './converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
+});
 const quickPdf = load('../src/app/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -68,6 +71,7 @@ const pages = [
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
+  { path: '/tools/xlsx-to-markdown', metadata: xlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },

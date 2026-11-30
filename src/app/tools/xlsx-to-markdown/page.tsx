@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { XlsxTableConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '엑셀 파일을 마크다운으로 변환 (.xlsx → .md) | MDView';
+const description = '엑셀 .xlsx 파일을 열고 원하는 시트를 마크다운 표로 변환합니다. 설치·가입·파일 업로드 없이 결과를 .md로 내려받으세요.';
+const url = GUIDE_SITE_URL + '/tools/xlsx-to-markdown';
+
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function XlsxTablePage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#xlsx-main">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+        </nav>
+      </header>
+      <main id="xlsx-main" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
+          <h1>엑셀 파일을 마크다운 표로 변환</h1>
+          <p className="guide-lead">CSV로 다시 저장하지 않아도 됩니다. .xlsx 파일에서 시트를 골라 GitHub나 문서에 붙일 수 있는 마크다운 표로 내려받으세요.</p>
+        </header>
+        <XlsxTableConverter />
+        <section className="guide-section mt-9">
+          <h2>어떤 내용이 옮겨지나요?</h2>
+          <p>표시된 워크시트의 셀 값만 읽습니다. 숨긴 시트는 선택 목록에 나오지 않습니다. 숨긴 행이나 열이 있는 시트는 변환하지 않습니다. 파일을 서버에 보내거나 문서 목록에 추가하지 않습니다.</p>
+          <p>수식을 다시 계산하지 않고 파일에 저장된 결과만 읽습니다. 엑셀 셀 서식과 차트는 옮기지 않으며, 날짜가 표시 형식에 따라 숫자로 나올 수 있습니다.</p>
+          <p>특정 셀 범위, CSV나 탭 구분 TXT는 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀 붙여넣기·CSV 변환</Link>을 이용하세요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
