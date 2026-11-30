@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.70] - 2026-12-01
+
+### Changed
+
+- 편집기 UI 상태와 환경설정에 사용하는 Zustand를 5.1.0으로 올렸습니다. 기존 테마·편집 모드 설정과 문서 저장 형식은 그대로 유지합니다.
+
 ## [0.3.69] - 2026-12-01
 
 ### Added
@@ -808,7 +814,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.69...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.70...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
