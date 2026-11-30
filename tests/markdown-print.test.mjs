@@ -1,0 +1,51 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+import vm from 'node:vm';
+import { Marked } from 'marked';
+
+function load(name, modules = {}) {
+  const source = readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8');
+  const code = ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, { exports, TextEncoder, require: name => modules[name] });
+  return exports;
+}
+const contract = load('markdown-print-input');
+const { prepareMarkdownPrint } = load('markdown-print', { marked: { Marked }, './markdown-print-input': contract });
+const flatten = (nodes) => nodes.flatMap(n => typeof n === 'string' ? [n] : [n.tag, ...flatten(n.children)]);
+
+test('preserves headings, inline formatting, list structure, code, and GFM table cells', () => {
+  const input = '# 한글 &amp; A\n\n3. **굴림**\n4. _항목_\n\n> 인용\n\n| 번호 | 합계 |\n| --- | --- |\n| 00123 | 48 |\n\n```text\nA\tB\n```';
+  const result = prepareMarkdownPrint(input);
+  assert.equal(result.hasFallback, false);
+  assert.equal(result.nodes.find(x => x.tag === 'ol')?.start, 3);
+  const text = flatten(result.nodes);
+  for (const expected of ['h1', '한글 & A', 'strong', '굴림', 'em', 'blockquote', 'table', 'thead', '00123', '48', 'pre', 'A\tB'])
+    assert(text.includes(expected), expected);
+});
+test('raw HTML, image and links are neutral text and produce no tag attributes from user input', () => {
+  const result = prepareMarkdownPrint('# 안전한 문서\n\n![설명](https://example.invalid/image.png) [참고](https://example.invalid/page)\n\n<section>메모</section>\n\n&lt;공개&gt;');
+  assert.equal(result.hasFallback, true);
+  const flat = flatten(result.nodes);
+  for (const expected of ['[이미지: 설명]', '참고', '<section>메모</section>', '<공개>']) assert(flat.some(v => v.trim() === expected), expected);
+  const json = JSON.stringify(result.nodes);
+  assert(!json.includes('example.invalid'));
+  assert(!json.includes('"href":'));
+  assert(!json.includes('"src":'));
+});
+test('rejects empty, oversized UTF-8 and too-wide tables rather than clipping output', () => {
+  assert.equal(prepareMarkdownPrint('\uFEFF  \n').error, 'empty');
+  assert.equal(prepareMarkdownPrint('한'.repeat(90_000)).error, 'limit');
+  const row = content => '|' + Array.from({ length: 21 }, () => content).join('|') + '|';
+  assert.equal(prepareMarkdownPrint([row('열'), row('---'), row('값')].join('\n')).error, 'limit');
+});
+test('leaves long ordinary documents complete, including the final paragraph', () => {
+  const body = Array.from({ length: 500 }, (_, i) => `문단 ${i} 마지막 내용`).join('\n\n');
+  const result = prepareMarkdownPrint(body);
+  assert.equal(result.nodes.length, 500);
+  assert.equal(flatten(result.nodes).at(-1), '문단 499 마지막 내용');
+});

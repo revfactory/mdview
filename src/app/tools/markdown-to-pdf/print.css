@@ -1,0 +1,70 @@
+.md-print-shell .md-print-paper {
+  color: #18202b;
+  background: #fff;
+  border: 1px solid #cbd5e1;
+  border-radius: .65rem;
+  margin-top: 1rem;
+  padding: clamp(.8rem, 4vw, 2rem);
+  overflow-wrap: anywhere;
+  font: 1rem/1.65 system-ui, "Apple SD Gothic Neo", "Noto Sans CJK KR", "Malgun Gothic", sans-serif;
+}
+
+.md-print-paper p, .md-print-paper ul, .md-print-paper ol,
+.md-print-paper pre, .md-print-paper blockquote, .md-print-paper table { margin: 0 0 .85em; }
+.md-print-paper :is(h1,h2,h3,h4,h5,h6) {
+  line-height: 1.35;
+  color: #172338;
+  font-weight: 700;
+  margin: 1em 0 .4em;
+}
+.md-print-paper h1 { font-size: 1.8em; }
+.md-print-paper h2 { font-size: 1.45em; }
+.md-print-paper h3 { font-size: 1.22em; }
+.md-print-paper h4, .md-print-paper h5, .md-print-paper h6 { font-size: 1.08em; }
+.md-print-paper :first-child { margin-top: 0; }
+.md-print-paper ul { list-style: disc; padding-inline-start: 1.4em; }
+.md-print-paper ol { list-style: decimal; padding-inline-start: 1.4em; }
+.md-print-paper li > p { display: inline; }
+.md-print-paper li > p + p { display: block; }
+.md-print-paper blockquote { border-inline-start: 2px solid #94a3b8; padding-inline-start: .85rem; }
+.md-print-paper hr { border: 0; border-top: 1px solid #94a3b8; margin: 1em 0; }
+.md-print-paper pre {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  background: #f3f6fa;
+  padding: .65rem;
+  border: 1px solid #cbd5e1;
+}
+.md-print-paper code {
+  white-space: pre-wrap;
+  font-family: ui-monospace, "Noto Sans Mono CJK KR", monospace;
+  font-size: .94em;
+}
+.md-print-paper table {
+  border-collapse: collapse;
+  table-layout: fixed;
+  width: 100%;
+}
+.md-print-paper :is(td,th) {
+  border: 1px solid #9aa7b9;
+  text-align: start;
+  padding: .25em .4em;
+  vertical-align: top;
+}
+.md-print-paper th { background: #e8edf4; font-weight: 700; }
+
+@media print {
+  .md-print-shell .md-print-screen { display: none !important; }
+  .md-print-shell, .md-print-shell .guide-main, .md-print-shell .md-print-result {
+    width: auto !important; max-width: none !important; height: auto !important; max-height: none !important;
+    display: block !important; overflow: visible !important; padding: 0 !important; margin: 0 !important;
+    background: #fff !important; border: 0 !important; box-shadow: none !important;
+  }
+  .md-print-shell .md-print-paper {
+    font-size: 11pt; color: #000; padding: 0; margin: 0; border: 0; border-radius: 0;
+  }
+  .md-print-paper :is(h1,h2,h3,h4,h5,h6) { break-after: avoid; }
+  .md-print-paper p { orphans: 2; widows: 2; }
+  .md-print-paper thead { display: table-header-group; }
+  .md-print-paper tr { break-inside: avoid; }
+}
