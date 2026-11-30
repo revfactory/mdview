@@ -7,10 +7,11 @@ import { analytics } from '@/lib/analytics';
 interface ConverterResult {
   markdown: string;
   name: string;
+  title?: string;
   coverage?: string;
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
@@ -43,10 +44,11 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf') {
       if (!mounted.current) return;
       let id = saved.current?.result === result ? saved.current.id : undefined;
       if (!id) {
-        ({ id } = await createImportedDocument(result.markdown, result.name.slice(0, -3)));
+        ({ id } = await createImportedDocument(result.markdown, result.title ?? result.name.slice(0, -3)));
         saved.current = { result, id };
         if (source === 'docx') analytics.docxResultSaved();
-        else analytics.pdfResultSaved();
+        else if (source === 'pdf') analytics.pdfResultSaved();
+        else analytics.xlsxResultSaved();
       }
       if (!mounted.current) return;
       const ui = useUIStore.getState();

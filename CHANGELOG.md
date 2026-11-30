@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [0.3.57] - 2026-11-30
+
+### Added
+
+- 엑셀 시트를 변환한 뒤 다운로드와 재가져오기 없이 현재 브라우저의 새 문서로 바로 열고 편집할 수 있습니다.
+
+### Fixed
+
+- 데이터가 한 열뿐인 엑셀 시트도 마크다운 표로 변환됩니다.
+
 ## [0.3.56] - 2026-11-30
 
 ### Added
@@ -726,7 +736,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.56...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.57...HEAD
+[0.3.57]: https://github.com/revfactory/mdview/compare/v0.3.56...v0.3.57
 [0.3.56]: https://github.com/revfactory/mdview/compare/v0.3.55...v0.3.56
 [0.3.29]: https://github.com/revfactory/mdview/compare/v0.3.28...v0.3.29
 [0.3.28]: https://github.com/revfactory/mdview/compare/v0.3.27...v0.3.28

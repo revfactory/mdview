@@ -21,7 +21,10 @@ export interface DelimitedMarkdownResult {
 
 // Single pass; quoted fields can contain delimiters and line breaks. No formula,
 // URL or markup interpretation occurs at the input boundary.
-export function delimitedToMarkdown(raw: string, format: TableDelimiter, firstRowHeader: boolean): DelimitedMarkdownResult {
+export function delimitedToMarkdown(
+  raw: string, format: TableDelimiter, firstRowHeader: boolean,
+  { allowSingleColumn = false }: { allowSingleColumn?: boolean } = {},
+): DelimitedMarkdownResult {
   if (raw.length > TABLE_MAX_BYTES || new TextEncoder().encode(raw).length > TABLE_MAX_BYTES) {
     throw new DelimitedTableError('size');
   }
@@ -75,7 +78,7 @@ export function delimitedToMarkdown(raw: string, format: TableDelimiter, firstRo
   if (state === 'quoted') throw new DelimitedTableError('quote', records.length + 1);
   if (pending) record();
   const width = records[0]?.length ?? 0;
-  if (width < 2) throw new DelimitedTableError('columns', 1);
+  if (width < (allowSingleColumn ? 1 : 2)) throw new DelimitedTableError('columns', 1);
   if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');
 
   const syntheticHeaders = !firstRowHeader;

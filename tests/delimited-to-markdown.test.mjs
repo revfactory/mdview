@@ -73,3 +73,12 @@ test('Excel-style tab-delimited TXT and legacy Korean CSV preserve zero and blan
       '| 항목 | 값 |\n| --- | --- |\n| ' + cell + ' | 0 |\n| 제주 |  |\n');
   }
 });
+
+test('only the workbook path opts into conversion of one-column tables', () => {
+  const single = '"상품 코드"\n"00123"\n""\n"00045"';
+  assert.throws(() => delimitedToMarkdown(single, 'csv', true), { code: 'columns' });
+  const { markdown } = delimitedToMarkdown(single, 'csv', true, { allowSingleColumn: true });
+  assert.equal(markdown, '| 상품 코드 |\n| --- |\n| 00123 |\n|  |\n| 00045 |\n');
+  assert.equal(delimitedToMarkdown('"보고서"', 'csv', false, { allowSingleColumn: true }).markdown,
+    '| 열 1 |\n| --- |\n| 보고서 |\n');
+});
