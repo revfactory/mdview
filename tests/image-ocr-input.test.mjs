@@ -13,7 +13,7 @@ function load(path, deps = {}) {
   vm.runInNewContext(outputText, { exports, require: key => deps[key] });
   return exports;
 }
-const { imageOcrType, imageOcrName } = load('../src/lib/image-ocr-input.ts', {
+const { imageOcrType, imageOcrName, transferImage } = load('../src/lib/image-ocr-input.ts', {
   './embedded-raster': load('../src/lib/embedded-raster.ts'),
 });
 function png(w, h) {
@@ -48,4 +48,14 @@ test('download names retain Korean and remove path characters', () => {
   assert.equal(imageOcrName('a/b:c.PNG'), 'a_b_c-ocr.md');
   assert.equal(imageOcrName('.png'), 'image-ocr.md');
   assert.equal(Array.from(imageOcrName('한'.repeat(200) + '.png')).length, 103);
+});
+
+test('paste and drop accept one local PNG/JPG and never inspect text or URLs', () => {
+  const png = { type: 'image/png', name: 'screenshot.png' };
+  const jpg = { type: '', name: '시험.JPG' };
+  assert.equal(transferImage({ files: [png], getData() { throw new Error('not a local file'); } }), png);
+  assert.equal(transferImage({ files: [jpg] }), jpg);
+  assert.equal(transferImage({ files: [] }), undefined);
+  assert.equal(transferImage({ files: [png, jpg] }), undefined);
+  assert.equal(transferImage({ files: [{ type: 'image/svg+xml', name: 'vector.png' }] }), undefined);
 });

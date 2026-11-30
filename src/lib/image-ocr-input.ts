@@ -5,6 +5,16 @@ export const IMAGE_OCR_MAX_PIXELS = 16_000_000;
 export const IMAGE_OCR_MAX_SIDE = 8192;
 export const IMAGE_OCR_ACCEPT = '.png,.jpg,.jpeg,image/png,image/jpeg';
 
+export type ImageInputSource = 'file' | 'paste' | 'drop';
+
+export function transferImage(data: Pick<DataTransfer, 'files'>): File | undefined {
+  // A local raster is the only supported payload. Do not read HTML or URLs.
+  if (data.files.length !== 1) return;
+  const file = data.files[0];
+  if (file && (['image/png', 'image/jpeg'].includes(file.type)
+    || (['', 'application/octet-stream'].includes(file.type) && /\.(png|jpe?g)$/i.test(file.name)))) return file;
+}
+
 export class ImageInputError extends Error {}
 
 export function imageOcrType(buffer: ArrayBuffer) {

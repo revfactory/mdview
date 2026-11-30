@@ -1,17 +1,18 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
-import { IMAGE_OCR_ACCEPT, imageOcrName } from '@/lib/image-ocr-input';
+import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, imageOcrName, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 type Run = { controller: AbortController; timer: number };
+type Selected = { file: File; source: ImageInputSource };
 type Result = { text: string; url: string; name: string };
 
 export function ImageTextConverter() {
-  const [file, setFile] = useState<File>();
+  const [selection, setSelection] = useState<Selected>();
   const [rotation, setRotation] = useState<ScanRotation>(0);
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
@@ -21,6 +22,7 @@ export function ImageTextConverter() {
   const active = useRef<Run | null>(null);
   const outputUrl = useRef<string | null>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
+  const chooser = useRef<HTMLInputElement>(null);
 
   function stop() {
     const run = active.current;
@@ -34,9 +36,40 @@ export function ImageTextConverter() {
     if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
   }, []);
 
+  function select(file: File | undefined, source: ImageInputSource) {
+    setSelection(file ? { file, source } : undefined);
+    setError('');
+    setNotice('');
+    setCopyStatus('');
+  }
+
+  function offerTransfer(data: DataTransfer, source: 'paste' | 'drop') {
+    if (active.current) return;
+    const picked = transferImage(data);
+    if (!picked || !picked.size || picked.size > IMAGE_OCR_MAX_BYTES) {
+      setError(source === 'paste'
+        ? 'PNG 또는 JPG 이미지 한 장(12 MB 이하)을 복사해 붙여넣으세요. 안 되면 파일을 선택하세요.'
+        : 'PNG 또는 JPG 이미지 한 장(12 MB 이하)을 끌어다 놓으세요.');
+      return;
+    }
+    if (chooser.current) chooser.current.value = '';
+    select(picked, source);
+  }
+
+  function paste(event: ClipboardEvent<HTMLTextAreaElement>) {
+    event.preventDefault();
+    offerTransfer(event.clipboardData, 'paste');
+  }
+
+  function drop(event: DragEvent<HTMLTextAreaElement>) {
+    event.preventDefault();
+    offerTransfer(event.dataTransfer, 'drop');
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || active.current) return;
+    if (!selection || active.current) return;
+    const { file, source } = selection;
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
       if (active.current !== run) return;
@@ -63,7 +96,7 @@ export function ImageTextConverter() {
       outputUrl.current = url;
       setResult({ text: recognized.text, url, name: imageOcrName(file.name) });
       setNotice(recognized.confidence < 70 ? '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.' : '글자를 인식했습니다.');
-      if (recognized.confidence >= 70) analytics.imageOcrReady();
+      if (recognized.confidence >= 70) analytics.imageOcrReady(source);
     } catch (reason) {
       if (active.current === run) setError(describeImageOcrError(reason));
     } finally {
@@ -94,19 +127,24 @@ export function ImageTextConverter() {
       <form className="grid gap-4" onSubmit={submit}>
         <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
           <label className="grid gap-1">PNG 또는 JPG 이미지
-            <input className={field} type="file" accept={IMAGE_OCR_ACCEPT} onChange={event => {
-              setFile(event.currentTarget.files?.[0]);
-              setError('');
-              setNotice('');
-              setCopyStatus('');
-            }} />
+            <input ref={chooser} className={field} type="file" accept={IMAGE_OCR_ACCEPT}
+              onChange={event => select(event.currentTarget.files?.[0], 'file')} />
           </label>
+          <label className="grid gap-1">스크린샷 붙여넣기 또는 파일 끌어놓기
+            <textarea className={field + ' resize-none border-dashed'} rows={2} value="" inputMode="none"
+              aria-describedby="image-ocr-transfer-help" placeholder="이 칸에 이미지 붙여넣기 또는 끌어놓기"
+              onChange={() => {}} onPaste={paste} onDrop={drop} onDragOver={event => event.preventDefault()} />
+          </label>
+          <p id="image-ocr-transfer-help" className="text-sm">
+            캡처한 이미지를 이 칸에 Ctrl+V(맥은 ⌘V)로 붙여넣을 수 있습니다. 브라우저에서 붙여넣을 수 없다면 파일을 선택하세요.
+          </p>
+          <p role="status" className="break-all">{selection ? `선택한 이미지: ${selection.file.name || '클립보드 이미지'}` : ''}</p>
           <label className="grid gap-1">추가 회전 (시계 방향)
             <select className={field} value={rotation} onChange={event => setRotation(Number(event.currentTarget.value) as ScanRotation)}>
               <option value={0}>없음</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
             </select>
           </label>
-          <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!file}>글자 인식 시작</button>
+          <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!selection}>글자 인식 시작</button>
         </fieldset>
         {!!stage && <button className="guide-button guide-button-secondary w-fit" type="button" onClick={() => {
           stop();
