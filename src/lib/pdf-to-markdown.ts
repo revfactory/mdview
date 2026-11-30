@@ -56,7 +56,7 @@ export interface PdfMarkdownResult {
   firstNoTextPages: number[];
 }
 
-export function pdfPagesToMarkdownResult(pages: PdfPageText[]): PdfMarkdownResult {
+export function pdfPagesToMarkdownResult(pages: PdfPageText[], firstPage = 1): PdfMarkdownResult {
   // PDF text extraction does not identify page-number fields. Preserve ambiguous
   // numeric lines, including at the beginning and end of a page.
   const segments = pages.map(({ items, tables = [] }) => {
@@ -80,7 +80,7 @@ export function pdfPagesToMarkdownResult(pages: PdfPageText[]): PdfMarkdownResul
     if (rendered) sections.push(rendered);
     else {
       noTextPageCount++;
-      if (firstNoTextPages.length < 6) firstNoTextPages.push(index + 1);
+      if (firstNoTextPages.length < 6) firstNoTextPages.push(index + firstPage);
     }
   }
 
