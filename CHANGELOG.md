@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.69] - 2026-12-01
+
+### Added
+
+- 이미지 글자 추출에서 캡처를 클립보드에서 바로 붙여넣거나 PNG·JPG 한 장을 끌어다 놓을 수 있습니다.
+
 ## [0.3.68] - 2026-11-30
 
 ### Added
@@ -802,7 +808,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.68...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.69...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62

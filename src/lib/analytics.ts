@@ -1,3 +1,4 @@
+import type { ImageInputSource } from './image-ocr-input';
 import { ENTRY_SOURCES, type EntryAction, type EntrySource } from './entry-actions';
 
 type GtagEvent = {
@@ -94,8 +95,9 @@ export const analytics = {
   pdfMarkdownReady: (partial: boolean) =>
     gtag('event', 'pdf_markdown_ready', { coverage: partial ? 'partial' : 'text_on_every_page' }),
 
-  imageOcrReady: () =>
-    gtag('event', 'image_ocr_text_ready', {}),
+  imageOcrReady: (source: ImageInputSource) =>
+    gtag('event', 'image_ocr_text_ready', source === 'file' || source === 'paste' || source === 'drop'
+      ? { input_source: source } : {}),
   pdfScanReady: () =>
     gtag('event', 'scanned_pdf_markdown_ready', {}),
   pdfScanExampleReady: () =>
