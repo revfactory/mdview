@@ -1,0 +1,208 @@
+import { openBoundedOfficeArchive } from './docx-package';
+import { TABLE_MAX_BYTES } from './delimited-to-markdown';
+
+export const XLSX_FILE_LIMIT = 8 * 1024 * 1024;
+const metaLimit = 128 * 1024;
+const sheetLimit = 2 * 1024 * 1024;
+const typesPart = '[Content_Types].xml';
+const rootPart = '_rels/.rels';
+const workbookPart = 'xl/workbook.xml';
+const workbookRels = 'xl/_rels/workbook.xml.rels';
+const stringsPart = 'xl/sharedStrings.xml';
+const sheetPart = /^xl\/worksheets\/sheet[1-9]\d{0,5}\.xml$/;
+const contentNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const packageNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const namespaces = [
+  { sheet: 'http://schemas.openxmlformats.org/spreadsheetml/2006/main', rel: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' },
+  { sheet: 'http://purl.oclc.org/ooxml/spreadsheetml/main', rel: 'http://purl.oclc.org/ooxml/officeDocument/relationships' },
+];
+const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
+const worksheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
+const stringsType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml';
+
+function fail(code = 'XLSX_INVALID'): never { throw new Error(code); }
+
+function parse(xml: string, markupLimit: number) {
+  let count = 0;
+  for (let i = xml.indexOf('<'); i !== -1; i = xml.indexOf('<', i + 1)) if (++count > markupLimit) fail('XLSX_LIMIT');
+  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  if (doc.doctype || doc.getElementsByTagNameNS('http://www.mozilla.org/newlayout/xml/parsererror.xml', 'parsererror').length) fail();
+  return doc.documentElement;
+}
+const is = (e: Element, ns: string, name: string) => e.localName === name && e.namespaceURI === ns;
+const children = (e: Element, ns: string, name: string) => [...e.children].filter(el => is(el, ns, name));
+function one(e: Element, ns: string, name: string, required = true) {
+  const matches = children(e, ns, name);
+  if (matches.length > 1 || (required && !matches.length)) fail();
+  return matches[0] as Element | undefined;
+}
+const relationshipType = (e: Element) => e.getAttribute('Type') ?? '';
+const internal = (e: Element) => ['', 'Internal'].includes(e.getAttribute('TargetMode') ?? '');
+const attr = (e: Element, k: string) => e.getAttribute(k) ?? '';
+function literal(e: Element) {
+  if (e.children.length) fail();
+  return e.textContent ?? '';
+}
+
+function stringText(e: Element, ns: string) {
+  let out = '';
+  for (const t of e.children) {
+    if (is(t, ns, 't')) out += literal(t);
+    else if (is(t, ns, 'r')) {
+      const text = one(t, ns, 't', false);
+      if (text) out += literal(text);
+    }
+    if (out.length > 16000) fail('XLSX_LIMIT');
+  }
+  // Decode SpreadsheetML's UTF-16 escapes once (not recursively).
+  const decoded = out.replace(/_x([0-9A-Fa-f]{4})_/g, (_, hex: string) => String.fromCharCode(parseInt(hex, 16)));
+  for (const character of decoded) {
+    if (character.length === 1 && character.charCodeAt(0) >= 0xd800 && character.charCodeAt(0) <= 0xdfff) fail();
+  }
+  return decoded;
+}
+
+type Sheet = { name: string; part: string };
+type SheetTable = { csv: string; missingFormulas: number; merged: boolean };
+export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal) => Promise<SheetTable> };
+
+export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
+  if (!/\.xlsx$/i.test(file.name)) fail('XLSX_TYPE');
+  if (file.size > XLSX_FILE_LIMIT) fail('XLSX_LIMIT');
+  const buffer = await file.arrayBuffer();
+  signal?.throwIfAborted();
+  return openXlsxWorkbook(buffer, signal);
+}
+
+export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal): Promise<XlsxWorkbook> {
+  if (buffer.byteLength > XLSX_FILE_LIMIT) fail('XLSX_LIMIT');
+  const archive = openBoundedOfficeArchive(buffer, name =>
+    [typesPart, rootPart, workbookPart, workbookRels, stringsPart].includes(name) || sheetPart.test(name));
+  if (archive.hasPart('xl/vbaproject.bin')) fail('XLSX_TYPE');
+  const read = async (part: string, size: number, markup: number, abort = signal) => {
+    return parse(await archive.readXml(part, size, abort), markup);
+  };
+  const types = await read(typesPart, metaLimit, 4000);
+  if (!is(types, contentNs, 'Types')) fail();
+  const overrides = new Map<string, string>();
+  for (const el of children(types, contentNs, 'Override')) {
+    const part = attr(el, 'PartName');
+    if (overrides.has(part.toLowerCase())) fail();
+    overrides.set(part.toLowerCase(), attr(el, 'ContentType'));
+  }
+  if (overrides.get('/' + workbookPart) !== xlsxType) fail('XLSX_TYPE');
+  const root = await read(rootPart, metaLimit, 4000);
+  if (!is(root, packageNs, 'Relationships')) fail();
+  const documents = children(root, packageNs, 'Relationship').filter(e =>
+    namespaces.some(n => relationshipType(e) === n.rel + '/officeDocument'));
+  if (documents.length !== 1 || !internal(documents[0]) ||
+    ![workbookPart, '/' + workbookPart].includes(attr(documents[0], 'Target'))) fail();
+  const book = await read(workbookPart, metaLimit, 4000);
+  const n = namespaces.find(value => is(book, value.sheet, 'workbook'));
+  if (!n) fail();
+  const rel = await read(workbookRels, metaLimit, 4000);
+  if (!is(rel, packageNs, 'Relationships')) fail();
+  const relations = new Map<string, Element>();
+  for (const e of children(rel, packageNs, 'Relationship')) {
+    const id = attr(e, 'Id');
+    if (!id || relations.has(id)) fail();
+    relations.set(id, e);
+  }
+  const list = one(book, n.sheet, 'sheets')!;
+  const sheets: Sheet[] = [];
+  for (const el of children(list, n.sheet, 'sheet')) {
+    const state = attr(el, 'state');
+    if (['hidden', 'veryHidden'].includes(state)) continue;
+    if (state && state !== 'visible') fail();
+    const elRel = relations.get(el.getAttributeNS(n.rel, 'id') ?? '');
+    if (!elRel || !internal(elRel)) fail();
+    if (relationshipType(elRel) !== n.rel + '/worksheet') continue;
+    const target = attr(elRel, 'Target');
+    const part = target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+    if (!sheetPart.test(part) || overrides.get('/' + part) !== worksheetType || !archive.hasPart(part)) fail();
+    const name = attr(el, 'name');
+    if (!name || name.length > 128) fail();
+    sheets.push({ name, part });
+    if (sheets.length > 30) fail('XLSX_LIMIT');
+  }
+  if (!sheets.length) fail('XLSX_EMPTY');
+
+  let strings: readonly string[] | undefined;
+  async function readStrings(abort?: AbortSignal) {
+    if (strings) return strings;
+    const references = [...relations.values()].filter(e => relationshipType(e) === n!.rel + '/sharedStrings');
+    if (references.length !== 1 || !internal(references[0]) ||
+      !['sharedStrings.xml', '/' + stringsPart].includes(attr(references[0], 'Target')) ||
+      overrides.get('/' + stringsPart.toLowerCase()) !== stringsType) fail();
+    const root = await read(stringsPart, sheetLimit, 75000, abort);
+    if (!is(root, n!.sheet, 'sst')) fail();
+    strings = children(root, n!.sheet, 'si').map(e => stringText(e, n!.sheet));
+    return strings;
+  }
+
+  return {
+    sheets: sheets.map(({ name }) => ({ name })),
+    async load(index, abort) {
+      const sheet = sheets[index];
+      if (!sheet || !Number.isInteger(index)) fail();
+      const ns = n.sheet;
+      const worksheet = await read(sheet.part, sheetLimit, 140000, abort);
+      if (!is(worksheet, ns, 'worksheet')) fail();
+      const sheetData = one(worksheet, ns, 'sheetData')!;
+      const rows = children(sheetData, ns, 'row');
+      // Do not silently publish cells that the workbook hides.
+      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field));
+      if (rows.some(row => truthy(row, 'hidden')) ||
+        children(worksheet, ns, 'cols').some(cols => children(cols, ns, 'col').some(col => truthy(col, 'hidden'))) ||
+        children(worksheet, ns, 'sheetFormatPr').some(format => truthy(format, 'zeroHeight'))) fail('XLSX_HIDDEN');
+      const cells = new Map<number, Map<number, string>>();
+      let lastRow = 0, lastCol = 0, missingFormulas = 0, seen = 0, chars = 0;
+      let shared: readonly string[] | undefined;
+      for (const row of rows) {
+        for (const cell of children(row, ns, 'c')) {
+          abort?.throwIfAborted();
+          if (++seen > 26000) fail('XLSX_LIMIT');
+          const value = one(cell, ns, 'v', false);
+          const inline = one(cell, ns, 'is', false);
+          const formula = one(cell, ns, 'f', false);
+          if (!value && !inline && !formula) continue; // Style-only cells are not table data.
+          const ref = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(attr(cell, 'r'));
+          const rowNumber = ref ? Number(ref[2]) : 0;
+          if (!ref || !rowNumber || (row.hasAttribute('r') && attr(row, 'r') !== ref[2])) fail();
+          const colNumber = [...ref[1]].reduce((v, c) => v * 26 + c.charCodeAt(0) - 64, 0);
+          let text = value ? literal(value) : '';
+          if (formula && !text) missingFormulas++;
+          const cellType = attr(cell, 't');
+          if (cellType === 'inlineStr' && inline) text = stringText(inline, ns);
+          else if (cellType === 's' && text) {
+            if (!/^(0|[1-9]\d{0,6})$/.test(text)) fail();
+            shared ??= await readStrings(abort);
+            const ix = Number(text);
+            if (ix >= shared.length) fail();
+            text = shared[ix];
+          } else if (cellType === 'b' && text) {
+            if (!['0', '1'].includes(text)) fail();
+            text = text === '1' ? 'TRUE' : 'FALSE';
+          } else if (!['', 'n', 'inlineStr', 's', 'str', 'b', 'd', 'e'].includes(cellType)) fail();
+          if (!text && !formula && !inline) continue;
+          if (rowNumber > 501 || colNumber > 50 || text.length > 16000 ||
+            (chars += text.length) > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
+          let cellsInRow = cells.get(rowNumber);
+          if (!cellsInRow) cells.set(rowNumber, cellsInRow = new Map());
+          if (cellsInRow.has(colNumber)) fail();
+          cellsInRow.set(colNumber, text);
+          lastRow = Math.max(lastRow, rowNumber);
+          lastCol = Math.max(lastCol, colNumber);
+        }
+      }
+      if (!lastRow) fail('XLSX_EMPTY');
+      const csv = Array.from({ length: lastRow }, (_, r) => {
+        const row = cells.get(r + 1);
+        return Array.from({ length: lastCol }, (_, c) =>
+          '"' + (row?.get(c + 1) ?? '').replace(/"/g, '""') + '"').join(',');
+      }).join('\n');
+      if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
+      return { csv, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
+    },
+  };
+}

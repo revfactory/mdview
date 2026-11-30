@@ -31,6 +31,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown }: WelcomePanelProps) {
       <Link href="/tools/docx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">Word 문서를 마크다운으로 열기</Link>
       <Link href="/tools/markdown-to-docx" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">마크다운을 편집 가능한 Word로 변환</Link>
       <Link href="/tools/pdf-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">PDF를 마크다운으로 바로 변환</Link>
+      <Link href="/tools/xlsx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">엑셀 .xlsx에서 시트 변환</Link>
       <Link href="/tools/csv-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">CSV·엑셀 표를 마크다운으로 변환</Link>
       <button className="mt-4 w-fit cursor-pointer text-sm text-[var(--color-accent)] underline underline-offset-4" onClick={() => onStart('sample')}>파일 없이 샘플 문서로 체험하기</button>
       <PasteMarkdownForm onCreate={onPasteMarkdown} />

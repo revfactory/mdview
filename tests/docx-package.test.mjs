@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/lib/docx-package.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { readDocxParts, DOCX_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { readDocxParts, DOCX_MAX_BYTES, openBoundedOfficeArchive } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 const parts = {
   '[Content_Types].xml': '<Types/>',
@@ -52,4 +52,24 @@ test('rejects checksum mismatch, size limits, and a canceled job', async () => {
   const controller = new AbortController();
   controller.abort();
   await assert.rejects(readDocxParts(await archive(), controller.signal), { name: 'AbortError' });
+});
+
+test('bounded Office reader exposes only selected parts, reports presence and enforces XML limits', async () => {
+  const zip = await archive({
+    'xl/workbook.xml': '<workbook/>',
+    'xl/worksheets/sheet7.xml': '<worksheet>한글</worksheet>',
+    'xl/worksheets/sheet8.xml': '<!DOCTYPE worksheet><worksheet/>',
+    'xl/vbaProject.bin': 'not inflated',
+  }, { compression: 'DEFLATE', streamFiles: true });
+  const restricted = openBoundedOfficeArchive(zip,
+    name => /^xl\/(?:workbook\.xml|worksheets\/sheet[78]\.xml)$/.test(name));
+  assert.equal(restricted.hasPart('xl/vbaproject.bin'), true);
+  assert.equal(await restricted.readXml('xl/workbook.xml', 64), '<workbook/>');
+  assert.equal(await restricted.readXml('xl/worksheets/sheet7.xml', 64), '<worksheet>한글</worksheet>');
+  await assert.rejects(restricted.readXml('xl/worksheets/sheet7.xml', 12));
+  await assert.rejects(restricted.readXml('xl/worksheets/sheet8.xml', 64));
+  await assert.rejects(restricted.readXml('xl/vbaProject.bin', 64));
+  const job = new AbortController();
+  job.abort();
+  await assert.rejects(restricted.readXml('xl/worksheets/sheet7.xml', 64, job.signal), { name: 'AbortError' });
 });

@@ -1,0 +1,145 @@
+'use client';
+
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { analytics } from '@/lib/analytics';
+import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
+import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
+
+type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string };
+function errorText(err: unknown) {
+  const message = err instanceof Error ? err.message : '';
+  if (message === 'XLSX_TYPE') return '매크로가 없는 .xlsx 통합 문서를 선택하세요. .xls와 .xlsm은 지원하지 않습니다.';
+  if (message === 'XLSX_LIMIT' || err instanceof DelimitedTableError && err.code === 'size') return '파일 또는 표가 너무 큽니다. 작은 시트로 나누거나 셀 범위를 복사해 주세요.';
+  if (message === 'XLSX_HIDDEN') return '숨긴 행이나 열이 있는 시트입니다. 내보낼 범위를 복사하거나 숨김을 확인한 뒤 다시 시도하세요.';
+  if (message === 'XLSX_EMPTY') return '변환할 수 있는 시트나 데이터가 없습니다.';
+  if (err instanceof DelimitedTableError && err.code === 'columns') return '표에 2열 이상 필요합니다.';
+  if (err instanceof DelimitedTableError && err.code === 'records') return '시트가 한 행뿐이면 첫 행을 제목으로 사용 옵션을 끄세요.';
+  if (err instanceof DelimitedTableError && err.code === 'control') return '시트에 일반 텍스트로 옮길 수 없는 제어 문자가 있습니다.';
+  if (message === 'DOCX_BROWSER') return '이 브라우저에서는 파일 압축을 풀 수 없습니다. 최신 브라우저를 사용해 주세요.';
+  return '엑셀 파일을 읽지 못했습니다. 파일이 손상되었거나 암호화되었거나 지원하지 않는 형식일 수 있습니다.';
+}
+
+export function XlsxTableConverter() {
+  const job = useRef<AbortController | null>(null);
+  const url = useRef<string | null>(null);
+  const [workbook, setWorkbook] = useState<XlsxWorkbook>();
+  const [sheet, setSheet] = useState(0);
+  const [header, setHeader] = useState(true);
+  const [output, setOutput] = useState<Output>();
+  const [busy, setBusy] = useState(false);
+  const [stale, setStale] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+
+  useEffect(() => () => {
+    job.current?.abort();
+    job.current = null;
+    if (url.current) URL.revokeObjectURL(url.current);
+  }, []);
+
+  function restart() {
+    job.current?.abort();
+    const controller = new AbortController();
+    job.current = controller;
+    setError('');
+    setStatus('');
+    setStale(true);
+    setBusy(true);
+    return controller;
+  }
+
+  function finish(controller: AbortController) {
+    if (job.current === controller) {
+      job.current = null;
+      setBusy(false);
+    }
+  }
+
+  async function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    const controller = restart();
+    setWorkbook(undefined);
+    setSheet(0);
+    try {
+      const { openXlsxFile } = await import('@/lib/xlsx-to-markdown');
+      const book = await openXlsxFile(file, controller.signal);
+      if (job.current !== controller) return;
+      setWorkbook(book);
+      setStatus('엑셀 파일을 열었습니다. 변환할 시트를 선택하세요.');
+    } catch (err) {
+      if (job.current === controller) setError(errorText(err));
+    } finally { finish(controller); }
+  }
+
+  async function convert() {
+    if (!workbook || job.current) return;
+    const controller = restart();
+    try {
+      const data = await workbook.load(sheet, controller.signal);
+      if (job.current !== controller) return;
+      const result = delimitedToMarkdown(data.csv, 'csv', header);
+      const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
+      if (url.current) URL.revokeObjectURL(url.current);
+      url.current = next;
+      setOutput({ ...result, url: next, name: workbook.sheets[sheet].name, merged: data.merged, missingFormulas: data.missingFormulas });
+      setStale(false);
+      setStatus('마크다운 표를 내려받을 수 있습니다.');
+      analytics.xlsxMarkdownReady();
+    } catch (err) {
+      if (job.current === controller) setError(errorText(err));
+    } finally { finish(controller); }
+  }
+
+  return (
+    <section className="guide-section grid gap-4" aria-labelledby="xlsx-converter">
+      <h2 id="xlsx-converter">엑셀 파일을 열고 시트 선택</h2>
+      <div>
+        <label htmlFor="xlsx-file" className="block font-semibold">엑셀 파일 (.xlsx)</label>
+        <input id="xlsx-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+          className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base"
+          aria-describedby="xlsx-limits" onChange={choose} />
+        <p id="xlsx-limits" className="mt-2 text-sm">최대 8 MB · 시트당 제목 포함 501행·최대 50열 · .xls·.xlsm 미지원</p>
+      </div>
+      {workbook && <form className="grid justify-items-start gap-3" onSubmit={event => { event.preventDefault(); void convert(); }}>
+        <label htmlFor="xlsx-sheet" className="font-semibold">변환할 시트</label>
+        <select id="xlsx-sheet" value={sheet} disabled={busy}
+          className="max-w-full rounded-lg border border-[var(--color-border)] p-2 text-base"
+          onChange={event => { setSheet(Number(event.target.value)); setStale(true); setError(''); setStatus(''); }}>
+          {workbook.sheets.map(({ name }, i) => <option key={i} value={i}>{name}</option>)}
+        </select>
+        <label className="flex items-center gap-2 py-2">
+          <input type="checkbox" checked={header} disabled={busy}
+            onChange={event => { setHeader(event.target.checked); setStale(true); setError(''); setStatus(''); }} />첫 행을 제목으로 사용
+        </label>
+        <button type="submit" disabled={busy} className="guide-button guide-button-primary disabled:opacity-50">마크다운 표로 변환</button>
+      </form>}
+      {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
+        onClick={() => {
+          job.current?.abort();
+          job.current = null;
+          setBusy(false);
+          setStatus('취소했습니다.');
+        }}>취소</button>}
+      <p role="status">{busy ? '파일을 읽는 중입니다.' : status}</p>
+      {error && <p role="alert" className="guide-note">{error}</p>}
+      {output && <div className="grid min-w-0 gap-3">
+        {stale && <p className="guide-note">아래는 이전 변환 결과입니다. 새 시트를 반영하려면 다시 변환하세요.</p>}
+        <p className="break-all font-semibold">{output.name} 시트</p>
+        {!!(output.missingFormulas || output.merged || output.normalizedWhitespaceCells) && <p className="guide-note">
+          {output.missingFormulas > 0 && `저장된 결과가 없는 수식 셀 ${output.missingFormulas}개는 빈 칸으로 남겼습니다. `}
+          {output.merged && '병합 셀은 펼치지 않았습니다. '}
+          {output.normalizedWhitespaceCells > 0 && '셀 안의 줄바꿈과 탭은 공백으로 바꿨습니다.'}
+        </p>}
+        <div>
+          <label htmlFor="xlsx-result" className="block font-semibold">마크다운 미리보기</label>
+          <textarea id="xlsx-result" rows={8} readOnly value={output.markdown.slice(0, 12000)}
+            className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
+          {output.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드에는 전체 표가 들어 있습니다.</p>}
+        </div>
+        <a href={output.url} download="table.md" className="guide-button guide-button-primary justify-self-start">.md 다운로드</a>
+      </div>}
+    </section>
+  );
+}

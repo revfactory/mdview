@@ -1,5 +1,5 @@
-// The importer reads only three fixed OPC parts and never extracts to disk or
-// follows relationships. This intentionally accepts a subset of ZIP32.
+// Bounded OPC/ZIP32 validation, without extracting to disk. Callers explicitly
+// select which parts may be inflated. The Word reader selects three fixed parts.
 export const DOCX_MAX_BYTES = 16 * 1024 * 1024;
 const contentTypes = '[Content_Types].xml';
 const body = 'word/document.xml';
@@ -28,7 +28,7 @@ function crc32(data: Uint8Array): number {
 
 type Entry = { data: Uint8Array<ArrayBuffer>; method: number; length: number; checksum: number };
 
-function readDirectory(buffer: ArrayBuffer) {
+function readDirectory(buffer: ArrayBuffer, isPart: (name: string) => boolean) {
   if (buffer.byteLength < 22 || buffer.byteLength > DOCX_MAX_BYTES) invalid();
   const data = new Uint8Array(buffer);
   const view = new DataView(buffer);
@@ -46,7 +46,7 @@ function readDirectory(buffer: ArrayBuffer) {
 
   const names = new Set<string>();
   const ranges: Array<[number, number]> = [];
-  const parts = new Map<PartName, Entry>();
+  const parts = new Map<string, Entry>();
 
   function checkExtra(begin: number, stop: number) {
     for (let i = begin; i < stop;) {
@@ -101,8 +101,7 @@ function readDirectory(buffer: ArrayBuffer) {
       u32(local + 22) !== inflated) invalid();
     ranges.push([local, recordEnd]);
 
-    if (name === contentTypes || name === rootRels || name === body) {
-      if (!inflated || inflated > xmlLimits[name] || !compressed) invalid();
+    if (isPart(name)) {
       parts.set(name, { data: data.subarray(payload, payloadEnd), method, length: inflated, checksum });
     }
     cursor = nameEnd + extraLength + commentLength;
@@ -113,9 +112,8 @@ function readDirectory(buffer: ArrayBuffer) {
     if (a !== expectedOffset) invalid(); // No prefix, gaps or overlapping records.
     expectedOffset = b;
   }
-  if (expectedOffset !== start || cursor !== end || parts.size !== 3 ||
-    names.has('word/vbaproject.bin')) invalid();
-  return parts;
+  if (expectedOffset !== start || cursor !== end) invalid();
+  return { names, parts };
 }
 
 async function readEntry(entry: Entry, signal?: AbortSignal): Promise<string> {
@@ -163,12 +161,26 @@ async function readEntry(entry: Entry, signal?: AbortSignal): Promise<string> {
   return decoded;
 }
 
+export function openBoundedOfficeArchive(buffer: ArrayBuffer, isPart: (name: string) => boolean) {
+  const { names, parts } = readDirectory(buffer, isPart);
+  return {
+    hasPart: (name: string) => names.has(name.toLowerCase()),
+    async readXml(name: string, limit: number, signal?: AbortSignal) {
+      const entry = parts.get(name);
+      if (!entry || !entry.length || entry.length > limit || !entry.data.length) invalid();
+      return readEntry(entry, signal);
+    },
+  };
+}
+
 export async function readDocxParts(buffer: ArrayBuffer, signal?: AbortSignal) {
   signal?.throwIfAborted();
-  const parts = readDirectory(buffer);
+  const archive = openBoundedOfficeArchive(buffer, name => Object.hasOwn(xmlLimits, name));
+  if (archive.hasPart('word/vbaproject.bin')) invalid();
+  const read = (name: PartName) => archive.readXml(name, xmlLimits[name], signal);
   return {
-    contentTypesXml: await readEntry(parts.get(contentTypes)!, signal),
-    relationshipsXml: await readEntry(parts.get(rootRels)!, signal),
-    documentXml: await readEntry(parts.get(body)!, signal),
+    contentTypesXml: await read(contentTypes),
+    relationshipsXml: await read(rootRels),
+    documentXml: await read(body),
   };
 }

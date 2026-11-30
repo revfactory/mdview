@@ -182,3 +182,10 @@ test('PDF direct conversion ready and editor save are separate fixed events', ()
     ['event', 'pdf_markdown_saved_to_editor', {}],
   ]);
 });
+
+test('Excel workbook readiness is fixed and does not include filenames, sheet names or cells', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.xlsxMarkdownReady('private workbook.xlsx', '이름', 'cell');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'xlsx_markdown_ready', {}]]);
+});
