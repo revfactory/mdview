@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.68] - 2026-11-30
+
+### Added
+
+- PNG·JPG 사진과 스크린샷에서 한글·영어를 인식해 복사하거나 마크다운으로 받을 수 있습니다. 원본과 결과는 브라우저에서만 처리합니다.
+
 ## [0.3.67] - 2026-11-30
 
 ### Added
@@ -796,7 +802,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.64...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.68...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
