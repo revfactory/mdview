@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.60] - 2026-11-30
+
+### Added
+
+- CSV·TSV 파일이나 엑셀·Google Sheets에서 붙여넣은 표를 변환한 뒤 파일을 다시 가져오지 않고 편집기에서 새 문서로 열 수 있습니다.
+
 ## [0.3.59] - 2026-11-30
 
 ### Fixed
@@ -748,7 +754,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.59...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.60...HEAD
+[0.3.60]: https://github.com/revfactory/mdview/compare/v0.3.59...v0.3.60
 [0.3.59]: https://github.com/revfactory/mdview/compare/v0.3.58...v0.3.59
 [0.3.58]: https://github.com/revfactory/mdview/compare/v0.3.57...v0.3.58
 [0.3.57]: https://github.com/revfactory/mdview/compare/v0.3.56...v0.3.57
