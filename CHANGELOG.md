@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.64] - 2026-11-30
+
+### Added
+
+- 마크다운을 붙여넣거나 파일을 열어 편집기에 저장하지 않고 인쇄용 문서를 만들 수 있습니다. 브라우저의 인쇄 창에서 PDF로 저장합니다.
+
 ## [0.3.63] - 2026-11-30
 
 ### Fixed
@@ -772,7 +778,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.63...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.64...HEAD
+[0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
 [0.3.61]: https://github.com/revfactory/mdview/compare/v0.3.60...v0.3.61
