@@ -1,0 +1,160 @@
+'use client';
+
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import { analytics } from '@/lib/analytics';
+import { directPdfOutputName } from '@/lib/pdf-direct';
+import { describeScanError, scanPdf } from '@/lib/pdf-scan';
+import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRotation } from '@/lib/pdf-scan-output';
+
+const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
+
+type Result = { markdown: string; pages: ScanPage[]; url: string; name: string };
+type Run = { controller: AbortController; timer: number };
+
+export function ScanConverter() {
+  const [file, setFile] = useState<File>();
+  const [start, setStart] = useState('1');
+  const [end, setEnd] = useState('');
+  const [rotation, setRotation] = useState<ScanRotation>(0);
+  const [stage, setStage] = useState('');
+  const [notice, setNotice] = useState('');
+  const [error, setError] = useState('');
+  const [result, setResult] = useState<Result>();
+  const active = useRef<Run | null>(null);
+  const lastUrl = useRef<string | null>(null);
+
+  function stop() {
+    if (!active.current) return;
+    const run = active.current;
+    active.current = null;
+    clearTimeout(run.timer);
+    run.controller.abort();
+  }
+
+  useEffect(() => () => {
+    stop();
+    if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+  }, []);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (active.current || !file) return;
+    const range = { start: Number(start), end: Number(end || start) };
+    setError('');
+    setNotice('');
+    if (!validScanRange(range)) {
+      setError('원본의 페이지 번호를 입력하세요. 한 번에 최대 5페이지까지 처리합니다.');
+      return;
+    }
+    if (file.size > SCAN_MAX_BYTES) {
+      setError('25 MB 이하의 PDF만 열 수 있습니다.');
+      return;
+    }
+    const controller = new AbortController();
+    const run = { controller, timer: window.setTimeout(() => {
+      if (active.current !== run) return;
+      stop();
+      setStage('');
+      setError('처리 시간이 길어 중단했습니다. 페이지 수를 줄여 다시 시도해 주세요.');
+    }, SCAN_DEADLINE_MS) };
+    active.current = run;
+    setStage('PDF를 여는 중…');
+    try {
+      const pages = await scanPdf(file, {
+        signal: controller.signal, range, rotation,
+        progress: (n, step) => {
+          if (active.current === run) setStage(`원본 ${n}페이지 ${step === 'ocr' ? '글자 인식 중…' : '읽는 중…'}`);
+        },
+      });
+      if (active.current !== run) return;
+      if (!pages.some(page => 'text' in page)) {
+        setError(pages.some(page => page.state === 'failed')
+          ? '페이지를 처리하지 못했습니다. 작은 범위로 다시 시도해 주세요.'
+          : '선택한 페이지에서 글자를 인식하지 못했습니다. 페이지 범위나 회전을 확인해 주세요.');
+        return;
+      }
+      const markdown = scanMarkdown(pages);
+      const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
+      if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+      lastUrl.current = url;
+      const name = directPdfOutputName(file.name, range).replace(/\.md$/, '-scan.md');
+      setResult({ markdown, pages, url, name });
+      setNotice(pages.some(page => page.state === 'failed' || page.state === 'empty' || page.state === 'low-confidence')
+        ? '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
+        : '마크다운을 준비했습니다.');
+      if (pages.some(page => page.state === 'recognized')) analytics.pdfScanReady();
+    } catch (reason) {
+      if (active.current === run) setError(describeScanError(reason));
+    } finally {
+      if (active.current === run) {
+        clearTimeout(run.timer);
+        active.current = null;
+        setStage('');
+      }
+    }
+  }
+
+  const cancel = () => {
+    stop();
+    setStage('');
+    setNotice('취소했습니다. 이전 결과는 그대로입니다.');
+  };
+
+  return (
+    <>
+      <section className="guide-section" aria-labelledby="scan-input-heading">
+        <h2 id="scan-input-heading">스캔 PDF 선택</h2>
+        <form className="grid gap-4" onSubmit={submit}>
+          <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
+            <label className="grid gap-1">PDF 파일
+              <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
+                setFile(event.currentTarget.files?.[0]);
+                setError('');
+                setNotice('');
+              }} />
+            </label>
+            <div className="grid min-w-0 grid-cols-2 gap-3">
+              <label className="grid gap-1">시작 페이지
+                <input className={field} type="number" min={1} max={2000} step={1} inputMode="numeric" required value={start} onChange={event => setStart(event.currentTarget.value)} />
+              </label>
+              <label className="grid gap-1">끝 페이지 (선택)
+                <input className={field} type="number" min={1} max={2000} step={1} inputMode="numeric" value={end} onChange={event => setEnd(event.currentTarget.value)} />
+              </label>
+            </div>
+            <label className="grid gap-1">이미지 페이지 회전 (시계 방향)
+              <select className={field} value={rotation} onChange={event => setRotation(Number(event.currentTarget.value) as ScanRotation)}>
+                <option value={0}>회전하지 않음</option>
+                <option value={90}>90°</option>
+                <option value={180}>180°</option>
+                <option value={270}>270°</option>
+              </select>
+            </label>
+            <p className="text-sm">원본의 첫 장은 1입니다. 끝을 비우면 한 장만 처리합니다. 기울거나 옆으로 누운 스캔은 회전을 바꿔 다시 시도하세요.</p>
+            <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!file}>글자 인식 시작</button>
+          </fieldset>
+          {!!stage && <button className="guide-button guide-button-secondary w-fit" type="button" onClick={cancel}>취소</button>}
+        </form>
+        <p role="status" aria-live="polite">{stage || notice}</p>
+        {error && <p role="alert">{error}</p>}
+      </section>
+      {result && (
+        <section className="guide-section" aria-labelledby="scan-result-heading">
+          <h2 id="scan-result-heading">마지막 변환 결과</h2>
+          <p className="break-all">{result.name}</p>
+          <ul className="guide-bullets">
+            {result.pages.map(page => <li key={page.number}>원본 {page.number}페이지: {scanPageLabel(page.state)}</li>)}
+          </ul>
+          <a href={result.url} download={result.name} className="guide-button guide-button-primary mb-4">마크다운 받기 (.md)</a>
+          <label className="grid gap-1">마크다운 원문
+            <textarea className={field + ' min-h-48 font-mono'} value={result.markdown} readOnly />
+          </label>
+        </section>
+      )}
+      <section className="guide-section">
+        <h2>글자를 선택할 수 있는 PDF인가요?</h2>
+        <p><Link href="/tools/pdf-to-markdown" className="guide-editor-link">일반 PDF → 마크다운</Link>에서 더 많은 페이지와 단순한 표를 한 번에 변환할 수 있습니다.</p>
+      </section>
+    </>
+  );
+}

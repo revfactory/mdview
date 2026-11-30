@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import vm from 'node:vm';
+import ts from 'typescript';
+import { Marked } from 'marked';
+
+const api = {};
+const code = readFileSync(new URL('../src/lib/pdf-scan-output.ts', import.meta.url), 'utf8');
+vm.runInNewContext(ts.transpileModule(code, {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText, { exports: api });
+
+test('OCR only accepts at most five consecutive original pages and caps source count', () => {
+  for (const [start, end] of [[1,1], [1,5], [1996,2000]]) assert(api.validScanRange({start,end}));
+  for (const [start, end] of [[0,1], [1,6], [1999,2001], [3,2], [1.1,5], [Infinity,Infinity]]) assert(!api.validScanRange({start,end}));
+});
+
+test('OCR raster has a strict edge and pixel cap, including pathological page dimensions', () => {
+  for (const [w,h] of [[620,350],[5000,2000],[180,3000],[2000,2000]]) {
+    const scale = api.scanRasterScale(w,h);
+    assert(scale > 0 && scale <= 2);
+    const width = Math.floor(w*scale), height = Math.floor(h*scale);
+    assert(width > 0 && height > 0 && width <= 2600 && height <= 2600 && width * height <= 4e6);
+  }
+  for (const [w,h] of [[0,90],[20,-10],[Infinity,10],[NaN,10],[1e30,1]]) assert.equal(api.scanRasterScale(w,h),null);
+});
+
+test('recognized text is literal and labels retain original page numbers and missing pages', () => {
+  const md=api.scanMarkdown([
+    {number:9,state:'recognized',text:'<img src="https://example.invalid/a.png">\n\n# Fake\n```\n![Track](https://example.invalid/b.png)'},
+    {number:10,state:'empty'},
+    {number:11,state:'failed'},
+    {number:12,state:'low-confidence',text:'금요일 00123'},
+    {number:13,state:'original',text:'Existing PDF text'},
+  ]);
+  const parsed = new Marked().lexer(md);
+  assert.equal(parsed.filter(t=>t.type==='heading').length,5);
+  assert(!parsed.some(t=>['html','link','image'].includes(t.type)));
+  const ocr=parsed.find(t=>t.type==='code');
+  assert.match(ocr.text,/<img src=/);
+  assert.match(ocr.text,/\n\n# Fake/);
+  assert.match(md,/원본 10페이지 \(인식할 글자 없음\)/);
+  assert.match(md,/원본 11페이지 \(페이지 처리 실패\)/);
+  assert.match(md,/원본 12페이지 \(OCR · 정확도 확인 필요\)/);
+  assert.match(md,/00123/);
+  assert.match(md,/원본 13페이지 \(PDF 텍스트\)/);
+});

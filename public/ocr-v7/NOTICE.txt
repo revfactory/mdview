@@ -1,0 +1,7 @@
+MDView scanned PDF conversion uses Tesseract.js 7.0.0 and Tesseract.js-core 7.0.0, redistributed without changes under Apache License 2.0. See the runtime license and notices.
+https://github.com/naptha/tesseract.js
+https://github.com/naptha/tesseract.js-core
+
+The Korean and English 4.0.0_best_int model assets are the compressed model files from @tesseract.js-data/kor and @tesseract.js-data/eng, version 1.0.0. The package wrappers are labeled MIT and are not redistributed here. The model data comes from Tesseract's Apache-2.0 traineddata, quantized and packaged by the Tesseract.js project. See the model provenance and license:
+https://github.com/naptha/tessdata/blob/gh-pages/README.md
+https://github.com/tesseract-ocr/tessdata_best/blob/main/LICENSE

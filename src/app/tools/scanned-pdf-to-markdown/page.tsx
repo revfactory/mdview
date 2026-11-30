@@ -1,0 +1,43 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { ScanConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '스캔 PDF 글자 인식 (한글 OCR) → 마크다운 | MDView';
+const description = '글자를 선택할 수 없는 스캔 PDF에서 한국어·영어를 인식해 마크다운으로 받으세요. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
+const url = `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`;
+
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function ScannedPdfPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#scan-content">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/tools/pdf-to-markdown" className="guide-editor-link">일반 PDF 변환</Link>
+        </nav>
+      </header>
+      <main id="scan-content" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">한글·영어 OCR · 문서를 서버에 올리지 않음</p>
+          <h1>스캔 PDF에서 글자 인식하기</h1>
+          <p className="guide-lead">이미지로 저장된 PDF에서 글자를 읽어 마크다운(.md)으로 받습니다. 원본 25 MB·2,000페이지 이하, 한 번에 1~5페이지를 처리합니다.</p>
+          <p>처음 이미지 페이지를 처리할 때 인식 도구와 언어 파일을 사이트에서 내려받으므로 시간이 걸릴 수 있습니다. 원본 PDF와 변환 결과는 서버에 보내거나 문서 목록에 저장하지 않습니다.</p>
+        </header>
+        <ScanConverter />
+        <section className="guide-section">
+          <h2>정확도와 지원 범위</h2>
+          <p>흐린 인쇄, 필기, 표나 여러 단은 빠지거나 순서가 달라질 수 있습니다. 숫자와 중요한 문구는 원본과 비교하세요. 결과는 페이지별 일반 텍스트로 저장되며 원래 서식은 복원하지 않습니다.</p>
+          <p>선택할 수 있는 글자가 있는 페이지는 PDF의 글자만 읽습니다. 같은 페이지에 있는 이미지 속 글자는 추가로 읽지 않습니다.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
