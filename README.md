@@ -19,6 +19,7 @@
 
 설치나 회원가입 없이 [MDView 에디터 열기](https://mdview.kr/). HWP·HWPX를 가져오고, Markdown 또는 HWPX 파일로 내보낼 수 있습니다.
 
+- [마크다운 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_table_to_xlsx)
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [CSV·엑셀 표를 마크다운으로 변환](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
 - **Word ↔ 마크다운**: [Word에서 .md 받기](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [마크다운에서 Word(.docx) 받기](https://www.mdview.kr/tools/markdown-to-docx)
