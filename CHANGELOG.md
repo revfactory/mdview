@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.75] - 2026-12-01
+
+### Added
+
+- 마크다운 문서에 있는 여러 표를 하나의 엑셀 파일로 받을 수 있습니다. 최대 12개 표를 원래 순서대로 별도 시트에 저장하고, 내려받기 전에 시트별로 확인할 수 있습니다.
+
 ## [0.3.74] - 2026-12-01
 
 ### Changed
@@ -838,7 +844,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.74...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.75...HEAD
+[0.3.75]: https://github.com/revfactory/mdview/compare/v0.3.74...v0.3.75
 [0.3.74]: https://github.com/revfactory/mdview/compare/v0.3.73...v0.3.74
 [0.3.73]: https://github.com/revfactory/mdview/compare/v0.3.72...v0.3.73
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
