@@ -276,6 +276,7 @@ export default function Home() {
     [activeDocumentId, actions]
   );
 
+  const pageSaveControls = useRef<PaginatedSaveControls | null>(null);
   const copying = useRef(new Set<string>());
   const handleDuplicateDocument = useCallback(
     async (id: string) => {
@@ -284,6 +285,12 @@ export default function Home() {
       const previousSelection = useEditorStore.getState().activeDocumentId;
       const previousInteraction = plainInteraction.current;
       try {
+        const controls = pageSaveControls.current;
+        // Keep the click's owner. Let the editor observe the latest DOM input
+        // before flushing, without reading controls from a later selection.
+        const pendingPage = id === previousSelection && controls?.documentId === id
+          ? Promise.resolve().then(controls.flushPage).catch(() => false)
+          : undefined;
         if (id === previousSelection) capturePlainVisualSave(id);
         const { db } = await import('@/db');
         const doc = await db.documents.get(id);
@@ -303,10 +310,17 @@ export default function Home() {
           actions.setActiveDocument(newId);
           analytics.documentDuplicate();
         } else if (doc?.isChunked) {
+          try {
+            if (pendingPage && !await pendingPage) throw new Error('Page was not saved');
+            await Promise.all([awaitPageSaves(id), awaitPaginatedSource(id)]);
+          } catch {
+            useToastStore.getState().actions.addToast(
+              '최신 변경을 저장하지 못해 복제하지 않았습니다. 원문을 백업하거나 다시 저장한 후 시도해 주세요.', 'error');
+            return;
+          }
           await duplicateSavedPages(id);
-          // Leave the original editor mounted: an edit still in progress is
-          // deliberately not part of this saved snapshot.
-          useToastStore.getState().actions.addToast('저장된 페이지를 복제했습니다. 문서 목록에서 복사본을 열 수 있습니다.', 'success');
+          // Do not switch away from the original or override a later selection.
+          useToastStore.getState().actions.addToast('페이지를 복제했습니다. 문서 목록에서 복사본을 열 수 있습니다.', 'success');
           analytics.documentDuplicate();
         } else if (doc) {
           try {
@@ -342,7 +356,6 @@ export default function Home() {
   const [mergedSourceRetry, setMergedSourceRetry] = useState(0);
   const paginatedSessions = useRef(new Map<string, PaginatedSourceSession>());
   const [chunkConflicts, setChunkConflicts] = useState<Record<string, string>>({});
-  const pageSaveControls = useRef<PaginatedSaveControls | null>(null);
   const [pageRecoveries, setPageRecoveries] = useState<Record<string, PageRecovery>>({});
   const pageRecovery = activeDocumentId ? pageRecoveries[activeDocumentId] : undefined;
   const onPageRecovery = useCallback((id: string, issue: PageRecovery | null) => {

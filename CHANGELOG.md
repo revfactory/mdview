@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.63] - 2026-11-30
+
+### Fixed
+
+- 대용량 페이지 문서를 복제할 때 아직 저장 중인 편집 내용을 먼저 확인합니다. 저장에 실패하면 이전 내용으로 복제하지 않고 원본에 머뭅니다.
+
 ## [0.3.62] - 2026-11-30
 
 ### Added
@@ -766,7 +772,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.62...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.63...HEAD
+[0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
 [0.3.61]: https://github.com/revfactory/mdview/compare/v0.3.60...v0.3.61
 [0.3.60]: https://github.com/revfactory/mdview/compare/v0.3.59...v0.3.60
