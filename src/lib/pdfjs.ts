@@ -39,7 +39,7 @@ function assetUrl(path: string): string {
 }
 
 /** data 는 Worker로 넘어가면서 분리(detach)되므로 호출할 때마다 새로 읽은 버퍼를 넘긴다. */
-export async function openPdfDocument(data: Uint8Array): Promise<PDFDocumentLoadingTask> {
+export async function openPdfDocument(data: Uint8Array, limits?: { maxImageSize: number }): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await loadPdfJs();
   return pdfjs.getDocument({
     data,
@@ -49,6 +49,7 @@ export async function openPdfDocument(data: Uint8Array): Promise<PDFDocumentLoad
     wasmUrl: assetUrl('wasm/'),
     iccUrl: assetUrl('iccs/'),
     enableXfa: false,
+    maxImageSize: limits?.maxImageSize,
   });
 }
 
