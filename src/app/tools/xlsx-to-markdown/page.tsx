@@ -33,7 +33,7 @@ export default function XlsxTablePage() {
         <XlsxTableConverter />
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
-          <p>표시된 워크시트의 셀 값만 읽습니다. 숨긴 시트는 선택 목록에 나오지 않습니다. 숨긴 행이나 열이 있는 시트는 변환하지 않습니다. 데이터가 있는 가장 작은 사각형을 변환하고 그 안의 빈 칸은 유지합니다. 파일을 서버에 보내거나 문서 목록에 추가하지 않습니다.</p>
+          <p>표시된 워크시트의 셀 값만 읽습니다. 숨긴 시트는 선택 목록에 나오지 않습니다. 숨긴 행이나 열이 있는 시트는 변환하지 않습니다. 데이터가 있는 가장 작은 사각형을 변환하고 그 안의 빈 칸은 유지합니다. 파일을 서버에 보내지 않습니다. 편집기에서 열기를 눌렀을 때만 변환한 마크다운이 브라우저에 새 문서로 저장됩니다.</p>
           <p>수식을 다시 계산하지 않고 파일에 저장된 결과만 읽습니다. 엑셀 셀 서식과 차트는 옮기지 않으며, 날짜가 표시 형식에 따라 숫자로 나올 수 있습니다.</p>
           <p>특정 셀 범위, CSV나 탭 구분 TXT는 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀 붙여넣기·CSV 변환</Link>을 이용하세요.</p>
           <p>반대 변환은 <Link href="/tools/markdown-table-to-xlsx" className="guide-editor-link">마크다운 표를 엑셀로</Link>에서 할 수 있습니다.</p>

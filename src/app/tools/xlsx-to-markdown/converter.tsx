@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
 import Link from 'next/link';
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; range: string };
+type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; title: string; range: string };
 function errorText(err: unknown) {
   const message = err instanceof Error ? err.message : '';
   if (message === 'XLSX_TYPE') return '매크로가 없는 .xlsx 통합 문서를 선택하세요. .xls와 .xlsm은 지원하지 않습니다.';
   if (message === 'XLSX_LIMIT' || err instanceof DelimitedTableError && err.code === 'size') return '파일 또는 표가 너무 큽니다. 작은 시트로 나누거나 셀 범위를 복사해 주세요.';
   if (message === 'XLSX_HIDDEN') return '숨긴 행이나 열이 있는 시트입니다. 내보낼 범위를 복사하거나 숨김을 확인한 뒤 다시 시도하세요.';
   if (message === 'XLSX_EMPTY') return '변환할 수 있는 시트나 데이터가 없습니다.';
-  if (err instanceof DelimitedTableError && err.code === 'columns') return '표에 2열 이상 필요합니다.';
+  if (err instanceof DelimitedTableError && err.code === 'columns') return '표에 최소 1열이 필요합니다.';
   if (err instanceof DelimitedTableError && err.code === 'records') return '시트가 한 행뿐이면 첫 행을 제목으로 사용 옵션을 끄세요.';
   if (err instanceof DelimitedTableError && err.code === 'control') return '시트에 일반 텍스트로 옮길 수 없는 제어 문자가 있습니다.';
   if (message === 'DOCX_BROWSER') return '이 브라우저에서는 파일 압축을 풀 수 없습니다. 최신 브라우저를 사용해 주세요.';
@@ -21,6 +22,7 @@ function errorText(err: unknown) {
 }
 
 export function XlsxTableConverter() {
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('xlsx');
   const job = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const [workbook, setWorkbook] = useState<XlsxWorkbook>();
@@ -42,6 +44,7 @@ export function XlsxTableConverter() {
     job.current?.abort();
     const controller = new AbortController();
     job.current = controller;
+    clearOpenError();
     setError('');
     setStatus('');
     setStale(true);
@@ -59,7 +62,7 @@ export function XlsxTableConverter() {
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || locked.current) return;
     const controller = restart();
     setWorkbook(undefined);
     setSheet(0);
@@ -75,16 +78,19 @@ export function XlsxTableConverter() {
   }
 
   async function convert() {
-    if (!workbook || job.current) return;
+    if (!workbook || job.current || locked.current) return;
     const controller = restart();
     try {
       const data = await workbook.load(sheet, controller.signal);
       if (job.current !== controller) return;
-      const result = delimitedToMarkdown(data.csv, 'csv', header);
+      const result = delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true });
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setOutput({ ...result, url: next, name: workbook.sheets[sheet].name, range: data.range, merged: data.merged, missingFormulas: data.missingFormulas });
+      const name = workbook.sheets[sheet].name;
+      const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || '엑셀 표';
+      discardSavedResult();
+      setOutput({ ...result, url: next, name, title, range: data.range, merged: data.merged, missingFormulas: data.missingFormulas });
       setStale(false);
       setStatus('마크다운 표를 내려받을 수 있습니다.');
       analytics.xlsxMarkdownReady();
@@ -100,21 +106,21 @@ export function XlsxTableConverter() {
         <label htmlFor="xlsx-file" className="block font-semibold">엑셀 파일 (.xlsx)</label>
         <input id="xlsx-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base"
-          aria-describedby="xlsx-limits" onChange={choose} />
+          aria-describedby="xlsx-limits" onChange={choose} disabled={opening} />
         <p id="xlsx-limits" className="mt-2 text-sm">최대 8 MB · 시트당 제목 포함 501행·최대 50열 · .xls·.xlsm 미지원</p>
       </div>
       {workbook && <form className="grid justify-items-start gap-3" onSubmit={event => { event.preventDefault(); void convert(); }}>
         <label htmlFor="xlsx-sheet" className="font-semibold">변환할 시트</label>
-        <select id="xlsx-sheet" value={sheet} disabled={busy}
+        <select id="xlsx-sheet" value={sheet} disabled={busy || opening}
           className="max-w-full rounded-lg border border-[var(--color-border)] p-2 text-base"
-          onChange={event => { setSheet(Number(event.target.value)); setStale(true); setError(''); setStatus(''); }}>
+          onChange={event => { if (locked.current) return; clearOpenError(); setSheet(Number(event.target.value)); setStale(true); setError(''); setStatus(''); }}>
           {workbook.sheets.map(({ name }, i) => <option key={i} value={i}>{name}</option>)}
         </select>
         <label className="flex items-center gap-2 py-2">
-          <input type="checkbox" checked={header} disabled={busy}
-            onChange={event => { setHeader(event.target.checked); setStale(true); setError(''); setStatus(''); }} />첫 행을 제목으로 사용
+          <input type="checkbox" checked={header} disabled={busy || opening}
+            onChange={event => { if (locked.current) return; clearOpenError(); setHeader(event.target.checked); setStale(true); setError(''); setStatus(''); }} />첫 행을 제목으로 사용
         </label>
-        <button type="submit" disabled={busy} className="guide-button guide-button-primary disabled:opacity-50">마크다운 표로 변환</button>
+        <button type="submit" disabled={busy || opening} className="guide-button guide-button-primary disabled:opacity-50">마크다운 표로 변환</button>
       </form>}
       {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
         onClick={() => {
@@ -140,7 +146,16 @@ export function XlsxTableConverter() {
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
           {output.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드에는 전체 표가 들어 있습니다.</p>}
         </div>
-        <a href={output.url} download="table.md" className="guide-button guide-button-primary justify-self-start">.md 다운로드</a>
+        <div className="flex flex-wrap gap-3">
+          <a href={output.url} download="table.md" className="guide-button guide-button-primary">.md 다운로드</a>
+          <button type="button" disabled={busy || stale || opening}
+            onClick={() => { if (!job.current && !stale) void openInEditor(output); }}
+            className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="xlsx-edit-storage">
+            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
+          </button>
+        </div>
+        <p id="xlsx-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>
+        {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
   );

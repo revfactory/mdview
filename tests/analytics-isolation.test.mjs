@@ -187,5 +187,8 @@ test('Excel workbook readiness is fixed and does not include filenames, sheet na
   const calls = [];
   const { analytics } = load({ gtag(...args) { calls.push(args); } });
   analytics.xlsxMarkdownReady('private workbook.xlsx', '이름', 'cell');
-  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'xlsx_markdown_ready', {}]]);
+  analytics.xlsxResultSaved('private workbook.xlsx', 'document ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'xlsx_markdown_ready', {}], ['event', 'xlsx_markdown_saved_to_editor', {}],
+  ]);
 });
