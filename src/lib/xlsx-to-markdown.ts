@@ -1,9 +1,13 @@
 import { openBoundedOfficeArchive } from './docx-package';
-import { TABLE_MAX_BYTES } from './delimited-to-markdown';
+import { TABLE_MAX_BYTES, TABLE_MAX_COLUMNS, TABLE_MAX_RECORDS } from './delimited-to-markdown';
 
 export const XLSX_FILE_LIMIT = 8 * 1024 * 1024;
 const metaLimit = 128 * 1024;
 const sheetLimit = 2 * 1024 * 1024;
+// A plain inline-string cell has six markup markers (c, is, t and their close tags).
+// Allow a full short-text grid, its row tags, and modest worksheet metadata. The
+// XML byte, scanned-cell and used-range limits still apply independently.
+const worksheetMarkupLimit = 6 * TABLE_MAX_RECORDS * TABLE_MAX_COLUMNS + 2 * TABLE_MAX_RECORDS + 2048;
 const typesPart = '[Content_Types].xml';
 const rootPart = '_rels/.rels';
 const workbookPart = 'xl/workbook.xml';
@@ -153,7 +157,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const sheet = sheets[index];
       if (!sheet || !Number.isInteger(index)) fail();
       const ns = n.sheet;
-      const worksheet = await read(sheet.part, sheetLimit, 140000, abort);
+      const worksheet = await read(sheet.part, sheetLimit, worksheetMarkupLimit, abort);
       if (!is(worksheet, ns, 'worksheet')) fail();
       const sheetData = one(worksheet, ns, 'sheetData')!;
       const rows = children(sheetData, ns, 'row');
@@ -205,7 +209,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
           lastRow = Math.max(lastRow, rowNumber);
           lastCol = Math.max(lastCol, colNumber);
           // Stop before allocating a sparse sheet's rectangular output.
-          if (lastRow - firstRow + 1 > 501 || lastCol - firstCol + 1 > 50) fail('XLSX_LIMIT');
+          if (lastRow - firstRow + 1 > TABLE_MAX_RECORDS || lastCol - firstCol + 1 > TABLE_MAX_COLUMNS) fail('XLSX_LIMIT');
         }
       }
       if (!lastRow) fail('XLSX_EMPTY');

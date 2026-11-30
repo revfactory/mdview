@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.59] - 2026-11-30
+
+### Fixed
+
+- 짧은 텍스트가 들어 있는 501행·50열 엑셀 시트를 크기 제한 안에서도 열지 못하던 문제를 고쳤습니다. 기존 파일 용량과 표 크기 제한은 유지합니다.
+
 ## [0.3.58] - 2026-11-30
 
 ### Changed
@@ -742,7 +748,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.58...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.59...HEAD
+[0.3.59]: https://github.com/revfactory/mdview/compare/v0.3.58...v0.3.59
 [0.3.58]: https://github.com/revfactory/mdview/compare/v0.3.57...v0.3.58
 [0.3.57]: https://github.com/revfactory/mdview/compare/v0.3.56...v0.3.57
 [0.3.56]: https://github.com/revfactory/mdview/compare/v0.3.55...v0.3.56
