@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.71] - 2026-12-01
+
+### Changed
+
+- 홈에서 사진·스크린샷 및 스캔 PDF의 글자 추출을 바로 열 수 있습니다. 마크다운 붙여넣기도 주요 시작 버튼 아래로 옮겼습니다.
+
 ## [0.3.70] - 2026-12-01
 
 ### Changed
@@ -814,7 +820,7 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.70...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.71...HEAD
 [0.3.64]: https://github.com/revfactory/mdview/compare/v0.3.63...v0.3.64
 [0.3.63]: https://github.com/revfactory/mdview/compare/v0.3.62...v0.3.63
 [0.3.62]: https://github.com/revfactory/mdview/compare/v0.3.61...v0.3.62
