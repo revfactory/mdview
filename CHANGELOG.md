@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [0.3.56] - 2026-11-30
+
+### Added
+
+- GitHub나 ChatGPT에서 가져온 마크다운 표 하나를 브라우저에서 엑셀 .xlsx 파일로 만들 수 있습니다. 셀은 텍스트로 저장해 코드의 앞자리 0을 유지하며 파일을 서버에 보내지 않습니다.
+
+### Changed
+
+- 엑셀에서 마크다운으로 변환한 결과에 날짜·백분율·앞자리 0이 저장값과 다를 수 있음을 안내합니다.
+
 ## [0.3.55] - 2026-11-30
 
 ### Fixed
@@ -716,7 +726,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.29...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.56...HEAD
+[0.3.56]: https://github.com/revfactory/mdview/compare/v0.3.55...v0.3.56
 [0.3.29]: https://github.com/revfactory/mdview/compare/v0.3.28...v0.3.29
 [0.3.28]: https://github.com/revfactory/mdview/compare/v0.3.27...v0.3.28
 [0.3.27]: https://github.com/revfactory/mdview/compare/v0.3.26...v0.3.27

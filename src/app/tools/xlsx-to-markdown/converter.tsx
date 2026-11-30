@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
+import Link from 'next/link';
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 
 type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; range: string };
@@ -132,6 +133,7 @@ export function XlsxTableConverter() {
           {output.merged && '병합 셀은 펼치지 않았습니다. '}
           {output.normalizedWhitespaceCells > 0 && '셀 안의 줄바꿈과 탭은 공백으로 바꿨습니다.'}
         </p>}
+        <p className="text-sm">엑셀의 표시 형식은 적용하지 않습니다. 날짜·백분율·앞자리 0이 있는 코드가 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>
         <div>
           <label htmlFor="xlsx-result" className="block font-semibold">마크다운 미리보기</label>
           <textarea id="xlsx-result" rows={8} readOnly value={output.markdown.slice(0, 12000)}

@@ -75,6 +75,8 @@ export const analytics = {
     gtag('event', 'markdown_docx_ready', {}),
   xlsxMarkdownReady: () =>
     gtag('event', 'xlsx_markdown_ready', {}),
+  markdownTableXlsxReady: () =>
+    gtag('event', 'markdown_table_xlsx_ready', {}),
   tableMarkdownReady: () =>
     gtag('event', 'table_markdown_ready', {}),
   docxMarkdownReady: () =>
