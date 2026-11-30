@@ -63,7 +63,14 @@ function stringText(e: Element, ns: string) {
 }
 
 type Sheet = { name: string; part: string };
-type SheetTable = { csv: string; missingFormulas: number; merged: boolean };
+type SheetTable = { csv: string; range: string; missingFormulas: number; merged: boolean };
+function columnName(column: number) {
+  let name = '';
+  for (; column > 0; column = Math.floor((column - 1) / 26)) {
+    name = String.fromCharCode(65 + (column - 1) % 26) + name;
+  }
+  return name;
+}
 export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal) => Promise<SheetTable> };
 
 export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
@@ -156,6 +163,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
         children(worksheet, ns, 'cols').some(cols => children(cols, ns, 'col').some(col => truthy(col, 'hidden'))) ||
         children(worksheet, ns, 'sheetFormatPr').some(format => truthy(format, 'zeroHeight'))) fail('XLSX_HIDDEN');
       const cells = new Map<number, Map<number, string>>();
+      let firstRow = Number.POSITIVE_INFINITY, firstCol = Number.POSITIVE_INFINITY;
       let lastRow = 0, lastCol = 0, missingFormulas = 0, seen = 0, chars = 0;
       let shared: readonly string[] | undefined;
       for (const row of rows) {
@@ -184,25 +192,31 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
             if (!['0', '1'].includes(text)) fail();
             text = text === '1' ? 'TRUE' : 'FALSE';
           } else if (!['', 'n', 'inlineStr', 's', 'str', 'b', 'd', 'e'].includes(cellType)) fail();
-          if (!text && !formula && !inline) continue;
-          if (rowNumber > 501 || colNumber > 50 || text.length > 16000 ||
+          if (!text && !formula) continue; // Explicit empty cells do not extend the used range.
+          if (rowNumber > 1048576 || colNumber > 16384) fail();
+          if (text.length > 16000 ||
             (chars += text.length) > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
           let cellsInRow = cells.get(rowNumber);
           if (!cellsInRow) cells.set(rowNumber, cellsInRow = new Map());
           if (cellsInRow.has(colNumber)) fail();
           cellsInRow.set(colNumber, text);
+          firstRow = Math.min(firstRow, rowNumber);
+          firstCol = Math.min(firstCol, colNumber);
           lastRow = Math.max(lastRow, rowNumber);
           lastCol = Math.max(lastCol, colNumber);
+          // Stop before allocating a sparse sheet's rectangular output.
+          if (lastRow - firstRow + 1 > 501 || lastCol - firstCol + 1 > 50) fail('XLSX_LIMIT');
         }
       }
       if (!lastRow) fail('XLSX_EMPTY');
-      const csv = Array.from({ length: lastRow }, (_, r) => {
-        const row = cells.get(r + 1);
-        return Array.from({ length: lastCol }, (_, c) =>
-          '"' + (row?.get(c + 1) ?? '').replace(/"/g, '""') + '"').join(',');
+      const csv = Array.from({ length: lastRow - firstRow + 1 }, (_, r) => {
+        const row = cells.get(firstRow + r);
+        return Array.from({ length: lastCol - firstCol + 1 }, (_, c) =>
+          '"' + (row?.get(firstCol + c) ?? '').replace(/"/g, '""') + '"').join(',');
       }).join('\n');
       if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
-      return { csv, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
+      const range = columnName(firstCol) + firstRow + ':' + columnName(lastCol) + lastRow;
+      return { csv, range, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
     },
   };
 }

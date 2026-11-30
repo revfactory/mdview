@@ -5,7 +5,7 @@ import { analytics } from '@/lib/analytics';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string };
+type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; range: string };
 function errorText(err: unknown) {
   const message = err instanceof Error ? err.message : '';
   if (message === 'XLSX_TYPE') return '매크로가 없는 .xlsx 통합 문서를 선택하세요. .xls와 .xlsm은 지원하지 않습니다.';
@@ -83,7 +83,7 @@ export function XlsxTableConverter() {
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setOutput({ ...result, url: next, name: workbook.sheets[sheet].name, merged: data.merged, missingFormulas: data.missingFormulas });
+      setOutput({ ...result, url: next, name: workbook.sheets[sheet].name, range: data.range, merged: data.merged, missingFormulas: data.missingFormulas });
       setStale(false);
       setStatus('마크다운 표를 내려받을 수 있습니다.');
       analytics.xlsxMarkdownReady();
@@ -126,7 +126,7 @@ export function XlsxTableConverter() {
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <div className="grid min-w-0 gap-3">
         {stale && <p className="guide-note">아래는 이전 변환 결과입니다. 새 시트를 반영하려면 다시 변환하세요.</p>}
-        <p className="break-all font-semibold">{output.name} 시트</p>
+        <p className="break-all font-semibold">{output.name} 시트 · <span data-xlsx-range>{output.range}</span></p>
         {!!(output.missingFormulas || output.merged || output.normalizedWhitespaceCells) && <p className="guide-note">
           {output.missingFormulas > 0 && `저장된 결과가 없는 수식 셀 ${output.missingFormulas}개는 빈 칸으로 남겼습니다. `}
           {output.merged && '병합 셀은 펼치지 않았습니다. '}
