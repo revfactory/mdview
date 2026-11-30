@@ -96,6 +96,8 @@ export const analytics = {
 
   pdfScanReady: () =>
     gtag('event', 'scanned_pdf_markdown_ready', {}),
+  pdfScanExampleReady: () =>
+    gtag('event', 'scanned_pdf_example_ready', {}),
 
   markdownPrintReady: () =>
     gtag('event', 'markdown_print_ready', {}),
