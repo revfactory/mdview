@@ -11,7 +11,6 @@ type Recognized = { text: string; confidence: number };
 
 function ocrClient(signal: AbortSignal) {
   const worker = new Worker('/ocr-v7/relay.mjs', { type: 'module' });
-  const origin = window.location.origin;
   let pending: { resolve(value: Recognized): void; reject(reason: unknown): void } | undefined;
   let disposed = false;
   const close = (reason: unknown = new ScanWorkerError()) => {
@@ -28,7 +27,7 @@ function ocrClient(signal: AbortSignal) {
   worker.onmessageerror = () => close();
   worker.onmessage = event => {
     // Dedicated Worker: the implicit port is the one opened above.
-    if (!event.isTrusted || event.origin !== origin || event.source !== null || !pending) return;
+    if (!event.isTrusted || event.origin !== '' || event.source !== null || !pending) return;
     const result: unknown = event.data;
     if (typeof result !== 'object' || !result || !('kind' in result)
       || result.kind !== 'result' || !('text' in result) || typeof result.text !== 'string'
