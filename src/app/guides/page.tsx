@@ -13,6 +13,7 @@ export default function GuidesPage() {
   return (
     <>
       <section className="guide-hero"><p className="guide-eyebrow">MDView 사용 가이드</p><h1>문서 형식은 바꾸고,<br />중요한 내용은 이어가세요.</h1><p className="guide-lead">처음 쓰는 마크다운부터 한글 문서 변환, PDF 저장까지. 작업에 맞는 순서와 놓치기 쉬운 제한을 함께 안내합니다.</p></section>
+      <Link className="guide-button guide-button-secondary mb-6" href="/tools">파일 형식으로 변환 도구 찾기 ↗</Link>
       <section aria-labelledby="choose-guide"><h2 id="choose-guide" className="guide-index-heading">어떤 작업을 하시나요?</h2><div className="guide-grid">
         {guides.map((guide, index) => <Link key={guide.slug} href={`/guides/${guide.slug}`} className="guide-card"><span className="guide-card-number">0{index + 1} / {guide.eyebrow}</span><h3>{guide.title}</h3><p>{guide.description}</p><span className="guide-card-action">사용 방법 보기 <span aria-hidden="true">↗</span></span></Link>)}
         <Link href="/tools/markdown-table-to-xlsx" className="guide-card"><span className="guide-card-number">도구 / 엑셀 내보내기</span><h3>마크다운 표를 엑셀로</h3><p>GitHub나 ChatGPT의 마크다운 표를 편집 가능한 .xlsx로 내려받기.</p><span className="guide-card-action">변환 도구 열기 <span aria-hidden="true">↗</span></span></Link>
