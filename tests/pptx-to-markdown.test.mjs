@@ -28,6 +28,18 @@ const shape = (value, { title = false, hidden = false } = {}) => el('p:sp', [
   el('p:nvSpPr', [el('p:cNvPr', [], hidden ? { hidden: '1' } : {}), el('p:nvPr', title ? [el('p:ph', [], { type: 'title' })] : [])]),
   el('p:txBody', [text(value)]),
 ]);
+const table = (values, { firstRow, gridWidth = values[0].length, attrs = {}, hidden = false, uri = 'http://schemas.openxmlformats.org/drawingml/2006/table' } = {}) => el('p:graphicFrame', [
+  el('p:nvGraphicFramePr', [el('p:cNvPr', [], hidden ? { hidden: 'true' } : {})]),
+  el('a:graphic', [el('a:graphicData', [
+    el('a:tbl', [
+      el('a:tblPr', [], firstRow === undefined ? {} : { firstRow }),
+      el('a:tblGrid', Array.from({length:gridWidth}, () => el('a:gridCol'))),
+      ...values.map((row, y) => el('a:tr', row.map((value, x) => el('a:tc', [
+        el('a:txBody', (Array.isArray(value) ? value : [value]).map(text)),
+      ], attrs[y + ',' + x] ?? {})))),
+    ]),
+  ], { uri })]),
+]);
 const slide = (list, attr = {}) => el('p:sld', [el('p:cSld', [el('p:spTree', list)])], attr);
 function parts(slides, order = slides.map((_, i) => i)) {
   return {
@@ -78,7 +90,7 @@ test('reads original presentation order, keeping source numbering while hiding s
     slide([shape('다른 제목', { title:true }), shape('나중 본문')]),
   ], [3,1,2,0]);
   const out = await convert(archive);
-  assert.deepEqual(out, {markdown:'## 슬라이드 1 · 다른 제목\n\n나중 본문\n\n## 슬라이드 4 · 첫째\n\n00123\n',count:2,hidden:1,withoutText:1,skippedTables:0});
+  assert.deepEqual(out, {markdown:'## 슬라이드 1 · 다른 제목\n\n나중 본문\n\n## 슬라이드 4 · 첫째\n\n00123\n',count:2,hidden:1,withoutText:1,tables:0,skippedTables:0});
 });
 
 test('exported shapes cannot turn text into raw HTML, links, math or images', async () => {
@@ -98,4 +110,51 @@ test('rejects external slide relationships, macros, empty decks, and cancellatio
   await assert.rejects(convert(parts([slide([])])), {message:'PPTX_EMPTY'});
   await assert.rejects(convert(parts([slide([])]),AbortSignal.abort()), {name:'AbortError'});
   await assert.rejects(convert(parts(Array.from({length:101},()=>slide([])))), {message:'PPTX_LIMIT'});
+});
+
+test('preserves DrawingML row/column order, literals and leading zeros, without requiring a text box', async () => {
+  const out = await convert(parts([slide([
+    table([['항목','값'], ['A | B', '00123'], [['줄 1','줄 2'], '<img> **text**']], {firstRow:'true'}),
+  ])]));
+  assert.equal(out.count,1);
+  assert.equal(out.tables,1);
+  assert.equal(out.skippedTables,0);
+  assert.match(out.markdown,/^## 슬라이드 1\n\n\| 항목 \| 값 \|/);
+  const html = marked.parse(out.markdown);
+  assert.match(html,/<th>항목<\/th>/);
+  assert.match(html,/<td>A \| B<\/td>/);
+  assert.match(html,/<td>00123<\/td>/);
+  assert.match(html,/<td>줄 1 줄 2<\/td>/);
+  assert.doesNotMatch(html,/<img|<strong>/);
+});
+
+test('adds neutral header only when needed and preserves blank cells and the original first row', async () => {
+  const implicit = table([['00123',''], ['','끝']]);
+  const single = table([['한 줄']], {firstRow:'1'});
+  const emptyHeader = table([['',''],['내용','값']], {firstRow:'1'});
+  const out = await convert(parts([slide([implicit, single, emptyHeader])]));
+  assert.equal(out.tables,3);
+  assert.match(out.markdown,/\| 열 1 \| 열 2 \|\n\| --- \| --- \|\n\| 00123 \|  \|\n\|  \| 끝 \|/);
+  assert.match(out.markdown,/\| 열 1 \|\n\| --- \|\n\| 한 줄 \|/);
+  assert.match(out.markdown,/\| --- \| --- \|\n\|  \|  \|\n\| 내용 \| 값 \|/);
+});
+
+test('skips merged, ragged, oversized, empty and misplaced tables without mixing cells or exposing hidden content', async () => {
+  const out = await convert(parts([slide([
+    shape('유지'),
+    table([['MERGED'] ], {attrs:{'0,0':{gridSpan:'2'}}}),
+    table([['CONTINUED'] ], {attrs:{'0,0':{vMerge:'1'}}}),
+    table([['RAGGED']], {gridWidth:2}),
+    table([Array.from({length:21}, () => 'LARGE')]),
+    table([['']]),
+    table([['PRIVATE_FRAME']], {hidden:true}),
+    table([['WRONG_URI']], {uri:'https://example.invalid/not-a-table'}),
+    table([['이 표는 보임']], {attrs:{'0,0':{hMerge:'false',rowSpan:'1'}}}),
+  ]),slide([table([['PRIVATE_SLIDE']])],{show:'false'})]));
+  assert.equal(out.tables,1);
+  assert.equal(out.skippedTables,6);
+  assert.equal(out.hidden,1);
+  assert.match(out.markdown,/유지[\s\S]*이 표는 보임/);
+  assert.doesNotMatch(out.markdown,/MERGED|CONTINUED|RAGGED|LARGE|PRIVATE|WRONG_URI/);
+  await assert.rejects(convert(parts([slide([table([['X']], {attrs:{'0,0':{hMerge:'true'}}})])])), {message:'PPTX_TABLES_UNSUPPORTED'});
 });

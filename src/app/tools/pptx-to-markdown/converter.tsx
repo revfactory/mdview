@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
@@ -7,11 +8,11 @@ import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
 
 type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string };
 
-function errorText(problem: unknown) {
-  const code = problem instanceof Error ? problem.message : '';
+function errorText(code: string) {
   if (code === 'PPTX_TYPE') return 'PowerPoint의 .pptx 파일을 선택하세요. .ppt·.pptm은 지원하지 않습니다.';
   if (code === 'PPTX_LIMIT') return '16 MB·100장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 나눠 저장한 뒤 다시 시도하세요.';
-  if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 텍스트가 없습니다. 이미지로 된 글자나 표, 숨긴 슬라이드는 읽지 않습니다.';
+  if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 글자나 표가 없습니다. 이미지에 들어 있는 글자와 숨긴 슬라이드는 읽지 않습니다.';
+  if (code === 'PPTX_TABLES_UNSUPPORTED') return '옮길 수 있는 글자가 없고, 표도 변환할 수 없었습니다. 병합한 셀이나 큰 표, 비어 있는 표는 옮기지 않습니다.';
   if (code === 'DOCX_BROWSER') return '이 브라우저는 .pptx 압축 풀기를 지원하지 않습니다. 최신 브라우저에서 다시 시도해 주세요.';
   return '이 PowerPoint 파일을 읽지 못했습니다. 손상되었거나 암호가 걸렸거나 지원하지 않는 형식일 수 있습니다.';
 }
@@ -62,7 +63,7 @@ export function PptxImportConverter() {
       analytics.pptxMarkdownReady();
     } catch (problem) {
       if (live()) {
-        setError(errorText(problem));
+        setError(problem instanceof Error ? problem.message : 'PPTX_INVALID');
         setNotice('');
       }
     } finally {
@@ -92,14 +93,19 @@ export function PptxImportConverter() {
           setBusy(false);
           setNotice('변환을 취소했습니다.');
         }}>변환 취소</button>}
-      {error && <p role="alert" className="guide-note">{error}</p>}
+      {error && <div className="guide-note">
+        <p role="alert">{errorText(error)}</p>
+        {error === 'PPTX_EMPTY' && <p>이미지로 된 글자라면 슬라이드를 PNG 또는 JPG로 저장한 뒤{' '}
+          <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출</Link>을 이용하세요.</p>}
+      </div>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
         {stale && <p className="guide-note">아래는 이전에 변환한 파일의 결과입니다.</p>}
-        <p className="text-sm">슬라이드 {result.count}장의 텍스트를 옮겼습니다.
+        <p className="text-sm">슬라이드 {result.count}장의 내용을 옮겼습니다.
           {result.hidden > 0 && ` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.`}
-          {result.withoutText > 0 && ` 옮길 텍스트가 없는 ${result.withoutText}장은 건너뛰었습니다.`}
-          {result.skippedTables > 0 && ` ${result.skippedTables}장에 있던 표는 옮기지 않았습니다.`}
+          {result.withoutText > 0 && ` 옮길 내용이 없는 ${result.withoutText}장은 건너뛰었습니다.`}
+          {result.tables > 0 && ` 표 ${result.tables}개를 포함했습니다.`}
+          {result.skippedTables > 0 && ` 병합, 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`}
         </p>
         <div>
           <label htmlFor="pptx-import-preview" className="block font-semibold">마크다운 미리보기</label>

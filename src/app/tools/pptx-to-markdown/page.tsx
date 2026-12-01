@@ -4,8 +4,8 @@ import { GUIDE_SITE_URL } from '@/lib/guides';
 import { PptxImportConverter } from './converter';
 import '../../guides/guides.css';
 
-const title = '파워포인트 슬라이드 글자를 마크다운으로 변환 (.pptx → .md) | MDView';
-const description = '설치나 업로드 없이 파워포인트 .pptx의 제목과 본문 텍스트를 슬라이드 순서대로 마크다운으로 저장하세요.';
+const title = '파워포인트 슬라이드 글자·표를 마크다운으로 변환 (.pptx → .md) | MDView';
+const description = '설치나 업로드 없이 파워포인트 .pptx의 제목, 본문 텍스트, 병합 없는 표를 슬라이드 순서대로 마크다운으로 저장하세요.';
 const url = GUIDE_SITE_URL + '/tools/pptx-to-markdown';
 export const metadata: Metadata = {
   title, description, alternates: { canonical: url },
@@ -26,13 +26,14 @@ export default function PptxToMarkdownPage() {
       <main id="pptx-main" className="guide-container guide-main">
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
-          <h1>파워포인트 슬라이드 글자를 마크다운으로 변환</h1>
-          <p className="guide-lead">발표 자료를 글로 검토하거나 다시 쓰기 좋게, .pptx에서 슬라이드 제목과 본문을 뽑아 한 .md 파일로 받으세요.</p>
+          <h1>파워포인트 슬라이드 글자·표를 마크다운으로 변환</h1>
+          <p className="guide-lead">발표 자료를 글로 검토하거나 다시 쓰기 좋게, .pptx에서 슬라이드 제목·본문·병합 없는 표를 뽑아 한 .md 파일로 받으세요.</p>
         </header>
         <PptxImportConverter />
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
-          <p>슬라이드 번호와 제목을 표시하고, 텍스트 상자는 파일에 저장된 순서대로 옮깁니다. 화면의 위치, 글머리 기호와 서식, 하이퍼링크 주소, 표·차트·그림, 발표자 노트, 숨긴 슬라이드와 숨김으로 표시된 도형은 포함하지 않습니다.</p>
+          <p>슬라이드 번호와 제목을 표시하고, 텍스트 상자는 파일에 저장된 순서대로 옮깁니다. 화면의 위치, 글머리 기호와 서식, 하이퍼링크 주소, 차트·그림, 발표자 노트, 숨긴 슬라이드와 숨김으로 표시된 도형은 포함하지 않습니다.</p>
+          <p>셀을 병합하지 않은 표를 원래 행·열 순서대로 옮깁니다. 표 스타일로 첫 행을 표시하지 않은 경우 임시 열 이름을 붙여 기존 첫 행을 데이터로 보존합니다. 셀 안의 줄바꿈은 공백으로 바꾸며, 병합된 표나 100행·20열·1,000셀 중 하나의 한도를 넘는 표는 건너뜁니다.</p>
           <p>이미지 속 글자가 필요하다면 <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출 도구</Link>를 이용하세요. 이 도구는 파일을 서버로 보내지 않으며 내려받기만 할 때는 편집기 문서를 만들지 않습니다.</p>
         </section>
       </main>

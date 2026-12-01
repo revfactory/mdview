@@ -4,6 +4,9 @@ export const PPTX_MAX_BYTES = DOCX_MAX_BYTES;
 export const PPTX_MAX_SLIDES = 100;
 const maxSlideXml = 256 * 1024;
 const maxMarkdown = 1024 * 1024;
+const maxTableRows = 100;
+const maxTableColumns = 20;
+const maxTableCells = 1000;
 const contents = '[Content_Types].xml';
 const rootRels = '_rels/.rels';
 const presentation = 'ppt/presentation.xml';
@@ -68,9 +71,41 @@ function paragraphs(body: Element, ns: Convention) {
   }).filter(Boolean);
 }
 
+/** Accept direct DrawingML grids only. Never infer a shifted cell layout from a merged grid. */
+function readTable(table: Element, ns: Convention, signal?: AbortSignal): string | undefined {
+  const grids = children(table, ns.a, 'tblGrid');
+  const props = children(table, ns.a, 'tblPr');
+  if (grids.length !== 1 || props.length > 1) return;
+  const width = children(grids[0], ns.a, 'gridCol').length;
+  const rows = children(table, ns.a, 'tr');
+  if (!width || width > maxTableColumns || !rows.length || rows.length > maxTableRows || rows.length * width > maxTableCells) return;
+
+  const values: string[][] = [];
+  for (const row of rows) {
+    signal?.throwIfAborted();
+    const cells = children(row, ns.a, 'tc');
+    if (cells.length !== width) return;
+    const valuesInRow: string[] = [];
+    for (const cell of cells) {
+      if (['rowSpan', 'gridSpan'].some(key => cell.hasAttribute(key) && attr(cell, key).trim() !== '1')
+        || ['hMerge', 'vMerge'].some(key => cell.hasAttribute(key) && !['0', 'false'].includes(attr(cell, key).trim()))) return;
+      const body = children(cell, ns.a, 'txBody');
+      if (body.length !== 1) return;
+      valuesInRow.push(paragraphs(body[0], ns).join(' ').replace(/\n/g, ' '));
+    }
+    values.push(valuesInRow);
+  }
+  if (!values.some(row => row.some(Boolean))) return;
+  const firstRow = props[0] ? attr(props[0], 'firstRow').trim() : '';
+  const useFirstRow = ['1', 'true'].includes(firstRow) && values.length > 1 && values[0].some(Boolean);
+  const header = useFirstRow ? values[0] : Array.from({ length: width }, (_, i) => '열 ' + (i + 1));
+  const line = (row: string[]) => '| ' + row.join(' | ') + ' |';
+  return [line(header), line(Array.from({ length: width }, () => '---')), ...values.slice(Number(useFirstRow)).map(line)].join('\n');
+}
+
 function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
   let title = '';
-  let skippedTable = false;
+  let tables = 0, skippedTables = 0;
   const blocks: string[] = [];
   const childrenType = ['sp', 'grpSp', 'graphicFrame'] as const;
   const names = { sp: 'nvSpPr', grpSp: 'nvGrpSpPr', graphicFrame: 'nvGraphicFramePr' } as const;
@@ -84,7 +119,14 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
       if (explicitBoolean(one(properties, ns.p, 'cNvPr')!, 'hidden', false)) continue;
       if (kind === 'grpSp') { walk(el, depth + 1); continue; }
       if (kind === 'graphicFrame') {
-        if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTable = true;
+        const graphics = children(el, ns.a, 'graphic');
+        const data = graphics.length === 1 ? children(graphics[0], ns.a, 'graphicData') : [];
+        const candidates = data.length === 1 ? children(data[0], ns.a, 'tbl') : [];
+        if (candidates.length === 1 && attr(data[0], 'uri') === ns.a.replace(/\/main$/, '/table')) {
+          const output = readTable(candidates[0], ns, signal);
+          if (output) { blocks.push(output); tables++; }
+          else skippedTables++;
+        } else if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTables++;
         continue;
       }
       const body = one(el, ns.p, 'txBody', false);
@@ -99,7 +141,7 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
     }
   }
   walk(tree, 0);
-  return { title, blocks, skippedTable };
+  return { title, blocks, tables, skippedTables };
 }
 
 export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
@@ -146,7 +188,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
   const usedParts = new Set<string>();
   const encoder = new TextEncoder();
   const sections: string[] = [];
-  let hidden = 0, withoutText = 0, skippedTables = 0, bytes = 0;
+  let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, bytes = 0;
   for (const [index, item] of list.entries()) {
     signal?.throwIfAborted();
     const link = relations.get(item.getAttributeNS(ns.r, 'id') ?? '');
@@ -161,7 +203,8 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
     const common = one(slide, ns.p, 'cSld')!;
     const shapes = one(common, ns.p, 'spTree')!;
     const extracted = readSlide(shapes, ns, signal);
-    if (extracted.skippedTable) skippedTables++;
+    tables += extracted.tables;
+    skippedTables += extracted.skippedTables;
     if (!extracted.title && !extracted.blocks.length) { withoutText++; continue; }
     const heading = '## 슬라이드 ' + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
     const section = [heading, ...extracted.blocks].join('\n\n') + '\n';
@@ -169,6 +212,6 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
     if (bytes > maxMarkdown) fail('PPTX_LIMIT');
     sections.push(section);
   }
-  if (!sections.length) fail('PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, skippedTables };
+  if (!sections.length) fail(skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables };
 }
