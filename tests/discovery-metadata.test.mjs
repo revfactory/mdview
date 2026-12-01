@@ -74,7 +74,10 @@ const quickPdf = load('../src/app/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
 });
 const pdfWord = load('../src/app/tools/pdf-to-docx/page.tsx', {
-  ...guideImports, './converter': { PdfWordConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
+});
+const pdfHwpx = load('../src/app/tools/pdf-to-hwpx/page.tsx', {
+  ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
 const imageOcr = load('../src/app/tools/image-to-text/page.tsx', {
   ...guideImports, './converter': { ImageTextConverter: 'section' }, '../../guides/guides.css': {},
@@ -115,6 +118,7 @@ const pages = [
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
+  { path: '/tools/pdf-to-hwpx', metadata: pdfHwpx.metadata },
   { path: '/tools/pdf-to-docx', metadata: pdfWord.metadata },
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
   { path: '/tools/image-to-text', metadata: imageOcr.metadata },
