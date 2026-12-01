@@ -1,14 +1,15 @@
 import JSZip from 'jszip';
 import { Lexer, type Token, type Tokens } from 'marked';
 
-export const MARKDOWN_TABLE_MAX_BYTES = 256 * 1024;
-const MAX_ROWS = 501;
+import { MARKDOWN_XLSX_MAX_ROWS, MARKDOWN_XLSX_MAX_CELLS, markdownExceedsXlsxInputLimit } from './markdown-xlsx-limits';
+export { MARKDOWN_TABLE_MAX_BYTES } from './markdown-xlsx-limits';
 const MAX_COLUMNS = 50;
 const MAX_CELL_LENGTH = 32767;
-export type TableExportProblem = 'empty' | 'table' | 'multiple' | 'width' | 'limit' | 'characters';
+const MAX_SHEETS = 12;
+export type TableExportProblem = 'empty' | 'table' | 'multiple' | 'tableCount' | 'width' | 'limit' | 'inputSize' | 'cellCount' | 'rowCount' | 'characters';
 
 export class TableExportError extends Error {
-  constructor(readonly code: TableExportProblem) {
+  constructor(readonly code: TableExportProblem, readonly tableIndex?: number) {
     super(code);
     this.name = 'TableExportError';
   }
@@ -73,10 +74,8 @@ function checkXmlText(text: string) {
   }
 }
 
-export function parseMarkdownTable(input: string): string[][] {
-  if (input.length > MARKDOWN_TABLE_MAX_BYTES || new TextEncoder().encode(input).length > MARKDOWN_TABLE_MAX_BYTES) {
-    throw new TableExportError('limit');
-  }
+function findTables(input: string): Tokens.Table[] {
+  if (markdownExceedsXlsxInputLimit(input)) throw new TableExportError('inputSize');
   const md = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   if (!md.trim()) throw new TableExportError('empty');
 
@@ -88,10 +87,13 @@ export function parseMarkdownTable(input: string): string[][] {
     throw error;
   }
   if (!tables.length) throw new TableExportError('table');
-  if (tables.length !== 1) throw new TableExportError('multiple');
-  const table = tables[0];
+  return tables;
+}
+
+function tableRows(table: Tokens.Table): string[][] {
   const width = table.header.length;
-  if (!width || width > MAX_COLUMNS || table.rows.length >= MAX_ROWS) throw new TableExportError('limit');
+  if (!width || width > MAX_COLUMNS) throw new TableExportError('limit');
+  if (table.rows.length >= MARKDOWN_XLSX_MAX_ROWS) throw new TableExportError('rowCount');
   const lines = table.raw.trimEnd().split('\n');
   if (lines.length !== table.rows.length + 2 || lines.some(line => sourceColumnCount(line) !== width)) {
     throw new TableExportError('width');
@@ -103,6 +105,14 @@ export function parseMarkdownTable(input: string): string[][] {
     return text;
   }));
 }
+
+export function parseMarkdownTable(input: string): string[][] {
+  const tables = findTables(input);
+  if (tables.length !== 1) throw new TableExportError('multiple');
+  return tableRows(tables[0]);
+}
+
+export type MarkdownWorksheet = { name: string; rows: string[][]; columns: number };
 
 const SHEET = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -120,29 +130,59 @@ function xmlText(text: string) {
     .replace(/[&<>\r]/g, char => char === '&' ? '&amp;' : char === '<' ? '&lt;' : char === '>' ? '&gt;' : '&#13;');
 }
 
-export async function markdownTableToXlsx(input: string) {
-  const rows = parseMarkdownTable(input);
-  const columns = rows[0].length;
+async function writeWorkbook(sheets: MarkdownWorksheet[]) {
   const zip = new JSZip();
   zip.file('[Content_Types].xml', DECL + '<Types xmlns="' + TYPES + '">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
     + '<Override PartName="/xl/workbook.xml" ContentType="' + MIME + '.sheet.main+xml"/>'
-    + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="' + MIME + '.worksheet+xml"/></Types>');
+    + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + MIME + '.worksheet+xml"/>').join('')
+    + '</Types>');
   zip.file('_rels/.rels', DECL + '<Relationships xmlns="' + PACKAGE_REL + '">'
     + '<Relationship Id="rId1" Type="' + OFFICE_REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
   zip.file('xl/workbook.xml', DECL + '<workbook xmlns="' + SHEET + '" xmlns:r="' + OFFICE_REL + '">'
-    + '<sheets><sheet name="Markdown" sheetId="1" r:id="rId1"/></sheets></workbook>');
+    + '<sheets>' + sheets.map(({ name }, i) => '<sheet name="' + name + '" sheetId="' + (i + 1) + '" r:id="rId' + (i + 1) + '"/>').join('')
+    + '</sheets></workbook>');
   zip.file('xl/_rels/workbook.xml.rels', DECL + '<Relationships xmlns="' + PACKAGE_REL + '">'
-    + '<Relationship Id="rId1" Type="' + OFFICE_REL + '/worksheet" Target="worksheets/sheet1.xml"/></Relationships>');
-  const body = rows.map((cells, i) => {
-    const row = i + 1;
-    return '<row r="' + row + '">' + cells.map((cell, col) =>
-      '<c r="' + columnLabel(col) + row + '" t="inlineStr"><is><t xml:space="preserve">' + xmlText(cell)
-      + '</t></is></c>').join('') + '</row>';
-  }).join('');
-  zip.file('xl/worksheets/sheet1.xml', DECL + '<worksheet xmlns="' + SHEET + '">'
-    + '<dimension ref="A1:' + columnLabel(columns - 1) + rows.length + '"/>'
-    + '<sheetData>' + body + '</sheetData></worksheet>');
-  return { bytes: await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }), rows, columns };
+    + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + OFFICE_REL + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('')
+    + '</Relationships>');
+  for (const [index, { rows, columns }] of sheets.entries()) {
+    const body = rows.map((cells, i) => {
+      const row = i + 1;
+      return '<row r="' + row + '">' + cells.map((cell, col) =>
+        '<c r="' + columnLabel(col) + row + '" t="inlineStr"><is><t xml:space="preserve">' + xmlText(cell)
+        + '</t></is></c>').join('') + '</row>';
+    }).join('');
+    zip.file('xl/worksheets/sheet' + (index + 1) + '.xml', DECL + '<worksheet xmlns="' + SHEET + '">'
+      + '<dimension ref="A1:' + columnLabel(columns - 1) + rows.length + '"/>'
+      + '<sheetData>' + body + '</sheetData></worksheet>');
+  }
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+}
+
+export async function markdownTableToXlsx(input: string) {
+  const rows = parseMarkdownTable(input);
+  const columns = rows[0].length;
+  return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }]), rows, columns };
+}
+
+export async function markdownTablesToXlsx(input: string) {
+  const tables = findTables(input);
+  if (tables.length > MAX_SHEETS) throw new TableExportError('tableCount');
+  let count = 0;
+  const sheets = tables.map((table, index) => {
+    let rows: string[][];
+    try {
+      rows = tableRows(table);
+    } catch (problem) {
+      if (problem instanceof TableExportError && tables.length > 1) throw new TableExportError(problem.code, index + 1);
+      throw problem;
+    }
+    // Names are always generated here, never sourced from the document.
+    const columns = rows[0].length;
+    count += rows.length * columns;
+    if (count > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
+    return { name: tables.length === 1 ? 'Markdown' : '표 ' + (index + 1), rows, columns };
+  });
+  return { bytes: await writeWorkbook(sheets), sheets };
 }

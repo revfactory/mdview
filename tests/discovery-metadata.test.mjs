@@ -46,6 +46,9 @@ const docxImport = load('../src/app/tools/docx-to-markdown/page.tsx', {
 const tableTools = load('../src/app/tools/csv-to-markdown/page.tsx', {
   ...guideImports, './converter': { TableConverter: 'section' }, '../../guides/guides.css': {},
 });
+const pptx = load('../src/app/tools/pptx-to-markdown/page.tsx', {
+  ...guideImports, './converter': { PptxImportConverter: 'section' }, '../../guides/guides.css': {},
+});
 const xlsx = load('../src/app/tools/xlsx-to-markdown/page.tsx', {
   ...guideImports, './converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -54,6 +57,9 @@ const markdownXlsx = load('../src/app/tools/markdown-table-to-xlsx/page.tsx', {
 });
 const quickPdf = load('../src/app/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
+});
+const imageOcr = load('../src/app/tools/image-to-text/page.tsx', {
+  ...guideImports, './converter': { ImageTextConverter: 'section' }, '../../guides/guides.css': {},
 });
 const scanPdf = load('../src/app/tools/scanned-pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { ScanConverter: 'section' }, '../../guides/guides.css': {},
@@ -81,11 +87,13 @@ const pages = [
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
   { path: '/tools/markdown-to-pdf', metadata: markdownPrint.metadata },
+  { path: '/tools/pptx-to-markdown', metadata: pptx.metadata },
   { path: '/tools/xlsx-to-markdown', metadata: xlsx.metadata },
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
+  { path: '/tools/image-to-text', metadata: imageOcr.metadata },
   { path: '/tools/scanned-pdf-to-markdown', metadata: scanPdf.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),

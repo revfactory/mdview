@@ -5,7 +5,7 @@ import { XlsxTableConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '엑셀 파일을 마크다운으로 변환 (.xlsx → .md) | MDView';
-const description = '엑셀 .xlsx 파일을 열고 원하는 시트를 마크다운 표로 변환합니다. 설치·가입·파일 업로드 없이 결과를 .md로 내려받으세요.';
+const description = '엑셀 .xlsx 파일을 열고 한 시트 또는 표시된 여러 시트를 한 마크다운 문서로 변환합니다. 설치·가입·파일 업로드 없이 결과를 .md로 내려받으세요.';
 const url = GUIDE_SITE_URL + '/tools/xlsx-to-markdown';
 
 export const metadata: Metadata = {
@@ -28,12 +28,13 @@ export default function XlsxTablePage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
           <h1>엑셀 파일을 마크다운 표로 변환</h1>
-          <p className="guide-lead">CSV로 다시 저장하지 않아도 됩니다. .xlsx 파일에서 시트를 골라 GitHub나 문서에 붙일 수 있는 마크다운 표로 내려받으세요.</p>
+          <p className="guide-lead">CSV로 다시 저장하지 않아도 됩니다. .xlsx 파일에서 한 시트를 고르거나 여러 시트를 한 마크다운 문서로 받아 GitHub나 문서에 붙여넣으세요.</p>
         </header>
         <XlsxTableConverter />
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
           <p>표시된 워크시트의 셀 값만 읽습니다. 숨긴 시트는 선택 목록에 나오지 않습니다. 숨긴 행이나 열이 있는 시트는 변환하지 않습니다. 데이터가 있는 가장 작은 사각형을 변환하고 그 안의 빈 칸은 유지합니다. 파일을 서버에 보내지 않습니다. 편집기에서 열기를 눌렀을 때만 변환한 마크다운이 브라우저에 새 문서로 저장됩니다.</p>
+          <p>여러 시트를 변환하면 원래 순서대로 시트 이름이 각 표의 제목이 됩니다. 빈 시트는 건너뛰고, 숨긴 행이나 열이 있는 시트가 있으면 전체 변환을 중단합니다. 이때는 원하는 시트만 따로 변환할 수 있습니다.</p>
           <p>수식을 다시 계산하지 않고 파일에 저장된 결과만 읽습니다. 엑셀 셀 서식과 차트는 옮기지 않으며, 날짜가 표시 형식에 따라 숫자로 나올 수 있습니다.</p>
           <p>특정 셀 범위, CSV나 탭 구분 TXT는 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀 붙여넣기·CSV 변환</Link>을 이용하세요.</p>
           <p>반대 변환은 <Link href="/tools/markdown-table-to-xlsx" className="guide-editor-link">마크다운 표를 엑셀로</Link>에서 할 수 있습니다.</p>

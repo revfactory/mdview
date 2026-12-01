@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { delimitedToMarkdown, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { delimitedToMarkdown, detectCsvDelimiter, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('CSV BOM and CRLF, quoting, Korean, trailing empties and signed values keep record structure', () => {
   const r = delimitedToMarkdown('\uFEFF지역,내용,금액,비고\r\n"부산, A","문자 ""인용""",0,\r\n제주,완료,-5,\r\n', 'csv', true);
@@ -87,4 +87,23 @@ test('only the workbook path opts into conversion of one-column tables', () => {
   assert.equal(markdown, '| 상품 코드 |\n| --- |\n| 00123 |\n|  |\n| 00045 |\n');
   assert.equal(delimitedToMarkdown('"보고서"', 'csv', false, { allowSingleColumn: true }).markdown,
     '| 열 1 |\n| --- |\n| 보고서 |\n');
+});
+
+test('semicolon CSV preserves leading zeros, decimal commas, quotes, and literal Markdown', () => {
+  const file = '\uFEFF코드;상품;금액;비고\r\n00123;"한글; 품목 ""A""";1,25;"첫 줄\r\n둘째 | 줄"\r\n00456;다른 상품;42,00;\r\n';
+  assert.equal(detectCsvDelimiter(file), 'semicolon');
+  const parsed = delimitedToMarkdown(file, 'semicolon', true);
+  assert.equal(parsed.markdown, '| 코드 | 상품 | 금액 | 비고 |\n| --- | --- | --- | --- |\n| 00123 | 한글; 품목 "A" | 1,25 | 첫 줄 둘째 &#124; 줄 |\n| 00456 | 다른 상품 | 42,00 |  |\n');
+  assert.equal(parsed.normalizedWhitespaceCells, 1);
+  assert.throws(() => delimitedToMarkdown('A;B\n1"2;3', 'semicolon', true), { code: 'quote', record: 2 });
+  assert.throws(() => delimitedToMarkdown('A;B\n1;2;3', 'semicolon', true), { code: 'shape', record: 2 });
+});
+
+test('CSV detection defaults to comma for valid, ambiguous, malformed, oversized and one-record inputs', () => {
+  for (const value of ['A,B\n1,2', 'A,B;C\n1,2;3', 'A;B\n1;2;3', 'Header;Value', '"a;b"\n"c;d"', 'A;B\n1;\u00002', 'A;B\n' + '가'.repeat(TABLE_MAX_BYTES)]) {
+    assert.equal(detectCsvDelimiter(value), 'csv', value.slice(0, 100));
+  }
+  assert.equal(detectCsvDelimiter('A;B\n1;2'), 'semicolon');
+  assert.equal(detectCsvDelimiter('Titel;Preis\nTest;1,20'), 'semicolon');
+  assert.equal(delimitedToMarkdown('A;B', 'semicolon', false).markdown, '| 열 1 | 열 2 |\n| --- | --- |\n| A | B |\n');
 });

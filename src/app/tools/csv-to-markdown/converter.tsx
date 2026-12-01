@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { decodeImportedText } from '@/lib/text-import-encoding';
-import { DelimitedTableError, delimitedToMarkdown, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
@@ -13,7 +13,7 @@ function errorMessage(error: unknown) {
   switch (error.code) {
     case 'empty': return '표를 붙여넣거나 CSV·TSV·TXT 파일을 선택하세요.';
     case 'size': return '표가 너무 큽니다. 256 KB보다 작게 나누어 변환해 주세요.';
-    case 'columns': return '각 행에 열이 2개 이상 50개 이하여야 합니다. 쉼표 또는 탭 구분 설정을 확인하세요.';
+    case 'columns': return '각 행에 열이 2개 이상 50개 이하여야 합니다. 쉼표·세미콜론·탭 중 실제 열 구분 기호를 선택했는지 확인하세요.';
     case 'records': return '표는 데이터 행이 최소 하나 있어야 하며, 제목을 포함해 최대 501행까지 변환할 수 있습니다.';
     case 'shape': return `${error.record}번째 레코드의 열 수가 첫 행(${error.expectedColumns}개)과 다릅니다. 빈 칸까지 같은 열 수를 유지해 주세요.`;
     case 'quote': return `${error.record}번째 레코드의 큰따옴표 짝이나 구분 기호를 확인하세요.`;
@@ -92,8 +92,11 @@ export function TableConverter() {
       return;
     }
     setInput(value);
-    setFormat(fileFormat);
-    setStatus('파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
+    setFormat(detected);
+    setStatus(detected === 'semicolon'
+      ? '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
+      : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
   }
 
   function retryKorean() {
@@ -185,9 +188,9 @@ export function TableConverter() {
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">구분 기호
-              <select value={format} onChange={event => { if (locked.current) return; restart(); setFormat(event.target.value === 'csv' ? 'csv' : 'tsv'); }}
-                className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
-                <option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option>
+              <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' ? value : 'tsv'); }}
+                className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
+                <option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option><option value="semicolon">세미콜론 (;)</option>
               </select>
             </label>
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}

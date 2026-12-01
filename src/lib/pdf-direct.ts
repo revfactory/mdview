@@ -13,14 +13,19 @@ interface ConvertOptions {
   onProgress: (completed: number, total: number) => void;
 }
 
-export function directPdfError(error: unknown): string {
+export type PdfDirectFailure = { kind: 'no-text' | 'other'; message: string };
+
+export function describeDirectPdfFailure(error: unknown): PdfDirectFailure {
   const name = error instanceof Error ? error.name : '';
-  if (error instanceof InputError) return error.message;
-  if (name === 'PasswordException') return '암호로 보호된 PDF는 변환할 수 없습니다.';
-  if (name === 'InvalidPDFException') return '손상되었거나 올바르지 않은 PDF입니다.';
-  return 'PDF를 변환하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.';
+  if (error instanceof NoPdfTextError) return { kind: 'no-text', message: error.message };
+  if (error instanceof InputError) return { kind: 'other', message: error.message };
+  if (name === 'PasswordException') return { kind: 'other', message: '암호로 보호된 PDF는 변환할 수 없습니다.' };
+  if (name === 'InvalidPDFException') return { kind: 'other', message: '손상되었거나 올바르지 않은 PDF입니다.' };
+  return { kind: 'other', message: 'PDF를 변환하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.' };
 }
+
 class InputError extends Error {}
+class NoPdfTextError extends Error {}
 
 export function directPdfOutputName(input: string, range?: PdfDirectRange) {
   const normalized = pdfTitleFromFileName(input).normalize('NFC')
@@ -83,7 +88,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range }
     onProgress(0, total ?? doc.numPages);
     const result = await extractPdfMarkdownResult(doc, { signal, onProgress, range });
     signal.throwIfAborted();
-    if (!result.markdown) throw new InputError('추출할 글자가 없습니다. 스캔 이미지를 글자로 바꾸는 OCR은 지원하지 않습니다.');
+    if (!result.markdown) throw new NoPdfTextError('이 범위에서 추출할 글자가 없습니다. 스캔 이미지나 빈 페이지일 수도 있습니다.');
     if (result.markdown.length > MAX_MARKDOWN_LENGTH) {
       throw new InputError('변환 결과가 너무 큽니다. 더 작은 페이지 범위를 지정해 주세요.');
     }

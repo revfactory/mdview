@@ -3,7 +3,7 @@ export const TABLE_MAX_RECORDS = 501;
 export const TABLE_MAX_COLUMNS = 50;
 const maxMarkdownChars = 2 * 1024 * 1024;
 
-export type TableDelimiter = 'csv' | 'tsv';
+export type TableDelimiter = 'csv' | 'tsv' | 'semicolon';
 type TableErrorCode = 'empty' | 'size' | 'columns' | 'records' | 'shape' | 'quote' | 'control';
 
 export class DelimitedTableError extends Error {
@@ -21,17 +21,14 @@ export interface DelimitedMarkdownResult {
 
 // Single pass; quoted fields can contain delimiters and line breaks. No formula,
 // URL or markup interpretation occurs at the input boundary.
-export function delimitedToMarkdown(
-  raw: string, format: TableDelimiter, firstRowHeader: boolean,
-  { allowSingleColumn = false }: { allowSingleColumn?: boolean } = {},
-): DelimitedMarkdownResult {
+function parseRecords(raw: string, format: TableDelimiter): string[][] {
   if (raw.length > TABLE_MAX_BYTES || new TextEncoder().encode(raw).length > TABLE_MAX_BYTES) {
     throw new DelimitedTableError('size');
   }
   const input = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
   if (!input.trim()) throw new DelimitedTableError('empty');
   if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input)) throw new DelimitedTableError('control');
-  const delimiter = format === 'tsv' ? '\t' : ',';
+  const delimiter = format === 'tsv' ? '\t' : format === 'semicolon' ? ';' : ',';
   const records: string[][] = [];
   let row: string[] = [];
   let value = '';
@@ -72,11 +69,39 @@ export function delimitedToMarkdown(
     }
     if (state === 'closed') throw new DelimitedTableError('quote', records.length + 1);
     if (char === '"' && !value) state = 'quoted';
-    else if (char === '"' && format === 'csv') throw new DelimitedTableError('quote', records.length + 1);
+    else if (char === '"' && format !== 'tsv') throw new DelimitedTableError('quote', records.length + 1);
     else value += char;
   }
   if (state === 'quoted') throw new DelimitedTableError('quote', records.length + 1);
   if (pending) record();
+  return records;
+}
+
+// A local .csv can use the system list separator. Keep the existing comma
+// default if it already makes a valid table or the alternative is ambiguous.
+export function detectCsvDelimiter(raw: string): 'csv' | 'semicolon' {
+  if (!raw.includes(';') || raw.length > TABLE_MAX_BYTES) return 'csv';
+  try {
+    const comma = parseRecords(raw, 'csv');
+    if ((comma[0]?.length ?? 0) >= 2) return 'csv';
+  } catch (error) {
+    if (!(error instanceof DelimitedTableError)) throw error;
+    if (error.code === 'size' || error.code === 'control') return 'csv';
+  }
+  try {
+    const semi = parseRecords(raw, 'semicolon');
+    if (semi.length > 1 && (semi[0]?.length ?? 0) >= 2) return 'semicolon';
+  } catch (error) {
+    if (!(error instanceof DelimitedTableError)) throw error;
+  }
+  return 'csv';
+}
+
+export function delimitedToMarkdown(
+  raw: string, format: TableDelimiter, firstRowHeader: boolean,
+  { allowSingleColumn = false }: { allowSingleColumn?: boolean } = {},
+): DelimitedMarkdownResult {
+  const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
   if (width < (allowSingleColumn ? 1 : 2)) throw new DelimitedTableError('columns', 1);
   if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');

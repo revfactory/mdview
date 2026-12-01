@@ -2,7 +2,7 @@
 
 import { analytics } from '@/lib/analytics';
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
   HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { HWP_SOURCE_BUNDLE_MAX_BYTES, makeHwpSourceBundle } from '@/lib/hwp-batch-source-bundle';
@@ -17,9 +17,17 @@ const messages = {
 };
 type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[] };
 const toMB = (bytes: number) => bytes / (1024 * 1024);
+const isHwp = (file: File) => /\.(?:hwp|hwpx)$/i.test(file.name);
+function isFileDrag(data: DataTransfer) {
+  return Array.from(data.types).includes('Files') || Array.from(data.items).some(item => item.kind === 'file') || data.files.length > 0;
+}
 
 export function HwpBatchConverter() {
   const [files, setFiles] = useState<File[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
+  const dragDepth = useRef(0);
+  const dropZone = useRef<HTMLDivElement | null>(null);
   const [running, setRunning] = useState(false);
   const [done, setDone] = useState(0);
   const [error, setError] = useState('');
@@ -45,8 +53,46 @@ export function HwpBatchConverter() {
   useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
   useEffect(() => () => { if (bundle) URL.revokeObjectURL(bundle); }, [bundle]);
 
+  useEffect(() => {
+    function resetDrag() {
+      dragDepth.current = 0;
+      setDragging(false);
+    }
+    function preventFileNavigation(event: globalThis.DragEvent) {
+      const { dataTransfer, target } = event;
+      if (!dataTransfer || !isFileDrag(dataTransfer)) return;
+      event.preventDefault();
+      if (event.type === 'drop') resetDrag();
+      else if (job.current || !(target instanceof Node) || !dropZone.current?.contains(target)) {
+        dataTransfer.dropEffect = 'none';
+      }
+    }
+    window.addEventListener('dragover', preventFileNavigation);
+    window.addEventListener('drop', preventFileNavigation);
+    window.addEventListener('dragend', resetDrag);
+    return () => {
+      window.removeEventListener('dragover', preventFileNavigation);
+      window.removeEventListener('drop', preventFileNavigation);
+      window.removeEventListener('dragend', resetDrag);
+    };
+  }, []);
+
   function select(list: File[]) {
-    if (job.current) return;
+    if (job.current || !list.length) return;
+    try {
+      validateHwpBatch(list);
+    } catch (err) {
+      if (err instanceof HwpBatchLimitError) {
+        setSelectionError(err.code === 'count' ? `파일은 ${HWP_BATCH_MAX_FILES}개까지 고를 수 있습니다.`
+          : `한 번에 선택한 파일의 합계는 ${toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`);
+      }
+      return;
+    }
+    if (!list.some(isHwp)) {
+      setSelectionError('HWP 또는 HWPX 파일을 하나 이상 선택해 주세요.');
+      return;
+    }
+    setSelectionError('');
     clearRowDownloads();
     setArchive(undefined);
     setBundle(undefined);
@@ -55,16 +101,25 @@ export function HwpBatchConverter() {
     setError('');
     setStatus('');
     setDone(0);
-    try {
-      validateHwpBatch(list);
-      setFiles(list);
-    } catch (err) {
-      setFiles([]);
-      if (err instanceof HwpBatchLimitError) {
-        setError(err.code === 'count' ? `파일은 ${HWP_BATCH_MAX_FILES}개까지 고를 수 있습니다.`
-          : `한 번에 선택한 파일의 합계는 ${toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`);
-      }
+    setFiles(list);
+  }
+
+  function handleDrop(event: DragEvent<HTMLDivElement>) {
+    if (!isFileDrag(event.dataTransfer)) return;
+    event.preventDefault();
+    dragDepth.current = 0;
+    setDragging(false);
+    if (job.current) return;
+    const { files: dropped, items } = event.dataTransfer;
+    if (Array.from(items).some(item => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)) {
+      setSelectionError('폴더 대신 폴더 안의 HWP·HWPX 파일을 선택해 주세요.');
+      return;
     }
+    if (!dropped.length) {
+      setSelectionError('파일을 가져오지 못했습니다. 파일 선택 버튼을 이용해 주세요.');
+      return;
+    }
+    select(Array.from(dropped));
   }
 
   async function convert() {
@@ -72,6 +127,7 @@ export function HwpBatchConverter() {
     const controller = new AbortController();
     job.current = controller;
     setRunning(true);
+    setSelectionError('');
     setResults([]);
     clearRowDownloads();
     setArchive(undefined);
@@ -139,14 +195,35 @@ export function HwpBatchConverter() {
     <section className="guide-note" aria-labelledby="batch-title">
       <h2 id="batch-title">여러 한글 파일 변환하기</h2>
       <p id="batch-limits">최대 {HWP_BATCH_MAX_FILES}개 · 파일당 {toMB(HWP_BATCH_MAX_FILE_BYTES)}MB · 전체 {toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB</p>
-      <label className="mt-4 block text-sm font-bold" htmlFor="hwp-batch-files">HWP·HWPX 파일 선택</label>
-      <input id="hwp-batch-files" type="file" multiple accept=".hwp,.hwpx" aria-describedby="batch-limits"
-        className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
-        disabled={running} onChange={event => {
-          const selected = Array.from(event.currentTarget.files ?? []);
-          event.currentTarget.value = '';
-          if (selected.length) select(selected);
-        }} />
+      <div ref={dropZone} data-dragging={dragging && !running} onDrop={handleDrop}
+        className="guide-batch-drop mt-4 rounded-lg border-2 border-dashed border-[var(--color-border)] p-3"
+        onDragEnter={event => {
+          if (!isFileDrag(event.dataTransfer)) return;
+          event.preventDefault();
+          if (job.current) return;
+          dragDepth.current++;
+          setDragging(true);
+        }}
+        onDragOver={event => {
+          if (!isFileDrag(event.dataTransfer)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = job.current ? 'none' : 'copy';
+        }}
+        onDragLeave={() => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (!dragDepth.current) setDragging(false);
+        }}>
+        <label className="block text-sm font-bold" htmlFor="hwp-batch-files">HWP·HWPX 파일 선택</label>
+        <p id="hwp-batch-drop-help" className="mt-1">파일을 이곳으로 끌어놓거나 선택하세요. 새로 선택하면 기존 파일 목록과 결과를 바꿉니다.</p>
+        <input id="hwp-batch-files" type="file" multiple accept=".hwp,.hwpx" aria-describedby="batch-limits hwp-batch-drop-help"
+          className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
+          disabled={running} onChange={event => {
+            const selected = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = '';
+            if (selected.length) select(selected);
+          }} />
+      </div>
+      {selectionError && <p role="alert" className="mt-3 font-bold">{selectionError}</p>}
       {files.length > 0 && <ul aria-label="선택한 파일" className="my-3 list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
         {files.map((file, index) => <li key={index}>{file.name}</li>)}
       </ul>}

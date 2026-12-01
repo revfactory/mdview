@@ -60,13 +60,20 @@ test('cleans up when pages exceed cap, text is missing or loaded PDF is password
   await assert.rejects(cap.convertDirectPdf(good, opts()), /200페이지/);
   assert.deepEqual(cap.counts(), [1, 0, 1]);
   const scan = setup({ result: { ...output, markdown: '' } });
-  await assert.rejects(scan.convertDirectPdf(good, opts()), /OCR/);
+  await assert.rejects(scan.convertDirectPdf(good, opts()), error => {
+    const failure = scan.describeDirectPdfFailure(error);
+    assert.equal(failure.kind, 'no-text');
+    assert.match(failure.message, /추출할 글자가 없습니다.*빈 페이지/);
+    return true;
+  });
+  assert.equal(scan.describeDirectPdfFailure(new Error('추출할 글자가 없습니다')).kind, 'other');
   assert.deepEqual(scan.counts(), [1, 1, 1]);
   const password = new Error('no');
   password.name = 'PasswordException';
   const protectedPdf = setup({ error: password });
   await assert.rejects(protectedPdf.convertDirectPdf(good, opts()), { name: 'PasswordException' });
-  assert.match(protectedPdf.directPdfError(password), /암호/);
+  assert.equal(protectedPdf.describeDirectPdfFailure(password).kind, 'other');
+  assert.match(protectedPdf.describeDirectPdfFailure(password).message, /암호/);
   assert.deepEqual(protectedPdf.counts(), [1, 0, 1]);
 });
 test('cancellation racing a late loader observes promise rejection and frees the task', async () => {
