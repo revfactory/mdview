@@ -12,6 +12,7 @@ import { nextScanRange, scanMarkdown, scanPageLabel, scanRangeLabel, SCAN_DEADLI
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 
 type Download = { url: string; name: string };
+type PriorDownload = Download & { range: ScanRange };
 type Result = Download & {
   markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode;
   range: ScanRange; totalPages: number; needsReview: boolean;
@@ -30,7 +31,7 @@ export function ScanConverter() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
   const [documentIsCurrent, setDocumentIsCurrent] = useState(false);
-  const [priorDownload, setPriorDownload] = useState<Download>();
+  const [priorDownload, setPriorDownload] = useState<PriorDownload>();
   const priorUrl = useRef<string | null>(null);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
@@ -43,7 +44,7 @@ export function ScanConverter() {
     run.controller.abort();
   }
 
-  function replacePrior(download?: Download) {
+  function replacePrior(download?: PriorDownload) {
     if (priorUrl.current && priorUrl.current !== download?.url) URL.revokeObjectURL(priorUrl.current);
     priorUrl.current = download?.url ?? null;
     setPriorDownload(download);
@@ -111,7 +112,7 @@ export function ScanConverter() {
         page.state === 'low-confidence' || page.state === 'original-fallback');
       const continuing = source.kind === 'own' && source.continuation && result && result.url === lastUrl.current;
       if (continuing) {
-        replacePrior({ url: result.url, name: result.name });
+        replacePrior({ url: result.url, name: result.name, range: result.range });
       } else if (lastUrl.current) {
         URL.revokeObjectURL(lastUrl.current);
       }
@@ -226,8 +227,8 @@ export function ScanConverter() {
           {documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
           {priorDownload && !result.isExample && <div className="guide-note mb-3">
             <p>이전에 인식한 범위는 따로 받을 수 있습니다.</p>
-            <a className="guide-editor-link break-all" href={priorDownload.url} download={priorDownload.name}>
-              이전 범위 마크다운 받기 ({priorDownload.name})
+            <a className="guide-button guide-button-secondary mt-2 max-w-full" href={priorDownload.url} download={priorDownload.name}>
+              이전 {scanRangeLabel(priorDownload.range)} 마크다운 받기
             </a>
           </div>}
           {nextRange && <div className="my-3 grid gap-2">
