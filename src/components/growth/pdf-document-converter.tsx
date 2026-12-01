@@ -5,15 +5,26 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { buildHwpWord } from '@/lib/hwp-word-browser';
+import { buildPdfHwpx } from '@/lib/pdf-hwpx-browser';
+import { WORD_HWPX_MIME } from '@/lib/word-to-hwpx-input';
 import { convertDirectPdf, describeDirectPdfFailure, directPdfOutputName, PDF_DIRECT_MAX_BYTES, type PdfDirectRange } from '@/lib/pdf-direct';
 import { validatePdfFileMeta } from '@/lib/pdf-file';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 
-type Output = { kind: 'docx' | 'partial' | 'markdown'; url: string; name: string; fallback: boolean };
+const targets = {
+  docx: { name: 'Word', prefix: 'pdf-word', mime: DOCX_MIME, build: buildHwpWord,
+    ready: analytics.pdfWordReady, download: analytics.pdfWordDownload },
+  hwpx: { name: '한글', prefix: 'pdf-hwpx', mime: WORD_HWPX_MIME, build: buildPdfHwpx,
+    ready: analytics.pdfHwpxReady, download: analytics.pdfHwpxDownload },
+} as const;
+
+type Output = { kind: 'native' | 'partial' | 'markdown'; url: string; name: string; fallback: boolean };
 type Stage = { phase: 'reading'; done: number; total: number } | { phase: 'writing' };
 
-export function PdfWordConverter() {
+export function PdfDocumentConverter({ format }: { format: keyof typeof targets }) {
+  const target = targets[format];
+  const label = target.name;
   const [file, setFile] = useState<File>();
   const [rangeEnabled, setRangeEnabled] = useState(false);
   const [start, setStart] = useState('');
@@ -105,26 +116,26 @@ export function PdfWordConverter() {
       if (coverage) {
         recovery(true);
         setShowOcr(true);
-        setError(`${coverage} Word 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택하거나 스캔 PDF 글자 인식을 이용하세요.`);
+        setError(`${coverage} ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택하거나 스캔 PDF 글자 인식을 이용하세요.`);
         return;
       }
       setStage({ phase: 'writing' });
-      let result: Awaited<ReturnType<typeof buildHwpWord>>;
+      let result: Awaited<ReturnType<typeof target.build>>;
       try {
-        result = await buildHwpWord(parsed.markdown, controller.signal);
+        result = await target.build(parsed.markdown, controller.signal);
       } catch {
         result = { kind: 'failed' };
       }
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
-        makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', name.replace(/\.md$/, '.docx'), result.hasFallback);
-        setNotice('변환이 완료되었습니다. Word 파일을 받을 수 있습니다.');
-        analytics.pdfWordReady();
+        makeOutput(new Blob([result.bytes], { type: target.mime }), 'native', name.replace(/\.md$/, `.${format}`), result.hasFallback);
+        setNotice(`변환이 완료되었습니다. ${label} 파일을 받을 수 있습니다.`);
+        target.ready();
       } else {
         recovery(false);
         setError(result.kind === 'limit'
-          ? 'Word로 옮길 본문이 너무 크거나 복잡합니다. 페이지 범위를 줄이거나 읽어낸 마크다운을 받으세요.'
-          : 'Word 파일을 만들지 못했습니다. 다시 시도하거나 읽어낸 마크다운을 받으세요.');
+          ? `${label}로 옮길 본문이 너무 크거나 복잡합니다. 페이지 범위를 줄이거나 읽어낸 마크다운을 받으세요.`
+          : `${label} 파일을 만들지 못했습니다. 다시 시도하거나 읽어낸 마크다운을 받으세요.`);
       }
     } catch (problem) {
       if (job.current !== controller) return;
@@ -142,13 +153,13 @@ export function PdfWordConverter() {
   }
 
   return (
-    <form className="guide-section grid gap-4" onSubmit={convert} aria-label="PDF Word 변환">
+    <form className="guide-section grid gap-4" onSubmit={convert} aria-label={`PDF ${label} 변환`}>
       <div>
-        <label htmlFor="pdf-word-file" className="mb-2 block font-semibold">PDF 파일 열기</label>
-        <input id="pdf-word-file" type="file" accept=".pdf,application/pdf" aria-describedby="pdf-word-limits"
+        <label htmlFor={`${target.prefix}-file`} className="mb-2 block font-semibold">PDF 파일 열기</label>
+        <input id={`${target.prefix}-file`} type="file" accept=".pdf,application/pdf" aria-describedby={`${target.prefix}-limits`}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
           onChange={choose} />
-        <p id="pdf-word-limits" className="mt-2 text-sm">PDF 한 개 · 25 MB 이하 · 한 번에 최대 200페이지</p>
+        <p id={`${target.prefix}-limits`} className="mt-2 text-sm">PDF 한 개 · 25 MB 이하 · 한 번에 최대 200페이지</p>
       </div>
       {file && <p className="min-w-0 break-all text-sm">선택한 파일: {file.name}</p>}
       <label className="flex min-h-11 w-fit items-center gap-2">
@@ -157,7 +168,7 @@ export function PdfWordConverter() {
         페이지 범위 지정
       </label>
       {rangeEnabled && (
-        <fieldset aria-describedby="pdf-word-range-help" className="grid gap-2">
+        <fieldset aria-describedby={`${target.prefix}-range-help`} className="grid gap-2">
           <legend className="mb-2 text-sm font-semibold">원본 페이지 (표지부터 1)</legend>
           <div className="flex flex-wrap gap-3">
             <label className="grid gap-1 text-sm">시작 페이지
@@ -169,25 +180,25 @@ export function PdfWordConverter() {
                 inputMode="numeric" value={end} onChange={event => { invalidate(); setEnd(event.currentTarget.value); }} />
             </label>
           </div>
-          <p id="pdf-word-range-help" className="text-sm">끝을 비우면 시작 페이지 한 장만 변환합니다.</p>
+          <p id={`${target.prefix}-range-help`} className="text-sm">끝을 비우면 시작 페이지 한 장만 변환합니다.</p>
         </fieldset>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>Word로 변환</button>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>{label}로 변환</button>
         {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>취소</button>}
         {output && (
           <a className="guide-button guide-button-secondary" href={output.url} download={output.name} onClick={() => {
-            if (output.kind !== 'docx' || downloadCounted.current) return;
+            if (output.kind !== 'native' || downloadCounted.current) return;
             downloadCounted.current = true;
-            analytics.pdfWordDownload();
+            target.download();
           }}>
-            {output.kind === 'docx' ? 'Word 파일 받기 (.docx)' : output.kind === 'partial' ? '일부 내용만 받기 (.md)' : '읽어낸 마크다운 받기 (.md)'}
+            {output.kind === 'native' ? `${label} 파일 받기 (.${format})` : output.kind === 'partial' ? '일부 내용만 받기 (.md)' : '읽어낸 마크다운 받기 (.md)'}
           </a>
         )}
       </div>
       <p role="status" className="text-sm">
         {stage?.phase === 'reading' ? stage.total ? `PDF 읽는 중… ${stage.done}/${stage.total}페이지` : 'PDF를 여는 중…'
-          : stage?.phase === 'writing' ? 'Word 파일을 만드는 중…' : notice}
+          : stage?.phase === 'writing' ? `${label} 파일을 만드는 중…` : notice}
       </p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
       {showOcr && <p><Link href="/tools/scanned-pdf-to-markdown" prefetch={false} className="guide-editor-link">스캔 PDF 글자 인식 (OCR) ↗</Link></p>}

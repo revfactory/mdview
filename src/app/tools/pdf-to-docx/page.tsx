@@ -1,7 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GUIDE_SITE_URL } from '@/lib/guides';
-import { PdfWordConverter } from './converter';
+import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
 
 const title = 'PDF를 Word로 변환 (.pdf → .docx) | MDView';
@@ -29,8 +29,9 @@ export default function PdfWordPage() {
           <h1>PDF를 편집 가능한 Word로 변환</h1>
           <p className="guide-lead">글자를 선택할 수 있는 PDF에서 본문과 지원되는 표를 옮겨 .docx로 받습니다. 파일과 변환 결과는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
         </header>
-        <PdfWordConverter />
+        <PdfDocumentConverter format="docx" />
         <section className="guide-section mt-9">
+          <p>한컴오피스에서 편집하려면 <Link href="/tools/pdf-to-hwpx" prefetch={false} className="guide-editor-link">PDF → 한글 HWPX</Link>를 이용하세요.</p>
           <h2>어디까지 옮길 수 있나요?</h2>
           <p>제목과 목록은 추정해서 옮기며, 표 구조가 표시된 단순한 PDF 표는 편집 가능한 Word 표로 바꿉니다. 원본과 같은 글꼴, 그림, 단 나누기 및 페이지 배치를 유지하지 않습니다. 결과를 원본과 비교해 주세요.</p>
           <h2>문서에 빈 페이지나 스캔 이미지가 있다면?</h2>

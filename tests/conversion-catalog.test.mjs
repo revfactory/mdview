@@ -20,7 +20,7 @@ test('each supported conversion has a unique format pair and a real product rout
 test('source filtering does not offer unsupported formats or send scans to a text-only PDF tool', () => {
   assert.deepEqual(toolsForSource('docx').map(x => x.route), ['/tools/docx-to-hwpx','/tools/docx-batch-to-hwpx','/tools/docx-to-markdown']);
   assert.deepEqual(toolsForSource('scan').map(x => x.route), ['/tools/scanned-pdf-to-markdown']);
-  assert.deepEqual(toolsForSource('pdf').map(x => x.route), ['/tools/pdf-to-docx','/tools/pdf-to-markdown']);
+  assert.deepEqual(toolsForSource('pdf').map(x => x.route), ['/tools/pdf-to-hwpx','/tools/pdf-to-docx','/tools/pdf-to-markdown']);
   assert.deepEqual(toolsForSource('unknown'), []);
 });
 
