@@ -12,6 +12,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/docx-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + '/tools/pptx-to-markdown', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/xlsx-to-markdown', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/markdown-table-to-xlsx', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/csv-to-markdown', changeFrequency: 'monthly', priority: 0.8 },

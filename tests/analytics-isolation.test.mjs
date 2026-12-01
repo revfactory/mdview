@@ -222,3 +222,13 @@ test('home OCR navigation logs only fixed choices, never a URL or completion', (
     ['event', 'home_ocr_tool_open', { format: 'scanned_pdf' }],
   ]);
 });
+
+test('PowerPoint readiness and explicit editor save include no filename or slide text', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.pptxMarkdownReady('private deck.pptx', 'private slide');
+  analytics.pptxResultSaved('private ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'pptx_markdown_ready', {}], ['event', 'pptx_markdown_saved_to_editor', {}],
+  ]);
+});
