@@ -29,6 +29,7 @@ function invokeAll(analytics) {
   for (const [name, track] of Object.entries(analytics)) {
     if (name === 'startAction') track('new', 'home');
     else if (name === 'homeOcrToolOpen') track('image');
+    else if (name === 'officeMarkdownCopied') track('docx');
     else if (name === 'hwpWordReady' || name === 'hwpWordDownload') track('hwpx');
     else track('test');
   }
@@ -245,4 +246,14 @@ test('HWP Word telemetry counts only fixed output types, never file data', () =>
     ['event', 'hwp_docx_ready', { format: 'hwp' }],
     ['event', 'hwp_docx_download_click', { format: 'hwpx' }],
   ]);
+});
+
+test('Office clipboard completion accepts only fixed formats and never sends content', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  for (const format of ['docx', 'pptx', 'xlsx', 'private filename.docx', undefined]) {
+    analytics.officeMarkdownCopied(format, 'private content');
+  }
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), ['docx', 'pptx', 'xlsx'].map(format =>
+    ['event', 'office_markdown_copy_complete', { format }]));
 });

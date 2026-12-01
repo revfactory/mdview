@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
 import Link from 'next/link';
@@ -172,11 +173,13 @@ export function XlsxTableConverter() {
           {output.normalizedWhitespaceCells > 0 && '셀 안의 줄바꿈과 탭은 공백으로 바꿨습니다.'}
         </p>}
         <p className="text-sm">엑셀의 표시 형식은 적용하지 않습니다. 날짜·백분율·앞자리 0이 있는 코드가 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>
+        {!stale && <CopyMarkdownResult key={output.url} markdown={output.markdown} disabled={opening}
+          onCopied={() => analytics.officeMarkdownCopied('xlsx')} />}
         <div>
           <label htmlFor="xlsx-result" className="block font-semibold">마크다운 미리보기</label>
           <textarea id="xlsx-result" rows={8} readOnly value={output.markdown.slice(0, 12000)}
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
-          {output.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드에는 전체 표가 들어 있습니다.</p>}
+          {output.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자이며, .md 파일에는 전체 결과가 들어 있습니다.</p>}
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={output.url} download={output.workbook ? "workbook.md" : "table.md"} className="guide-button guide-button-primary">.md 다운로드</a>
