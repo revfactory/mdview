@@ -79,6 +79,8 @@ export const analytics = {
     gtag('event', 'markdown_docx_ready', {}),
   toolCatalogOpen: () => gtag('event', 'tool_catalog_open', {}),
   toolCatalogChoose: (route: CatalogToolRoute) => gtag('event', 'tool_catalog_choose', { destination: route }),
+  wordHwpxBatchReady: () => gtag('event', 'word_hwpx_batch_zip_ready', {}),
+  wordHwpxBatchDownload: () => gtag('event', 'word_hwpx_batch_zip_download_click', {}),
   hwpWordBatchReady: () => gtag('event', 'hwp_word_batch_zip_ready', {}),
   hwpWordBatchDownload: () => gtag('event', 'hwp_word_batch_zip_download_click', {}),
   docxHwpxReady: () => gtag('event', 'docx_hwpx_ready', {}),
