@@ -76,6 +76,8 @@ export const analytics = {
     gtag('event', 'hwpx_batch_zip_ready', {}),
   docxReady: () =>
     gtag('event', 'markdown_docx_ready', {}),
+  docxHwpxReady: () => gtag('event', 'docx_hwpx_ready', {}),
+  docxHwpxDownload: () => gtag('event', 'docx_hwpx_download_click', {}),
   hwpWordReady: (format: 'hwp' | 'hwpx') => {
     if (format === 'hwp' || format === 'hwpx') gtag('event', 'hwp_docx_ready', { format });
   },

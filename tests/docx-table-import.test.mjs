@@ -26,7 +26,7 @@ const source = readFileSync(new URL('../src/lib/docx-to-markdown.ts', import.met
 );
 const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const { docxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
-async function convert(t, before, after) {
+async function convert(t, before, after, options) {
   const root = el('document', [el('body', [...(before ? [p(before)] : []), el('tbl', t), ...(after ? [p(after)] : [])])]);
   const previous = globalThis.DOMParser;
   globalThis.DOMParser = class {
@@ -34,7 +34,7 @@ async function convert(t, before, after) {
       return { documentElement: ({types, rels, body: root})[which], doctype: null, getElementsByTagNameNS: () => [] };
     }
   };
-  try { return await docxToMarkdown(new ArrayBuffer(0)); }
+  try { return await docxToMarkdown(new ArrayBuffer(0), undefined, options); }
   finally { globalThis.DOMParser = previous; }
 }
 const onlyTable = (md) => new Marked({gfm: true}).lexer(md).find(x => x.type === 'table');
@@ -70,4 +70,31 @@ test('merged, multi-header and single-row tables keep existing plain-text fallba
     assert.deepEqual(result, {markdown: expected, omitted: ['table'], addedTableHeaders: false});
     assert.equal(onlyTable(result.markdown), undefined);
   }
+});
+
+
+test('a document-specific table formatter receives only actual rows and can preserve a one-cell table', async () => {
+  const recorded = [];
+  const options = { renderRectangularTable(rows, header) {
+    recorded.push({ rows, header });
+    return '<table>actual rows</table>';
+  } };
+  const result = await convert([row([c('0007'), c('김|유리')]), row([c(''), c('A&B')])], '앞', '뒤', options);
+  assert.deepEqual(recorded[0], { rows: [['0007', '김\\|유리'], ['', 'A&amp;B']], header: false });
+  assert.equal(result.addedTableHeaders, false);
+  assert.deepEqual(result.omitted, []);
+  assert.match(result.markdown, /^앞\n\n<table>actual rows<\/table>\n\n뒤/);
+  const single = await convert([row([c('한 셀')])], '', '', options);
+  assert.deepEqual(recorded[1], { rows: [['한 셀']], header: false });
+  assert.deepEqual(single.omitted, []);
+});
+
+test('strict document conversion flags unknown content but not proofing and bookmark markers as objects', async () => {
+  const visible = text => el('r', [el('t', [], text)]);
+  const notes = el('p', [el('bookmarkStart'), visible('보존'), el('proofErr')]);
+  const formula = el('p', [visible('식 있음'), el('oMath', [], '', {}, 'urn:synthetic-math')]);
+  const rows = item => [row([el('tc', [item])]), row([c('둘째')])];
+  assert.doesNotMatch((await convert(rows(notes), '', '', { strictContent: true })).omitted.join(','), /objects/);
+  assert.match((await convert(rows(formula), '', '', { strictContent: true })).omitted.join(','), /objects/);
+  assert.doesNotMatch((await convert(rows(formula), '', '')).omitted.join(','), /objects/);
 });

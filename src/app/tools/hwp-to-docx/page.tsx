@@ -35,6 +35,7 @@ export default function HwpWordPage() {
           <h2>어디까지 변환되나요?</h2>
           <p>한글 5.0 계열 .hwp와 .hwpx의 본문과 표를 옮깁니다. 가로·세로 병합이 있는 표도 변환할 수 있습니다. 그림, 도형, 글꼴, 머리말과 원본 페이지 배치는 유지되지 않을 수 있습니다.
             중첩된 표나 변환하기 어려운 표는 Word로 바꾸지 않고 읽어낸 마크다운을 제공합니다. 원본과 결과를 꼭 비교해 주세요.</p>
+          <p>Word 파일을 한글로 바꾸려면 <Link href="/tools/docx-to-hwpx" className="guide-editor-link">Word → 한글 HWPX 변환</Link>을 이용하세요.</p>
           <p>여러 파일을 한꺼번에 읽으려면 <Link href="/tools/hwp-batch" className="guide-editor-link">한글 일괄 마크다운 변환</Link>을 이용하세요.
             이미 마크다운이 있다면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word</Link>로 바꿀 수 있습니다.</p>
         </section>

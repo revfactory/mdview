@@ -16,6 +16,11 @@ const maxOutput = 1024 * 1024;
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
 export type DocxMarkdownResult = { markdown: string; omitted: Omitted[]; addedTableHeaders: boolean };
 
+type DocxExtractionOptions = {
+  strictContent?: boolean;
+  renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
+};
+
 function badDocument(): never {
   throw new Error('Invalid or unsupported Word document');
 }
@@ -54,15 +59,15 @@ function literalLine(line: string) {
   return line;
 }
 
-export async function convertDocxFile(file: File, signal?: AbortSignal): Promise<DocxMarkdownResult> {
+export async function convertDocxFile(file: File, signal?: AbortSignal, options?: DocxExtractionOptions): Promise<DocxMarkdownResult> {
   if (!/\.docx$/i.test(file.name)) throw new Error('DOCX_TYPE');
   if (file.size > DOCX_MAX_BYTES) throw new Error('DOCX_SIZE');
   const buffer = await file.arrayBuffer();
   signal?.throwIfAborted();
-  return docxToMarkdown(buffer, signal);
+  return docxToMarkdown(buffer, signal, options);
 }
 
-export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal): Promise<DocxMarkdownResult> {
+export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, options: DocxExtractionOptions = {}): Promise<DocxMarkdownResult> {
   const { contentTypesXml, relationshipsXml, documentXml } = await readDocxParts(buffer, signal);
   signal?.throwIfAborted();
   const types = parse(contentTypesXml);
@@ -96,9 +101,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
 
   const objects = new Set(['drawing', 'pict', 'object', 'altChunk', 'footnoteReference', 'endnoteReference', 'commentReference', 'txbxContent']);
   const revisions = new Set(['ins', 'del', 'moveFrom', 'moveTo', 'delText', 'pPrChange', 'rPrChange']);
+  const nonContent = new Set(['bookmarkStart', 'bookmarkEnd', 'proofErr', 'lastRenderedPageBreak']);
   function mark(e: Element) {
     if (revisions.has(e.localName)) omit.add('revision');
-    else if (objects.has(e.localName)) omit.add('objects');
+    else if (objects.has(e.localName) || (options.strictContent && !nonContent.has(e.localName))) omit.add('objects');
     else omit.add('format');
   }
   function run(r: Element, inlineBreak: string) {
@@ -112,7 +118,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
     for (const token of r.children) {
       if (tag(token, 'rPr')) continue;
       if (tag(token, 'fldChar')) {
-        omit.add('format');
+        omit.add(options.strictContent ? 'objects' : 'format');
         const type = token.getAttributeNS(ns, 'fldCharType');
         if (type === 'begin') field++;
         if (type === 'end') field = Math.max(0, field - 1);
@@ -155,7 +161,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
     const rows = all(t, 'tr');
     const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
     // Multiple Word header rows cannot be represented by a single GFM header.
-    let rectangular = rows.length > 1 && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    let rectangular = (options.renderRectangularTable ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
     let width = 0;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
@@ -176,10 +182,13 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal):
       }));
     }
     if ([...t.children].some(e => !tag(e, 'tblPr') && !tag(e, 'tblGrid') && !tag(e, 'tr'))) rectangular = false;
-    if (!rectangular || (hasHeader ? !values[0]?.some(Boolean) : !values.some(row => row.some(Boolean)))) {
+    const hasContent = options.renderRectangularTable || !hasHeader
+      ? values.some(row => row.some(Boolean)) : values[0]?.some(Boolean);
+    if (!rectangular || !hasContent) {
       omit.add('table');
       return values.flat().filter(Boolean).join('\n\n');
     }
+    if (options.renderRectangularTable) return options.renderRectangularTable(values, hasHeader);
     const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
     const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `열 ${i + 1}`);
     if (!hasHeader) addedTableHeaders = true;

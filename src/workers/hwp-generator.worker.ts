@@ -511,7 +511,7 @@ function stripTableCellHtml(html: string): string {
     if (html.startsWith('<!--', i)) {
       const end = html.indexOf('-->', i + 4);
       if (end === -1) break;
-      parts.push(decodeTableText(html.slice(start, i)));
+      parts.push(decodeHtmlText(html.slice(start, i)));
       i = end + 2;
       start = i + 1;
       continue;
@@ -531,18 +531,18 @@ function stripTableCellHtml(html: string): string {
       }
     }
     if (html[j] === '>') {
-      parts.push(decodeTableText(html.slice(start, i)));
+      parts.push(decodeHtmlText(html.slice(start, i)));
       start = j + 1;
       i = j;
     } else {
       i = j - 1;
     }
   }
-  parts.push(decodeTableText(html.slice(start)));
+  parts.push(decodeHtmlText(html.slice(start)));
   return parts.join('');
 }
 
-function decodeTableText(text: string): string {
+function decodeHtmlText(text: string): string {
   const named: Readonly<Record<string, string>> = {
     amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ',
   };
@@ -554,14 +554,9 @@ function decodeTableText(text: string): string {
 }
 
 function stripHtml(html: string): string {
-  return html
-    .replace(/<[^>]+>/g, '')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&nbsp;/g, ' ');
+  // Extract text with the same quote-aware scanner used for cell content.
+  // All fragments remain plain text and are escaped by the XML writer.
+  return stripTableCellHtml(html);
 }
 
 function escapeXml(str: string): string {
