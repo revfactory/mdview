@@ -22,6 +22,7 @@ test('source filtering does not offer unsupported formats or send scans to a tex
   assert.deepEqual(toolsForSource('scan').map(x => x.route), ['/tools/scanned-pdf-to-markdown']);
   assert.deepEqual(toolsForSource('pdf').map(x => x.route), ['/tools/pdf-to-hwpx','/tools/pdf-to-docx','/tools/pdf-to-markdown']);
   assert.deepEqual(toolsForSource('unknown'), []);
+  assert.match(toolsForSource('scan')[0].target, /\.hwpx.*\.docx.*\.md/);
 });
 
 test('HWP Word ZIP is discoverable without replacing single Word or Markdown conversion', () => {

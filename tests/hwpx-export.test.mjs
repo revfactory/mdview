@@ -24,6 +24,28 @@ async function exportZip(markdown, overrides = {}) {
   return zip;
 }
 
+test('HWPX preserves OCR punctuation, page markers and literal markup without active links or pictures', async () => {
+  function moduleUrl(path, replace = source => source) {
+    const source = replace(readFileSync(new URL(path, import.meta.url), 'utf8'));
+    const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+    return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
+  }
+  const input = moduleUrl('../src/lib/docx-input.ts');
+  const { scanDocumentSource } = await import(moduleUrl('../src/lib/pdf-scan-document.ts', source =>
+    source.replace("'./docx-input'", JSON.stringify(input))));
+  const page = '00123 &amp; <img src="https://example.invalid/test">\nuser@example.invalid\nhttps://example.invalid/a\n#__& <입력>';
+  const source = scanDocumentSource([{number: 1, state: 'recognized', text: page}, {number: 2, state: 'original', text: '원래 글자'}]);
+  assert.equal(source.kind, 'ready');
+  const zip = await exportZip(source.markdown);
+  const xml = await zip.file('Contents/section0.xml').async('text');
+  assert.doesNotMatch(xml, /<hp:(?:pic|tbl|fieldBegin)\b|binaryItemIDRef|<img/);
+  assert.ok(!Object.keys(zip.files).some(name => name.startsWith('BinData/')));
+  assert.deepEqual([...xml.matchAll(/<hp:t>([^<]*)<\/hp:t>/g)].map(([, text]) => text).filter(Boolean), [
+    '원본 1페이지 (OCR)', '00123 &amp;amp; &lt;img src=&quot;https://example.invalid/test&quot;&gt;',
+    'user@example.invalid', 'https://example.invalid/a', '#__&amp; &lt;입력&gt;', '원본 2페이지 (PDF 텍스트)', '원래 글자',
+  ]);
+});
+
 async function exportSection(markdown) {
   const section = (await exportZip(markdown)).file('Contents/section0.xml'); assert.ok(section);
   return section.async('text');
