@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
 
@@ -107,11 +108,13 @@ export function PptxImportConverter() {
           {result.tables > 0 && ` 표 ${result.tables}개를 포함했습니다.`}
           {result.skippedTables > 0 && ` 병합, 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`}
         </p>
+        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} disabled={opening}
+          onCopied={() => analytics.officeMarkdownCopied('pptx')} />}
         <div>
           <label htmlFor="pptx-import-preview" className="block font-semibold">마크다운 미리보기</label>
           <textarea id="pptx-import-preview" className="mt-2 w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm"
             readOnly value={result.markdown.slice(0, 12000)} rows={8} />
-          {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드에는 변환된 전체 텍스트가 들어 있습니다.</p>}
+          {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자이며, .md 파일에는 전체 결과가 들어 있습니다.</p>}
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">.md 다운로드</a>

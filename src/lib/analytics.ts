@@ -87,6 +87,11 @@ export const analytics = {
   hwpWordDownload: (format: 'hwp' | 'hwpx') => {
     if (format === 'hwp' || format === 'hwpx') gtag('event', 'hwp_docx_download_click', { format });
   },
+  officeMarkdownCopied: (format: 'docx' | 'pptx' | 'xlsx') => {
+    if (format === 'docx' || format === 'pptx' || format === 'xlsx') {
+      gtag('event', 'office_markdown_copy_complete', { format });
+    }
+  },
   pptxMarkdownReady: () =>
     gtag('event', 'pptx_markdown_ready', {}),
 
