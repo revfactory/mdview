@@ -7,12 +7,16 @@ import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
 import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
-import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation, type ScanMode } from '@/lib/pdf-scan-output';
+import { nextScanRange, scanMarkdown, scanPageLabel, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation, type ScanMode } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 
-type Result = { markdown: string; pages: ScanPage[]; url: string; name: string; isExample: boolean; mode: ScanMode };
-type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode };
+type Download = { url: string; name: string };
+type Result = Download & {
+  markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode;
+  range: ScanRange; totalPages: number; needsReview: boolean;
+};
+type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode; continuation?: true };
 type Run = { controller: AbortController; timer: number };
 
 export function ScanConverter() {
@@ -26,6 +30,8 @@ export function ScanConverter() {
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
   const [documentIsCurrent, setDocumentIsCurrent] = useState(false);
+  const [priorDownload, setPriorDownload] = useState<Download>();
+  const priorUrl = useRef<string | null>(null);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
 
@@ -37,9 +43,16 @@ export function ScanConverter() {
     run.controller.abort();
   }
 
+  function replacePrior(download?: Download) {
+    if (priorUrl.current && priorUrl.current !== download?.url) URL.revokeObjectURL(priorUrl.current);
+    priorUrl.current = download?.url ?? null;
+    setPriorDownload(download);
+  }
+
   useEffect(() => () => {
     stop();
     if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+    if (priorUrl.current) URL.revokeObjectURL(priorUrl.current);
   }, []);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -56,7 +69,8 @@ export function ScanConverter() {
       setError('25 MB 이하의 PDF만 열 수 있습니다.');
       return;
     }
-    await runScan({ kind: 'own', file, range, rotation, mode });
+    const continuation = nextRange?.start === range.start && nextRange.end === range.end ? true : undefined;
+    await runScan({ kind: 'own', file, range, rotation, mode, continuation });
   }
 
   async function runScan(source: Source) {
@@ -78,7 +92,7 @@ export function ScanConverter() {
     setStage(isExample ? '스캔 예제를 불러오는 중…' : 'PDF를 여는 중…');
     try {
       const file = source.kind === 'example' ? await loadScanExample(controller.signal) : source.file;
-      const pages = await scanPdf(file, {
+      const { pages, totalPages } = await scanPdf(file, {
         signal: controller.signal, range, rotation: scanRotation, mode: scanMode,
         progress: (n, step) => {
           if (active.current === run) setStage(`원본 ${n}페이지 ${step === 'ocr' ? '글자 인식 중…' : '읽는 중…'}`);
@@ -93,13 +107,21 @@ export function ScanConverter() {
       }
       const markdown = scanMarkdown(pages);
       const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
-      if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
-      lastUrl.current = url;
-      const name = directPdfOutputName(file.name, range).replace(/\.md$/, scanMode === 'all-image' ? '-scan-full.md' : '-scan.md');
-      setResult({ markdown, pages, url, name, isExample, mode: scanMode });
-      setDocumentIsCurrent(!isExample);
       const needsReview = pages.some(page => page.state === 'failed' || page.state === 'empty' ||
         page.state === 'low-confidence' || page.state === 'original-fallback');
+      const continuing = source.kind === 'own' && source.continuation && result && result.url === lastUrl.current;
+      if (continuing) {
+        replacePrior({ url: result.url, name: result.name });
+      } else if (lastUrl.current) {
+        URL.revokeObjectURL(lastUrl.current);
+      }
+      const retryingSame = documentIsCurrent && result?.needsReview &&
+        result.range.start === range.start && result.range.end === range.end;
+      if (!continuing && (isExample || (!needsReview && !retryingSame))) replacePrior();
+      lastUrl.current = url;
+      const name = directPdfOutputName(file.name, range).replace(/\.md$/, scanMode === 'all-image' ? '-scan-full.md' : '-scan.md');
+      setResult({ markdown, pages, url, name, isExample, mode: scanMode, range, totalPages, needsReview });
+      setDocumentIsCurrent(!isExample);
       setNotice(needsReview
         ? '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
         : isExample ? '예제 변환을 완료했습니다.' : '마크다운을 준비했습니다.');
@@ -116,6 +138,17 @@ export function ScanConverter() {
         setStage('');
       }
     }
+  }
+
+  const nextRange = file && result && documentIsCurrent && !result.isExample && !result.needsReview
+    ? nextScanRange(result.range, result.totalPages) : null;
+
+  function continueScan() {
+    if (!file || !nextRange || active.current) return;
+    setStart(String(nextRange.start));
+    setEnd(String(nextRange.end));
+    analytics.scannedPdfNextRange();
+    void runScan({ kind: 'own', file, range: nextRange, rotation, mode, continuation: true });
   }
 
   const cancel = () => {
@@ -140,6 +173,7 @@ export function ScanConverter() {
               <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
                 setFile(event.currentTarget.files?.[0]);
                 setDocumentIsCurrent(false);
+                replacePrior();
                 setError('');
                 setNotice('');
               }} />
@@ -180,6 +214,7 @@ export function ScanConverter() {
         <section className="guide-section" aria-labelledby="scan-result-heading">
           <h2 id="scan-result-heading">{result.isExample ? '예제 변환 결과' : '마지막 변환 결과'}</h2>
           <p className="break-all">{result.name}</p>
+          {!result.isExample && <p className="text-sm">원본 {result.totalPages}페이지 중 {scanRangeLabel(result.range)}</p>}
           {result.mode === 'all-image' && <p className="text-sm">이 결과는 페이지 전체 OCR로 처리했습니다.</p>}
           {result.pages.some(page => page.state === 'original-fallback') && <p className="guide-note">
             OCR을 완료하지 못한 페이지는 원본에서 읽을 수 있던 글자만 담았습니다. 이미지 속 글자는 포함되지 않았습니다.
@@ -189,6 +224,17 @@ export function ScanConverter() {
           </ul>
           <a href={result.url} download={result.name} className="guide-button guide-button-primary mb-4">마크다운 받기 (.md)</a>
           {documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
+          {priorDownload && !result.isExample && <div className="guide-note mb-3">
+            <p>이전에 인식한 범위는 따로 받을 수 있습니다.</p>
+            <a className="guide-editor-link break-all" href={priorDownload.url} download={priorDownload.name}>
+              이전 범위 마크다운 받기 ({priorDownload.name})
+            </a>
+          </div>}
+          {nextRange && <div className="my-3 grid gap-2">
+            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+              onClick={continueScan}>다음 {scanRangeLabel(nextRange)} 인식</button>
+            <p className="text-sm">여러 범위를 인식할 때는 각 범위의 파일을 따로 받으세요.</p>
+          </div>}
           <label className="grid gap-1">마크다운 원문
             <textarea className={field + ' min-h-48 font-mono'} value={result.markdown} readOnly />
           </label>

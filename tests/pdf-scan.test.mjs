@@ -16,6 +16,18 @@ test('OCR only accepts at most five consecutive original pages and caps source c
   for (const [start, end] of [[0,1], [1,6], [1999,2001], [3,2], [1.1,5], [Infinity,Infinity]]) assert(!api.validScanRange({start,end}));
 });
 
+test('next OCR range is consecutive, clipped to the real PDF count, and never extends a finished or invalid range', () => {
+  const pair = range => range && [range.start, range.end];
+  assert.deepEqual(pair(api.nextScanRange({start:1,end:5},7)), [6,7]);
+  assert.deepEqual(pair(api.nextScanRange({start:12,end:12},40)), [13,17]);
+  assert.deepEqual(pair(api.nextScanRange({start:1994,end:1998},2000)), [1999,2000]);
+  for (const [start,end,total] of [[1,1,1],[6,7,7],[1,6,8],[1,5,4],[1,5,2001],[1,1,2.1]]) {
+    assert.equal(api.nextScanRange({start,end},total),null);
+  }
+  assert.equal(api.scanRangeLabel({start:6,end:7}),'6~7페이지');
+  assert.equal(api.scanRangeLabel({start:1,end:1}),'1페이지');
+});
+
 test('OCR raster has a strict edge and pixel cap, including pathological page dimensions', () => {
   for (const [w,h] of [[620,350],[5000,2000],[180,3000],[2000,2000]]) {
     const scale = api.scanRasterScale(w,h);

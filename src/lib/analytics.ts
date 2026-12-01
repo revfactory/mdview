@@ -133,6 +133,7 @@ export const analytics = {
       ? { input_source: source } : {}),
   scannedPdfWordReady: () => gtag('event', 'scanned_pdf_docx_ready', {}),
   scannedPdfWordDownload: () => gtag('event', 'scanned_pdf_docx_download_click', {}),
+  scannedPdfNextRange: () => gtag('event', 'scanned_pdf_next_range_click', {}),
   scannedPdfHwpxReady: () => gtag('event', 'scanned_pdf_hwpx_ready', {}),
   scannedPdfHwpxDownload: () => gtag('event', 'scanned_pdf_hwpx_download_click', {}),
   pdfScanReady: () =>
