@@ -1,0 +1,217 @@
+import { DOCX_MAX_BYTES, openBoundedOfficeArchive } from './docx-package';
+
+export const PPTX_MAX_BYTES = DOCX_MAX_BYTES;
+export const PPTX_MAX_SLIDES = 100;
+const maxSlideXml = 256 * 1024;
+const maxMarkdown = 1024 * 1024;
+const maxTableRows = 100;
+const maxTableColumns = 20;
+const maxTableCells = 1000;
+const contents = '[Content_Types].xml';
+const rootRels = '_rels/.rels';
+const presentation = 'ppt/presentation.xml';
+const presentationRels = 'ppt/_rels/presentation.xml.rels';
+const slidePath = /^ppt\/slides\/slide[1-9]\d{0,5}\.xml$/;
+const mime = 'application/vnd.openxmlformats-officedocument.presentationml.';
+const packageRels = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const typesNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
+const conventions = [
+  { p: 'http://schemas.openxmlformats.org/presentationml/2006/main', a: 'http://schemas.openxmlformats.org/drawingml/2006/main', r: 'http://schemas.openxmlformats.org/officeDocument/2006/relationships' },
+  { p: 'http://purl.oclc.org/ooxml/presentationml/main', a: 'http://purl.oclc.org/ooxml/drawingml/main', r: 'http://purl.oclc.org/ooxml/officeDocument/relationships' },
+];
+
+function fail(code = 'PPTX_INVALID'): never { throw new Error(code); }
+
+function parse(xml: string) {
+  let marks = 0;
+  for (let i = xml.indexOf('<'); i !== -1; i = xml.indexOf('<', i + 1)) if (++marks > 20_000) fail('PPTX_LIMIT');
+  const parsed = new DOMParser().parseFromString(xml, 'application/xml');
+  if (parsed.doctype || parsed.getElementsByTagNameNS('*', 'parsererror').length) fail();
+  return parsed.documentElement;
+}
+const is = (e: Element, ns: string, name: string) => e.localName === name && e.namespaceURI === ns;
+const children = (e: Element, ns: string, name: string) => [...e.children].filter(el => is(el, ns, name));
+function one(e: Element, ns: string, name: string, required = true) {
+  const set = children(e, ns, name);
+  if (set.length > 1 || required && set.length === 0) fail();
+  return set[0];
+}
+const attr = (e: Element, name: string) => e.getAttribute(name) ?? '';
+const internal = (e: Element) => ['', 'Internal'].includes(attr(e, 'TargetMode'));
+
+function explicitBoolean(e: Element, key: string, defaultValue: boolean) {
+  if (!e.hasAttribute(key)) return defaultValue;
+  const value = attr(e, key).trim();
+  if (value === '1' || value === 'true') return true;
+  if (value === '0' || value === 'false') return false;
+  return fail();
+}
+
+function literal(line: string) {
+  return line.trim()
+    .replace(/[&<>\x60*_\[\]~\\!|#=:$@]/g, c => '&#' + c.charCodeAt(0) + ';')
+    .replace(/www\./gi, s => s.slice(0, -1) + '&#46;')
+    .replace(/^([-+])(?=[-+\s]|$)/, c => '&#' + c.charCodeAt(0) + ';')
+    .replace(/^(\d{1,9})([.)])(?=\s|$)/, (_, n: string, c: string) => n + '&#' + c.charCodeAt(0) + ';');
+}
+
+type Convention = (typeof conventions)[number];
+
+function paragraphs(body: Element, ns: Convention) {
+  return children(body, ns.a, 'p').map(paragraph => {
+    let out = '';
+    for (const node of paragraph.children) {
+      if (is(node, ns.a, 'br')) { out += '\n'; continue; }
+      if (!is(node, ns.a, 'r') && !is(node, ns.a, 'fld')) continue;
+      const entry = one(node, ns.a, 't', false);
+      if (entry?.children.length) fail();
+      out += entry?.textContent ?? '';
+    }
+    return out.replace(/[\u2028\u2029]/g, '\n').split(/\r\n?|\n/).map(literal).filter(Boolean).join('\n');
+  }).filter(Boolean);
+}
+
+/** Accept direct DrawingML grids only. Never infer a shifted cell layout from a merged grid. */
+function readTable(table: Element, ns: Convention, signal?: AbortSignal): string | undefined {
+  const grids = children(table, ns.a, 'tblGrid');
+  const props = children(table, ns.a, 'tblPr');
+  if (grids.length !== 1 || props.length > 1) return;
+  const width = children(grids[0], ns.a, 'gridCol').length;
+  const rows = children(table, ns.a, 'tr');
+  if (!width || width > maxTableColumns || !rows.length || rows.length > maxTableRows || rows.length * width > maxTableCells) return;
+
+  const values: string[][] = [];
+  for (const row of rows) {
+    signal?.throwIfAborted();
+    const cells = children(row, ns.a, 'tc');
+    if (cells.length !== width) return;
+    const valuesInRow: string[] = [];
+    for (const cell of cells) {
+      if (['rowSpan', 'gridSpan'].some(key => cell.hasAttribute(key) && attr(cell, key).trim() !== '1')
+        || ['hMerge', 'vMerge'].some(key => cell.hasAttribute(key) && !['0', 'false'].includes(attr(cell, key).trim()))) return;
+      const body = children(cell, ns.a, 'txBody');
+      if (body.length !== 1) return;
+      valuesInRow.push(paragraphs(body[0], ns).join(' ').replace(/\n/g, ' '));
+    }
+    values.push(valuesInRow);
+  }
+  if (!values.some(row => row.some(Boolean))) return;
+  const firstRow = props[0] ? attr(props[0], 'firstRow').trim() : '';
+  const useFirstRow = ['1', 'true'].includes(firstRow) && values.length > 1 && values[0].some(Boolean);
+  const header = useFirstRow ? values[0] : Array.from({ length: width }, (_, i) => '열 ' + (i + 1));
+  const line = (row: string[]) => '| ' + row.join(' | ') + ' |';
+  return [line(header), line(Array.from({ length: width }, () => '---')), ...values.slice(Number(useFirstRow)).map(line)].join('\n');
+}
+
+function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
+  let title = '';
+  let tables = 0, skippedTables = 0;
+  const blocks: string[] = [];
+  const childrenType = ['sp', 'grpSp', 'graphicFrame'] as const;
+  const names = { sp: 'nvSpPr', grpSp: 'nvGrpSpPr', graphicFrame: 'nvGraphicFramePr' } as const;
+  function walk(group: Element, depth: number) {
+    if (depth > 16) fail('PPTX_LIMIT');
+    for (const el of group.children) {
+      signal?.throwIfAborted();
+      const kind = childrenType.find(k => is(el, ns.p, k));
+      if (!kind) continue;
+      const properties = one(el, ns.p, names[kind])!;
+      if (explicitBoolean(one(properties, ns.p, 'cNvPr')!, 'hidden', false)) continue;
+      if (kind === 'grpSp') { walk(el, depth + 1); continue; }
+      if (kind === 'graphicFrame') {
+        const graphics = children(el, ns.a, 'graphic');
+        const data = graphics.length === 1 ? children(graphics[0], ns.a, 'graphicData') : [];
+        const candidates = data.length === 1 ? children(data[0], ns.a, 'tbl') : [];
+        if (candidates.length === 1 && attr(data[0], 'uri') === ns.a.replace(/\/main$/, '/table')) {
+          const output = readTable(candidates[0], ns, signal);
+          if (output) { blocks.push(output); tables++; }
+          else skippedTables++;
+        } else if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTables++;
+        continue;
+      }
+      const body = one(el, ns.p, 'txBody', false);
+      if (!body) continue;
+      const text = paragraphs(body, ns);
+      if (!text.length) continue;
+      const owner = one(properties, ns.p, 'nvPr', false);
+      const placeholder = owner && one(owner, ns.p, 'ph', false);
+      const slideTitle = placeholder && ['title', 'ctrTitle'].includes(attr(placeholder, 'type'));
+      if (!title && slideTitle) title = text.join(' ').replace(/\n/g, ' ');
+      else blocks.push(...text);
+    }
+  }
+  walk(tree, 0);
+  return { title, blocks, tables, skippedTables };
+}
+
+export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
+  if (!/\.pptx$/i.test(file.name)) fail('PPTX_TYPE');
+  if (!file.size || file.size > PPTX_MAX_BYTES) fail('PPTX_LIMIT');
+  signal?.throwIfAborted();
+  const buffer = await file.arrayBuffer();
+  signal?.throwIfAborted();
+
+  const known = [contents, rootRels, presentation, presentationRels];
+  const archive = openBoundedOfficeArchive(buffer, path => known.includes(path) || slidePath.test(path));
+  if (archive.hasPart('ppt/vbaproject.bin')) fail('PPTX_TYPE');
+  const part = async (path: string, limit = 128 * 1024) => parse(await archive.readXml(path, limit, signal));
+
+  const types = await part(contents);
+  if (!is(types, typesNs, 'Types')) fail();
+  const overrides = new Map<string, string>();
+  for (const item of children(types, typesNs, 'Override')) {
+    const path = attr(item, 'PartName').toLowerCase();
+    if (!path || overrides.has(path)) fail();
+    overrides.set(path, attr(item, 'ContentType'));
+  }
+  if (overrides.get('/'+presentation) !== mime + 'presentation.main+xml') fail('PPTX_TYPE');
+
+  const root = await part(rootRels);
+  if (!is(root, packageRels, 'Relationships')) fail();
+  const office = children(root, packageRels, 'Relationship').filter(el => conventions.some(n => attr(el, 'Type') === n.r + '/officeDocument'));
+  if (office.length !== 1 || !internal(office[0]) || ![presentation, '/'+presentation].includes(attr(office[0], 'Target'))) fail();
+
+  const deck = await part(presentation);
+  const ns = conventions.find(n => is(deck, n.p, 'presentation'));
+  if (!ns) fail();
+  const list = children(one(deck, ns.p, 'sldIdLst')!, ns.p, 'sldId');
+  if (list.length > PPTX_MAX_SLIDES) fail('PPTX_LIMIT');
+  const links = await part(presentationRels);
+  if (!is(links, packageRels, 'Relationships')) fail();
+  const relations = new Map<string, Element>();
+  for (const item of children(links, packageRels, 'Relationship')) {
+    const id = attr(item, 'Id');
+    if (!id || relations.has(id)) fail();
+    relations.set(id, item);
+  }
+
+  const usedParts = new Set<string>();
+  const encoder = new TextEncoder();
+  const sections: string[] = [];
+  let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, bytes = 0;
+  for (const [index, item] of list.entries()) {
+    signal?.throwIfAborted();
+    const link = relations.get(item.getAttributeNS(ns.r, 'id') ?? '');
+    if (!link || !internal(link) || attr(link, 'Type') !== ns.r + '/slide') fail();
+    const target = attr(link, 'Target');
+    const path = target.startsWith('/') ? target.slice(1) : 'ppt/' + target;
+    if (!slidePath.test(path) || usedParts.has(path) || overrides.get('/'+path) !== mime + 'slide+xml') fail();
+    usedParts.add(path);
+    const slide = await part(path, maxSlideXml);
+    if (!is(slide, ns.p, 'sld')) fail();
+    if (!explicitBoolean(slide, 'show', true)) { hidden++; continue; }
+    const common = one(slide, ns.p, 'cSld')!;
+    const shapes = one(common, ns.p, 'spTree')!;
+    const extracted = readSlide(shapes, ns, signal);
+    tables += extracted.tables;
+    skippedTables += extracted.skippedTables;
+    if (!extracted.title && !extracted.blocks.length) { withoutText++; continue; }
+    const heading = '## 슬라이드 ' + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
+    const section = [heading, ...extracted.blocks].join('\n\n') + '\n';
+    bytes += encoder.encode(section).byteLength + Number(sections.length > 0);
+    if (bytes > maxMarkdown) fail('PPTX_LIMIT');
+    sections.push(section);
+  }
+  if (!sections.length) fail(skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables };
+}

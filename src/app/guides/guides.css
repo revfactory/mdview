@@ -25,6 +25,7 @@
 .guide-note { padding: 26px 30px; border-radius: 12px; background: var(--color-sidebar); border: 1px solid var(--color-border); }
 .guide-note h2 { font-size: 18px; font-weight: 700; line-height: 1.6; margin-bottom: 12px; }
 .guide-note p { color: var(--color-text-secondary); font-size: 15px; line-height: 1.9; }
+.guide-batch-drop[data-dragging="true"] { border-color: currentColor; background: var(--color-bg); }
 .guide-index-note { margin-top: 44px; }
 .guide-footer { margin-top: 72px; padding-block: 30px; border-top: 1px solid var(--color-border); display: flex; justify-content: space-between; gap: 20px; font-size: 13px; color: var(--color-text-secondary); line-height: 1.7; }
 .guide-footer a { white-space: nowrap; }

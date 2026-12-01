@@ -19,6 +19,7 @@ export interface PageRecovery {
   retry?: () => Promise<boolean>;
 }
 export interface PaginatedSaveControls {
+  documentId: string;
   flushPage: () => Promise<boolean>;
 }
 export interface PaginatedSaveCallbacks {
@@ -116,7 +117,7 @@ export function usePaginatedChunks(documentId: string, totalChunks: number, { sa
   const flushActive = useCallback(() => active.current ? flush(active.current, true) : Promise.resolve(true), [flush]);
 
   useLayoutEffect(() => {
-    const controls = { flushPage: flushActive };
+    const controls = { documentId, flushPage: flushActive };
     saveControls.current = controls;
     return () => {
       const page = active.current;

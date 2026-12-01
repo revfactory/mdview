@@ -131,3 +131,10 @@ test('counts all skipped pages while bounding the visible examples and leaves al
   assert.match(pdfCoverageNotice(blank), /외 6개 페이지/);
   assert.equal(pdfCoverageNotice(pdfPagesToMarkdownResult([page(['1']), page(['2'])])), undefined);
 });
+
+test('selected range reports source page numbers, not relative positions', () => {
+  const result = pdfPagesToMarkdownResult([page([]), page(['선택 본문']), page([])], 17);
+  assert.equal(result.markdown, '선택 본문');
+  assert.deepEqual(result.firstNoTextPages, [17, 19]);
+  assert.match(pdfCoverageNotice(result), /17, 19페이지/);
+});

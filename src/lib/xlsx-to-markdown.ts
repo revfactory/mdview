@@ -1,9 +1,13 @@
 import { openBoundedOfficeArchive } from './docx-package';
-import { TABLE_MAX_BYTES } from './delimited-to-markdown';
+import { TABLE_MAX_BYTES, TABLE_MAX_COLUMNS, TABLE_MAX_RECORDS } from './delimited-to-markdown';
 
 export const XLSX_FILE_LIMIT = 8 * 1024 * 1024;
 const metaLimit = 128 * 1024;
 const sheetLimit = 2 * 1024 * 1024;
+// A plain inline-string cell has six markup markers (c, is, t and their close tags).
+// Allow a full short-text grid, its row tags, and modest worksheet metadata. The
+// XML byte, scanned-cell and used-range limits still apply independently.
+const worksheetMarkupLimit = 6 * TABLE_MAX_RECORDS * TABLE_MAX_COLUMNS + 2 * TABLE_MAX_RECORDS + 2048;
 const typesPart = '[Content_Types].xml';
 const rootPart = '_rels/.rels';
 const workbookPart = 'xl/workbook.xml';
@@ -63,7 +67,7 @@ function stringText(e: Element, ns: string) {
 }
 
 type Sheet = { name: string; part: string };
-type SheetTable = { csv: string; range: string; missingFormulas: number; merged: boolean };
+type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean };
 function columnName(column: number) {
   let name = '';
   for (; column > 0; column = Math.floor((column - 1) / 26)) {
@@ -117,15 +121,25 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
   }
   const list = one(book, n.sheet, 'sheets')!;
   const sheets: Sheet[] = [];
-  for (const el of children(list, n.sheet, 'sheet')) {
+  const workbookSheets = children(list, n.sheet, 'sheet');
+  const hiddenParts = new Set<string>();
+  const targetPart = (target: string) => target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+  for (const el of workbookSheets) {
+    if (!['hidden', 'veryHidden'].includes(attr(el, 'state'))) continue;
+    const rel = relations.get(el.getAttributeNS(n.rel, 'id') ?? '');
+    if (rel && internal(rel) && relationshipType(rel) === n.rel + '/worksheet') {
+      hiddenParts.add(targetPart(attr(rel, 'Target')).toLowerCase());
+    }
+  }
+  for (const el of workbookSheets) {
     const state = attr(el, 'state');
     if (['hidden', 'veryHidden'].includes(state)) continue;
     if (state && state !== 'visible') fail();
     const elRel = relations.get(el.getAttributeNS(n.rel, 'id') ?? '');
     if (!elRel || !internal(elRel)) fail();
     if (relationshipType(elRel) !== n.rel + '/worksheet') continue;
-    const target = attr(elRel, 'Target');
-    const part = target.startsWith('/') ? target.slice(1) : 'xl/' + target;
+    const part = targetPart(attr(elRel, 'Target'));
+    if (hiddenParts.has(part.toLowerCase())) fail('XLSX_HIDDEN_ALIAS');
     if (!sheetPart.test(part) || overrides.get('/' + part) !== worksheetType || !archive.hasPart(part)) fail();
     const name = attr(el, 'name');
     if (!name || name.length > 128) fail();
@@ -153,12 +167,12 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const sheet = sheets[index];
       if (!sheet || !Number.isInteger(index)) fail();
       const ns = n.sheet;
-      const worksheet = await read(sheet.part, sheetLimit, 140000, abort);
+      const worksheet = await read(sheet.part, sheetLimit, worksheetMarkupLimit, abort);
       if (!is(worksheet, ns, 'worksheet')) fail();
       const sheetData = one(worksheet, ns, 'sheetData')!;
       const rows = children(sheetData, ns, 'row');
       // Do not silently publish cells that the workbook hides.
-      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field));
+      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field).trim());
       if (rows.some(row => truthy(row, 'hidden')) ||
         children(worksheet, ns, 'cols').some(cols => children(cols, ns, 'col').some(col => truthy(col, 'hidden'))) ||
         children(worksheet, ns, 'sheetFormatPr').some(format => truthy(format, 'zeroHeight'))) fail('XLSX_HIDDEN');
@@ -205,7 +219,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
           lastRow = Math.max(lastRow, rowNumber);
           lastCol = Math.max(lastCol, colNumber);
           // Stop before allocating a sparse sheet's rectangular output.
-          if (lastRow - firstRow + 1 > 501 || lastCol - firstCol + 1 > 50) fail('XLSX_LIMIT');
+          if (lastRow - firstRow + 1 > TABLE_MAX_RECORDS || lastCol - firstCol + 1 > TABLE_MAX_COLUMNS) fail('XLSX_LIMIT');
         }
       }
       if (!lastRow) fail('XLSX_EMPTY');
@@ -216,7 +230,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       }).join('\n');
       if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
       const range = columnName(firstCol) + firstRow + ':' + columnName(lastCol) + lastRow;
-      return { csv, range, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
+      return { csv, range, rows: lastRow - firstRow + 1, columns: lastCol - firstCol + 1, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
     },
   };
 }

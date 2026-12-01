@@ -1,0 +1,41 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { ImageTextConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '이미지 글자 추출 · 한글 OCR (PNG, JPG) | MDView';
+const description = '사진과 스크린샷 속 한글과 영어를 텍스트로 복사하거나 마크다운으로 받으세요. 가입이나 이미지 업로드 없이 브라우저에서 처리합니다.';
+const url = `${GUIDE_SITE_URL}/tools/image-to-text`;
+
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function ImageTextPage() {
+  return <div className="guide-shell">
+    <a className="guide-skip" href="#image-content">본문으로 이동</a>
+    <header className="guide-header">
+      <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+        <Link href="/" className="guide-brand">MDView</Link>
+        <Link href="/guides" className="guide-editor-link">변환 도구</Link>
+      </nav>
+    </header>
+    <main id="image-content" className="guide-container guide-main">
+      <header className="guide-hero guide-article-hero">
+        <p className="guide-eyebrow">한글·영어 OCR · 이미지 업로드 없음</p>
+        <h1>이미지에서 글자 추출하기</h1>
+        <p className="guide-lead">사진을 선택하거나 스크린샷을 붙여넣어 글자를 복사하고 마크다운(.md)으로 받으세요.</p>
+        <p>PNG·JPG, 12 MB 이하, 최대 1,600만 화소(가로·세로 각각 8,192픽셀)를 지원합니다. 첫 변환 때 인식 도구를 내려받지만 이미지나 글자는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
+      </header>
+      <ImageTextConverter />
+      <section className="guide-section">
+        <h2>정확도가 아쉬울 때</h2>
+        <p>글자가 있는 부분만 잘라 수평으로 맞춰 보세요. 손글씨, 흐린 사진, 여러 단과 표는 누락되거나 순서가 바뀔 수 있습니다. 중요한 숫자는 원본과 비교하세요.</p>
+        <p>원본이 PDF라면 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 쓰세요.</p>
+      </section>
+    </main>
+  </div>;
+}

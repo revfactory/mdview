@@ -22,14 +22,16 @@
 The interface and these task guides are in Korean:
 
 - [Convert Excel .xlsx sheets to Markdown tables](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
+- [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/tools/pptx-to-markdown)
 - [Convert spreadsheet cells or CSV to Markdown tables](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
 - **Word ↔ Markdown**: [Convert DOCX to Markdown](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [Convert Markdown to DOCX](https://www.mdview.kr/tools/markdown-to-docx)
-- **PDF to Markdown**: [Open a PDF file](https://mdview.kr/?action=import-pdf&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_quick_open) · [Conversion guide](https://mdview.kr/guides/pdf-to-markdown) · [Try the sample PDF](https://mdview.kr/guides/pdf-to-markdown#conversion-example)
+- **PDF to Markdown**: [Convert selected pages to .md](https://www.mdview.kr/tools/pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_range_convert) · [Open the original PDF in the editor](https://mdview.kr/?action=import-pdf&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_quick_open) · [Conversion guide](https://mdview.kr/guides/pdf-to-markdown) · [Try the sample PDF](https://mdview.kr/guides/pdf-to-markdown#conversion-example)
+- [Extract Korean and English text from scanned PDFs as .md](https://www.mdview.kr/tools/scanned-pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=scanned_pdf_ocr)
 - **HWP/HWPX to Markdown**: [Open an HWP or HWPX file](https://mdview.kr/?action=import-hwp&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_quick_open) · [Conversion guide](https://mdview.kr/guides/hwp-to-markdown)
-- **Convert multiple files**: [HWP/HWPX to Markdown ZIP](https://www.mdview.kr/tools/hwp-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_batch_zip) · [Markdown to HWPX ZIP](https://www.mdview.kr/tools/markdown-to-hwpx-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwpx_batch_zip)
+- **Convert multiple files**: [HWP/HWPX to Markdown ZIP or one source bundle](https://www.mdview.kr/tools/hwp-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_batch_zip) · [Markdown to HWPX ZIP](https://www.mdview.kr/tools/markdown-to-hwpx-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwpx_batch_zip)
 - [Export Markdown as HWPX](https://mdview.kr/guides/markdown-to-hwpx) or [download the editable example first](https://mdview.kr/guides/markdown-to-hwpx#chatgpt-to-hwpx).
 - [Edit HWP/HWPX content and save as PDF (Korean)](https://www.mdview.kr/guides/hwp-to-pdf)
-- [Save Markdown as PDF](https://mdview.kr/guides/markdown-to-pdf)
+- **Markdown to PDF**: [Preview a file or pasted Markdown for printing](https://www.mdview.kr/tools/markdown-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_print_pdf), then save as PDF in your browser · [Saving guide](https://mdview.kr/guides/markdown-to-pdf)
 - [Editor and local storage guide](https://mdview.kr/guides/markdown-editor)
 - [Markdown syntax reference: headings, lists, tables, and code](https://mdview.kr/guides/markdown-cheatsheet)
 

@@ -28,6 +28,7 @@ function load(window) {
 function invokeAll(analytics) {
   for (const [name, track] of Object.entries(analytics)) {
     if (name === 'startAction') track('new', 'home');
+    else if (name === 'homeOcrToolOpen') track('image');
     else track('test');
   }
 }
@@ -190,5 +191,44 @@ test('Excel workbook readiness is fixed and does not include filenames, sheet na
   analytics.xlsxResultSaved('private workbook.xlsx', 'document ID');
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['event', 'xlsx_markdown_ready', {}], ['event', 'xlsx_markdown_saved_to_editor', {}],
+  ]);
+});
+
+test('delimited table readiness and explicit editor save are separate content-free events', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.tableMarkdownReady('internal TSV');
+  analytics.tableResultSaved('private filename', 'private text', 'document ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'table_markdown_ready', {}], ['event', 'table_markdown_saved_to_editor', {}],
+  ]);
+});
+
+test('HWP source bundle download click does not include document data', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.hwpBatchBundleDownload('private filename', 'private HWP data');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [['event', 'hwp_batch_bundle_download_click', {}]]);
+});
+
+test('home OCR navigation logs only fixed choices, never a URL or completion', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.homeOcrToolOpen('image');
+  analytics.homeOcrToolOpen('scanned_pdf');
+  analytics.homeOcrToolOpen('private-file.pdf');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'home_ocr_tool_open', { format: 'image' }],
+    ['event', 'home_ocr_tool_open', { format: 'scanned_pdf' }],
+  ]);
+});
+
+test('PowerPoint readiness and explicit editor save include no filename or slide text', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.pptxMarkdownReady('private deck.pptx', 'private slide');
+  analytics.pptxResultSaved('private ID');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'pptx_markdown_ready', {}], ['event', 'pptx_markdown_saved_to_editor', {}],
   ]);
 });

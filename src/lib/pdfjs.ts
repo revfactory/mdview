@@ -39,7 +39,7 @@ function assetUrl(path: string): string {
 }
 
 /** data 는 Worker로 넘어가면서 분리(detach)되므로 호출할 때마다 새로 읽은 버퍼를 넘긴다. */
-export async function openPdfDocument(data: Uint8Array): Promise<PDFDocumentLoadingTask> {
+export async function openPdfDocument(data: Uint8Array, limits?: { maxImageSize: number }): Promise<PDFDocumentLoadingTask> {
   const pdfjs = await loadPdfJs();
   return pdfjs.getDocument({
     data,
@@ -49,6 +49,7 @@ export async function openPdfDocument(data: Uint8Array): Promise<PDFDocumentLoad
     wasmUrl: assetUrl('wasm/'),
     iccUrl: assetUrl('iccs/'),
     enableXfa: false,
+    maxImageSize: limits?.maxImageSize,
   });
 }
 
@@ -118,11 +119,16 @@ export async function readPdfExcerpt(doc: PDFDocumentProxy, maxLength = 160): Pr
 export interface ExtractOptions {
   onProgress?: (donePages: number, totalPages: number) => void;
   signal?: AbortSignal;
+  range?: { start: number; end: number };
 }
 
-export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
+export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal, range }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
+  const { start, end } = range ?? { start: 1, end: doc.numPages };
+  if (range && (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || start > end || end > doc.numPages)) {
+    throw new RangeError('Invalid PDF page range');
+  }
   const pages: PdfPageText[] = [];
-  for (let pageNumber = 1; pageNumber <= doc.numPages; pageNumber++) {
+  for (let pageNumber = start; pageNumber <= end; pageNumber++) {
     throwIfConversionAborted(signal);
     const page = await doc.getPage(pageNumber);
     try {
@@ -133,9 +139,9 @@ export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgre
     } finally {
       page.cleanup();
     }
-    onProgress?.(pageNumber, doc.numPages);
+    onProgress?.(pageNumber - start + 1, end - start + 1);
   }
-  return pdfPagesToMarkdownResult(pages);
+  return pdfPagesToMarkdownResult(pages, start);
 }
 
 export async function extractPdfMarkdown(doc: PDFDocumentProxy, options?: ExtractOptions): Promise<string> {

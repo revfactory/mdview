@@ -11,7 +11,7 @@ interface ConverterResult {
   coverage?: string;
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx' | 'pptx' | 'table') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
@@ -48,7 +48,9 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx') {
         saved.current = { result, id };
         if (source === 'docx') analytics.docxResultSaved();
         else if (source === 'pdf') analytics.pdfResultSaved();
-        else analytics.xlsxResultSaved();
+        else if (source === 'xlsx') analytics.xlsxResultSaved();
+        else if (source === 'pptx') analytics.pptxResultSaved();
+        else analytics.tableResultSaved();
       }
       if (!mounted.current) return;
       const ui = useUIStore.getState();

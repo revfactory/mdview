@@ -1,18 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { decodeImportedText } from '@/lib/text-import-encoding';
-import { DelimitedTableError, delimitedToMarkdown, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
-type Result = DelimitedMarkdownResult & { url: string };
+type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
 function errorMessage(error: unknown) {
   if (!(error instanceof DelimitedTableError)) return '표를 읽지 못했습니다. 입력은 그대로 두었습니다.';
   switch (error.code) {
     case 'empty': return '표를 붙여넣거나 CSV·TSV·TXT 파일을 선택하세요.';
     case 'size': return '표가 너무 큽니다. 256 KB보다 작게 나누어 변환해 주세요.';
-    case 'columns': return '각 행에 열이 2개 이상 50개 이하여야 합니다. 쉼표 또는 탭 구분 설정을 확인하세요.';
+    case 'columns': return '각 행에 열이 2개 이상 50개 이하여야 합니다. 쉼표·세미콜론·탭 중 실제 열 구분 기호를 선택했는지 확인하세요.';
     case 'records': return '표는 데이터 행이 최소 하나 있어야 하며, 제목을 포함해 최대 501행까지 변환할 수 있습니다.';
     case 'shape': return `${error.record}번째 레코드의 열 수가 첫 행(${error.expectedColumns}개)과 다릅니다. 빈 칸까지 같은 열 수를 유지해 주세요.`;
     case 'quote': return `${error.record}번째 레코드의 큰따옴표 짝이나 구분 기호를 확인하세요.`;
@@ -21,6 +22,7 @@ function errorMessage(error: unknown) {
 }
 
 export function TableConverter() {
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
   const [format, setFormat] = useState<TableDelimiter>('tsv');
   const [header, setHeader] = useState(true);
@@ -41,6 +43,7 @@ export function TableConverter() {
 
   function restart() {
     generation.current++;
+    clearOpenError();
     setReading(false);
     setPendingKorean(undefined);
     setError('');
@@ -51,7 +54,7 @@ export function TableConverter() {
   async function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (!file || locked.current) return;
     restart();
     const id = generation.current;
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
@@ -89,12 +92,15 @@ export function TableConverter() {
       return;
     }
     setInput(value);
-    setFormat(fileFormat);
-    setStatus('파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
+    setFormat(detected);
+    setStatus(detected === 'semicolon'
+      ? '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
+      : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
   }
 
   function retryKorean() {
-    if (!pendingKorean) return;
+    if (!pendingKorean || locked.current) return;
     const { bytes, format: fileFormat } = pendingKorean;
     restart();
     const decoded = decodeImportedText(bytes, true);
@@ -104,8 +110,9 @@ export function TableConverter() {
 
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (reading || pendingKorean) return;
+    if (reading || pendingKorean || locked.current) return;
     generation.current++;
+    clearOpenError();
     setError('');
     setStatus('');
     try {
@@ -113,7 +120,8 @@ export function TableConverter() {
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
-      setResult({ ...data, url });
+      discardSavedResult();
+      setResult({ ...data, url, name: 'table.md', title: '마크다운 표' });
       setStale(false);
       setStatus('마크다운 표가 준비되었습니다.');
       analytics.tableMarkdownReady();
@@ -143,50 +151,54 @@ export function TableConverter() {
     <section className="guide-section grid gap-4" aria-labelledby="table-converter-title">
       <h2 id="table-converter-title">셀을 붙여넣거나 파일 선택</h2>
       <form className="grid gap-4" onSubmit={convert} aria-describedby="table-converter-limits">
-        <div>
-          <label htmlFor="table-source" className="block font-semibold">스프레드시트 셀 또는 CSV 텍스트</label>
-          <textarea id="table-source" rows={7} value={input} spellCheck={false}
-            onPaste={(event) => {
-              const text = event.clipboardData.getData('text/plain');
-              const field = event.currentTarget;
-              const total = input.length - (field.selectionEnd - field.selectionStart) + text.length;
-              if (total > TABLE_MAX_BYTES) {
-                event.preventDefault();
-                setError('붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
-              }
-            }}
-            onChange={(event) => {
-              const text = event.target.value;
-              if (text.length > TABLE_MAX_BYTES) {
-                setError('표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
-                return;
-              }
-              restart();
-              setInput(text);
-            }}
-            className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
-        </div>
-        <div>
-          <label htmlFor="table-file" className="block font-semibold">또는 CSV·TSV·TXT 파일 열기</label>
-          <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
-            className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        </div>
-        {pendingKorean && <div className="flex flex-wrap gap-3">
-          <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>한글 Windows 인코딩(CP949)으로 다시 읽기</button>
-          <button type="button" className="guide-button guide-button-secondary" onClick={restart}>파일 읽기 취소</button>
-        </div>}
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-          <label className="flex items-center gap-2 font-semibold">구분 기호
-            <select value={format} onChange={event => { restart(); setFormat(event.target.value === 'csv' ? 'csv' : 'tsv'); }}
-              className="rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
-              <option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option>
-            </select>
-          </label>
-          <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
-            onChange={event => { restart(); setHeader(event.target.checked); }} />첫 행을 제목으로 사용</label>
-        </div>
-        <p id="table-converter-limits" className="text-sm">UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열</p>
-        <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">마크다운 표로 변환</button>
+        <fieldset disabled={opening} className="grid min-w-0 gap-4">
+          <div>
+            <label htmlFor="table-source" className="block font-semibold">스프레드시트 셀 또는 CSV 텍스트</label>
+            <textarea id="table-source" rows={7} value={input} spellCheck={false}
+              onPaste={(event) => {
+                if (locked.current) { event.preventDefault(); return; }
+                const text = event.clipboardData.getData('text/plain');
+                const field = event.currentTarget;
+                const total = input.length - (field.selectionEnd - field.selectionStart) + text.length;
+                if (total > TABLE_MAX_BYTES) {
+                  event.preventDefault();
+                  setError('붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                }
+              }}
+              onChange={(event) => {
+                if (locked.current) return;
+                const text = event.target.value;
+                if (text.length > TABLE_MAX_BYTES) {
+                  setError('표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                  return;
+                }
+                restart();
+                setInput(text);
+              }}
+              className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
+          </div>
+          <div>
+            <label htmlFor="table-file" className="block font-semibold">또는 CSV·TSV·TXT 파일 열기</label>
+            <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
+              className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+          </div>
+          {pendingKorean && <div className="flex flex-wrap gap-3">
+            <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>한글 Windows 인코딩(CP949)으로 다시 읽기</button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) restart(); }}>파일 읽기 취소</button>
+          </div>}
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+            <label className="flex items-center gap-2 font-semibold">구분 기호
+              <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' ? value : 'tsv'); }}
+                className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
+                <option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option><option value="semicolon">세미콜론 (;)</option>
+              </select>
+            </label>
+            <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
+              onChange={event => { if (locked.current) return; restart(); setHeader(event.target.checked); }} />첫 행을 제목으로 사용</label>
+          </div>
+          <p id="table-converter-limits" className="text-sm">UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열</p>
+          <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">마크다운 표로 변환</button>
+        </fieldset>
       </form>
       <p role="status">{reading ? '파일을 읽는 중입니다.' : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
@@ -202,7 +214,14 @@ export function TableConverter() {
         <div className="flex flex-wrap gap-3">
           <button type="button" className="guide-button guide-button-secondary" onClick={copy}>마크다운 전체 복사</button>
           <a href={result.url} download="table.md" className="guide-button guide-button-primary">.md 다운로드</a>
+          <button type="button" disabled={stale || reading || opening}
+            onClick={() => { if (!stale && !reading) void openInEditor(result); }}
+            className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
+            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
+          </button>
         </div>
+        <p id="table-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>
+        {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
   );

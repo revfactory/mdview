@@ -4,11 +4,15 @@ import { test } from 'node:test';
 import JSZip from 'jszip';
 import ts from 'typescript';
 
+const limits = ts.transpileModule(readFileSync(new URL('../src/lib/markdown-xlsx-limits.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const limitsUrl = 'data:text/javascript;base64,' + Buffer.from(limits).toString('base64');
 const source = readFileSync(new URL('../src/lib/markdown-table-to-xlsx.ts', import.meta.url), 'utf8')
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
-  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')));
+  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))
+  .replaceAll("'./markdown-xlsx-limits'", JSON.stringify(limitsUrl));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { parseMarkdownTable, markdownTableToXlsx } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('finds one GFM table in a UTF-8 Markdown document and reads display text', () => {
   const input = [
@@ -29,9 +33,9 @@ test('reports malformed, overflowing, and competing tables rather than dropping 
   assertCode(valid + '\nx | y | z', 'width');
   assertCode(valid + '\n| x |', 'width');
   assertCode(valid + '\nnot a table row', 'width');
-  assertCode(valid + '\n' + 'x | y\n'.repeat(500), 'limit');
+  assertCode(valid + '\n' + 'x | y\n'.repeat(500), 'rowCount');
   assertCode(valid + '\n' + 'x'.repeat(32768) + ' | y', 'limit');
-  assertCode(valid + '\n' + '한'.repeat(90000), 'limit');
+  assertCode(valid + '\n' + '한'.repeat(90000), 'inputSize');
   assertCode(valid + '\n\u0000 | foo', 'characters');
   assertCode(valid + '\n&#xD800; | foo', 'characters');
 });
@@ -49,4 +53,58 @@ test('writes a standard XLSX with text cells only and correctly escapes XML', as
   assert.doesNotMatch(xml, /<f[\s>]|hyperlink|externalLink/);
   const structure = await zip.file('xl/_rels/workbook.xml.rels').async('string');
   assert.match(structure, /Target="worksheets\/sheet1\.xml"/);
+});
+
+test('packs top-level Markdown tables in source order, one independent worksheet each', async () => {
+  const first = '| 코드 | 내용 |\n| --- | --- |\n| 00123 | A\\|B &amp; C |';
+  const second = '| 동작 | 이름 | 빈칸 |\n| --- | --- | --- |\n| =2+2 | 민호 |  |';
+  const fenced = '\x60\x60\x60md\n' + first + '\n\x60\x60\x60';
+  const quoted = first.split('\n').map(line => '> ' + line).join('\n');
+  const md = ['# 실적 보고서', first, fenced, quoted, '## 다음 부분', second].join('\n\n');
+  const { bytes, sheets } = await markdownTablesToXlsx(md);
+  assert.deepEqual(sheets, [
+    { name: '표 1', rows: [['코드', '내용'], ['00123', 'A|B & C']], columns: 2 },
+    { name: '표 2', rows: [['동작', '이름', '빈칸'], ['=2+2', '민호', '']], columns: 3 },
+  ]);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  assert.equal(Object.keys(zip.files).filter(n => /^xl\/worksheets\/sheet\d+\.xml$/.test(n)).length, 2);
+  const workbook = await zip.file('xl/workbook.xml').async('string');
+  const rels = await zip.file('xl/_rels/workbook.xml.rels').async('string');
+  const types = await zip.file('[Content_Types].xml').async('string');
+  for (const i of [1, 2]) {
+    assert.ok(workbook.includes('<sheet name="표 ' + i + '" sheetId="' + i + '" r:id="rId' + i + '"/>'));
+    assert.match(rels, new RegExp('Id="rId' + i + '"[^>]+Target="worksheets/sheet' + i + '\\.xml"'));
+    assert.ok(types.includes('PartName="/xl/worksheets/sheet' + i + '.xml"'));
+  }
+  const xml = await zip.file('xl/worksheets/sheet2.xml').async('string');
+  assert.match(xml, /<dimension ref="A1:C2"\/>/);
+  assert.match(xml, /r="A2" t="inlineStr"><is><t xml:space="preserve">=2\+2<\/t>/);
+  assert.match(xml, /r="C2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  assert.doesNotMatch(xml, /<f[\s>]|hyperlink|externalLink/);
+});
+
+test('the new entry point preserves the original workbook parts for one table', async () => {
+  const input = '| 코드 |\n| --- |\n| 00123 |';
+  const existing = await markdownTableToXlsx(input);
+  const next = await markdownTablesToXlsx(input);
+  assert.deepEqual(next.sheets, [{ name: 'Markdown', rows: existing.rows, columns: existing.columns }]);
+  const [a, b] = await Promise.all([JSZip.loadAsync(existing.bytes), JSZip.loadAsync(next.bytes)]);
+  assert.deepEqual(Object.keys(b.files), Object.keys(a.files));
+  for (const name of Object.keys(a.files)) {
+    if (!a.files[name].dir) assert.equal(await b.file(name).async('string'), await a.file(name).async('string'));
+  }
+});
+
+test('a malformed later table fails the whole export and workbook limits remain bounded', async () => {
+  const small = '| 코드 | 값 |\n| --- | --- |\n| 001 | 둘 |';
+  const many = n => Array(n).fill(small).join('\n\n');
+  await assert.rejects(markdownTablesToXlsx(small + '\n\n' + small + '\n| 한 칸만 |'), {code: 'width', tableIndex: 2});
+  await assert.rejects(markdownTablesToXlsx(many(13)), {code: 'tableCount'});
+  assert.equal((await markdownTablesToXlsx(many(12))).sheets.length, 12);
+  const row = '| ' + Array(50).fill('x').join(' | ') + ' |';
+  const delim = '| ' + Array(50).fill('---').join(' | ') + ' |';
+  const big = n => [row, delim, ...Array(n).fill(row)].join('\n');
+  const max = big(499) + '\n\n' + big(499);
+  assert.equal((await markdownTablesToXlsx(max)).sheets.length, 2);
+  await assert.rejects(markdownTablesToXlsx(big(500) + '\n\n' + big(499)), {code: 'cellCount'});
 });

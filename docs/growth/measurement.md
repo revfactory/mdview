@@ -14,6 +14,11 @@
 - 기존 `import` + `event_label`(hwp/markdown)
 - 기존 `export` + `event_label`(hwp/markdown)
 
+- `home_ocr_tool_open`: 홈에서 사진·캡처 또는 스캔 PDF 도구로 이동한 횟수. 고정된 format(image/scanned_pdf)만 보낸다. 전환 완료나 신규 사용자 수와 구분한다.
+- `image_ocr_text_ready`: 사용자가 고른 이미지에서 비어 있지 않고 도구가 재확인 필요로 표시하지 않은 글자가 준비된 경우만 기록. v0.3.69부터 입력 방식(file/paste/drop)만 추가로 기록하며 이미지, 파일명, 글자, 정확도 값은 보내지 않는다. 실제 복사·다운로드와는 구분한다.
+- `scanned_pdf_markdown_ready`: 사용자가 선택한 PDF에서 읽을 수 있는 OCR 결과가 준비된 경우만 기록. 다운로드나 저장을 뜻하지 않는다.
+- `scanned_pdf_example_ready`: 고정 가상 문서 체험용. 실제 첫 변환과 신규 사용자의 작업 완료 집계에서 제외한다. 두 이벤트 모두 문서 관련 매개변수를 보내지 않는다.
+
 새 추적 서비스는 없다. 파일명·본문·임의 query 값은 새 이벤트에 포함하지 않는다. `editor_start`는 의도/진입이며 변환 성공이 아니다. HWPX export는 생성 완료 시 발생한다. PDF 저장 성공 여부는 브라우저가 알려주지 않으므로 성공으로 계측하지 않는다. 광고 차단 등으로 누락될 수 있다.
 
 ## 검색 보고서와 배포 확인

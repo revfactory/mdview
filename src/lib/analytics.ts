@@ -1,3 +1,4 @@
+import type { ImageInputSource } from './image-ocr-input';
 import { ENTRY_SOURCES, type EntryAction, type EntrySource } from './entry-actions';
 
 type GtagEvent = {
@@ -69,10 +70,18 @@ export const analytics = {
 
   hwpBatchZipReady: () =>
     gtag('event', 'hwp_batch_zip_ready', {}),
+  hwpBatchBundleDownload: () =>
+    gtag('event', 'hwp_batch_bundle_download_click', {}),
   hwpxBatchZipReady: () =>
     gtag('event', 'hwpx_batch_zip_ready', {}),
   docxReady: () =>
     gtag('event', 'markdown_docx_ready', {}),
+  pptxMarkdownReady: () =>
+    gtag('event', 'pptx_markdown_ready', {}),
+
+  pptxResultSaved: () =>
+    gtag('event', 'pptx_markdown_saved_to_editor', {}),
+
   xlsxMarkdownReady: () =>
     gtag('event', 'xlsx_markdown_ready', {}),
   xlsxResultSaved: () =>
@@ -81,6 +90,8 @@ export const analytics = {
     gtag('event', 'markdown_table_xlsx_ready', {}),
   tableMarkdownReady: () =>
     gtag('event', 'table_markdown_ready', {}),
+  tableResultSaved: () =>
+    gtag('event', 'table_markdown_saved_to_editor', {}),
   docxMarkdownReady: () =>
     gtag('event', 'docx_markdown_ready', {}),
   docxResultSaved: () =>
@@ -89,6 +100,22 @@ export const analytics = {
     gtag('event', 'pdf_markdown_saved_to_editor', {}),
   pdfMarkdownReady: (partial: boolean) =>
     gtag('event', 'pdf_markdown_ready', { coverage: partial ? 'partial' : 'text_on_every_page' }),
+
+  homeOcrToolOpen: (format: 'image' | 'scanned_pdf') => {
+    if (format === 'image' || format === 'scanned_pdf') gtag('event', 'home_ocr_tool_open', { format });
+  },
+  imageOcrReady: (source: ImageInputSource) =>
+    gtag('event', 'image_ocr_text_ready', source === 'file' || source === 'paste' || source === 'drop'
+      ? { input_source: source } : {}),
+  pdfScanReady: () =>
+    gtag('event', 'scanned_pdf_markdown_ready', {}),
+  pdfScanExampleReady: () =>
+    gtag('event', 'scanned_pdf_example_ready', {}),
+
+  markdownPrintReady: () =>
+    gtag('event', 'markdown_print_ready', {}),
+  markdownPrintClick: () =>
+    gtag('event', 'markdown_print_dialog_click', {}),
 
   pdfExampleComplete: () =>
     gtag('event', 'pdf_example_complete', {}),
