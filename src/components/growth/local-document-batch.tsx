@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
@@ -13,6 +14,8 @@ const wordIssues: Record<HwpWordBatchError, string> = {
   empty: '옮길 수 있는 본문이 없습니다.',
   limit: '본문이 너무 크거나 구조가 복잡합니다. 문서를 나눠 다시 시도하세요.',
   failed: 'Word 파일을 만들지 못했습니다.',
+  'no-text': '선택할 수 있는 글자가 없습니다. 이미지로 된 PDF는 스캔 PDF 글자 인식을 이용하세요.',
+  timeout: '읽는 데 시간이 오래 걸립니다. 단일 변환에서 페이지 범위를 줄여 보세요.',
   'output-limit': '결과 합계 16 MiB 한도에 도달했습니다. 이 파일만 따로 변환해 보세요.',
 };
 const hancomIssues: typeof wordIssues = {
@@ -20,6 +23,12 @@ const hancomIssues: typeof wordIssues = {
   format: 'Word .docx가 아닙니다. 이전 .doc는 지원하지 않습니다.',
   size: '비어 있거나 16 MB를 초과했습니다.',
   failed: 'HWPX 파일을 만들지 못했습니다.',
+};
+const pdfIssues: typeof wordIssues = {
+  ...hancomIssues,
+  format: 'PDF 형식이 아닙니다.',
+  size: '비어 있거나 25 MB를 초과했습니다.',
+  unreadable: 'PDF를 읽지 못했습니다. 암호, 손상 또는 최대 200페이지 한도를 확인하세요.',
 };
 const profiles = {
   'hwp-word': {
@@ -38,6 +47,14 @@ const profiles = {
     recovery: '그림·복잡한 표 등 옮길 수 없는 내용이나 본문 한도가 있는 파일은 HWPX 대신 읽어낸 마크다운으로 제공합니다.',
     ready: analytics.wordHwpxBatchReady, clicked: analytics.wordHwpxBatchDownload,
   },
+  'pdf-hwpx': {
+    id: 'pdf-hwpx-batch-file', limitsId: 'pdf-hwpx-batch-limits',
+    input: 'PDF', target: 'HWPX', form: 'PDF 일괄 HWPX 변환',
+    accept: '.pdf,application/pdf', inputMb: 25,
+    zip: 'MDView-PDF-HWPX.zip', issue: pdfIssues,
+    recovery: '일부 페이지만 읽었거나 한글로 만들 수 없는 파일은 복구 마크다운으로 제공합니다. 원본과 비교해 주세요.',
+    ready: analytics.pdfHwpxBatchReady, clicked: analytics.pdfHwpxBatchDownload,
+  },
 } as const;
 type Direction = keyof typeof profiles;
 type ResultKind = 'docx' | 'hwpx' | 'markdown';
@@ -51,6 +68,16 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
+  }
+  if (direction === 'pdf-hwpx') {
+    const [{ convertPdfHwpxBatch }, { convertDirectPdf }, { buildPdfHwpx }] = await Promise.all([
+      import('@/lib/pdf-hwpx-batch'), import('@/lib/pdf-direct'), import('@/lib/pdf-hwpx-browser'),
+    ]);
+    signal.throwIfAborted();
+    return convertPdfHwpxBatch(files, {
+      read: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
+      write: buildPdfHwpx, signal, onProgress,
+    });
   }
   const [{ convertWordHwpxBatch }, { convertWordToHwpx }] = await Promise.all([
     import('@/lib/word-hwpx-batch'), import('@/lib/word-to-hwpx'),
@@ -202,6 +229,11 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : '복구 마크다운 ZIP 다운로드'}</a>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
+        {direction === 'pdf-hwpx' && (output.recovered > 0 ||
+          output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
+          <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
+            className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
+        )}
         <ol className="grid min-w-0 gap-3">
           {output.rows.map((row, i) => <li key={i} className="grid min-w-0 gap-2 rounded-lg border border-[var(--color-border)] p-3">
             <p className="break-all font-semibold"><bdi>{row.file}</bdi></p>

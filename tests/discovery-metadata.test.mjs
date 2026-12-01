@@ -79,6 +79,9 @@ const pdfWord = load('../src/app/tools/pdf-to-docx/page.tsx', {
 const pdfHwpx = load('../src/app/tools/pdf-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
+const pdfHwpxBatch = load('../src/app/tools/pdf-batch-to-hwpx/page.tsx', {
+  ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
+});
 const imageOcr = load('../src/app/tools/image-to-text/page.tsx', {
   ...guideImports, './converter': { ImageTextConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -119,6 +122,7 @@ const pages = [
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/tools/pdf-to-hwpx', metadata: pdfHwpx.metadata },
+  { path: '/tools/pdf-batch-to-hwpx', metadata: pdfHwpxBatch.metadata },
   { path: '/tools/pdf-to-docx', metadata: pdfWord.metadata },
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
   { path: '/tools/image-to-text', metadata: imageOcr.metadata },

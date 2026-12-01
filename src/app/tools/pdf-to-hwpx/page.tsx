@@ -30,6 +30,8 @@ export default function PdfHwpxPage() {
           <p className="guide-lead">글자를 선택할 수 있는 PDF에서 본문과 지원되는 표를 옮겨 .hwpx로 받습니다. 파일과 변환 결과는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
         </header>
         <PdfDocumentConverter format="hwpx" />
+        <p className="mt-4 text-sm">PDF가 여러 개라면 <Link href="/tools/pdf-batch-to-hwpx" prefetch={false}
+          className="guide-editor-link">여러 PDF를 한글로 일괄 변환</Link>할 수 있습니다.</p>
         <section className="guide-section mt-9">
           <h2>한글 문서로 어디까지 옮길 수 있나요?</h2>
           <p>한컴오피스 한글에서 편집할 수 있는 .hwpx 파일을 만듭니다. 예전 .hwp 형식은 만들지 않습니다. 표 구조가 표시된 단순한 PDF 표는 편집 가능한 표로 옮기지만, 그림이나 원본 글꼴, 단 나누기와 페이지 배치는 유지하지 않습니다. 결과를 원본과 비교해 주세요.</p>
