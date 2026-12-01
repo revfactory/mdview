@@ -6,7 +6,10 @@ import { markedMathExtension, markedFootnoteExtension } from './marked-extension
 let turndownInstance: TurndownService | null = null;
 
 function getTurndownService(): TurndownService {
-  if (turndownInstance) return turndownInstance;
+  return turndownInstance ??= createMarkdownTurndownService();
+}
+
+export function createMarkdownTurndownService(): TurndownService {
 
   const service = new TurndownService({
     headingStyle: 'atx',
@@ -138,7 +141,6 @@ function getTurndownService(): TurndownService {
     },
   });
 
-  turndownInstance = service;
   return service;
 }
 

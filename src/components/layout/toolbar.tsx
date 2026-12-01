@@ -27,7 +27,7 @@ import {
 } from 'lucide-react';
 import { Tooltip } from '../ui/tooltip';
 import { useUIStore } from '@/stores/ui-store';
-import { htmlToMarkdown } from '@/lib/markdown';
+import { htmlToDownloadMarkdown } from '@/lib/markdown-download';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { toast } from 'sonner';
@@ -162,7 +162,7 @@ export function Toolbar({ editor = null, onExport, flushLoadedPage, onToggleToc,
       } else if (sourceMarkdown !== undefined && (viewMode === 'source' || !editor)) {
         markdown = sourceMarkdown;
       } else if (editor) {
-        markdown = htmlToMarkdown(editor.getHTML());
+        markdown = htmlToDownloadMarkdown(editor.getHTML());
       } else {
         return;
       }
