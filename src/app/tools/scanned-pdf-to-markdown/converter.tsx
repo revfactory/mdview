@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { ScanWordExport } from './word-export';
+import { ScanDocumentExport } from './document-export';
 import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
@@ -25,7 +25,7 @@ export function ScanConverter() {
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
-  const [wordIsCurrent, setWordIsCurrent] = useState(false);
+  const [documentIsCurrent, setDocumentIsCurrent] = useState(false);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
 
@@ -97,7 +97,7 @@ export function ScanConverter() {
       lastUrl.current = url;
       const name = directPdfOutputName(file.name, range).replace(/\.md$/, scanMode === 'all-image' ? '-scan-full.md' : '-scan.md');
       setResult({ markdown, pages, url, name, isExample, mode: scanMode });
-      setWordIsCurrent(!isExample);
+      setDocumentIsCurrent(!isExample);
       const needsReview = pages.some(page => page.state === 'failed' || page.state === 'empty' ||
         page.state === 'low-confidence' || page.state === 'original-fallback');
       setNotice(needsReview
@@ -139,7 +139,7 @@ export function ScanConverter() {
             <label className="grid gap-1">PDF 파일
               <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
                 setFile(event.currentTarget.files?.[0]);
-                setWordIsCurrent(false);
+                setDocumentIsCurrent(false);
                 setError('');
                 setNotice('');
               }} />
@@ -188,7 +188,7 @@ export function ScanConverter() {
             {result.pages.map(page => <li key={page.number}>원본 {page.number}페이지: {scanPageLabel(page.state)}</li>)}
           </ul>
           <a href={result.url} download={result.name} className="guide-button guide-button-primary mb-4">마크다운 받기 (.md)</a>
-          {wordIsCurrent && !result.isExample && !stage && <ScanWordExport key={result.url} pages={result.pages} markdownName={result.name} />}
+          {documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
           <label className="grid gap-1">마크다운 원문
             <textarea className={field + ' min-h-48 font-mono'} value={result.markdown} readOnly />
           </label>

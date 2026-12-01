@@ -17,12 +17,12 @@ const { markdownToDocx } = await import(load('markdown-to-docx', source => sourc
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
 
-const { scanWordSource } = await import(load('pdf-scan-word', source => source
+const { scanDocumentSource } = await import(load('pdf-scan-document', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))));
 
-test('scanned text exports as native normal paragraphs with page markers and inert literal characters', async () => {
+test('scanned text exports to Word as native normal paragraphs with page markers and inert literal characters', async () => {
   const sample=['00123 &amp; <img src="https://example.invalid/test">','user@example.invalid','-- Literal [x] # abc','https://example.invalid/a','#__& <입력>'];
-  const src=scanWordSource([{number:7,state:'recognized',text:'  '+sample.join('\r\n')+'\n\n'}, {number:8,state:'original',text:'PDF 원문'}]);
+  const src=scanDocumentSource([{number:7,state:'recognized',text:'  '+sample.join('\r\n')+'\n\n'}, {number:8,state:'original',text:'PDF 원문'}]);
   assert.equal(src.kind,'ready');
   const out=await markdownToDocx(src.markdown,{hwpTables:true});
   assert.equal(out.hasFallback,false);
@@ -33,13 +33,13 @@ test('scanned text exports as native normal paragraphs with page markers and ine
   assert.doesNotMatch(await z.file('word/_rels/document.xml.rels').async('string'),/example\.invalid|TargetMode/);
 });
 
-test('missing or unreviewed OCR pages cannot make a partial Word file, and text budgets apply after encoding', () => {
+test('missing or unreviewed OCR pages cannot make a partial office file, and text budgets apply after encoding', () => {
   const good={number:1,state:'recognized',text:'Page one'};
   for(const item of [{state:'low-confidence',text:'Maybe'}, {state:'original-fallback',text:'Footer'}, {state:'failed'}, {state:'empty'}, {state:'original',text:'  '}]) {
-    assert.equal(scanWordSource([good,{number:2,...item}]).kind,'review');
+    assert.equal(scanDocumentSource([good,{number:2,...item}]).kind,'review');
   }
-  assert.equal(scanWordSource([]).kind,'review');
-  assert.equal(scanWordSource([{...good,text:'&'.repeat(Math.floor(DOCX_MAX_INPUT/5)+1)}]).kind,'limit');
-  assert.equal(scanWordSource([{...good,text:'한'.repeat(Math.floor(DOCX_MAX_INPUT/3)+1)}]).kind,'limit');
-  assert.equal(scanWordSource([{...good,text:'x'.repeat(DOCX_MAX_INPUT+1)}]).kind,'limit');
+  assert.equal(scanDocumentSource([]).kind,'review');
+  assert.equal(scanDocumentSource([{...good,text:'&'.repeat(Math.floor(DOCX_MAX_INPUT/5)+1)}]).kind,'limit');
+  assert.equal(scanDocumentSource([{...good,text:'한'.repeat(Math.floor(DOCX_MAX_INPUT/3)+1)}]).kind,'limit');
+  assert.equal(scanDocumentSource([{...good,text:'x'.repeat(DOCX_MAX_INPUT+1)}]).kind,'limit');
 });

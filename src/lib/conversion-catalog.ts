@@ -11,7 +11,7 @@ export const sourceFormats = [
 ] as const;
 
 export type SourceFormat = typeof sourceFormats[number]['id'];
-type TargetFormat = 'markdown' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text';
+type TargetFormat = 'markdown' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'ocr-document';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
   target: string; title: string; description: string;
@@ -28,7 +28,7 @@ export const conversionTools = [
   { from: 'pdf', to: 'hwpx', route: '/tools/pdf-to-hwpx', target: '한글 (.hwpx)', title: 'PDF → 한글', description: '텍스트 PDF의 본문과 지원되는 표를 편집 가능한 한글 HWPX로 받습니다.' },
   { from: 'pdf', to: 'docx', route: '/tools/pdf-to-docx', target: 'Word (.docx)', title: 'PDF → Word', description: '텍스트 PDF에서 필요한 페이지를 골라 편집 가능한 Word로 받습니다.' },
   { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', target: '마크다운 (.md)', title: 'PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽습니다.' },
-  { from: 'scan', to: 'markdown', route: '/tools/scanned-pdf-to-markdown', target: '마크다운 (.md)', title: '스캔 PDF → 마크다운', description: '이미지로 스캔한 PDF에서 글자를 인식합니다.' },
+  { from: 'scan', to: 'ocr-document', route: '/tools/scanned-pdf-to-markdown', target: '한글 (.hwpx)·Word (.docx)·마크다운 (.md)', title: '스캔 PDF 글자 인식 (OCR)', description: '스캔에서 한글·영어를 인식해 편집할 수 있는 문서로 받습니다.' },
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
