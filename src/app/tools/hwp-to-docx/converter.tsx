@@ -5,6 +5,7 @@ import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { parseBatchHwpFile } from '@/lib/hwp-batch-browser';
 import { buildHwpWord } from '@/lib/hwp-word-browser';
+import type { HwpWordWorkerResult } from '@/lib/hwp-word-result';
 import { HwpWordInputError, hwpWordFileDetails } from '@/lib/hwp-word-input';
 
 type FileDetails = ReturnType<typeof hwpWordFileDetails>;
@@ -77,7 +78,8 @@ export function HwpWordConverter() {
       if (job.current !== controller) return;
       // No parser diagnostics or document bytes leave the browser.
       setStage('writing');
-      const result = await buildHwpWord(parsed.content, controller.signal);
+      const result: HwpWordWorkerResult = parsed.hasNestedTables
+        ? { kind: 'complex-table' } : await buildHwpWord(parsed.content, controller.signal);
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
         makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
