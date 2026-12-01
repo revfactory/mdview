@@ -1,6 +1,7 @@
 import JSZip from 'jszip';
 import { marked, type Token, type Tokens } from 'marked';
 import { checkDocxInput, DocxLimitError } from './docx-input';
+import { parseHwpWordTable, UnsupportedHwpWordTable, type HwpWordTable } from './hwp-docx-table-grid';
 
 const WORD = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const OFFICE_REL = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
@@ -63,10 +64,17 @@ function styles() {
   return `${DECL}<w:styles xmlns:w="${WORD}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:lang w:val="ko-KR" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>${headings.join('')}<w:style w:type="paragraph" w:styleId="MDViewCode"><w:name w:val="MDView Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:fill="F1F5F9"/><w:spacing w:before="80" w:after="80"/></w:pPr><w:rPr>${codeFont}<w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="MDViewQuote"><w:name w:val="MDView Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="94A3B8"/></w:pBdr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/></w:rPr></w:style></w:styles>`;
 }
 
-export async function markdownToDocx(input: string) {
+export async function markdownToDocx(input: string, { hwpTables = false } = {}) {
   checkDocxInput(input);
   if (!input.trim()) throw new Error('empty');
   const tokens = marked.lexer(input.replace(/^\uFEFF/, ''), { gfm: true });
+  const hwpTablesByToken = new Map<Token, HwpWordTable>();
+  if (hwpTables) marked.walkTokens(tokens, token => {
+    if (token.type !== 'html' || !/<table(?:\s|>)/i.test(token.raw)) return;
+    const result = parseHwpWordTable(token.raw);
+    if (!result) throw new UnsupportedHwpWordTable();
+    hwpTablesByToken.set(token, result);
+  });
   const lists: NumberList[] = [];
   const body: string[] = [];
   let nodes = 0;
@@ -109,13 +117,32 @@ export async function markdownToDocx(input: string) {
       }
     }).join('');
   }
-  function table(t: Tokens.Table, depth: number) {
-    const columns = t.header.length;
-    if (!columns || columns > 24 || t.rows.length > 500) throw new DocxLimitError('table');
+  function startTable(columns: number) {
     const width = Math.floor(PAGE_TEXT_WIDTH / columns);
     const border = ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(side =>
       `<w:${side} w:val="single" w:sz="6" w:color="CBD5E1"/>`).join('');
     add(`<w:tbl><w:tblPr><w:tblW w:w="${PAGE_TEXT_WIDTH}" w:type="dxa"/><w:tblBorders>${border}</w:tblBorders><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>${`<w:gridCol w:w="${width}"/>`.repeat(columns)}</w:tblGrid>`);
+    return width;
+  }
+  function mergedHwpTable(table: HwpWordTable, depth: number) {
+    const width = startTable(table.columns);
+    for (const row of table.rows) {
+      visit(depth);
+      add('<w:tr>');
+      for (const cell of row) {
+        visit(depth);
+        const span = cell.cols > 1 ? `<w:gridSpan w:val="${cell.cols}"/>` : '';
+        const vertical = cell.vertical ? `<w:vMerge w:val="${cell.vertical}"/>` : '';
+        add(`<w:tc><w:tcPr><w:tcW w:w="${width * cell.cols}" w:type="dxa"/>${span}${vertical}</w:tcPr>${paragraph(run(textEntities(cell.encodedText)))}</w:tc>`);
+      }
+      add('</w:tr>');
+    }
+    add('</w:tbl>');
+  }
+  function table(t: Tokens.Table, depth: number) {
+    const columns = t.header.length;
+    if (!columns || columns > 24 || t.rows.length > 500) throw new DocxLimitError('table');
+    const width = startTable(columns);
     for (const [i, row] of [t.header, ...t.rows].entries()) {
       visit(depth);
       add(i === 0 ? '<w:tr><w:trPr><w:tblHeader/></w:trPr>' : '<w:tr>');
@@ -141,6 +168,13 @@ export async function markdownToDocx(input: string) {
     };
     for (const t of items) {
       visit(pos.depth);
+      const merged = hwpTablesByToken.get(t);
+      if (merged) {
+        if (list) emit('');
+        mergedHwpTable(merged, pos.depth + 1);
+        hwpTablesByToken.delete(t);
+        continue;
+      }
       switch (t.type) {
         case 'space': case 'def': case 'checkbox': break;
         case 'heading': {
@@ -189,6 +223,7 @@ export async function markdownToDocx(input: string) {
     if (list) emit('');
   }
   blocks(tokens, { depth: 0, indent: 0 });
+  if (hwpTablesByToken.size) throw new UnsupportedHwpWordTable();
   if (!body.length) throw new Error('empty');
   const zip = new JSZip();
   zip.file('[Content_Types].xml', `${DECL}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${BASE_TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${BASE_TYPE}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${BASE_TYPE}.numbering+xml"/></Types>`);

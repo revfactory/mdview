@@ -1,7 +1,7 @@
 import type { HwpBatchItem } from './hwp-batch';
 
 export function parseBatchHwpFile(file: File, signal?: AbortSignal) {
-  return new Promise<{content: string; warnings: string[]}>((resolve, reject) => {
+  return new Promise<{content: string; warnings: string[]; hasNestedTables: boolean}>((resolve, reject) => {
     signal?.throwIfAborted();
     const worker = new Worker(new URL('../workers/hwp-parser.worker.ts', import.meta.url));
     let settled = false;
@@ -20,7 +20,7 @@ export function parseBatchHwpFile(file: File, signal?: AbortSignal) {
     worker.onerror = failWorker;
     worker.onmessageerror = failWorker;
     worker.onmessage = ({ data }) => {
-      if (data.type === 'complete') finish(() => resolve({ content: data.content || '', warnings: data.warnings || [] }));
+      if (data.type === 'complete') finish(() => resolve({ content: data.content || '', warnings: data.warnings || [], hasNestedTables: data.hasNestedTables === true }));
       if (data.type === 'error') finish(() => reject(new Error('파일을 변환하지 못했습니다.')));
     };
     void file.arrayBuffer().then(buffer => {

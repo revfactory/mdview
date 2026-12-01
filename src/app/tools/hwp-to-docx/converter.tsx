@@ -5,6 +5,7 @@ import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { parseBatchHwpFile } from '@/lib/hwp-batch-browser';
 import { buildHwpWord } from '@/lib/hwp-word-browser';
+import type { HwpWordWorkerResult } from '@/lib/hwp-word-result';
 import { HwpWordInputError, hwpWordFileDetails } from '@/lib/hwp-word-input';
 
 type FileDetails = ReturnType<typeof hwpWordFileDetails>;
@@ -77,7 +78,8 @@ export function HwpWordConverter() {
       if (job.current !== controller) return;
       // No parser diagnostics or document bytes leave the browser.
       setStage('writing');
-      const result = await buildHwpWord(parsed.content, controller.signal);
+      const result: HwpWordWorkerResult = parsed.hasNestedTables
+        ? { kind: 'complex-table' } : await buildHwpWord(parsed.content, controller.signal);
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
         makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
@@ -86,7 +88,7 @@ export function HwpWordConverter() {
         analytics.hwpWordReady(details.format);
       } else if (result.kind === 'complex-table') {
         makeOutput(new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
-        setError('병합되거나 중첩된 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
+        setError('지원하지 않는 복잡한 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
       } else if (result.kind === 'empty') {
         setError('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.');
       } else if (result.kind === 'limit') {

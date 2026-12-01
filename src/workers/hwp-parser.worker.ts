@@ -24,10 +24,14 @@ interface ProgressResponse {
   message: string;
 }
 
-interface CompleteResponse {
-  type: 'complete';
+interface ParsedHwp {
   content: string;
   warnings: string[];
+  hasNestedTables: boolean;
+}
+
+interface CompleteResponse extends ParsedHwp {
+  type: 'complete';
 }
 
 interface ErrorResponse {
@@ -41,8 +45,8 @@ function postProgress(percent: number, message: string) {
   self.postMessage({ type: 'progress', percent, message } as WorkerResponse);
 }
 
-function postComplete(content: string, warnings: string[]) {
-  self.postMessage({ type: 'complete', content, warnings } as WorkerResponse);
+function postComplete(result: ParsedHwp) {
+  self.postMessage({ type: 'complete', ...result } as WorkerResponse);
 }
 
 function postError(error: string) {
@@ -290,6 +294,12 @@ interface DocNode {
   cellRowSpan?: number;
   imageDataUrl?: string;
   _originalContent?: DocNode[]; // Preserved for container table unwrapping
+}
+
+function hasNestedDocTables(nodes: readonly DocNode[], insideTable = false): boolean {
+  return nodes.some(node =>
+    (node.type === 'table' && insideTable) ||
+    hasNestedDocTables(node.children, insideTable || node.type === 'table'));
 }
 
 function buildDocTree(records: HwpRecord[], imageMap?: Map<string, string>): DocNode[] {
@@ -867,7 +877,7 @@ function boundedInflate(raw: Uint8Array, limit: number, rawFormat: boolean): Uin
 
 function parseHwpBinary(
   buffer: ArrayBuffer, batchTextOnly = false
-): { content: string; warnings: string[] } {
+): ParsedHwp {
   const warnings: string[] = [];
 
   postProgress(10, 'HWP 파일 구조 분석 중...');
@@ -918,6 +928,7 @@ function parseHwpBinary(
   sectionPaths.sort();
 
   const allMarkdown: string[] = [];
+  const tableStructure = { hasNestedTables: false };
   let expandedRemaining = BATCH_EXPANSION_LIMIT;
   let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
@@ -956,6 +967,7 @@ function parseHwpBinary(
 
     const records = parseRecords(sectionData);
     const docTree = buildDocTree(records, imageMap);
+    if (batchTextOnly && !tableStructure.hasNestedTables) tableStructure.hasNestedTables = hasNestedDocTables(docTree);
     const markdown = docTreeToMarkdown(docTree);
 
     if (markdown) {
@@ -983,7 +995,7 @@ function parseHwpBinary(
   }
 
   postProgress(100, '변환 완료');
-  return { content, warnings };
+  return { content, warnings, ...tableStructure };
 }
 
 // =============================================
@@ -1162,7 +1174,7 @@ function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, n
 
 async function parseHwpx(
   buffer: ArrayBuffer, batchTextOnly = false
-): Promise<{ content: string; warnings: string[] }> {
+): Promise<ParsedHwp> {
   const warnings: string[] = [];
   const { default: JSZip } = await import('jszip');
 
@@ -1271,6 +1283,7 @@ async function parseHwpx(
   postProgress(60, '텍스트 변환 중...');
 
   const allMarkdown: string[] = [];
+  const tableStructure = { hasNestedTables: false };
   const header = await readBoundedOutlineHeader(zip.file('Contents/header.xml'));
   const outlineLevels = header === undefined ? new Map<string, number>() : readOutlineLevels(header);
 
@@ -1278,7 +1291,7 @@ async function parseHwpx(
     const file = zip.file(sectionPath);
     if (!file) continue;
     const xmlContent = batchTextOnly ? await readBatchZipText(file, budget) : await file.async('text');
-    const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels);
+    const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels, batchTextOnly ? tableStructure : undefined);
     if (markdown) {
       if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
       allMarkdown.push(markdown);
@@ -1302,7 +1315,7 @@ async function parseHwpx(
     warnings.push('문서가 매우 커서 일부 이미지가 제외되었습니다.');
   }
 
-  return { content: hwpxContent, warnings };
+  return { content: hwpxContent, warnings, ...tableStructure };
 }
 
 /**
@@ -1385,7 +1398,8 @@ function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowe
   return parts.join('');
 }
 
-function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>, outlineLevels: ReadonlyMap<string, number>): string {
+function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>,
+  outlineLevels: ReadonlyMap<string, number>, tableStructure?: Pick<ParsedHwp, 'hasNestedTables'>): string {
   const lines: string[] = [];
 
   // Split XML into text and table segments using balanced tag matching
@@ -1397,6 +1411,10 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
 
   // Build segments
   for (const tp of tablePositions) {
+    // Track nesting before the existing Markdown parser flattens cell content.
+    if (tableStructure && !tableStructure.hasNestedTables && /<hp:tbl(?=[\s>/])/.test(tp.content.slice(1))) {
+      tableStructure.hasNestedTables = true;
+    }
     if (tp.start > lastIndex) {
       segments.push({ type: 'text', content: xml.substring(lastIndex, tp.start) });
     }
@@ -1658,7 +1676,7 @@ self.onmessage = async (e: MessageEvent<ParseMessage>) => {
       view[2] === 0x11 &&
       view[3] === 0xe0;
 
-    let result: { content: string; warnings: string[] };
+    let result: ParsedHwp;
 
     if (isZip) {
       result = await parseHwpx(file, batchTextOnly === true);
@@ -1670,7 +1688,7 @@ self.onmessage = async (e: MessageEvent<ParseMessage>) => {
       );
     }
 
-    postComplete(result.content, result.warnings);
+    postComplete(result);
   } catch (err) {
     const message =
       err instanceof Error ? err.message : '알 수 없는 오류가 발생했습니다.';
