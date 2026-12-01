@@ -6,12 +6,12 @@ import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
 import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
-import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation } from '@/lib/pdf-scan-output';
+import { scanMarkdown, scanPageLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation, type ScanMode } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 
-type Result = { markdown: string; pages: ScanPage[]; url: string; name: string; isExample: boolean };
-type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation };
+type Result = { markdown: string; pages: ScanPage[]; url: string; name: string; isExample: boolean; mode: ScanMode };
+type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode };
 type Run = { controller: AbortController; timer: number };
 
 export function ScanConverter() {
@@ -19,6 +19,7 @@ export function ScanConverter() {
   const [start, setStart] = useState('1');
   const [end, setEnd] = useState('');
   const [rotation, setRotation] = useState<ScanRotation>(0);
+  const [mode, setMode] = useState<ScanMode>('auto');
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -53,7 +54,7 @@ export function ScanConverter() {
       setError('25 MB 이하의 PDF만 열 수 있습니다.');
       return;
     }
-    await runScan({ kind: 'own', file, range, rotation });
+    await runScan({ kind: 'own', file, range, rotation, mode });
   }
 
   async function runScan(source: Source) {
@@ -63,6 +64,7 @@ export function ScanConverter() {
     setNotice('');
     const range = source.kind === 'example' ? { start: 1, end: 1 } : source.range;
     const scanRotation = source.kind === 'example' ? 0 : source.rotation;
+    const scanMode = source.kind === 'example' ? 'auto' : source.mode;
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
       if (active.current !== run) return;
@@ -75,7 +77,7 @@ export function ScanConverter() {
     try {
       const file = source.kind === 'example' ? await loadScanExample(controller.signal) : source.file;
       const pages = await scanPdf(file, {
-        signal: controller.signal, range, rotation: scanRotation,
+        signal: controller.signal, range, rotation: scanRotation, mode: scanMode,
         progress: (n, step) => {
           if (active.current === run) setStage(`원본 ${n}페이지 ${step === 'ocr' ? '글자 인식 중…' : '읽는 중…'}`);
         },
@@ -91,12 +93,14 @@ export function ScanConverter() {
       const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
       if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
       lastUrl.current = url;
-      const name = directPdfOutputName(file.name, range).replace(/\.md$/, '-scan.md');
-      setResult({ markdown, pages, url, name, isExample });
-      setNotice(pages.some(page => page.state === 'failed' || page.state === 'empty' || page.state === 'low-confidence')
+      const name = directPdfOutputName(file.name, range).replace(/\.md$/, scanMode === 'all-image' ? '-scan-full.md' : '-scan.md');
+      setResult({ markdown, pages, url, name, isExample, mode: scanMode });
+      const needsReview = pages.some(page => page.state === 'failed' || page.state === 'empty' ||
+        page.state === 'low-confidence' || page.state === 'original-fallback');
+      setNotice(needsReview
         ? '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
         : isExample ? '예제 변환을 완료했습니다.' : '마크다운을 준비했습니다.');
-      if (pages.some(page => page.state === 'recognized')) {
+      if (pages.some(page => page.state === 'recognized') && (scanMode === 'auto' || !needsReview)) {
         if (isExample) analytics.pdfScanExampleReady();
         else analytics.pdfScanReady();
       }
@@ -152,6 +156,14 @@ export function ScanConverter() {
                 <option value={270}>270°</option>
               </select>
             </label>
+            <div>
+              <label className="flex min-h-11 w-fit items-center gap-2 font-medium">
+                <input type="checkbox" id="scan-all-image" aria-describedby="scan-all-image-help"
+                  checked={mode === 'all-image'} onChange={event => setMode(event.currentTarget.checked ? 'all-image' : 'auto')} />
+                텍스트가 있어도 페이지 전체 OCR
+              </label>
+              <p id="scan-all-image-help" className="text-sm">페이지 번호만 복사되고 본문은 이미지라면 이 옵션을 켜세요. 선택한 페이지를 이미지로 읽으므로 시간이 더 걸리고 글자 인식이 원본과 다를 수 있습니다.</p>
+            </div>
             <p className="text-sm">원본의 첫 장은 1입니다. 끝을 비우면 한 장만 처리합니다. 기울거나 옆으로 누운 스캔은 회전을 바꿔 다시 시도하세요.</p>
             <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!file}>글자 인식 시작</button>
           </fieldset>
@@ -164,6 +176,10 @@ export function ScanConverter() {
         <section className="guide-section" aria-labelledby="scan-result-heading">
           <h2 id="scan-result-heading">{result.isExample ? '예제 변환 결과' : '마지막 변환 결과'}</h2>
           <p className="break-all">{result.name}</p>
+          {result.mode === 'all-image' && <p className="text-sm">이 결과는 페이지 전체 OCR로 처리했습니다.</p>}
+          {result.pages.some(page => page.state === 'original-fallback') && <p className="guide-note">
+            OCR을 완료하지 못한 페이지는 원본에서 읽을 수 있던 글자만 담았습니다. 이미지 속 글자는 포함되지 않았습니다.
+          </p>}
           <ul className="guide-bullets">
             {result.pages.map(page => <li key={page.number}>원본 {page.number}페이지: {scanPageLabel(page.state)}</li>)}
           </ul>

@@ -5,7 +5,7 @@ import { ScanConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '스캔 PDF 글자 인식 (한글 OCR) → 마크다운 | MDView';
-const description = '글자를 선택할 수 없는 스캔 PDF에서 한국어·영어를 인식해 마크다운으로 받으세요. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
+const description = '스캔 PDF에서 한글·영어를 인식해 마크다운으로 받으세요. 선택 가능한 글자와 스캔 이미지가 섞여 있어도 페이지 전체를 인식할 수 있습니다. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
 const url = `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`;
 
 export const metadata: Metadata = {
@@ -36,7 +36,7 @@ export default function ScannedPdfPage() {
           <h2>정확도와 지원 범위</h2>
           <p>원본이 사진이나 스크린샷이라면 <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출</Link>에서 PDF로 바꾸지 않고 바로 인식할 수 있습니다.</p>
           <p>흐린 인쇄, 필기, 표나 여러 단은 빠지거나 순서가 달라질 수 있습니다. 숫자와 중요한 문구는 원본과 비교하세요. 결과는 페이지별 일반 텍스트로 저장되며 원래 서식은 복원하지 않습니다.</p>
-          <p>선택할 수 있는 글자가 있는 페이지는 PDF의 글자만 읽습니다. 같은 페이지에 있는 이미지 속 글자는 추가로 읽지 않습니다.</p>
+          <p>기본은 선택 가능한 PDF 글자를 우선 읽습니다. 페이지 번호나 머리말만 복사되고 본문이 이미지라면 ‘텍스트가 있어도 페이지 전체 OCR’을 켜세요. 선택한 페이지를 이미지로 다시 읽으며, 기존 텍스트와 OCR 결과를 합쳐 중복시키지 않습니다.</p>
         </section>
       </main>
     </div>
