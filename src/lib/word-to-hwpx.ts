@@ -1,5 +1,6 @@
 import { Marked } from 'marked';
-import { convertDocxFile } from './docx-to-markdown';
+import { convertDocxFile, type WordGridInputCell } from './docx-to-markdown';
+import { resolveWordGrid } from './word-table-grid';
 import { HWPX_BATCH_MAX_FILE_BYTES, HWPX_BATCH_MAX_OUTPUT_BYTES } from './hwpx-batch';
 import { generateBatchHwpx } from './hwpx-batch-browser';
 import { wordHwpxDetails } from './word-to-hwpx-input';
@@ -20,9 +21,28 @@ export function renderRectangularWordTable(rows: readonly (readonly string[])[],
   }).join('') + '</table>';
 }
 
+export function renderSpannedWordTable(
+  cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number,
+): string | undefined {
+  const grid = resolveWordGrid(cells, declaredColumns);
+  if (!grid) return;
+  return '<table>' + grid.rows.map((row, i) => {
+    const tag = i === 0 && hasHeader ? 'th' : 'td';
+    return '<tr>' + row.map(cell => {
+      // Only integers from the validated grid enter attributes. Cell strings
+      // came from the same escaped OOXML extractor as unmerged rows.
+      const col = cell.columns > 1 ? ` colspan="${cell.columns}"` : '';
+      const vertical = cell.rows > 1 ? ` rowspan="${cell.rows}"` : '';
+      return '<' + tag + col + vertical + '>' + inline.parseInline(cell.text, { async: false }) + '</' + tag + '>';
+    }).join('') + '</tr>';
+  }).join('') + '</table>';
+}
+
 export async function convertWordToHwpx(file: File, signal: AbortSignal): Promise<WordHwpxResult> {
   wordHwpxDetails(file);
-  const { markdown, omitted } = await convertDocxFile(file, signal, { strictContent: true, renderRectangularTable: renderRectangularWordTable });
+  const { markdown, omitted } = await convertDocxFile(file, signal, {
+    strictContent: true, renderRectangularTable: renderRectangularWordTable, renderSpannedTable: renderSpannedWordTable,
+  });
   signal.throwIfAborted();
   if (omitted.some(kind => kind === 'objects' || kind === 'revision' || kind === 'table')) {
     return { kind: 'markdown', reason: 'unsupported', markdown };
