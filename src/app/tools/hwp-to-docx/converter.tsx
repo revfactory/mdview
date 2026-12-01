@@ -1,0 +1,142 @@
+'use client';
+
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { analytics } from '@/lib/analytics';
+import { DOCX_MIME } from '@/lib/docx-input';
+import { parseBatchHwpFile } from '@/lib/hwp-batch-browser';
+import { buildHwpWord } from '@/lib/hwp-word-browser';
+import { HwpWordInputError, hwpWordFileDetails } from '@/lib/hwp-word-input';
+
+type FileDetails = ReturnType<typeof hwpWordFileDetails>;
+type Selection = { file: File; details: FileDetails };
+type Output = { kind: 'docx' | 'markdown'; url: string; name: string; hasFallback: boolean };
+
+export function HwpWordConverter() {
+  const [selection, setSelection] = useState<Selection>();
+  const [stage, setStage] = useState<'reading' | 'writing'>();
+  const [output, setOutput] = useState<Output>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const job = useRef<AbortController | null>(null);
+  const objectUrl = useRef<string | null>(null);
+  const downloadCounted = useRef(false);
+
+  useEffect(() => () => {
+    const pending = job.current;
+    job.current = null;
+    pending?.abort();
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+  }, []);
+
+  function clearOutput() {
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = null;
+    downloadCounted.current = false;
+    setOutput(undefined);
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!file) return;
+    try {
+      const details = hwpWordFileDetails(file);
+      const pending = job.current;
+      job.current = null;
+      pending?.abort();
+      clearOutput();
+      setSelection({ file, details });
+      setStage(undefined);
+      setError('');
+      setNotice('파일을 선택했습니다.');
+    } catch (problem) {
+      setError(problem instanceof HwpWordInputError && problem.code === 'format'
+        ? '.hwp 또는 .hwpx 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.'
+        : '비어 있지 않은 20 MB 이하 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.');
+    }
+  }
+
+  function makeOutput(data: Blob, kind: Output['kind'], name: string, hasFallback = false) {
+    const url = URL.createObjectURL(data);
+    objectUrl.current = url;
+    setOutput({ kind, url, name, hasFallback });
+  }
+
+  async function convert(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!selection || job.current) return;
+    const { file, details } = selection;
+    const controller = new AbortController();
+    job.current = controller;
+    clearOutput();
+    setError('');
+    setNotice('');
+    setStage('reading');
+    try {
+      const parsed = await parseBatchHwpFile(file, controller.signal);
+      if (job.current !== controller) return;
+      // No parser diagnostics or document bytes leave the browser.
+      setStage('writing');
+      const result = await buildHwpWord(parsed.content, controller.signal);
+      if (job.current !== controller) return;
+      if (result.kind === 'ready') {
+        makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
+          result.hasFallback || parsed.warnings.length > 0);
+        setNotice('변환이 완료되었습니다. Word 파일을 받을 수 있습니다.');
+        analytics.hwpWordReady(details.format);
+      } else if (result.kind === 'complex-table') {
+        makeOutput(new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
+        setError('병합되거나 중첩된 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
+      } else if (result.kind === 'empty') {
+        setError('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.');
+      } else if (result.kind === 'limit') {
+        setError('변환할 본문이 너무 크거나 구조가 복잡합니다. 문서를 나눈 후 다시 시도해 주세요.');
+      } else {
+        setError('Word 파일을 만들지 못했습니다. 같은 파일로 다시 시도하거나 다른 파일을 선택해 주세요.');
+      }
+    } catch {
+      if (job.current === controller) {
+        setError('파일을 읽거나 변환하지 못했습니다. 암호나 손상이 없는 한글 파일인지 확인해 주세요.');
+      }
+    } finally {
+      if (job.current === controller) { job.current = null; setStage(undefined); }
+    }
+  }
+
+  function cancel() {
+    const pending = job.current;
+    if (!pending) return;
+    job.current = null;
+    pending.abort();
+    setStage(undefined);
+    setNotice('취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.');
+  }
+
+  return (
+    <form className="guide-section grid gap-4" onSubmit={convert} aria-label="한글 Word 변환" aria-busy={!!stage}>
+      <div>
+        <label htmlFor="hwp-word-file" className="mb-2 block font-semibold">한글 파일 열기</label>
+        <input id="hwp-word-file" type="file" accept=".hwp,.hwpx" aria-describedby="hwp-word-limits"
+          className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
+          onChange={choose} />
+        <p id="hwp-word-limits" className="mt-2 text-sm">.hwp 또는 .hwpx 한 개 · 파일 20 MB 이하 · 읽어낸 본문 256 KB 이하</p>
+      </div>
+      {selection && <p className="min-w-0 break-all text-sm">선택한 파일: {selection.file.name}</p>}
+      <div className="flex flex-wrap items-center gap-3">
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!selection || !!stage}>
+          Word로 변환
+        </button>
+        {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>취소</button>}
+        {output && <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
+          onClick={() => {
+            if (output.kind !== 'docx' || !selection || downloadCounted.current) return;
+            downloadCounted.current = true;
+            analytics.hwpWordDownload(selection.details.format);
+          }}>{output.kind === 'docx' ? 'Word 파일 받기 (.docx)' : '읽어낸 마크다운 받기 (.md)'}</a>}
+      </div>
+      <p role="status" className="text-sm">{stage === 'reading' ? '한글 파일을 읽는 중…' : stage === 'writing' ? 'Word 파일을 만드는 중…' : notice}</p>
+      {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
+      {output?.hasFallback && <p className="guide-note text-sm">일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.</p>}
+    </form>
+  );
+}

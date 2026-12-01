@@ -23,6 +23,7 @@
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [파워포인트 .pptx 슬라이드 글자와 표를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)
 - [CSV·엑셀 표를 마크다운으로 변환](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
+- **한글 → Word**: [HWP·HWPX를 편집 가능한 Word(.docx)로 변환](https://www.mdview.kr/tools/hwp-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_to_docx) · 브라우저에서 본문과 기본 표를 변환합니다.
 - **Word ↔ 마크다운**: [Word에서 .md 받기](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [마크다운에서 Word(.docx) 받기](https://www.mdview.kr/tools/markdown-to-docx)
 - **PDF → 마크다운**: [변환할 페이지를 골라 .md 받기](https://www.mdview.kr/tools/pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_range_convert) · [에디터에서 PDF 원본 열기](https://mdview.kr/?action=import-pdf&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_quick_open) · [변환 방법](https://mdview.kr/guides/pdf-to-markdown) · [예제로 먼저 써보기](https://mdview.kr/guides/pdf-to-markdown#conversion-example)
 - [스캔 PDF에서 한글·영어 글자를 인식해 .md 받기](https://www.mdview.kr/tools/scanned-pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=scanned_pdf_ocr)
