@@ -1,0 +1,41 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { PptxImportConverter } from './converter';
+import '../../guides/guides.css';
+
+const title = '파워포인트 슬라이드 글자를 마크다운으로 변환 (.pptx → .md) | MDView';
+const description = '설치나 업로드 없이 파워포인트 .pptx의 제목과 본문 텍스트를 슬라이드 순서대로 마크다운으로 저장하세요.';
+const url = GUIDE_SITE_URL + '/tools/pptx-to-markdown';
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function PptxToMarkdownPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#pptx-main">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link href="/" className="guide-brand">MDView</Link>
+          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+        </nav>
+      </header>
+      <main id="pptx-main" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
+          <h1>파워포인트 슬라이드 글자를 마크다운으로 변환</h1>
+          <p className="guide-lead">발표 자료를 글로 검토하거나 다시 쓰기 좋게, .pptx에서 슬라이드 제목과 본문을 뽑아 한 .md 파일로 받으세요.</p>
+        </header>
+        <PptxImportConverter />
+        <section className="guide-section mt-9">
+          <h2>어떤 내용이 옮겨지나요?</h2>
+          <p>슬라이드 번호와 제목을 표시하고, 텍스트 상자는 파일에 저장된 순서대로 옮깁니다. 화면의 위치, 글머리 기호와 서식, 하이퍼링크 주소, 표·차트·그림, 발표자 노트, 숨긴 슬라이드와 숨김으로 표시된 도형은 포함하지 않습니다.</p>
+          <p>이미지 속 글자가 필요하다면 <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출 도구</Link>를 이용하세요. 이 도구는 파일을 서버로 보내지 않으며 내려받기만 할 때는 편집기 문서를 만들지 않습니다.</p>
+        </section>
+      </main>
+    </div>
+  );
+}
