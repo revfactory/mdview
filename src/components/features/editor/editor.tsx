@@ -117,8 +117,10 @@ export function Editor({ content, onChange, onVisualEdit, editable = true, onEdi
       UniqueID,
     ],
     content: initialContent || '<p></p>',
-    onUpdate: ({ editor: ed }) => {
-      if (!ed.isEditable) return;
+    onUpdate: ({ editor: ed, transaction }) => {
+      // A focus or selection transaction can append editor-only structure
+      // (for example a trailing paragraph) without the user editing the source.
+      if (!ed.isEditable || !transaction.docChanged) return;
       // A page switch may arrive before the debounced serialization.
       onVisualEditRef.current?.(ed);
       const revision = ++editRevision.current;
