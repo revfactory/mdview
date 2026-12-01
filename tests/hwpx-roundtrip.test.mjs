@@ -208,3 +208,15 @@ test('only batch parsing enforces its section count limit before converting', as
   await assert.rejects(runWorker('hwp-parser', { type: 'parse', file, batchTextOnly: true }), /일괄 변환에서 처리할 수 있는 문서 크기/);
   assert.match(await parse(file), /기본 문서/);
 });
+
+test('paragraphs and headings decode safe Markdown entities only once before XML escaping', async () => {
+  // The Word importer uses these entities to stop literal punctuation from
+  // becoming numbered lists, bullets, or setext headings.
+  const zip = await JSZip.loadAsync(await generate(
+    '# 한글 &amp;lt; 제목\n\n1&#46; 계약\n\n&#45; 원문\n\n&#61;\n\n&#65; &lt;원문&gt; &amp;quot;'
+  ));
+  const xml = await zip.file('Contents/section0.xml').async('text');
+  for (const value of ['한글 &amp;lt; 제목', '1. 계약', '- 원문', '=', 'A &lt;원문&gt; &amp;quot;']) {
+    assert.ok(xml.includes('<hp:t>' + value + '</hp:t>'), xml);
+  }
+});
