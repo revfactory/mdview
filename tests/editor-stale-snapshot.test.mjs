@@ -7,7 +7,7 @@ import ts from 'typescript';
 function harness() {
   const source = readFileSync(new URL('../src/components/features/editor/editor.tsx', import.meta.url), 'utf8');
   const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const slots = [], timers = new Map(), calls = [], conversions = [], editableCalls = [], counts = [];
+  const slots = [], timers = new Map(), calls = [], conversions = [], editableCalls = [], counts = [], visualEdits = [];
   const listeners = new Map();
   let cursor = 0, effects = [], options, nextTimer = 0, html = '<p>old</p>';
   const effect = (fn, deps) => {
@@ -24,7 +24,7 @@ function harness() {
     on(name, handler) { listeners.set(name, handler); },
     off(name, handler) { if (listeners.get(name) === handler) listeners.delete(name); },
     commands: { setContent(value) { html = value; transaction(true); } },
-    setEditable(value, emitUpdate = true) { editableCalls.push([value, emitUpdate]); editor.isEditable = value; if (emitUpdate) options.onUpdate({ editor }); },
+    setEditable(value, emitUpdate = true) { editableCalls.push([value, emitUpdate]); editor.isEditable = value; if (emitUpdate) options.onUpdate({ editor, transaction: { docChanged: false }, appendedTransactions: [] }); },
   };
   const extension = { configure: () => ({}) };
   const actions = { updateCounts(words, characters) { counts.push({ words, characters }); } };
@@ -39,10 +39,15 @@ function harness() {
     return new Proxy({ default: extension }, { get: (obj, key) => key === '__esModule' ? true : obj[key] ?? extension });
   } });
   return {
-    calls, timers, conversions, editableCalls, counts, listeners,
-    render(content = '<p>old</p>', editable = true) { cursor = 0; effects = []; exports.Editor({ content, editable, onChange: (...args) => calls.push(args) }); effects.forEach(fn => fn()); },
-    edit(value) { html = value; transaction(true); options.onUpdate({ editor }); },
+    calls, timers, conversions, editableCalls, counts, listeners, visualEdits,
+    render(content = '<p>old</p>', editable = true) { cursor = 0; effects = []; exports.Editor({ content, editable, onChange: (...args) => calls.push(args), onVisualEdit: ed => visualEdits.push(ed.getHTML()) }); effects.forEach(fn => fn()); },
+    edit(value) { html = value; transaction(true); options.onUpdate({ editor, transaction: { docChanged: true }, appendedTransactions: [] }); },
     select() { transaction(false); },
+    normalize(value) {
+      html = value;
+      transaction(false);
+      options.onUpdate({ editor, transaction: { docChanged: false }, appendedTransactions: [{ docChanged: true }] });
+    },
     flush() { const pending = [...timers.values()]; timers.clear(); pending.forEach(fn => fn()); },
     unmount() { slots.forEach(slot => slot?.cleanup?.()); },
   };
@@ -100,4 +105,16 @@ test('visual counts update on edits, skip selection-only transactions and unsubs
   assert.equal(h.listeners.size, 0);
   h.edit('<p>detached</p>');
   assert.equal(h.counts.length, length);
+});
+
+test('focus-only normalization does not schedule a save or replace a pending user edit', () => {
+  const h = harness(); h.render();
+  h.normalize('<p>old</p><p></p>');
+  assert.equal(h.timers.size, 0);
+  assert.deepEqual(h.visualEdits, []);
+  h.edit('<p>new user input</p>');
+  h.normalize('<p>new user input</p><p></p>');
+  h.flush();
+  assert.deepEqual(h.visualEdits, ['<p>new user input</p>']);
+  assert.deepEqual(h.calls, [['<p>new user input</p>', '<p>new user input</p>']]);
 });
