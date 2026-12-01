@@ -11,7 +11,7 @@ export const sourceFormats = [
 ] as const;
 
 export type SourceFormat = typeof sourceFormats[number]['id'];
-type TargetFormat = 'markdown' | 'docx' | 'docx-zip' | 'hwpx' | 'pdf' | 'xlsx' | 'text';
+type TargetFormat = 'markdown' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
   target: string; title: string; description: string;
@@ -23,6 +23,7 @@ export const conversionTools = [
   { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
   { from: 'hanword', to: 'pdf', route: '/guides/hwp-to-pdf', target: 'PDF (사용법)', title: '한글 → PDF 사용법', description: '편집기에서 문서를 열고 인쇄 창에서 PDF로 저장합니다.' },
   { from: 'docx', to: 'hwpx', route: '/tools/docx-to-hwpx', target: '한글 (.hwpx)', title: 'Word → 한글', description: 'Word 본문과 기본 표를 한글에서 편집 가능한 HWPX로 바꿉니다.' },
+  { from: 'docx', to: 'hwpx-zip', route: '/tools/docx-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: 'Word → 한글 일괄 변환', description: 'Word 파일을 최대 10개까지 HWPX로 변환해 ZIP으로 받습니다.' },
   { from: 'docx', to: 'markdown', route: '/tools/docx-to-markdown', target: '마크다운 (.md)', title: 'Word → 마크다운', description: 'Word 문서를 마크다운으로 받거나 편집기에서 엽니다.' },
   { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', target: '마크다운 (.md)', title: 'PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽습니다.' },
   { from: 'scan', to: 'markdown', route: '/tools/scanned-pdf-to-markdown', target: '마크다운 (.md)', title: '스캔 PDF → 마크다운', description: '이미지로 스캔한 PDF에서 글자를 인식합니다.' },

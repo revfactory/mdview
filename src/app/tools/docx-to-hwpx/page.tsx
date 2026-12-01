@@ -29,6 +29,7 @@ export default function WordHwpxPage() {
           <h1>Word를 한글 HWPX로 변환</h1>
           <p className="guide-lead">워드 파일(.docx)의 본문과 기본 표를 한글에서 편집 가능한 .hwpx로 받으세요. 원본과 변환된 파일은 서버에 보내지 않습니다.</p>
         </header>
+        <p className="mb-4 text-sm">파일이 여러 개라면 <Link href="/tools/docx-batch-to-hwpx" prefetch={false} className="guide-editor-link">Word → 한글 일괄 변환</Link>을 이용하세요.</p>
         <WordHwpxConverter />
         <section className="guide-section mt-9">
           <h2>어디까지 변환되나요?</h2>

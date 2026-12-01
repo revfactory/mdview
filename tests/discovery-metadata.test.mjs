@@ -49,6 +49,9 @@ const hwpWordBatch = load('../src/app/tools/hwp-batch-to-docx/page.tsx', {
 const tools = load('../src/app/tools/page.tsx', {
   ...guideImports, './tool-finder': { ToolFinder: 'section' }, '../guides/guides.css': {},
 });
+const wordHwpxBatch = load('../src/app/tools/docx-batch-to-hwpx/page.tsx', {
+  ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
+});
 const wordHwpx = load('../src/app/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -102,6 +105,7 @@ const pages = [
   { path: '/tools/hwp-to-docx', metadata: hwpWord.metadata },
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
+  { path: '/tools/docx-batch-to-hwpx', metadata: wordHwpxBatch.metadata },
   { path: '/tools/markdown-to-pdf', metadata: markdownPrint.metadata },
   { path: '/tools/pptx-to-markdown', metadata: pptx.metadata },
   { path: '/tools/xlsx-to-markdown', metadata: xlsx.metadata },
