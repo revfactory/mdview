@@ -1,6 +1,6 @@
 import { hasPdfHeader, PDF_HEADER_SEARCH_BYTES, validatePdfFileMeta } from './pdf-file';
 import {
-  SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, scanRasterScale, validScanRange,
+  SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, scanRasterScale, validScanPageSubset, validScanRange,
   type ScanPage, type ScanRange, type ScanRotation, type ScanMode,
 } from './pdf-scan-output';
 import type { PDFDocumentLoadingTask, PDFPageProxy } from './pdfjs';
@@ -52,12 +52,19 @@ type ConvertOptions = {
   range: ScanRange;
   rotation: ScanRotation;
   mode?: ScanMode;
+  retry?: { numbers: readonly number[]; totalPages: number };
   progress(current: number, stage: 'read' | 'ocr'): void;
 };
 
-export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', progress }: ConvertOptions): Promise<ScanResult> {
+export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', retry, progress }: ConvertOptions): Promise<ScanResult> {
   signal.throwIfAborted();
   if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation) || (mode !== 'auto' && mode !== 'all-image')) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.');
+  const numbers = retry ? [...retry.numbers] :
+    Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i);
+  if (retry && (!validScanPageSubset(range, numbers) || !Number.isSafeInteger(retry.totalPages) ||
+      retry.totalPages < range.end || retry.totalPages > SCAN_MAX_SOURCE_PAGES)) {
+    throw new ScanInputError('다시 인식할 페이지 범위를 확인하세요.');
+  }
   const fileError = validatePdfFileMeta(file);
   if (fileError) throw new ScanInputError(fileError);
   if (file.size > SCAN_MAX_BYTES) throw new ScanInputError('25 MB 이하의 PDF만 열 수 있습니다.');
@@ -88,9 +95,12 @@ export async function scanPdf(file: File, { signal, range, rotation, mode = 'aut
     signal.throwIfAborted();
     if (pdf.numPages > SCAN_MAX_SOURCE_PAGES) throw new ScanInputError('원본은 최대 2,000페이지까지 열 수 있습니다.');
     if (range.end > pdf.numPages) throw new ScanInputError(`이 PDF는 ${pdf.numPages}페이지입니다. 범위를 확인하세요.`);
+    if (retry && retry.totalPages !== pdf.numPages) {
+      throw new ScanInputError('원본 PDF의 페이지 수가 달라졌습니다. 새로 인식해 주세요.');
+    }
     const pages: ScanPage[] = [];
     let workerError = false;
-    for (let number = range.start; number <= range.end; number++) {
+    for (const number of numbers) {
       signal.throwIfAborted();
       progress(number, 'read');
       let page: PDFPageProxy | undefined;

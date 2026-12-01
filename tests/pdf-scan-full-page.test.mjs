@@ -54,7 +54,7 @@ function harness(input, controller = new AbortController()) {
     },
   }},document);
   return {
-    run:(mode,progress=()=>{})=>scanPdf(file,{signal:controller.signal,mode,range:{start:1,end:input.length},rotation:0,progress}),
+    run:(mode,progress=()=>{},retry)=>scanPdf(file,{signal:controller.signal,mode,range:{start:1,end:input.length},rotation:0,progress,retry}),
     counts:()=>({rendered,canceled,cleaned,closed,destroyed,seen}),
   };
 }
@@ -96,4 +96,23 @@ test('a canceled forced conversion rejects, never publishes fallback, and closes
   const why=new Error('Canceled'), a=harness([{original:'Never returned',abort:why}]);
   await assert.rejects(a.run('all-image'),e=>e===why);
   assert.deepEqual(a.counts(),{rendered:[1],canceled:[],cleaned:[1],closed:1,destroyed:1,seen:[1]});
+});
+
+test('sparse retry opens one bounded PDF and parses and recognizes only ordered requested pages', async () => {
+  const h=harness([{ocr:'Keep 1'},{ocr:'Recover 2'},{ocr:'Keep 3'},{ocr:'Recover 4'},{ocr:'Keep 5'}]);
+  const stages=[];
+  const res=await h.run('all-image',(n,step)=>stages.push([n,step]),{numbers:[2,4],totalPages:5});
+  assert.equal(res.totalPages,5);
+  assert.deepEqual(Array.from(res.pages,p=>p.number),[2,4]);
+  assert.deepEqual(stages,[[2,'read'],[2,'ocr'],[4,'read'],[4,'ocr']]);
+  assert.deepEqual(h.counts(),{rendered:[2,4],canceled:[],cleaned:[2,4],closed:1,destroyed:1,seen:[2,4]});
+});
+
+test('sparse retry rejects empty, unordered, duplicate, out-of-range or different-source request without reading pages', async () => {
+  for(const retry of [{numbers:[],totalPages:5},{numbers:[3,2],totalPages:5},{numbers:[3,3],totalPages:5},
+    {numbers:[6],totalPages:5},{numbers:[1],totalPages:6},{numbers:[1],totalPages:2001}]){
+    const h=harness([{}, {}, {}, {}, {}]);
+    await assert.rejects(h.run('auto',()=>assert.fail('untrusted page read'),retry));
+    assert.deepEqual(h.counts().cleaned,[]);
+  }
 });

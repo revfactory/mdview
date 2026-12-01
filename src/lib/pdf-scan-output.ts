@@ -15,6 +15,36 @@ export function validScanRange({ start, end }: ScanRange) {
     && start >= 1 && start <= end && end <= SCAN_MAX_SOURCE_PAGES && end - start < SCAN_MAX_PAGES;
 }
 
+export function validScanPageSubset(range: ScanRange, numbers: readonly number[]) {
+  return validScanRange(range) && numbers.length > 0 && numbers.length <= SCAN_MAX_PAGES &&
+    Array.from(numbers).every((n, i) => Number.isSafeInteger(n) && n >= range.start && n <= range.end &&
+      (i === 0 || numbers[i - 1] < n));
+}
+
+export function scanPageNeedsReview(page: ScanPage) {
+  return page.state !== 'original' && page.state !== 'recognized';
+}
+
+export function recoverScanPages(
+  previous: ScanPage[], attempted: ScanPage[], range: ScanRange,
+): ScanPage[] | null {
+  if (!validScanRange(range) || previous.length !== range.end - range.start + 1 ||
+      previous.some((page, i) => page.number !== range.start + i)) return null;
+  const targets = previous.filter(scanPageNeedsReview).map(page => page.number);
+  if (!targets.length || attempted.length !== targets.length ||
+      attempted.some((page, i) => page.number !== targets[i])) return null;
+  const candidates = new Map(attempted.map(page => [page.number, page]));
+  let changed = false;
+  const pages = previous.map(page => {
+    const next = candidates.get(page.number);
+    if (!next || !('text' in next) || !next.text.trim() ||
+        (scanPageNeedsReview(next) && 'text' in page && page.text.trim())) return page;
+    changed = true;
+    return next;
+  });
+  return changed ? pages : previous;
+}
+
 export function nextScanRange(current: ScanRange, totalPages: number): ScanRange | null {
   if (!validScanRange(current) || !Number.isSafeInteger(totalPages) ||
       totalPages > SCAN_MAX_SOURCE_PAGES || current.end >= totalPages) return null;

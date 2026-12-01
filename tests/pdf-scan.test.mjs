@@ -58,3 +58,25 @@ test('recognized text is literal and labels retain original page numbers and mis
   assert.match(md,/00123/);
   assert.match(md,/원본 13페이지 \(PDF 텍스트\)/);
 });
+
+test('retry merges only exact requested original pages and never replaces already useful text with a weaker result', () => {
+  const good={number:1,state:'recognized',text:'Retain page 1'};
+  const fallback={number:2,state:'original-fallback',text:'Native text retained'};
+  const empty={number:3,state:'empty'};
+  const p=[good,fallback,empty];
+  const r={start:1,end:3};
+  const weak={number:2,state:'low-confidence',text:'Weak'};
+  assert.equal(api.recoverScanPages(p,[weak,{number:3,state:'failed'}],r),p);
+  assert.equal(api.recoverScanPages(p,[{...weak,number:1},empty],r),null);
+  assert.equal(api.recoverScanPages(p,[empty,weak],r),null);
+  assert.equal(api.recoverScanPages(p,[weak],r),null);
+  assert.equal(api.recoverScanPages([fallback,good,empty],[weak,empty],r),null);
+  const improved={number:3,state:'recognized',text:'Recovered 3'};
+  const merged=api.recoverScanPages(p,[weak,improved],r);
+  assert.equal(merged[0],good);
+  assert.equal(merged[1],fallback);
+  assert.equal(merged[2],improved);
+  const ready={number:2,state:'recognized',text:'Recovered 2'};
+  assert.equal(api.recoverScanPages(merged,[ready],r)[1],ready);
+  assert.equal(api.recoverScanPages(p,[weak,{...improved,text:'   '}],r),p);
+});

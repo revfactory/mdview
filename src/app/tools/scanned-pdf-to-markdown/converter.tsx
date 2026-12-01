@@ -7,17 +7,19 @@ import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
 import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
-import { nextScanRange, scanMarkdown, scanPageLabel, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation, type ScanMode } from '@/lib/pdf-scan-output';
+import { nextScanRange, recoverScanPages, scanMarkdown, scanPageLabel, scanPageNeedsReview, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange, type ScanPage, type ScanRange, type ScanRotation, type ScanMode } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 
 type Download = { url: string; name: string };
 type PriorDownload = Download & { range: ScanRange };
 type Result = Download & {
-  markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode;
+  markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode; rotation: ScanRotation;
   range: ScanRange; totalPages: number; needsReview: boolean;
 };
-type Source = { kind: 'example' } | { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode; continuation?: true };
+type Source = { kind: 'example' } |
+  { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode; continuation?: true } |
+  { kind: 'retry'; file: File; previous: Result; numbers: number[] };
 type Run = { controller: AbortController; timer: number };
 
 export function ScanConverter() {
@@ -79,9 +81,11 @@ export function ScanConverter() {
     const isExample = source.kind === 'example';
     setError('');
     setNotice('');
-    const range = source.kind === 'example' ? { start: 1, end: 1 } : source.range;
-    const scanRotation = source.kind === 'example' ? 0 : source.rotation;
-    const scanMode = source.kind === 'example' ? 'auto' : source.mode;
+    const previous = source.kind === 'retry' ? source.previous : null;
+    const settings = source.kind === 'retry' ? source.previous : source;
+    const range = 'range' in settings ? settings.range : { start: 1, end: 1 };
+    const scanRotation = 'rotation' in settings ? settings.rotation : 0;
+    const scanMode = 'mode' in settings ? settings.mode : 'auto';
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
       if (active.current !== run) return;
@@ -93,13 +97,24 @@ export function ScanConverter() {
     setStage(isExample ? '스캔 예제를 불러오는 중…' : 'PDF를 여는 중…');
     try {
       const file = source.kind === 'example' ? await loadScanExample(controller.signal) : source.file;
-      const { pages, totalPages } = await scanPdf(file, {
+      const scanned = await scanPdf(file, {
         signal: controller.signal, range, rotation: scanRotation, mode: scanMode,
+        retry: source.kind === 'retry' ? { numbers: source.numbers, totalPages: source.previous.totalPages } : undefined,
         progress: (n, step) => {
           if (active.current === run) setStage(`원본 ${n}페이지 ${step === 'ocr' ? '글자 인식 중…' : '읽는 중…'}`);
         },
       });
       if (active.current !== run) return;
+      const { totalPages } = scanned;
+      const pages = previous ? recoverScanPages(previous.pages, scanned.pages, range) : scanned.pages;
+      if (!pages || (previous && (previous.url !== lastUrl.current || previous.totalPages !== totalPages))) {
+        setError('다시 인식한 결과를 이전 결과와 맞출 수 없습니다. 이전 결과는 그대로입니다.');
+        return;
+      }
+      if (previous && pages === previous.pages) {
+        setNotice('이번에는 더 읽어낸 글자가 없습니다. 이전 결과는 그대로입니다.');
+        return;
+      }
       if (!pages.some(page => 'text' in page)) {
         setError(pages.some(page => page.state === 'failed')
           ? '페이지를 처리하지 못했습니다. 작은 범위로 다시 시도해 주세요.'
@@ -108,8 +123,7 @@ export function ScanConverter() {
       }
       const markdown = scanMarkdown(pages);
       const url = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
-      const needsReview = pages.some(page => page.state === 'failed' || page.state === 'empty' ||
-        page.state === 'low-confidence' || page.state === 'original-fallback');
+      const needsReview = pages.some(scanPageNeedsReview);
       const continuing = source.kind === 'own' && source.continuation && result && result.url === lastUrl.current;
       if (continuing) {
         replacePrior({ url: result.url, name: result.name, range: result.range });
@@ -118,15 +132,19 @@ export function ScanConverter() {
       }
       const retryingSame = documentIsCurrent && result?.needsReview &&
         result.range.start === range.start && result.range.end === range.end;
-      if (!continuing && (isExample || (!needsReview && !retryingSame))) replacePrior();
+      if (!previous && !continuing && (isExample || (!needsReview && !retryingSame))) replacePrior();
       lastUrl.current = url;
       const name = directPdfOutputName(file.name, range).replace(/\.md$/, scanMode === 'all-image' ? '-scan-full.md' : '-scan.md');
-      setResult({ markdown, pages, url, name, isExample, mode: scanMode, range, totalPages, needsReview });
+      setResult({ markdown, pages, url, name: previous?.name ?? name, isExample, mode: scanMode, rotation: scanRotation, range, totalPages, needsReview });
       setDocumentIsCurrent(!isExample);
       setNotice(needsReview
-        ? '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
-        : isExample ? '예제 변환을 완료했습니다.' : '마크다운을 준비했습니다.');
-      if (pages.some(page => page.state === 'recognized') && (scanMode === 'auto' || !needsReview)) {
+        ? previous ? '일부 페이지를 더 읽었습니다. 남은 페이지는 아래에서 확인하세요.'
+          : '처리했습니다. 글자가 없거나 재확인이 필요한 페이지는 아래에서 확인하세요.'
+        : previous ? '확인이 필요했던 페이지를 읽어 전체 결과를 준비했습니다.'
+          : isExample ? '예제 변환을 완료했습니다.' : '마크다운을 준비했습니다.');
+      if (previous) {
+        if (!needsReview) analytics.scannedPdfRetryReady();
+      } else if (pages.some(page => page.state === 'recognized') && (scanMode === 'auto' || !needsReview)) {
         if (isExample) analytics.pdfScanExampleReady();
         else analytics.pdfScanReady();
       }
@@ -152,6 +170,15 @@ export function ScanConverter() {
     void runScan({ kind: 'own', file, range: nextRange, rotation, mode, continuation: true });
   }
 
+  const retryNumbers = file && result && documentIsCurrent && !result.isExample && result.needsReview
+    ? result.pages.filter(scanPageNeedsReview).map(page => page.number) : [];
+
+  function retryPages() {
+    if (!file || !result || !retryNumbers.length || active.current) return;
+    analytics.scannedPdfRetryClick();
+    void runScan({ kind: 'retry', file, previous: result, numbers: retryNumbers });
+  }
+
   const cancel = () => {
     stop();
     setStage('');
@@ -172,6 +199,8 @@ export function ScanConverter() {
           <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
             <label className="grid gap-1">PDF 파일
               <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
+                stop();
+                setStage('');
                 setFile(event.currentTarget.files?.[0]);
                 setDocumentIsCurrent(false);
                 replacePrior();
@@ -230,6 +259,11 @@ export function ScanConverter() {
             <a className="guide-button guide-button-secondary mt-2 max-w-full" href={priorDownload.url} download={priorDownload.name}>
               이전 {scanRangeLabel(priorDownload.range)} 마크다운 받기
             </a>
+          </div>}
+          {!!retryNumbers.length && <div className="my-3 grid gap-2">
+            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+              onClick={retryPages}>확인이 필요한 {retryNumbers.length}페이지만 다시 인식</button>
+            <p className="text-sm">이 결과와 같은 회전·인식 설정으로 다시 읽습니다. 이미 읽은 페이지는 그대로 둡니다.</p>
           </div>}
           {nextRange && <div className="my-3 grid gap-2">
             <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
