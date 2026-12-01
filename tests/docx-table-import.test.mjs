@@ -98,3 +98,41 @@ test('strict document conversion flags unknown content but not proofing and book
   assert.match((await convert(rows(formula), '', '', { strictContent: true })).omitted.join(','), /objects/);
   assert.doesNotMatch((await convert(rows(formula), '', '')).omitted.join(','), /objects/);
 });
+
+test('only the HWPX target receives decoded native span declarations', async () => {
+  let recorded;
+  const start = [el('gridSpan', [], '', { val: '2' }), el('vMerge', [], '', { val: 'restart' })];
+  const end = [el('gridSpan', [], '', { val: '2' }), el('vMerge')];
+  const rows = [el('tblGrid', [el('gridCol'), el('gridCol'), el('gridCol')]),
+    row([c('가로 세로 & <셀>', start), c('앞')]), row([c('', end), c('뒤')])];
+  const options = {
+    strictContent: true,
+    renderRectangularTable() { throw Error('merged is not rectangular'); },
+    renderSpannedTable(cells, header, columns) {
+      recorded = { cells, header, columns };
+      return '<table>native shape</table>';
+    },
+  };
+  const result = await convert(rows, '', '', options);
+  assert.deepEqual(recorded, { header: false, columns: 3, cells: [
+    [{ text: '가로 세로 &amp; &lt;셀&gt;', columns: 2, vertical: 'restart' }, { text: '앞', columns: 1, vertical: 'none' }],
+    [{ text: '', columns: 2, vertical: 'continue' }, { text: '뒤', columns: 1, vertical: 'none' }],
+  ] });
+  assert.deepEqual(result.omitted, []);
+  assert.match(result.markdown, /native shape/);
+  const ordinary = await convert(rows);
+  assert.deepEqual(ordinary.omitted, ['table']);
+  assert.doesNotMatch(ordinary.markdown, /native shape|<table/);
+});
+
+test('nonempty continuations including structural breaks and tracked cell merges fall back safely', async () => {
+  const v = el('vMerge');
+  const start = c('시작', [el('vMerge', [], '', { val: 'restart' })]);
+  const tc = el('tc',[el('tcPr',[v]), el('p',[el('r',[el('br')])])]);
+  const opts = { strictContent: true, renderSpannedTable: () => { throw Error('unsafe geometry accepted'); } };
+  const result = await convert([row([start]),row([tc])], '', '', opts);
+  assert.deepEqual(result.omitted, ['table']);
+  assert.match(result.markdown, /시작/);
+  const tracked = await convert([row([c('변경 표', [el('cellMerge')])]),row([c('원본')])], '', '', { strictContent: true });
+  assert.ok(tracked.omitted.includes('revision'));
+});

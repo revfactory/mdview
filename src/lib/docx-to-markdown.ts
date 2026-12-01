@@ -16,9 +16,15 @@ const maxOutput = 1024 * 1024;
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
 export type DocxMarkdownResult = { markdown: string; omitted: Omitted[]; addedTableHeaders: boolean };
 
+export type WordGridInputCell = {
+  text: string;
+  columns: number;
+  vertical: 'none' | 'restart' | 'continue';
+};
 type DocxExtractionOptions = {
   strictContent?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
+  renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
 };
 
 function badDocument(): never {
@@ -157,21 +163,71 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     if (child(prop, 'numPr')) omit.add('format'); // Never invent bullets or numbering.
     return depth && inlineBreak !== ' ' ? '#'.repeat(depth) + ' ' + value : value;
   }
+  // Only the HWPX target uses this shape. In normal Markdown, merged
+  // geometry still falls back to text rather than inventing GFM cells.
+  function tryRenderSpannedTable(t: Element, rows: Element[], values: string[][], hasHeader: boolean) {
+    if (!options.renderSpannedTable || rows.length > 256 ||
+      rows.slice(1).some(r => on(child(child(r, 'trPr'), 'tblHeader'))) ||
+      [...t.children].some(e => !tag(e, 'tblPr') && !tag(e, 'tblGrid') && !tag(e, 'tr'))) return;
+    const grids = all(t, 'tblGrid');
+    if (grids.length > 1 || (grids[0] && [...grids[0].children].some(e => !tag(e, 'gridCol')))) return;
+    const gridWidth = grids[0]?.children.length;
+    if (gridWidth === 0 || (gridWidth !== undefined && gridWidth > 40)) return;
+    const inputs: WordGridInputCell[][] = [];
+
+    for (const [i, row] of rows.entries()) {
+      const props = child(row, 'trPr');
+      if (all(row, 'trPr').length > 1 || child(props, 'gridBefore') || child(props, 'gridAfter') ||
+        [...row.children].some(e => !tag(e, 'tc') && !tag(e, 'trPr'))) return;
+      const current: WordGridInputCell[] = [];
+      const cells = all(row, 'tc');
+      if (!cells.length || cells.length > 40) return;
+      for (const [j, cell] of cells.entries()) {
+        const props = child(cell, 'tcPr');
+        const ps = all(cell, 'p');
+        if (all(cell, 'tcPr').length > 1 || ps.length !== 1 || child(props, 'hMerge') ||
+          [...cell.children].some(e => !tag(e, 'tcPr') && !tag(e, 'p'))) return;
+        const widths = props ? all(props, 'gridSpan') : [];
+        const sizes = props ? all(props, 'vMerge') : [];
+        if (widths.length > 1 || sizes.length > 1) return;
+        const span = widths[0]?.getAttributeNS(ns, 'val');
+        if (widths.length && !/^(?:[1-9]|[1-3][0-9]|40)$/.test(span ?? '')) return;
+        const columns = span ? Number(span) : 1;
+        const merge = sizes[0];
+        const vertical = merge ? (merge.getAttributeNS(ns, 'val') ?? 'continue') : 'none';
+        if ((vertical !== 'restart' && vertical !== 'continue' && vertical !== 'none') || (merge && vertical === 'none')) return;
+        if (vertical === 'continue' && [...ps[0].children].some(e => {
+          if (tag(e, 'pPr')) return !!child(e, 'pPrChange');
+          if (!tag(e, 'r')) return true;
+          return [...e.children].some(part => tag(part, 'rPr') ? !!child(part, 'rPrChange')
+            : !tag(part, 't') || !!part.textContent?.trim());
+        })) return;
+        current.push({ text: values[i][j], columns, vertical });
+      }
+      inputs.push(current);
+    }
+    return options.renderSpannedTable(inputs, hasHeader, gridWidth);
+  }
+
   function table(t: Element) {
     const rows = all(t, 'tr');
     const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
     // Multiple Word header rows cannot be represented by a single GFM header.
     let rectangular = (options.renderRectangularTable ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    if (options.strictContent && child(child(t, 'tblPr'), 'tblPrChange')) omit.add('revision');
     let width = 0;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
       const cells = all(row, 'tc');
       const props = child(row, 'trPr');
+      if (options.strictContent && child(props, 'trPrChange')) omit.add('revision');
       if (!i) width = cells.length;
       if (!width || width > 40 || width !== cells.length || child(props, 'gridBefore') || child(props, 'gridAfter') ||
         [...row.children].some(c => !tag(c, 'tc') && !tag(c, 'trPr'))) rectangular = false;
       values.push(cells.map(cell => {
         const p = child(cell, 'tcPr'), paragraphs = all(cell, 'p');
+        if (options.strictContent && (child(p, 'tcPrChange') || child(p, 'cellMerge') ||
+          child(p, 'cellIns') || child(p, 'cellDel'))) omit.add('revision');
         if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') || paragraphs.length !== 1 ||
           [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
         return [...cell.children].map(e => {
@@ -185,6 +241,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const hasContent = options.renderRectangularTable || !hasHeader
       ? values.some(row => row.some(Boolean)) : values[0]?.some(Boolean);
     if (!rectangular || !hasContent) {
+      if (hasContent) {
+        const spanned = tryRenderSpannedTable(t, rows, values, hasHeader);
+        if (spanned) return spanned;
+      }
       omit.add('table');
       return values.flat().filter(Boolean).join('\n\n');
     }
