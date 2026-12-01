@@ -8,9 +8,9 @@ const require = createRequire(import.meta.url);
 function load(file, require) {
   const source = readFileSync(new URL('../src/lib/' + file + '.ts', import.meta.url), 'utf8');
   const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true } });
-  const module = { exports: {} };
-  new Function('exports', 'require', outputText)(module.exports, require);
-  return module.exports;
+  const loaded = { exports: {} };
+  new Function('exports', 'require', outputText)(loaded.exports, require);
+  return loaded.exports;
 }
 const docx = load('docx-input', require);
 const hwp = load('hwp-batch', require);
