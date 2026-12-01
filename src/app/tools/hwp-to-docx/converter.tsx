@@ -86,7 +86,7 @@ export function HwpWordConverter() {
         analytics.hwpWordReady(details.format);
       } else if (result.kind === 'complex-table') {
         makeOutput(new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
-        setError('병합되거나 중첩된 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
+        setError('지원하지 않는 복잡한 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
       } else if (result.kind === 'empty') {
         setError('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.');
       } else if (result.kind === 'limit') {

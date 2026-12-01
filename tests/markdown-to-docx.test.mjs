@@ -14,6 +14,7 @@ const inputUrl = load('docx-input');
 const { checkDocxInput, DOCX_MAX_INPUT, docxFilename } = await import(inputUrl);
 const { markdownToDocx } = await import(load('markdown-to-docx', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))
+  .replace("'./hwp-docx-table-grid'", JSON.stringify(load('hwp-docx-table-grid')))
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
 
@@ -98,4 +99,21 @@ test('dedicated worker accepts only authentic parent-port string messages', asyn
   const zip = await JSZip.loadAsync(responses[0][0].bytes);
   assert.match(await zip.file('word/document.xml').async('string'), /제목/);
   assert.equal(responses[0][1].transfer[0], responses[0][0].bytes);
+});
+
+test('HWP-only table mode emits one readable anchor and native horizontal and vertical Word spans', async () => {
+  const raw = '<table><tr><td rowspan="2" colspan="2">병합 &amp; &lt;원문&gt;<br>다음 줄</td><td>첫째</td></tr><tr><td>둘째</td></tr></table>';
+  const { bytes, hasFallback } = await markdownToDocx('본문\n\n'+raw, { hwpTables: true });
+  assert.equal(hasFallback, false);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  assert.match(body, /<w:tbl>.*<w:gridSpan w:val="2"\/><w:vMerge w:val="restart"\/>/);
+  assert.match(body, /병합 &amp; &lt;원문&gt;.*<w:br\/>.*다음 줄/);
+  assert.match(body, /<w:gridSpan w:val="2"\/><w:vMerge w:val="continue"\/>/);
+  assert.equal((body.match(/병합/g) ?? []).length, 1);
+  assert.doesNotMatch(body, /&lt;table/);
+  const plain = await markdownToDocx(raw);
+  assert.equal(plain.hasFallback, true, 'generic Markdown export remains unchanged');
+  const nested = '<table><tr><td>' + raw + '</td></tr></table>';
+  await assert.rejects(markdownToDocx(nested, { hwpTables: true }), /unsupported HWP table/);
 });
