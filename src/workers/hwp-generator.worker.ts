@@ -554,7 +554,9 @@ function decodeHtmlText(text: string): string {
 }
 
 function stripHtml(html: string): string {
-  return decodeHtmlText(html.replace(/<[^>]+>/g, ''));
+  // Extract text with the same quote-aware scanner used for cell content.
+  // All fragments remain plain text and are escaped by the XML writer.
+  return stripTableCellHtml(html);
 }
 
 function escapeXml(str: string): string {
