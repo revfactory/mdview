@@ -1,0 +1,25 @@
+import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import ts from 'typescript';
+
+const source = readFileSync(new URL('../src/lib/conversion-catalog.ts', import.meta.url), 'utf8');
+const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const { conversionTools, sourceFormats, toolsForSource } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+
+test('each supported conversion has a unique format pair and a real product route', () => {
+  assert.equal(new Set(conversionTools.map(x => x.route)).size, conversionTools.length);
+  assert.equal(new Set(conversionTools.map(x => x.from + ':' + x.to)).size, conversionTools.length);
+  for (const { id } of sourceFormats) assert.ok(toolsForSource(id).length);
+  for (const { route } of conversionTools) {
+    if (route.startsWith('/tools/')) assert.ok(existsSync(new URL('../src/app' + route + '/page.tsx', import.meta.url)), route);
+    else assert.equal(route, '/guides/hwp-to-pdf');
+  }
+});
+
+test('source filtering does not offer unsupported formats or send scans to a text-only PDF tool', () => {
+  assert.deepEqual(toolsForSource('docx').map(x => x.route), ['/tools/docx-to-hwpx', '/tools/docx-to-markdown']);
+  assert.deepEqual(toolsForSource('scan').map(x => x.route), ['/tools/scanned-pdf-to-markdown']);
+  assert.deepEqual(toolsForSource('pdf').map(x => x.route), ['/tools/pdf-to-markdown']);
+  assert.deepEqual(toolsForSource('unknown'), []);
+});

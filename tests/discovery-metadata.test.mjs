@@ -43,6 +43,9 @@ const docx = load('../src/app/tools/markdown-to-docx/page.tsx', {
 const hwpWord = load('../src/app/tools/hwp-to-docx/page.tsx', {
   ...guideImports, './converter': { HwpWordConverter: 'section' }, '../../guides/guides.css': {},
 });
+const tools = load('../src/app/tools/page.tsx', {
+  ...guideImports, './tool-finder': { ToolFinder: 'section' }, '../guides/guides.css': {},
+});
 const wordHwpx = load('../src/app/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -89,6 +92,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/guides', metadata: index.metadata },
+  { path: '/tools', metadata: tools.metadata },
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },

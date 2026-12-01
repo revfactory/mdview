@@ -1,0 +1,42 @@
+export const sourceFormats = [
+  { id: 'hanword', label: '한글 (.hwp, .hwpx)' },
+  { id: 'docx', label: 'Word (.docx)' },
+  { id: 'pdf', label: '텍스트 PDF' },
+  { id: 'scan', label: '스캔 PDF' },
+  { id: 'markdown', label: '마크다운 (.md)' },
+  { id: 'excel', label: '엑셀 (.xlsx)' },
+  { id: 'csv', label: 'CSV·TSV 또는 복사한 엑셀 표' },
+  { id: 'pptx', label: 'PowerPoint (.pptx)' },
+  { id: 'image', label: '사진·캡처 이미지' },
+] as const;
+
+export type SourceFormat = typeof sourceFormats[number]['id'];
+type TargetFormat = 'markdown' | 'docx' | 'hwpx' | 'pdf' | 'xlsx' | 'text';
+type Tool = {
+  from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
+  target: string; title: string; description: string;
+};
+
+export const conversionTools = [
+  { from: 'hanword', to: 'docx', route: '/tools/hwp-to-docx', target: 'Word (.docx)', title: '한글 → Word', description: '한글 본문과 표를 편집 가능한 Word 파일로 바꿉니다.' },
+  { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
+  { from: 'hanword', to: 'pdf', route: '/guides/hwp-to-pdf', target: 'PDF (사용법)', title: '한글 → PDF 사용법', description: '편집기에서 문서를 열고 인쇄 창에서 PDF로 저장합니다.' },
+  { from: 'docx', to: 'hwpx', route: '/tools/docx-to-hwpx', target: '한글 (.hwpx)', title: 'Word → 한글', description: 'Word 본문과 기본 표를 한글에서 편집 가능한 HWPX로 바꿉니다.' },
+  { from: 'docx', to: 'markdown', route: '/tools/docx-to-markdown', target: '마크다운 (.md)', title: 'Word → 마크다운', description: 'Word 문서를 마크다운으로 받거나 편집기에서 엽니다.' },
+  { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', target: '마크다운 (.md)', title: 'PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽습니다.' },
+  { from: 'scan', to: 'markdown', route: '/tools/scanned-pdf-to-markdown', target: '마크다운 (.md)', title: '스캔 PDF → 마크다운', description: '이미지로 스캔한 PDF에서 글자를 인식합니다.' },
+  { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
+  { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
+  { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
+  { from: 'markdown', to: 'xlsx', route: '/tools/markdown-table-to-xlsx', target: '엑셀 (.xlsx)', title: '마크다운 표 → 엑셀', description: '마크다운 표를 편집 가능한 엑셀 파일로 받습니다.' },
+  { from: 'excel', to: 'markdown', route: '/tools/xlsx-to-markdown', target: '마크다운 (.md)', title: '엑셀 → 마크다운', description: '엑셀 파일에서 원하는 시트를 선택해 마크다운 표로 받습니다.' },
+  { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
+  { from: 'pptx', to: 'markdown', route: '/tools/pptx-to-markdown', target: '마크다운 (.md)', title: 'PowerPoint → 마크다운', description: '슬라이드 제목·본문·기본 표를 순서대로 읽습니다.' },
+  { from: 'image', to: 'text', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)', title: '이미지 → 텍스트', description: '사진이나 화면 캡처에서 글자를 읽어 복사합니다.' },
+] as const satisfies readonly Tool[];
+
+export type CatalogToolRoute = typeof conversionTools[number]['route'];
+
+export function toolsForSource(source: string) {
+  return conversionTools.filter(tool => tool.from === source);
+}
