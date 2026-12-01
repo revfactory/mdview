@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from 'r
 import { analytics } from '@/lib/analytics';
 import type { MarkdownWorksheet, TableExportProblem } from '@/lib/markdown-table-to-xlsx';
 
-const LIMIT = 256 * 1024;
+import { MARKDOWN_TABLE_MAX_BYTES, markdownExceedsXlsxInputLimit } from '@/lib/markdown-xlsx-limits';
 const SAMPLE = '| 항목 | 코드 | 기한 |\n| --- | --- | --- |\n| 초안 | 00123 | 12월 4일 |\n| 검수 | 00124 | 12월 7일 |';
 const ERRORS: Record<TableExportProblem, string> = {
   empty: '마크다운 표를 붙여넣거나 파일을 열어 주세요.',
@@ -13,6 +13,9 @@ const ERRORS: Record<TableExportProblem, string> = {
   tableCount: '한 파일에는 표를 최대 12개까지 넣을 수 있습니다. 문서를 나누고 다시 시도해 주세요.',
   width: '각 표 행의 열 수를 제목과 맞춰 주세요. 빈 칸도 | 기호로 구분하고, 표 아래 문단 앞에는 빈 줄을 넣어 주세요.',
   limit: '입력은 UTF-8로 최대 256 KB, 각 표는 제목 포함 501행·50열, 파일 전체는 최대 50,000셀까지 지원합니다. 너무 긴 셀이나 복잡한 서식은 나누거나 단순화해 주세요.',
+  inputSize: '엑셀로 변환할 입력은 UTF-8 기준 256 KB까지입니다. 표를 나눠 다시 시도하세요.',
+  cellCount: '표를 합쳐 최대 50,000셀까지 변환할 수 있습니다. 표 몇 개를 다른 파일로 나눠 주세요.',
+  rowCount: '표 하나는 제목 포함 최대 501행까지입니다. 표를 행 단위로 나눠 주세요.',
   characters: '엑셀에 저장할 수 없는 문자가 들어 있습니다. 원본의 제어 문자나 잘못된 문자를 제거해 주세요.',
 };
 type Result = { url: string; sheets: MarkdownWorksheet[] };
@@ -52,8 +55,12 @@ export function MarkdownTableToXlsxConverter() {
     const file = event.target.files?.[0];
     event.target.value = '';
     if (!file) return;
-    if (!/\.(md|markdown|txt)$/i.test(file.name) || file.size > LIMIT) {
-      setError('256 KB 이하의 .md, .markdown, .txt 파일을 선택하세요. 기존 입력은 그대로 두었습니다.');
+    if (!/\.(md|markdown|txt)$/i.test(file.name)) {
+      setError('.md, .markdown, .txt 파일을 선택하세요. 기존 입력은 그대로 두었습니다.');
+      return;
+    }
+    if (file.size > MARKDOWN_TABLE_MAX_BYTES) {
+      setError(ERRORS.inputSize + ' 기존 입력은 그대로 두었습니다.');
       return;
     }
     const id = ++generation.current;
@@ -110,14 +117,17 @@ export function MarkdownTableToXlsxConverter() {
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"
             onPaste={event => {
               const field = event.currentTarget;
-              if (source.length - (field.selectionEnd - field.selectionStart) + event.clipboardData.getData('text/plain').length > LIMIT) {
+              const text = event.clipboardData.getData('text/plain');
+              if (text.length > MARKDOWN_TABLE_MAX_BYTES || markdownExceedsXlsxInputLimit(
+                source.slice(0, field.selectionStart) + text.replace(/\r\n?/g, '\n') + source.slice(field.selectionEnd),
+              )) {
                 event.preventDefault();
-                setError('붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                setError(ERRORS.inputSize + ' 기존 입력은 그대로 두었습니다.');
               }
             }}
             onChange={event => {
-              if (event.target.value.length <= LIMIT) update(event.target.value);
-              else setError('입력은 최대 256 KB입니다.');
+              if (!markdownExceedsXlsxInputLimit(event.target.value)) update(event.target.value);
+              else setError(ERRORS.inputSize);
             }} />
           {(!source || source === SAMPLE) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(SAMPLE)}>예제 채우기</button>}
         </div>

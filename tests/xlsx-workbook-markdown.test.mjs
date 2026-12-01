@@ -9,10 +9,11 @@ function moduleUrl(path, resolve = source => source) {
   const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
 }
+const limitsModule = moduleUrl('../src/lib/markdown-xlsx-limits.ts');
 const csvModule = moduleUrl('../src/lib/delimited-to-markdown.ts');
 const { workbookToMarkdown, XLSX_ALL_SHEET_LIMIT } = await import(moduleUrl('../src/lib/xlsx-workbook-markdown.ts',
-  s => s.replace('./delimited-to-markdown', csvModule)));
-const sheet = (name, csv, attributes = {}) => ({ name, csv, range: 'A1:A2', merged: false, missingFormulas: 0, ...attributes });
+  s => s.replace('./delimited-to-markdown', csvModule).replace('./markdown-xlsx-limits', limitsModule)));
+const sheet = (name, csv, attributes = {}) => ({ name, csv, rows: csv.split('\n').length, columns: csv.split('\n', 1)[0].split(',').length, range: 'A1:A2', merged: false, missingFormulas: 0, ...attributes });
 const fixture = items => ({
   sheets: items.map(({ name }) => ({ name })),
   async load(index) {
@@ -69,4 +70,22 @@ test('aborted conversions stop between sheets and never return a partial documen
   };
   await assert.rejects(workbookToMarkdown(input, true, controller.signal), { name: 'AbortError' });
   assert.equal(calls, 1);
+});
+
+test('Excel round-trip notes track UTF-8, cell count, and generated headers separately', async () => {
+  const { markdownExceedsXlsxInputLimit, markdownXlsxLimitReport } = await import(limitsModule);
+  assert.equal(markdownExceedsXlsxInputLimit('한'.repeat(87381) + 'X'), false);
+  assert.equal(markdownExceedsXlsxInputLimit('한'.repeat(87381) + 'XX'), true);
+
+  const large = '코드,설명\n' + Array.from({ length: 100 }, (_, i) => String(i).padStart(5, '0') + ',' + '한'.repeat(500)).join('\n');
+  const combined = await workbookToMarkdown(fixture([sheet('수요', large), sheet('재고', large)]), true);
+  assert.equal(new TextEncoder().encode(combined.markdown).byteLength, 302692);
+  assert.deepEqual(combined.reverseLimits, { bytes: true, cells: false, rows: false, sheetsOverLimit: 0 });
+
+  const escaped = await workbookToMarkdown(fixture([sheet('수요', large.replace(/한/g, '|'))]), true);
+  assert.deepEqual(escaped.reverseLimits, { bytes: true, cells: false, rows: false, sheetsOverLimit: 1 });
+  assert.deepEqual(markdownXlsxLimitReport(154936, [{ bytes: 77450, rows: 501, columns: 50 }, { bytes: 77450, rows: 501, columns: 50 }]),
+    { bytes: false, cells: true, rows: false, sheetsOverLimit: 0 });
+  const rows = await workbookToMarkdown(fixture([sheet('데이터', Array(501).fill('0').join('\n'))]), false);
+  assert.deepEqual(rows.reverseLimits, { bytes: false, cells: false, rows: true, sheetsOverLimit: 1 });
 });

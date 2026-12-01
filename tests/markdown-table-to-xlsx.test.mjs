@@ -4,9 +4,13 @@ import { test } from 'node:test';
 import JSZip from 'jszip';
 import ts from 'typescript';
 
+const limits = ts.transpileModule(readFileSync(new URL('../src/lib/markdown-xlsx-limits.ts', import.meta.url), 'utf8'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const limitsUrl = 'data:text/javascript;base64,' + Buffer.from(limits).toString('base64');
 const source = readFileSync(new URL('../src/lib/markdown-table-to-xlsx.ts', import.meta.url), 'utf8')
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
-  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')));
+  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))
+  .replaceAll("'./markdown-xlsx-limits'", JSON.stringify(limitsUrl));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
 const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
@@ -29,9 +33,9 @@ test('reports malformed, overflowing, and competing tables rather than dropping 
   assertCode(valid + '\nx | y | z', 'width');
   assertCode(valid + '\n| x |', 'width');
   assertCode(valid + '\nnot a table row', 'width');
-  assertCode(valid + '\n' + 'x | y\n'.repeat(500), 'limit');
+  assertCode(valid + '\n' + 'x | y\n'.repeat(500), 'rowCount');
   assertCode(valid + '\n' + 'x'.repeat(32768) + ' | y', 'limit');
-  assertCode(valid + '\n' + '한'.repeat(90000), 'limit');
+  assertCode(valid + '\n' + '한'.repeat(90000), 'inputSize');
   assertCode(valid + '\n\u0000 | foo', 'characters');
   assertCode(valid + '\n&#xD800; | foo', 'characters');
 });
@@ -102,5 +106,5 @@ test('a malformed later table fails the whole export and workbook limits remain 
   const big = n => [row, delim, ...Array(n).fill(row)].join('\n');
   const max = big(499) + '\n\n' + big(499);
   assert.equal((await markdownTablesToXlsx(max)).sheets.length, 2);
-  await assert.rejects(markdownTablesToXlsx(big(500) + '\n\n' + big(499)), {code: 'limit'});
+  await assert.rejects(markdownTablesToXlsx(big(500) + '\n\n' + big(499)), {code: 'cellCount'});
 });

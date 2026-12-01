@@ -1,4 +1,5 @@
 import { DelimitedTableError, delimitedToMarkdown } from './delimited-to-markdown';
+import { markdownXlsxLimitReport } from './markdown-xlsx-limits';
 import type { XlsxWorkbook } from './xlsx-to-markdown';
 
 export const XLSX_ALL_SHEET_LIMIT = 12;
@@ -20,6 +21,7 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
   if (book.sheets.length > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
   const encoder = new TextEncoder();
   const sections: string[] = [];
+  const shapes: { bytes: number; rows: number; columns: number }[] = [];
   let bytes = 0, empty = 0, missingFormulas = 0, normalizedWhitespaceCells = 0, singleRow = 0;
   let merged = false;
   for (const [index, { name }] of book.sheets.entries()) {
@@ -44,8 +46,11 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     } catch (error) {
       throw new XlsxSheetConversionError(index + 1, error);
     }
-    const section = heading(name) + '\n\n' + table.markdown + '\n';
-    bytes += encoder.encode(section).byteLength;
+    const title = heading(name) + '\n\n';
+    const section = title + table.markdown + '\n';
+    const tableBytes = encoder.encode(table.markdown).byteLength;
+    shapes.push({ bytes: tableBytes, rows: data.rows + Number(table.syntheticHeaders), columns: data.columns });
+    bytes += encoder.encode(title).byteLength + tableBytes + 1;
     if (bytes > outputLimit) throw new Error('XLSX_WORKBOOK_LIMIT');
     sections.push(section);
     missingFormulas += data.missingFormulas;
@@ -53,5 +58,5 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     merged ||= data.merged;
   }
   if (!sections.length) throw new Error('XLSX_EMPTY');
-  return { markdown: sections.join(''), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, syntheticHeaders: !firstRowHeader };
+  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, syntheticHeaders: !firstRowHeader };
 }
