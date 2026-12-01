@@ -5,10 +5,11 @@ import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
 import Link from 'next/link';
+import { markdownXlsxLimitReport, type MarkdownXlsxLimitReport } from '@/lib/markdown-xlsx-limits';
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; title: string; range?: string; workbook?: { converted: number; empty: number; singleRow: number } };
+type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
 function errorText(err: unknown): string {
   if (err instanceof XlsxSheetConversionError) return `표시된 시트 ${err.position}번째: ${errorText(err.cause)} 통합 문서 대신 시트 하나씩 변환할 수 있습니다.`;
   const message = err instanceof Error ? err.message : '';
@@ -97,7 +98,10 @@ export function XlsxTableConverter() {
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || '엑셀 표';
-        result = { ...data, ...delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true }), name, title };
+        const parsed = delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true });
+        const bytes = new TextEncoder().encode(parsed.markdown).byteLength;
+        const reverseLimits = markdownXlsxLimitReport(bytes, [{ bytes, rows: data.rows + Number(parsed.syntheticHeaders), columns: data.columns }]);
+        result = { ...data, ...parsed, reverseLimits, name, title };
       }
       if (job.current !== controller) return;
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -182,6 +186,13 @@ export function XlsxTableConverter() {
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>
         </div>
+        {(output.reverseLimits.bytes || output.reverseLimits.cells || output.reverseLimits.rows) && <p className="guide-note" data-xlsx-reverse-limit>
+          .md 파일은 전체를 받을 수 있습니다. 다만 <Link href="/tools/markdown-table-to-xlsx" className="guide-editor-link">다시 엑셀로 변환</Link>할 때는{' '}
+          {[output.reverseLimits.bytes && '256 KB', output.reverseLimits.cells && '전체 50,000셀', output.reverseLimits.rows && '표당 501행'].filter(Boolean).join(', ')} 제한을 넘습니다.{' '}
+          {output.workbook && output.reverseLimits.sheetsOverLimit === 0
+            ? '필요한 시트를 하나씩 골라 .md로 받으세요.'
+            : '제한을 넘는 표는 행 또는 열을 나눠 변환하세요.'}
+        </p>}
         <p id="xlsx-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}

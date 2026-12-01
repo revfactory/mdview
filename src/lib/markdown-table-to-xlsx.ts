@@ -1,13 +1,12 @@
 import JSZip from 'jszip';
 import { Lexer, type Token, type Tokens } from 'marked';
 
-export const MARKDOWN_TABLE_MAX_BYTES = 256 * 1024;
-const MAX_ROWS = 501;
+import { MARKDOWN_XLSX_MAX_ROWS, MARKDOWN_XLSX_MAX_CELLS, markdownExceedsXlsxInputLimit } from './markdown-xlsx-limits';
+export { MARKDOWN_TABLE_MAX_BYTES } from './markdown-xlsx-limits';
 const MAX_COLUMNS = 50;
 const MAX_CELL_LENGTH = 32767;
 const MAX_SHEETS = 12;
-const MAX_WORKBOOK_CELLS = 50_000;
-export type TableExportProblem = 'empty' | 'table' | 'multiple' | 'tableCount' | 'width' | 'limit' | 'characters';
+export type TableExportProblem = 'empty' | 'table' | 'multiple' | 'tableCount' | 'width' | 'limit' | 'inputSize' | 'cellCount' | 'rowCount' | 'characters';
 
 export class TableExportError extends Error {
   constructor(readonly code: TableExportProblem, readonly tableIndex?: number) {
@@ -76,9 +75,7 @@ function checkXmlText(text: string) {
 }
 
 function findTables(input: string): Tokens.Table[] {
-  if (input.length > MARKDOWN_TABLE_MAX_BYTES || new TextEncoder().encode(input).length > MARKDOWN_TABLE_MAX_BYTES) {
-    throw new TableExportError('limit');
-  }
+  if (markdownExceedsXlsxInputLimit(input)) throw new TableExportError('inputSize');
   const md = input.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
   if (!md.trim()) throw new TableExportError('empty');
 
@@ -95,7 +92,8 @@ function findTables(input: string): Tokens.Table[] {
 
 function tableRows(table: Tokens.Table): string[][] {
   const width = table.header.length;
-  if (!width || width > MAX_COLUMNS || table.rows.length >= MAX_ROWS) throw new TableExportError('limit');
+  if (!width || width > MAX_COLUMNS) throw new TableExportError('limit');
+  if (table.rows.length >= MARKDOWN_XLSX_MAX_ROWS) throw new TableExportError('rowCount');
   const lines = table.raw.trimEnd().split('\n');
   if (lines.length !== table.rows.length + 2 || lines.some(line => sourceColumnCount(line) !== width)) {
     throw new TableExportError('width');
@@ -183,7 +181,7 @@ export async function markdownTablesToXlsx(input: string) {
     // Names are always generated here, never sourced from the document.
     const columns = rows[0].length;
     count += rows.length * columns;
-    if (count > MAX_WORKBOOK_CELLS) throw new TableExportError('limit');
+    if (count > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
     return { name: tables.length === 1 ? 'Markdown' : '표 ' + (index + 1), rows, columns };
   });
   return { bytes: await writeWorkbook(sheets), sheets };

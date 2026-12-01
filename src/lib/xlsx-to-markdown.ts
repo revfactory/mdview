@@ -67,7 +67,7 @@ function stringText(e: Element, ns: string) {
 }
 
 type Sheet = { name: string; part: string };
-type SheetTable = { csv: string; range: string; missingFormulas: number; merged: boolean };
+type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean };
 function columnName(column: number) {
   let name = '';
   for (; column > 0; column = Math.floor((column - 1) / 26)) {
@@ -230,7 +230,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       }).join('\n');
       if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('XLSX_LIMIT');
       const range = columnName(firstCol) + firstRow + ':' + columnName(lastCol) + lastRow;
-      return { csv, range, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
+      return { csv, range, rows: lastRow - firstRow + 1, columns: lastCol - firstCol + 1, missingFormulas, merged: !!one(worksheet, ns, 'mergeCells', false) };
     },
   };
 }
