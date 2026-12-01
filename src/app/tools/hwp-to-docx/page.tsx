@@ -30,6 +30,7 @@ export default function HwpWordPage() {
           <p className="guide-lead">한글 파일에서 읽어낸 본문과 표를 Word에서 편집할 수 있는 .docx로 받으세요.
             파일을 서버로 보내지 않으므로 원본은 사용 중인 기기에 그대로 남습니다.</p>
         </header>
+        <p className="mb-4 text-sm">파일이 여러 개라면 <Link href="/tools/hwp-batch-to-docx" prefetch={false} className="guide-editor-link">한글 → Word 일괄 변환</Link>을 이용하세요.</p>
         <HwpWordConverter />
         <section className="guide-section mt-9">
           <h2>어디까지 변환되나요?</h2>

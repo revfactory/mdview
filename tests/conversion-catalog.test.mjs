@@ -23,3 +23,9 @@ test('source filtering does not offer unsupported formats or send scans to a tex
   assert.deepEqual(toolsForSource('pdf').map(x => x.route), ['/tools/pdf-to-markdown']);
   assert.deepEqual(toolsForSource('unknown'), []);
 });
+
+test('HWP Word ZIP is discoverable without replacing single Word or Markdown conversion', () => {
+  assert.deepEqual(toolsForSource('hanword').map(x=>x.route), [
+    '/tools/hwp-to-docx', '/tools/hwp-batch-to-docx', '/tools/hwp-batch', '/guides/hwp-to-pdf',
+  ]);
+});
