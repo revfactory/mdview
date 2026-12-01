@@ -29,6 +29,7 @@ function invokeAll(analytics) {
   for (const [name, track] of Object.entries(analytics)) {
     if (name === 'startAction') track('new', 'home');
     else if (name === 'homeOcrToolOpen') track('image');
+    else if (name === 'hwpWordReady' || name === 'hwpWordDownload') track('hwpx');
     else track('test');
   }
 }
@@ -230,5 +231,18 @@ test('PowerPoint readiness and explicit editor save include no filename or slide
   analytics.pptxResultSaved('private ID');
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['event', 'pptx_markdown_ready', {}], ['event', 'pptx_markdown_saved_to_editor', {}],
+  ]);
+});
+
+test('HWP Word telemetry counts only fixed output types, never file data', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.hwpWordReady('hwp', 'private name');
+  analytics.hwpWordReady('파일.hwpx');
+  analytics.hwpWordDownload('hwpx', 'private name');
+  analytics.hwpWordDownload('파일.hwp');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'hwp_docx_ready', { format: 'hwp' }],
+    ['event', 'hwp_docx_download_click', { format: 'hwpx' }],
   ]);
 });

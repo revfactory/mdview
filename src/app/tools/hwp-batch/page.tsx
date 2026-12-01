@@ -36,6 +36,7 @@ export default function HwpBatchPage() {
           <p>일부 파일이 실패해도 성공한 파일은 받을 수 있습니다. 암호가 있거나 큰 문서, 그림을 함께 확인하려는 문서는 <Link href="/guides/hwp-to-markdown" className="guide-editor-link">개별 변환 안내</Link>를 참고하세요.</p>
           <p>반대로 변환하려면 <Link href="/tools/markdown-to-hwpx-batch" className="guide-editor-link">마크다운 → 한글 HWPX 일괄 변환</Link>을 이용하세요.</p>
         </section>
+        <p className="guide-section">한글 파일 한 개를 Word로 바꾸려면 <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word 변환</Link>을 이용하세요.</p>
       </main>
     </div>
   );
