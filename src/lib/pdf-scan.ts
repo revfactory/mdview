@@ -45,6 +45,8 @@ export function describeScanError(error: unknown) {
   return '스캔 PDF를 처리하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.';
 }
 
+type ScanResult = { pages: ScanPage[]; totalPages: number };
+
 type ConvertOptions = {
   signal: AbortSignal;
   range: ScanRange;
@@ -53,7 +55,7 @@ type ConvertOptions = {
   progress(current: number, stage: 'read' | 'ocr'): void;
 };
 
-export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', progress }: ConvertOptions): Promise<ScanPage[]> {
+export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', progress }: ConvertOptions): Promise<ScanResult> {
   signal.throwIfAborted();
   if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation) || (mode !== 'auto' && mode !== 'all-image')) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.');
   const fileError = validatePdfFileMeta(file);
@@ -131,7 +133,7 @@ export async function scanPdf(file: File, { signal, range, rotation, mode = 'aut
       }
     }
     if (workerError && !pages.some(page => 'text' in page)) throw new ScanWorkerError();
-    return pages;
+    return { pages, totalPages: pdf.numPages };
   } finally {
     signal.removeEventListener('abort', close);
     engine?.close();

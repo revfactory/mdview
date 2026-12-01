@@ -62,9 +62,11 @@ function harness(input, controller = new AbortController()) {
 test('automatic PDF recognition is unchanged, image-only does not concatenate textual layer', async () => {
   const rows=[{original:'Footer',ocr:'Image body Footer'},{ocr:'Pure scan'}];
   const normal=harness(rows);
-  assert.deepEqual(Array.from(await normal.run(),p=>[p.state,p.text]),[['original','Footer'],['recognized','Pure scan']]);
+  const first = await normal.run();
+  assert.equal(first.totalPages, rows.length);
+  assert.deepEqual(Array.from(first.pages,p=>[p.state,p.text]),[['original','Footer'],['recognized','Pure scan']]);
   const force=harness(rows);
-  assert.deepEqual(Array.from(await force.run('all-image'),p=>[p.state,p.text]),[['recognized','Image body Footer'],['recognized','Pure scan']]);
+  assert.deepEqual(Array.from((await force.run('all-image')).pages,p=>[p.state,p.text]),[['recognized','Image body Footer'],['recognized','Pure scan']]);
   assert.deepEqual(force.counts(),{rendered:[1,2],canceled:[],cleaned:[1,2],closed:1,destroyed:1,seen:[1,2]});
 });
 
@@ -73,7 +75,7 @@ test('whole-page OCR flags low confidence, preserves safe fallback only, and con
     {original:'Native heading',ocr:'Low OCR',confidence:66}, {original:'Kept after empty'}, {original:'Kept after render failure',renderFail:true},
     {readFail:true,ocr:'Recovered without text layer'}, {},
   ]);
-  const pages=await a.run('all-image');
+  const { pages }=await a.run('all-image');
   assert.deepEqual(Array.from(pages,r=>[r.state,r.text]),[
     ['low-confidence','Low OCR'],['original-fallback','Kept after empty'],['original-fallback','Kept after render failure'],
     ['recognized','Recovered without text layer'],['empty',undefined],
@@ -83,7 +85,7 @@ test('whole-page OCR flags low confidence, preserves safe fallback only, and con
 
 test('worker startup failure keeps only clearly marked original text and avoids more OCR on subsequent pages', async () => {
   const a=harness([{original:'Page1 footer',workerFail:true},{},{original:'Page3 heading'}]);
-  assert.deepEqual(Array.from(await a.run('all-image'),r=>[r.state,r.text]),[
+  assert.deepEqual(Array.from((await a.run('all-image')).pages,r=>[r.state,r.text]),[
     ['original-fallback','Page1 footer'],['failed',undefined],['original-fallback','Page3 heading'],
   ]);
   assert.deepEqual(a.counts(),{rendered:[1],canceled:[],cleaned:[1,2,3],closed:1,destroyed:1,seen:[1]});

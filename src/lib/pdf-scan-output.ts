@@ -15,6 +15,16 @@ export function validScanRange({ start, end }: ScanRange) {
     && start >= 1 && start <= end && end <= SCAN_MAX_SOURCE_PAGES && end - start < SCAN_MAX_PAGES;
 }
 
+export function nextScanRange(current: ScanRange, totalPages: number): ScanRange | null {
+  if (!validScanRange(current) || !Number.isSafeInteger(totalPages) ||
+      totalPages > SCAN_MAX_SOURCE_PAGES || current.end >= totalPages) return null;
+  return { start: current.end + 1, end: Math.min(current.end + SCAN_MAX_PAGES, totalPages) };
+}
+
+export function scanRangeLabel({ start, end }: ScanRange) {
+  return start === end ? `${start}페이지` : `${start}~${end}페이지`;
+}
+
 export function scanRasterScale(width: number, height: number) {
   if (!Number.isFinite(width) || !Number.isFinite(height) || width < 1 || height < 1) return null;
   const maxSide = 2600;
