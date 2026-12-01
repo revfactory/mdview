@@ -131,6 +131,8 @@ export const analytics = {
   imageOcrReady: (source: ImageInputSource) =>
     gtag('event', 'image_ocr_text_ready', source === 'file' || source === 'paste' || source === 'drop'
       ? { input_source: source } : {}),
+  scannedPdfWordReady: () => gtag('event', 'scanned_pdf_docx_ready', {}),
+  scannedPdfWordDownload: () => gtag('event', 'scanned_pdf_docx_download_click', {}),
   pdfScanReady: () =>
     gtag('event', 'scanned_pdf_markdown_ready', {}),
   pdfScanExampleReady: () =>

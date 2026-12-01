@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import JSZip from 'jszip';
+import ts from 'typescript';
+
+function load(name, rewrite = source => source) {
+  const source = rewrite(readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8'));
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
+}
+const inputUrl = load('docx-input');
+const { DOCX_MAX_INPUT } = await import(inputUrl);
+const { markdownToDocx } = await import(load('markdown-to-docx', source => source
+  .replace("'./docx-input'", JSON.stringify(inputUrl))
+  .replace("'./hwp-docx-table-grid'", JSON.stringify(load('hwp-docx-table-grid')))
+  .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
+  .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
+
+const { scanWordSource } = await import(load('pdf-scan-word', source => source
+  .replace("'./docx-input'", JSON.stringify(inputUrl))));
+
+test('scanned text exports as native normal paragraphs with page markers and inert literal characters', async () => {
+  const sample=['00123 &amp; <img src="https://example.invalid/test">','user@example.invalid','-- Literal [x] # abc','https://example.invalid/a','#__& <입력>'];
+  const src=scanWordSource([{number:7,state:'recognized',text:'  '+sample.join('\r\n')+'\n\n'}, {number:8,state:'original',text:'PDF 원문'}]);
+  assert.equal(src.kind,'ready');
+  const out=await markdownToDocx(src.markdown,{hwpTables:true});
+  assert.equal(out.hasFallback,false);
+  const z=await JSZip.loadAsync(out.bytes,{checkCRC32:true});
+  const body=await z.file('word/document.xml').async('string');
+  assert.doesNotMatch(body,/w:hyperlink|w:tbl|MDViewCode|<img/);
+  assert.match(body,/Heading1.*원본 7페이지 \(OCR\).*00123 &amp;amp; &lt;img src="https:\/\/example\.invalid\/test"&gt;.*원본 8페이지 \(PDF 텍스트\).*PDF 원문/);
+  assert.doesNotMatch(await z.file('word/_rels/document.xml.rels').async('string'),/example\.invalid|TargetMode/);
+});
+
+test('missing or unreviewed OCR pages cannot make a partial Word file, and text budgets apply after encoding', () => {
+  const good={number:1,state:'recognized',text:'Page one'};
+  for(const item of [{state:'low-confidence',text:'Maybe'}, {state:'original-fallback',text:'Footer'}, {state:'failed'}, {state:'empty'}, {state:'original',text:'  '}]) {
+    assert.equal(scanWordSource([good,{number:2,...item}]).kind,'review');
+  }
+  assert.equal(scanWordSource([]).kind,'review');
+  assert.equal(scanWordSource([{...good,text:'&'.repeat(Math.floor(DOCX_MAX_INPUT/5)+1)}]).kind,'limit');
+  assert.equal(scanWordSource([{...good,text:'한'.repeat(Math.floor(DOCX_MAX_INPUT/3)+1)}]).kind,'limit');
+  assert.equal(scanWordSource([{...good,text:'x'.repeat(DOCX_MAX_INPUT+1)}]).kind,'limit');
+});
