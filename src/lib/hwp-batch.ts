@@ -35,14 +35,15 @@ export function reserveBatchOutputName(fileName: string, used: Set<string>, reve
   return reservePortableBatchName(fileName, used, reverse ? 'md-to-hwpx' : 'hwp-to-md');
 }
 
-export function reservePortableBatchName(fileName: string, used: Set<string>, kind: 'hwp-to-md' | 'md-to-hwpx' | 'hwp-to-docx' | 'docx-to-hwpx' | 'docx-to-md'): string {
-  const sanitized = fileName.normalize('NFC').replace(kind === 'md-to-hwpx' ? /\.(?:md|markdown)$/i : kind.startsWith('docx-') ? /\.docx$/i : HWP_EXTENSION, '')
+export function reservePortableBatchName(fileName: string, used: Set<string>, kind: 'hwp-to-md' | 'md-to-hwpx' | 'hwp-to-docx' | 'docx-to-hwpx' | 'docx-to-md' | 'pdf-to-hwpx' | 'pdf-to-md' | 'pdf-to-partial-md'): string {
+  const sanitized = fileName.normalize('NFC').replace(kind === 'md-to-hwpx' ? /\.(?:md|markdown)$/i : kind.startsWith('docx-') ? /\.docx$/i : kind.startsWith('pdf-') ? /\.pdf$/i : HWP_EXTENSION, '')
     // Remove control characters, bidi controls, and invalid Windows filename characters.
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
     .replace(/^[.\s]+|[.\s]+$/g, '');
   let stem = Array.from(sanitized).slice(0, 58).join('').replace(/[.\s]+$/g, '') || '문서';
   if (WINDOWS_DEVICE.test(stem)) stem = '_' + stem;
-  const extension = kind === 'md-to-hwpx' || kind === 'docx-to-hwpx' ? '.hwpx' : kind === 'hwp-to-docx' ? '.docx' : '.md';
+  if (kind === 'pdf-to-partial-md') stem += '-partial';
+  const extension = kind.endsWith('-to-hwpx') ? '.hwpx' : kind === 'hwp-to-docx' ? '.docx' : '.md';
   for (let index = 1; ; index++) {
     const name = stem + (index === 1 ? '' : ` (${index})`) + extension;
     const key = name.toLowerCase();
