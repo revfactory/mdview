@@ -111,3 +111,15 @@ test('out-of-bounds page and original page cap are checked before extracting and
   await assert.rejects(large.convertDirectPdf(good, { ...opts(), range: {start: 1, end: 1} }), /2000페이지/);
   assert.deepEqual(large.counts(), [1, 0, 1]);
 });
+
+test('PDF Word page range admits only 1-based decimal page numbers and caps each conversion', () => {
+  const api = setup();
+  const { parsePdfWordRange } = load('pdf-word-range', { './pdf-direct': api });
+  assert.equal(JSON.stringify(parsePdfWordRange(' 0002 ', ' ')), '{"start":2,"end":2}');
+  assert.equal(JSON.stringify(parsePdfWordRange('1801', '2000')), '{"start":1801,"end":2000}');
+  for (const [a,b] of [['','2'],['0','1'],['2','1'],['1.0',''],['1e1',''],['-1',''],['+2',''],['1','2001'],['99999999999999999','']]) {
+    assert.throws(() => parsePdfWordRange(a,b), /페이지 번호/);
+  }
+  assert.throws(() => parsePdfWordRange('1','201'), /200페이지/);
+  assert.throws(() => parsePdfWordRange('1800','2000'), /200페이지/);
+});
