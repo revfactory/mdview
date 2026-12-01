@@ -3,10 +3,11 @@ export const SCAN_MAX_BYTES = 25 * 1024 * 1024;
 export const SCAN_MAX_SOURCE_PAGES = 2000;
 export const SCAN_DEADLINE_MS = 100_000;
 
+export type ScanMode = 'auto' | 'all-image';
 export type ScanRotation = 0 | 90 | 180 | 270;
 export type ScanRange = { start: number; end: number };
 export type ScanPage =
-  | { number: number; state: 'original' | 'recognized' | 'low-confidence'; text: string }
+  | { number: number; state: 'original' | 'recognized' | 'low-confidence' | 'original-fallback'; text: string }
   | { number: number; state: 'empty' | 'failed' };
 
 export function validScanRange({ start, end }: ScanRange) {
@@ -32,6 +33,7 @@ export function scanTextBlock(input: string) {
 
 const stateLabel = {
   original: 'PDF 텍스트',
+  'original-fallback': 'OCR 미완료 · 원본 텍스트만',
   recognized: 'OCR',
   'low-confidence': 'OCR · 정확도 확인 필요',
   empty: '인식할 글자 없음',

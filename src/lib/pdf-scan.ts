@@ -1,7 +1,7 @@
 import { hasPdfHeader, PDF_HEADER_SEARCH_BYTES, validatePdfFileMeta } from './pdf-file';
 import {
   SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, scanRasterScale, validScanRange,
-  type ScanPage, type ScanRange, type ScanRotation,
+  type ScanPage, type ScanRange, type ScanRotation, type ScanMode,
 } from './pdf-scan-output';
 import type { PDFDocumentLoadingTask, PDFPageProxy } from './pdfjs';
 
@@ -49,12 +49,13 @@ type ConvertOptions = {
   signal: AbortSignal;
   range: ScanRange;
   rotation: ScanRotation;
+  mode?: ScanMode;
   progress(current: number, stage: 'read' | 'ocr'): void;
 };
 
-export async function scanPdf(file: File, { signal, range, rotation, progress }: ConvertOptions): Promise<ScanPage[]> {
+export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', progress }: ConvertOptions): Promise<ScanPage[]> {
   signal.throwIfAborted();
-  if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation)) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.');
+  if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation) || (mode !== 'auto' && mode !== 'all-image')) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.');
   const fileError = validatePdfFileMeta(file);
   if (fileError) throw new ScanInputError(fileError);
   if (file.size > SCAN_MAX_BYTES) throw new ScanInputError('25 MB 이하의 PDF만 열 수 있습니다.');
@@ -91,18 +92,27 @@ export async function scanPdf(file: File, { signal, range, rotation, progress }:
       signal.throwIfAborted();
       progress(number, 'read');
       let page: PDFPageProxy | undefined;
+      let originalText = '';
+      const unavailable = (state: 'empty' | 'failed'): ScanPage =>
+        originalText ? { number, state: 'original-fallback', text: originalText } : { number, state };
       try {
         page = await pdf.getPage(number);
         signal.throwIfAborted();
-        const original = await readPageText(page);
-        signal.throwIfAborted();
-        const text = original.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').trim();
-        if (text) {
-          if (text.length > 150_000) pages.push({ number, state: 'failed' });
-          else pages.push({ number, state: 'original', text });
-          continue;
+        try {
+          const original = await readPageText(page);
+          signal.throwIfAborted();
+          const text = original.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').trim();
+          if (mode === 'auto' && text) {
+            pages.push(text.length > 150_000 ? { number, state: 'failed' } : { number, state: 'original', text });
+            continue;
+          }
+          if (text.length <= 150_000) originalText = text;
+        } catch (error) {
+          // Whole-page image recognition does not require a readable PDF text layer.
+          signal.throwIfAborted();
+          if (mode === 'auto') throw error;
         }
-        if (workerError) { pages.push({ number, state: 'failed' }); continue; }
+        if (workerError) { pages.push(unavailable('failed')); continue; }
         progress(number, 'ocr');
         const png = await rasterize(page, rotation, signal);
         engine ??= ocrClient(signal);
@@ -111,11 +121,11 @@ export async function scanPdf(file: File, { signal, range, rotation, progress }:
         const recognized = result.text.trim();
         pages.push(recognized ? {
           number, text: recognized, state: result.confidence < 70 ? 'low-confidence' : 'recognized',
-        } : { number, state: 'empty' });
+        } : unavailable('empty'));
       } catch (error) {
         signal.throwIfAborted();
         if (error instanceof ScanWorkerError) workerError = true;
-        pages.push({ number, state: 'failed' });
+        pages.push(unavailable('failed'));
       } finally {
         page?.cleanup();
       }
