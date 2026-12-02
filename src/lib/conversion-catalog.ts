@@ -28,6 +28,7 @@ export const conversionTools = [
   { from: 'pdf', to: 'hwpx', route: '/tools/pdf-to-hwpx', target: '한글 (.hwpx)', title: 'PDF → 한글', description: '텍스트 PDF의 본문과 지원되는 표를 편집 가능한 한글 HWPX로 받습니다.' },
   { from: 'pdf', to: 'hwpx-zip', route: '/tools/pdf-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: '여러 PDF → 한글 일괄 변환', description: '텍스트 PDF를 최대 10개 골라 편집 가능한 한글로 변환한 뒤 ZIP으로 받습니다.' },
   { from: 'pdf', to: 'docx', route: '/tools/pdf-to-docx', target: 'Word (.docx)', title: 'PDF → Word', description: '텍스트 PDF에서 필요한 페이지를 골라 편집 가능한 Word로 받습니다.' },
+  { from: 'pdf', to: 'docx-zip', route: '/tools/pdf-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 PDF → Word 일괄 변환', description: '텍스트 PDF를 최대 10개 변환하고 편집 가능한 Word 파일을 ZIP으로 받습니다.' },
   { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', target: '마크다운 (.md)', title: 'PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽습니다.' },
   { from: 'scan', to: 'ocr-document', route: '/tools/scanned-pdf-to-markdown', target: '한글 (.hwpx)·Word (.docx)·마크다운 (.md)', title: '스캔 PDF 글자 인식 (OCR)', description: '스캔에서 한글·영어를 인식해 편집할 수 있는 문서로 받습니다.' },
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
