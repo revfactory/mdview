@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { test } from 'node:test';
+import domino from '@mixmark-io/domino';
+import React from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import ts from 'typescript';
+
+const require = createRequire(import.meta.url);
+const file = new URL('../src/components/growth/welcome-panel.tsx', import.meta.url);
+function render() {
+  const source = readFileSync(file, 'utf8');
+  const js = ts.transpileModule(source, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX,
+  } }).outputText;
+  const exported = {};
+  const Icon = () => React.createElement('svg');
+  const mocks = {
+    'next/link': ({ children, href }) => React.createElement('a', { href }, children),
+    'lucide-react': Object.fromEntries(['ArrowRight', 'FilePlus2', 'FileText', 'FolderOpen', 'FileType2', 'Image', 'ScanText'].map(n => [n, Icon])),
+    '@/components/ui/button': { Button: ({children}) => React.createElement('button', null, children) },
+    '@/lib/analytics': { analytics: {} },
+    './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
+  };
+  new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
+  const props = { onStart() {}, async onPasteMarkdown() {} };
+  return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
+}
+
+test('first-visit home links directly to mixed batch and keeps ordinary editing and tool paths', () => {
+  const page = render();
+  const links = [...page.querySelectorAll('nav[aria-label="문서 변환 바로가기"] a')];
+  assert.deepEqual(links.map(el => [el.getAttribute('href'), el.textContent.trim()]), [
+    ['/tools/mixed-batch-to-markdown', '한글·PDF·Word 일괄 변환'],
+    ['/tools', '문서 변환 도구'],
+  ]);
+  assert.equal(page.querySelectorAll('a[href="/tools/mixed-batch-to-markdown"]').length, 1);
+  assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 4).map(el => el.textContent),
+    ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기']);
+  assert.ok(page.querySelector('a[href="/tools/hwp-batch"]'));
+  assert.ok(page.querySelector('a[href="/tools/image-to-text"]'));
+  assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
+  assert.ok(page.querySelector('details#qa-paste'));
+});

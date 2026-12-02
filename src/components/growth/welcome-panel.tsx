@@ -33,10 +33,16 @@ export function WelcomePanel({ onStart, onPasteMarkdown }: WelcomePanelProps) {
         <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>
       </div>
-      <Link href="/tools" className="mt-3 inline-flex min-h-11 w-fit items-center gap-2 rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
-        prefetch={false} onNavigate={() => analytics.toolCatalogOpen()}>
-        문서 변환 도구 <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Link>
+      <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Link href="/tools/mixed-batch-to-markdown" prefetch={false}
+          className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
+          <span><span className="whitespace-nowrap">한글·PDF·Word</span>{' '}<span className="whitespace-nowrap">일괄 변환</span></span>
+        </Link>
+        <Link href="/tools" className="inline-flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
+          prefetch={false} onNavigate={() => analytics.toolCatalogOpen()}>
+          문서 변환 도구 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
+        </Link>
+      </nav>
       <nav aria-label="글자 추출 도구" className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:flex sm:flex-wrap">
         {ocrTools.map(({ href, source, label, icon: Icon }) => (
           <Link key={href} href={href} prefetch={false}
