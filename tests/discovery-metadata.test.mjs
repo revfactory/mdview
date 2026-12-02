@@ -55,6 +55,9 @@ const wordHwpxBatch = load('../src/app/tools/docx-batch-to-hwpx/page.tsx', {
 const wordHwpx = load('../src/app/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const docxMarkdownBatch = load('../src/app/tools/docx-batch-to-markdown/page.tsx', {
+  ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
+});
 const docxImport = load('../src/app/tools/docx-to-markdown/page.tsx', {
   ...guideImports, './converter': { DocxImportConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -127,6 +130,7 @@ const pages = [
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
+  { path: '/tools/docx-batch-to-markdown', metadata: docxMarkdownBatch.metadata },
   { path: '/tools/pdf-to-hwpx', metadata: pdfHwpx.metadata },
   { path: '/tools/pdf-batch-to-markdown', metadata: pdfMarkdownBatch.metadata },
   { path: '/tools/pdf-batch-to-docx', metadata: pdfWordBatch.metadata },

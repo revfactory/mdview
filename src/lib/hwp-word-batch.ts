@@ -7,7 +7,7 @@ const HWP_FORMAT = /\.(?:hwp|hwpx)$/i;
 
 type Input = Pick<File, 'name' | 'size'>;
 export type HwpWordBatchError = 'format' | 'size' | 'unreadable' | 'empty' | 'limit' | 'failed' | 'output-limit' | 'no-text' | 'timeout';
-type LocalDocumentBatchOutput<T extends 'docx' | 'hwpx' | 'markdown'> = { name: string; kind: T | 'markdown'; bytes: Uint8Array<ArrayBuffer>; warning: boolean; coverage?: string };
+type LocalDocumentBatchOutput<T extends 'docx' | 'hwpx' | 'markdown'> = { name: string; kind: T | 'markdown'; bytes: Uint8Array<ArrayBuffer>; warning: boolean; coverage?: string; advisory?: string };
 export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx' | 'markdown'> = { file: string; output: LocalDocumentBatchOutput<T> } | { file: string; error: HwpWordBatchError };
 export type HwpWordBatchItem = LocalDocumentBatchItem<'docx'>;
 

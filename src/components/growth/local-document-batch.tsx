@@ -55,6 +55,14 @@ const profiles = {
     recovery: '일부 페이지만 읽었거나 Word로 만들 수 없는 파일은 복구 마크다운으로 제공합니다. 원본과 비교해 주세요.',
     ready: analytics.pdfWordBatchReady, clicked: analytics.pdfWordBatchDownload,
   },
+  'docx-markdown': {
+    id: 'docx-markdown-batch-file', limitsId: 'docx-markdown-batch-limits',
+    input: 'Word', target: '마크다운', form: 'Word 일괄 마크다운 변환',
+    accept: '.docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document', inputMb: 16,
+    zip: 'MDView-Word-Markdown.zip', issue: { ...hancomIssues, failed: '마크다운 파일을 만들지 못했습니다.' },
+    recovery: '일부 추출 파일에는 그대로 옮기지 못한 표나 본문 요소가 있습니다. 원본과 비교해 주세요.',
+    ready: analytics.docxMarkdownBatchReady, clicked: analytics.docxMarkdownBatchDownload,
+  },
   'pdf-markdown': {
     id: 'pdf-markdown-batch-file', limitsId: 'pdf-markdown-batch-limits',
     input: 'PDF', target: '마크다운', form: 'PDF 일괄 마크다운 변환',
@@ -84,6 +92,16 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
+  }
+  if (direction === 'docx-markdown') {
+    const [{ convertDocxMarkdownBatch }, { convertDocxFile }] = await Promise.all([
+      import('@/lib/docx-markdown-batch'), import('@/lib/docx-to-markdown'),
+    ]);
+    signal.throwIfAborted();
+    return convertDocxMarkdownBatch(files, {
+      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true }),
+      signal, onProgress,
+    });
   }
   if (direction === 'pdf-markdown') {
     const [{ convertPdfDocumentBatch }, { convertDirectPdf }] = await Promise.all([
@@ -117,12 +135,16 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 }
 
 type Row = { file: string; error: HwpWordBatchError }
-  | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string };
+  | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string; advisory?: string };
 type Output = { rows: Row[]; archive?: string; nativeCount: number; recovered: number };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
-  const markdown = direction === 'pdf-markdown';
+  const pdfMarkdown = direction === 'pdf-markdown';
+  const docxMarkdown = direction === 'docx-markdown';
+  const markdown = pdfMarkdown || docxMarkdown;
+  const partialZip = docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
+    : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
   const recoveryLabel = markdown ? '일부 추출 마크다운' : '복구 마크다운';
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
@@ -256,14 +278,14 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <section aria-label="파일별 일괄 변환 결과" className="grid min-w-0 gap-3">
         {output.archive && <a href={output.archive} className="guide-button guide-button-primary justify-self-start"
-          download={output.nativeCount ? profile.zip : markdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip'}
+          download={output.nativeCount ? profile.zip : partialZip}
           onClick={() => {
             if (!output.nativeCount || archiveClicked.current) return;
             archiveClicked.current = true;
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : recoveryLabel + ' ZIP 다운로드'}</a>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
-        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || markdown) && (output.recovered > 0 ||
+        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown) && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
           <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
@@ -274,6 +296,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             {'error' in row ? <p>변환 실패: {profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
               {row.warning && <p className="text-sm">{row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
+              {row.advisory && <p className="text-sm">{row.advisory}</p>}
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
                 aria-label={`${row.name} 받기`}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ' 받기'}</a>
             </>}

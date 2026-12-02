@@ -88,6 +88,8 @@ export const analytics = {
   hwpWordBatchDownload: () => gtag('event', 'hwp_word_batch_zip_download_click', {}),
   docxHwpxReady: () => gtag('event', 'docx_hwpx_ready', {}),
   docxHwpxDownload: () => gtag('event', 'docx_hwpx_download_click', {}),
+  docxMarkdownBatchReady: () => gtag('event', 'docx_markdown_batch_zip_ready', {}),
+  docxMarkdownBatchDownload: () => gtag('event', 'docx_markdown_batch_zip_download_click', {}),
   pdfMarkdownBatchReady: () => gtag('event', 'pdf_markdown_batch_zip_ready', {}),
   pdfMarkdownBatchDownload: () => gtag('event', 'pdf_markdown_batch_zip_download_click', {}),
 
