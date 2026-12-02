@@ -32,6 +32,18 @@ export function parseBatchHwpFile(file: File, signal?: AbortSignal) {
   });
 }
 
+// The mixed picker accepts several formats. Check the container signature
+// against its extension before handing it to the HWP/HWPX worker.
+export async function parseMixedBatchHwpFile(file: File, signal: AbortSignal) {
+  signal.throwIfAborted();
+  const header = new Uint8Array(await file.slice(0, 8).arrayBuffer());
+  signal.throwIfAborted();
+  const signature = /\.hwpx$/i.test(file.name) ? [0x50, 0x4b, 3, 4]
+    : [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+  if (!signature.every((byte, i) => byte === header[i])) throw new Error('Invalid Hancom document signature');
+  return parseBatchHwpFile(file, signal);
+}
+
 export async function createHwpBatchZip(results: readonly HwpBatchItem[]): Promise<Blob> {
   const { default: JSZip } = await import('jszip');
   const zip = new JSZip();
