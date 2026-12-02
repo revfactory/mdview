@@ -12,7 +12,7 @@ export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx' | 'markdown'> = { f
 export type HwpWordBatchItem = LocalDocumentBatchItem<'docx'>;
 
 type Dependencies<F extends Input> = {
-  parse: (file: F, signal: AbortSignal) => Promise<{ content: string; warnings: string[]; hasNestedTables: boolean }>;
+  parse: (file: F, signal: AbortSignal) => Promise<{ content: string; warnings: string[]; hasNestedTables: boolean; omittedPictures?: true }>;
   write: (content: string, signal: AbortSignal) => Promise<HwpWordWorkerResult>;
   signal: AbortSignal;
   onProgress?: (complete: number, total: number) => void;
@@ -62,7 +62,11 @@ export async function convertHwpWordBatch<F extends Input>(
     if (bytes.byteLength > remaining) return fail('output-limit');
     const name = reservePortableBatchName(file.name, names, kind === 'docx' ? 'hwp-to-docx' : 'hwp-to-md');
     remaining -= bytes.byteLength;
-    return { file: file.name, output: { name, kind, bytes, warning: built.kind === 'ready' && (built.hasFallback || parsed.warnings.length > 0) } };
+    return { file: file.name, output: {
+      name, kind, bytes,
+      warning: parsed.omittedPictures === true || (built.kind === 'ready' && (built.hasFallback || parsed.warnings.length > 0)),
+      ...(parsed.omittedPictures ? { coverage: '그림은 옮기지 않았습니다. 원본에서 확인하세요.' } : {}),
+    } };
   }
 
   onProgress?.(0, files.length);
