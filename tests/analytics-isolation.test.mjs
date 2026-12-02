@@ -268,3 +268,13 @@ test('committed Markdown batch records a separate event with only an allowlisted
     ['event', 'markdown_batch_import_complete', { entry_source: 'direct' }],
   ]);
 });
+
+test('PDF Markdown batch uses separate parameter-free ZIP ready and download events', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...params) { calls.push(params); } });
+  analytics.pdfMarkdownBatchReady('private.pdf');
+  analytics.pdfMarkdownBatchDownload('private.pdf');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'pdf_markdown_batch_zip_ready', {}], ['event', 'pdf_markdown_batch_zip_download_click', {}],
+  ]);
+});
