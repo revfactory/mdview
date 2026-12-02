@@ -29,7 +29,7 @@ function invokeAll(analytics) {
   for (const [name, track] of Object.entries(analytics)) {
     if (name === 'startAction') track('new', 'home');
     else if (name === 'homeOcrToolOpen') track('image');
-    else if (name === 'officeMarkdownCopied') track('docx');
+    else if (name === 'officeMarkdownCopied' || name === 'convertedBatchSavedToEditor') track('docx');
     else if (name === 'hwpWordReady' || name === 'hwpWordDownload') track('hwpx');
     else track('test');
   }
@@ -276,5 +276,17 @@ test('PDF Markdown batch uses separate parameter-free ZIP ready and download eve
   analytics.pdfMarkdownBatchDownload('private.pdf');
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
     ['event', 'pdf_markdown_batch_zip_ready', {}], ['event', 'pdf_markdown_batch_zip_download_click', {}],
+  ]);
+});
+
+test('converted batch editor save reports only the fixed PDF or Word source', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(JSON.stringify(args)); } });
+  analytics.convertedBatchSavedToEditor('pdf');
+  analytics.convertedBatchSavedToEditor('docx');
+  analytics.convertedBatchSavedToEditor('private-file.docx');
+  assert.deepEqual(calls.map(x => JSON.parse(x)), [
+    ['event', 'converted_markdown_batch_saved_to_editor', { source: 'pdf' }],
+    ['event', 'converted_markdown_batch_saved_to_editor', { source: 'docx' }],
   ]);
 });

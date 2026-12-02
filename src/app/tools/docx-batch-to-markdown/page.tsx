@@ -38,7 +38,7 @@ export default function DocxMarkdownBatchPage() {
           <p>머리글·바닥글, 원래 쪽 배치와 서식은 유지하지 않습니다. 파일 내용을 서버로 보내거나 편집기 문서 목록에 저장하지 않습니다.
             .doc 파일은 Word에서 .docx로 저장한 뒤 변환하세요. 손상된 파일이 있어도 나머지는 계속 처리합니다.</p>
           <p>문서 한 개를 변환해 바로 편집하려면 <Link href="/tools/docx-to-markdown" prefetch={false} className="guide-editor-link">단일 Word 마크다운 변환</Link>,
-            ZIP을 풀어 여러 결과를 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
+            정상 변환 결과는 위에서 문서 목록에 바로 추가할 수 있습니다. ZIP을 풀어 여러 결과를 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
             편집기의 파일 크기 및 합계 제한은 변환 도구와 다릅니다.</p>
         </section>
       </main>

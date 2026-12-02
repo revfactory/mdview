@@ -15,6 +15,13 @@ export class MarkdownBatchError extends Error {
   }
 }
 
+export function canSaveConvertedBatch(results: readonly Pick<Blob, 'size'>[]): boolean {
+  const { count, fileBytes, totalBytes } = MARKDOWN_BATCH_LIMITS;
+  return results.length > 0 && results.length <= count &&
+    results.every(file => file.size > 0 && file.size <= fileBytes) &&
+    results.reduce((sum, file) => sum + file.size, 0) <= totalBytes;
+}
+
 /** Validate the entire local selection before exposing anything for saving. */
 export async function prepareMarkdownBatch(
   files: readonly File[],
