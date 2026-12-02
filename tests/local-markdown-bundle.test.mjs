@@ -21,11 +21,13 @@ test('bundle groups exact markdown bytes in input order, excluding partial, fail
   const a = good('회의\u202e\n정리.pdf', '\uFEFF# 첫 보고\r\n\r\n~~~\r\n\x60\x60\x60\x60\r\n내용 0012\r\n');
   const b = good('회의 정리.docx', '# 다음 보고\n\n표 | 값\n--- | ---\nA | 00123');
   const out = makeLocalMarkdownBundle([a, good('PARTIAL.pdf', 'partial marker', true),
-    { file: 'FAIL.docx', error: 'failed' }, good('WORD.docx', 'word marker', false, 'docx'), b]);
+    { file: 'FAIL.docx', error: 'failed' }, good('WORD.docx', 'word marker', false, 'docx'), b], true);
   assert.equal(out.kind, 'ready');
   assert.equal(out.blob.type, 'text/markdown;charset=utf-8');
   const bytes = Buffer.from(await out.blob.arrayBuffer());
   const text = bytes.toString('utf8');
+  assert.equal(out.text, text);
+  assert.deepEqual(Buffer.from(out.text, 'utf8'), bytes);
   assert.ok(bytes.indexOf(a.output.bytes) >= 0);
   assert.ok(bytes.indexOf(b.output.bytes) > bytes.indexOf(a.output.bytes));
   assert.match(text, /완료 2개 · 제외 3개/);
@@ -42,8 +44,10 @@ test('requires two complete Markdown outputs and caps exact Blob bytes including
   const a = good('표.pdf', '가');
   const b = good('표.docx', '나');
   assert.deepEqual(makeLocalMarkdownBundle([a, good('partial.pdf', '결과', true)]), { kind: 'too-few' });
-  const baseline = makeLocalMarkdownBundle([a, b]).blob.size;
+  const ordinary = makeLocalMarkdownBundle([a, b]);
+  assert.equal('text' in ordinary, false);
+  const baseline = ordinary.blob.size;
   const pad = LOCAL_MARKDOWN_BUNDLE_MAX_BYTES - baseline;
   assert.equal(makeLocalMarkdownBundle([good('표.pdf', '가' + 'a'.repeat(pad)), b]).blob.size, LOCAL_MARKDOWN_BUNDLE_MAX_BYTES);
-  assert.deepEqual(makeLocalMarkdownBundle([good('표.pdf', '가' + 'a'.repeat(pad + 1)), b]), { kind: 'size' });
+  assert.deepEqual(makeLocalMarkdownBundle([good('표.pdf', '가' + 'a'.repeat(pad + 1)), b], true), { kind: 'size' });
 });

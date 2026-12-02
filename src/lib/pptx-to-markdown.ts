@@ -105,7 +105,7 @@ function readTable(table: Element, ns: Convention, signal?: AbortSignal): string
 
 function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
   let title = '';
-  let tables = 0, skippedTables = 0;
+  let tables = 0, skippedTables = 0, omittedVisuals = 0;
   const blocks: string[] = [];
   const childrenType = ['sp', 'grpSp', 'graphicFrame'] as const;
   const names = { sp: 'nvSpPr', grpSp: 'nvGrpSpPr', graphicFrame: 'nvGraphicFramePr' } as const;
@@ -114,7 +114,16 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
     for (const el of group.children) {
       signal?.throwIfAborted();
       const kind = childrenType.find(k => is(el, ns.p, k));
-      if (!kind) continue;
+      if (!kind) {
+        if (is(el, ns.p, 'pic')) {
+          const properties = children(el, ns.p, 'nvPicPr')[0];
+          const identity = properties && children(properties, ns.p, 'cNvPr')[0];
+          if (!identity || !['1', 'true'].includes(attr(identity, 'hidden').trim())) omittedVisuals++;
+        }
+        if (is(el, ns.p, 'contentPart') ||
+          is(el, 'http://schemas.openxmlformats.org/markup-compatibility/2006', 'AlternateContent')) omittedVisuals++;
+        continue;
+      }
       const properties = one(el, ns.p, names[kind])!;
       if (explicitBoolean(one(properties, ns.p, 'cNvPr')!, 'hidden', false)) continue;
       if (kind === 'grpSp') { walk(el, depth + 1); continue; }
@@ -127,8 +136,10 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
           if (output) { blocks.push(output); tables++; }
           else skippedTables++;
         } else if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTables++;
+        else omittedVisuals++;
         continue;
       }
+      if (el.getElementsByTagNameNS(ns.a, 'blipFill').length) omittedVisuals++;
       const body = one(el, ns.p, 'txBody', false);
       if (!body) continue;
       const text = paragraphs(body, ns);
@@ -141,7 +152,7 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
     }
   }
   walk(tree, 0);
-  return { title, blocks, tables, skippedTables };
+  return { title, blocks, tables, skippedTables, omittedVisuals };
 }
 
 export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
@@ -188,7 +199,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
   const usedParts = new Set<string>();
   const encoder = new TextEncoder();
   const sections: string[] = [];
-  let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, bytes = 0;
+  let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, omittedVisuals = 0, bytes = 0;
   for (const [index, item] of list.entries()) {
     signal?.throwIfAborted();
     const link = relations.get(item.getAttributeNS(ns.r, 'id') ?? '');
@@ -205,6 +216,8 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
     const extracted = readSlide(shapes, ns, signal);
     tables += extracted.tables;
     skippedTables += extracted.skippedTables;
+    omittedVisuals += extracted.omittedVisuals;
+    if (children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length)) omittedVisuals++;
     if (!extracted.title && !extracted.blocks.length) { withoutText++; continue; }
     const heading = '## 슬라이드 ' + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
     const section = [heading, ...extracted.blocks].join('\n\n') + '\n';
@@ -213,5 +226,5 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
     sections.push(section);
   }
   if (!sections.length) fail(skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables };
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(omittedVisuals > 0 ? { omittedVisuals } : {}) };
 }

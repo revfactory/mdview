@@ -158,3 +158,17 @@ test('skips merged, ragged, oversized, empty and misplaced tables without mixing
   assert.doesNotMatch(out.markdown,/MERGED|CONTINUED|RAGGED|LARGE|PRIVATE|WRONG_URI/);
   await assert.rejects(convert(parts([slide([table([['X']], {attrs:{'0,0':{hMerge:'true'}}})])])), {message:'PPTX_TABLES_UNSUPPORTED'});
 });
+
+test('counts unsupported visible slide visuals without reading image payloads or counting hidden items', async()=>{
+  const picture = hidden=>el('p:pic',[el('p:nvPicPr',[el('p:cNvPr',[],{hidden})])]);
+  const graphics = el('p:graphicFrame',[el('p:nvGraphicFramePr',[el('p:cNvPr')]),
+    el('a:graphic',[el('a:graphicData',[],{uri:'https://example.invalid/chart'})])]);
+  const out = await convert(parts([
+    slide([shape('읽히는 제목',{title:true}), picture('0'), picture('1'), graphics]),
+    slide([picture('0')],{show:'0'}),
+  ]));
+  assert.equal(out.omittedVisuals,2);
+  assert.equal(out.hidden,1);
+  assert.match(out.markdown,/읽히는 제목/);
+  assert.doesNotMatch(out.markdown,/example\.invalid|picture/);
+});

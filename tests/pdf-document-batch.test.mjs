@@ -133,6 +133,7 @@ const docxMarkdown = load('docx-markdown-batch', {
 const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './hwp-batch': hwp, './hwp-word-batch': local, './docx-markdown-batch': docxMarkdown,
   './pdf-document-batch': { convertPdfDocumentBatch },
+  './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
 });
 const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
 
@@ -221,5 +222,37 @@ test('mixed Hancom parsing accounts exact UTF-8 bytes and cancellation never sta
   await assert.rejects(convertMixedMarkdownBatch([file('a.hwpx'),file('tail.pdf')],{
     ...opts,readHwp:async()=>{c.abort();return {content:'discard',warnings:[],hasNestedTables:false};},
     readPdf:async()=>{assert.fail('unexpected read');},
+  }),{name:'AbortError'});
+});
+
+test('mixed PowerPoint keeps order, shared names and partial separation, without private diagnostics', async () => {
+  const names = ['deck.pdf','DECK.PPTX','photo.pptx','broken.pptx','empty.pptx','large.pptx','macro.pptm'];
+  const signal = new AbortController().signal;
+  const seen = [];
+  const rows = await convertMixedMarkdownBatch(names.map(n=>file(n,n==='large.pptx'?16*1024*1024+1:100)), {
+    signal, readPdf:async()=>data('PDF 0012'),
+    async readPptx(f,s) {
+      seen.push(f.name);assert.equal(s,signal);
+      if(f.name==='broken.pptx') throw Error('private diagnostic');
+      if(f.name==='empty.pptx') throw Error('PPTX_EMPTY');
+      return {markdown:'## 슬라이드 1\n\nPPTX 00123\n',count:1,hidden:1,withoutText:0,tables:0,skippedTables:0,
+        ...(f.name==='photo.pptx'?{omittedVisuals:1}:{})};
+    },
+  });
+  assert.deepEqual(seen,names.slice(1,5));
+  assert.deepEqual(rows.map(r=>r.error??r.output.name),['deck.md','DECK (2).md','photo-partial.md','unreadable','empty','size','format']);
+  assert.deepEqual(rows.slice(0,3).map(r=>r.output.warning),[false,false,true]);
+  assert.match(rows[1].output.advisory,/발표자 노트.*숨긴 슬라이드 1장/);
+  assert.match(rows[2].output.coverage,/시각 요소 제외/);
+  assert.doesNotMatch(JSON.stringify(rows),/private diagnostic/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows,signal)).arrayBuffer(),{checkCRC32:true});
+  assert.equal(await zip.file('DECK (2).md').async('string'),'## 슬라이드 1\n\nPPTX 00123\n');
+});
+
+test('mixed PPTX cancellation stops later formats', async()=>{
+  const c=new AbortController();
+  await assert.rejects(convertMixedMarkdownBatch([file('slides.pptx'),file('doc.pdf')],{
+    signal:c.signal,readPptx:async()=>{c.abort();throw Error('discard');},
+    readPdf:async()=>assert.fail('must not read later file'),
   }),{name:'AbortError'});
 });

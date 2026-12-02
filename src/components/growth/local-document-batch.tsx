@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { CopyMarkdownResult } from './copy-markdown-result';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
@@ -69,12 +70,13 @@ const profiles = {
   },
   'mixed-markdown': {
     id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
-    input: '한글·PDF·Word', target: '마크다운', form: '한글·PDF·Word 함께 마크다운 변환',
-    accept: '.hwp,.hwpx,.pdf,.docx,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document', inputMb: 25,
+    input: '한글·PDF·Word·PPTX', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
+    accept: '.hwp,.hwpx,.pdf,.docx,.pptx,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation', inputMb: 25,
     zip: 'MDView-Mixed-Markdown.zip',
-    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX만 변환할 수 있습니다.',
-      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word 16 MiB)를 초과했습니다.',
+    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, PowerPoint PPTX만 변환할 수 있습니다.',
+      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·PPTX 16 MiB)를 초과했습니다.',
       unreadable: '파일을 읽지 못했습니다. 암호, 손상 또는 PDF 최대 200페이지 한도를 확인하세요.',
+      limit: '본문이나 문서 구조가 한도를 초과했습니다. PowerPoint는 100장 이하로 나눠 다시 시도하세요.',
       failed: '마크다운 파일을 만들지 못했습니다.' },
     recovery: '일부 추출 파일은 페이지나 본문 요소를 모두 옮기지 못했습니다. 원본과 비교해 주세요.',
     ready: analytics.mixedMarkdownBatchReady, clicked: analytics.mixedMarkdownBatchDownload,
@@ -118,6 +120,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
       readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true }),
       readHwp: parseMixedBatchHwpFile,
+      readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
       signal, onProgress,
     });
   }
@@ -164,7 +167,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 
 type Row = { file: string; error: HwpWordBatchError }
   | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string; advisory?: string };
-type Output = { rows: Row[]; archive?: string; bundle?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; sample: boolean };
+type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; sample: boolean };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
@@ -275,8 +278,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
         : '파일 합계는 50 MB 이하로 선택하세요. 기존 선택은 유지했습니다.');
       return;
     }
-    if (mixedMarkdown && !next.some(file => /\.(?:hwp|hwpx|pdf|docx)$/i.test(file.name))) {
-      setError('한글(.hwp·.hwpx), PDF, Word(.docx) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.');
+    if (mixedMarkdown && !next.some(file => /\.(?:hwp|hwpx|pdf|docx|pptx)$/i.test(file.name))) {
+      setError('한글(.hwp·.hwpx), PDF, Word(.docx), PowerPoint(.pptx) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.');
       return;
     }
     clearOutput();
@@ -347,15 +350,19 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       const archive = archiveBlob && makeUrl(archiveBlob);
       // The optional bundle must not take away ZIP/individual downloads.
       let bundle: string | undefined;
+      let bundleText: string | undefined;
       let bundleTooLarge = false;
       if (markdown && nativeCount > 1) {
         try {
-          const result = makeLocalMarkdownBundle(items);
-          if (result.kind === 'ready') bundle = makeUrl(result.blob);
+          const result = makeLocalMarkdownBundle(items, mixedMarkdown);
+          if (result.kind === 'ready') {
+            bundle = makeUrl(result.blob);
+            bundleText = result.text;
+          }
           if (result.kind === 'size') bundleTooLarge = true;
         } catch { /* Individual outputs are already available. */ }
       }
-      setOutput({ rows, archive, bundle, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, sample });
+      setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, sample });
       setNotice(nativeCount || recovered
         ? `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`
         : `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
@@ -425,7 +432,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={choose} aria-describedby={profile.limitsId + (mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word 16 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
       </div>
       {files.length > 0 && !output && <ul className="list-disc space-y-1 pl-5" aria-label="선택한 파일">
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
@@ -465,6 +472,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             변환을 완료한 {output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다.
             일부 추출·실패한 파일은 포함하지 않습니다.
           </p>
+          {output.bundleText && <CopyMarkdownResult key={output.bundle} markdown={output.bundleText}
+            label="완료 결과 묶음 복사" disabled={busy || editorSaving} />}
         </div>}
         {output.bundleTooLarge && <p className="text-sm">한 파일로 묶을 수 있는 2 MiB를 넘었습니다. ZIP이나 개별 파일로 받으세요.</p>}
         {output.editorFiles.length > 0 && <div className="grid gap-2">

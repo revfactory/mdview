@@ -30,6 +30,8 @@ export default function PptxToMarkdownPage() {
           <p className="guide-lead">발표 자료를 글로 검토하거나 다시 쓰기 좋게, .pptx에서 슬라이드 제목·본문·병합 없는 표를 뽑아 한 .md 파일로 받으세요.</p>
         </header>
         <PptxImportConverter />
+        <p className="mt-4">슬라이드나 다른 문서가 여러 개라면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false}
+          className="guide-editor-link">PPTX·한글·PDF·Word 일괄 변환</Link>을 이용하세요.</p>
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
           <p>슬라이드 번호와 제목을 표시하고, 텍스트 상자는 파일에 저장된 순서대로 옮깁니다. 화면의 위치, 글머리 기호와 서식, 하이퍼링크 주소, 차트·그림, 발표자 노트, 숨긴 슬라이드와 숨김으로 표시된 도형은 포함하지 않습니다.</p>
