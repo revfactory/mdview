@@ -279,14 +279,16 @@ test('PDF Markdown batch uses separate parameter-free ZIP ready and download eve
   ]);
 });
 
-test('converted batch editor save reports only the fixed PDF or Word source', () => {
+test('converted batch editor save reports only the fixed PDF, Word or mixed source', () => {
   const calls = [];
   const { analytics } = load({ gtag(...args) { calls.push(JSON.stringify(args)); } });
   analytics.convertedBatchSavedToEditor('pdf');
   analytics.convertedBatchSavedToEditor('docx');
+  analytics.convertedBatchSavedToEditor('mixed');
   analytics.convertedBatchSavedToEditor('private-file.docx');
   assert.deepEqual(calls.map(x => JSON.parse(x)), [
     ['event', 'converted_markdown_batch_saved_to_editor', { source: 'pdf' }],
     ['event', 'converted_markdown_batch_saved_to_editor', { source: 'docx' }],
+    ['event', 'converted_markdown_batch_saved_to_editor', { source: 'mixed' }],
   ]);
 });

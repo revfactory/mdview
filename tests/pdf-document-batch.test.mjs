@@ -126,3 +126,60 @@ test('Markdown budget uses real encoded bytes before packaging', async () => {
   });
   assert.deepEqual(items.map(x => x.error ?? x.output.bytes.length), [6_000_000, 6_000_000, 'output-limit', 2]);
 });
+
+const docxMarkdown = load('docx-markdown-batch', {
+  './hwp-batch': hwp, './hwp-word-batch': local, './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
+});
+const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
+  './hwp-batch': hwp, './hwp-word-batch': local, './docx-markdown-batch': docxMarkdown,
+  './pdf-document-batch': { convertPdfDocumentBatch },
+});
+const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
+
+test('mixed PDF and DOCX route uses one ordered queue, one collision namespace and individual recovery', async () => {
+  const files = ['shared.pdf','SHARED.DOCX','mixed.pdf','mixed.docx','blank.pdf','bad.docx','legacy.doc'];
+  const run = new AbortController(), seen = [], progress = [];
+  const rows = await convertMixedMarkdownBatch(files.map(n => file(n)), {
+    signal: run.signal, onProgress: (n, total) => progress.push([n, total]),
+    async readPdf(f) { seen.push(f.name); return data(f.name === 'blank.pdf' ? '' : 'PDF 0003', f.name === 'mixed.pdf' ? 1 : 0); },
+    async readDocx(f) {
+      seen.push(f.name);
+      if (f.name === 'bad.docx') throw Error('private raw content');
+      return wordData('Word 🐚 0007', f.name === 'mixed.docx' ? ['table'] : []);
+    },
+  });
+  assert.deepEqual(seen, files.slice(0, -1));
+  assert.deepEqual(progress, Array.from({ length: files.length + 1 }, (_, i) => [i, files.length]));
+  assert.deepEqual(rows.map(r => [r.file, r.output?.name, r.error ?? r.output.warning]), [
+    ['shared.pdf','shared.md',false], ['SHARED.DOCX','SHARED (2).md',false],
+    ['mixed.pdf','mixed-partial.md',true], ['mixed.docx','mixed-partial (2).md',true],
+    ['blank.pdf',undefined,'no-text'], ['bad.docx',undefined,'unreadable'], ['legacy.doc',undefined,'format'],
+  ]);
+  assert.match(rows[2].output.coverage, /2페이지/);
+  assert.match(rows[3].output.coverage, /표의 구조/);
+  assert.doesNotMatch(JSON.stringify(rows), /private raw/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, run.signal)).arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['shared.md','SHARED (2).md','mixed-partial.md','mixed-partial (2).md']);
+  assert.equal(await zip.file('shared.md').async('string'), 'PDF 0003');
+  assert.equal(await zip.file('SHARED (2).md').async('string'), 'Word 🐚 0007');
+});
+
+test('mixed Markdown enforces shared count, input and multibyte output budgets; cancellation does not advance', async () => {
+  const mb = 1024 * 1024;
+  const run = new AbortController();
+  const korean = '한'.repeat(2_000_000);
+  const deps = {
+    signal: run.signal,
+    readPdf: async () => data(korean),
+    readDocx: async f => wordData(f.name === 'late.docx' ? 'ok' : korean),
+  };
+  await assert.rejects(convertMixedMarkdownBatch(Array(11).fill(file('x.docx')), deps), {code:'count'});
+  await assert.rejects(convertMixedMarkdownBatch([file('a.pdf',25*mb),file('b.pdf',25*mb),file('c.docx',1)], deps), {code:'total-size'});
+  const result = await convertMixedMarkdownBatch(['a.pdf','b.docx','c.pdf','late.docx'].map(n=>file(n)),deps);
+  assert.deepEqual(result.map(r=>r.error??r.output.bytes.byteLength),[6_000_000,6_000_000,'output-limit',2]);
+  let advanced = false;
+  await assert.rejects(convertMixedMarkdownBatch([file('a.pdf'),file('b.docx')],{
+    ...deps, readPdf: async () => { run.abort(); return data('discard'); }, readDocx: async () => { advanced = true; return wordData('no'); },
+  }),{name:'AbortError'});
+  assert.equal(advanced,false);
+});
