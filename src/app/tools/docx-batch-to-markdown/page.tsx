@@ -30,6 +30,7 @@ export default function DocxMarkdownBatchPage() {
           <p className="guide-lead">회의록이나 보고서 등 Word 파일(.docx) 여러 개에서 본문, 제목과 단순 표를 읽어 파일별 .md로 저장합니다.
             결과를 ZIP 하나로 받거나 필요한 파일만 내려받을 수 있습니다.</p>
         </header>
+        <p className="guide-section">한글·PDF·PowerPoint가 섞여 있나요? <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">다른 형식과 함께 변환</Link></p>
         <LocalDocumentBatchConverter direction="docx-markdown" />
         <section className="guide-section mt-9">
           <h2>변환 파일에서 확인할 내용</h2>
@@ -40,7 +41,6 @@ export default function DocxMarkdownBatchPage() {
           <p>문서 한 개를 변환해 바로 편집하려면 <Link href="/tools/docx-to-markdown" prefetch={false} className="guide-editor-link">단일 Word 마크다운 변환</Link>,
             정상 변환 결과는 위에서 문서 목록에 바로 추가할 수 있습니다. ZIP을 풀어 여러 결과를 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
             편집기의 파일 크기 및 합계 제한은 변환 도구와 다릅니다.</p>
-          <p>한글·PDF·Word 문서가 섞여 있으면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">한글·PDF·Word 함께 변환</Link>을 이용하세요.</p>
         </section>
       </main>
     </div>
