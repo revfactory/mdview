@@ -16,6 +16,7 @@ import { DocumentTitle } from '@/components/features/editor/document-title';
 import { TocPanel } from '@/components/features/editor/toc-panel';
 import { HwpImport } from '@/components/features/import-export/hwp-import';
 import { MarkdownImport } from '@/components/features/import-export/markdown-import';
+import { WorkspaceExportDialog } from '@/components/features/import-export/workspace-export-dialog';
 import { PdfImport, type PdfImportResult } from '@/components/features/import-export/pdf-import';
 import { PdfViewer } from '@/components/features/pdf/pdf-viewer';
 import { HwpExport } from '@/components/features/import-export/hwp-export';
@@ -66,6 +67,7 @@ export default function Home() {
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
   const [hwpImportSource, setHwpImportSource] = useState<EntrySource | null>(null);
   const [mdImportSource, setMdImportSource] = useState<EntrySource | null>(null);
+  const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
   const [pdfImportSource, setPdfImportSource] = useState<EntrySource | null>(null);
   // Match conversions to their PDF in the current tab only. IDs never reach analytics.
   const pdfSourceByDocument = useRef(new Map<string, EntrySource>());
@@ -625,6 +627,10 @@ export default function Home() {
           onDuplicateDocument={handleDuplicateDocument}
           onImport={() => handleStart('import-hwp', 'direct')}
           onImportMarkdown={() => handleStart('import-markdown', 'direct')}
+          onWorkspaceExport={() => {
+            if (useUIStore.getState().isMobile) useUIStore.getState().actions.closeSidebar();
+            setWorkspaceExportOpen(true);
+          }}
           onImportPdf={() => handleStart('import-pdf', 'direct')}
           onPasteMarkdown={() => handleStart('paste-markdown', 'direct')}
         />
@@ -894,6 +900,16 @@ export default function Home() {
         />
       )}
 
+      {workspaceExportOpen && <WorkspaceExportDialog
+        onClose={() => setWorkspaceExportOpen(false)}
+        hasPendingChanges={() => {
+          const status = useEditorStore.getState().saveStatus;
+          const visual = pendingPlainVisual.current;
+          return status === 'saving' || status === 'error' || sourcePending || recoverySource !== undefined ||
+            Object.keys(pageRecoveries).length > 0 || latestSourceEdits.current.size > 0 ||
+            !!(viewMode !== 'source' && visual?.id === activeDocumentId && visual?.editor &&
+              !visual.editor.isDestroyed && visual.editor.view.dom.isConnected && visual.editor.getHTML() !== htmlContent);
+        }} />}
       <PdfImport
         open={pdfImportSource !== null}
         onClose={() => setPdfImportSource(null)}

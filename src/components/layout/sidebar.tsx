@@ -52,6 +52,7 @@ export interface SidebarProps {
   onImportPdf?: () => void;
   onPasteMarkdown?: () => void;
   onSettings?: () => void;
+  onWorkspaceExport?: () => void;
 }
 
 function FolderTreeItem({
@@ -223,6 +224,7 @@ export function Sidebar({
   onImportPdf,
   onPasteMarkdown,
   onSettings,
+  onWorkspaceExport,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeView, setActiveView] = useState<ViewId>('all');
@@ -520,6 +522,11 @@ export function Sidebar({
           </button>
         </Tooltip>
         <a href="/guides" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2 py-2 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]" aria-label="사용 가이드 (새 탭)">사용 가이드 ↗</a>
+        {onWorkspaceExport && <button type="button" onClick={onWorkspaceExport}
+          aria-label="저장 문서 ZIP 내보내기"
+          className="min-h-11 rounded-lg px-2 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)]">
+          문서 백업
+        </button>}
         <div className="flex-1" />
         <Tooltip content={isDark ? '라이트 모드' : '다크 모드'} side="top">
           <button
