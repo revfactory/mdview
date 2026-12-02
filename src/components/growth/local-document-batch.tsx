@@ -492,7 +492,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           {editorError && <p role="alert" className="guide-note">{editorError}</p>}
         </div>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
-        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown || mixedMarkdown) && (output.recovered > 0 ||
+        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown) && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
           <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
@@ -507,6 +507,10 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
                 aria-label={`${row.name} 받기`}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ' 받기'}</a>
             </>}
+            {mixedMarkdown && /\.pdf$/i.test(row.file) && ('error' in row ? row.error === 'no-text' : row.warning) && (
+              <p className="text-sm">글자가 선택되지 않는 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
+                className="guide-editor-link" target="_blank" rel="noopener noreferrer">스캔 PDF 글자 인식 (새 탭)</Link>에서 원본 PDF를 다시 선택해 처리할 수 있습니다.</p>
+            )}
           </li>)}
         </ol>
       </section>}
