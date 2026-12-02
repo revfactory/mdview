@@ -39,7 +39,7 @@ export default function PdfMarkdownBatchPage() {
             이미지로 된 PDF는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false} className="guide-editor-link">스캔 PDF 글자 인식</Link>으로 처리하세요.</p>
           <p>정상 변환 결과는 위에서 문서 목록에 바로 추가할 수 있습니다. ZIP을 풀어 여러 파일을 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
             편집기의 파일 크기 및 합계 제한은 변환 도구와 다릅니다.</p>
-          <p>PDF와 Word 문서가 섞여 있으면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">PDF·Word 함께 변환</Link>을 이용하세요.</p>
+          <p>한글·PDF·Word 문서가 섞여 있으면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">한글·PDF·Word 함께 변환</Link>을 이용하세요.</p>
         </section>
       </main>
     </div>

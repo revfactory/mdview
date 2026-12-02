@@ -34,6 +34,7 @@ export default function HwpBatchPage() {
           <p>본문과 표를 옮기는 용도입니다. 속도와 메모리 사용량을 위해 그림은 제외하며, 복잡한 표와 원본 페이지 배치는 달라질 수 있습니다. 검토 전에는 원본을 지우지 마세요.</p>
           <p>여러 문서의 내용을 함께 읽거나 비교할 때는 본문 묶음 .md를 받으세요. 변환된 파일이 2개 이상이면 각 본문을 텍스트 블록으로 나누고 원본 파일명을 표시합니다. 다른 서비스에 넣기 전에는 문서와 파일명에 민감한 정보가 없는지 확인하세요.</p>
           <p>일부 파일이 실패해도 성공한 파일은 받을 수 있습니다. 암호가 있거나 큰 문서, 그림을 함께 확인하려는 문서는 <Link href="/guides/hwp-to-markdown" className="guide-editor-link">개별 변환 안내</Link>를 참고하세요.</p>
+          <p>한글 문서에 PDF나 Word가 섞여 있으면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">한글·PDF·Word 함께 변환</Link>을 이용하세요.</p>
           <p>반대로 변환하려면 <Link href="/tools/markdown-to-hwpx-batch" className="guide-editor-link">마크다운 → 한글 HWPX 일괄 변환</Link>을 이용하세요.</p>
         </section>
         <p className="guide-section">한글 파일 한 개를 Word로 바꾸려면 <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word 변환</Link>을 이용하세요.</p>

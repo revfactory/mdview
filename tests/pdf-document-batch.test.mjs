@@ -183,3 +183,43 @@ test('mixed Markdown enforces shared count, input and multibyte output budgets; 
   }),{name:'AbortError'});
   assert.equal(advanced,false);
 });
+
+test('mixed Markdown preserves HWP and HWPX, labels known losses and does not leak parser diagnostics', async () => {
+  const run = new AbortController();
+  const names = ['same.pdf','same.hwp','same.DOCX','same.HWPX','photo.hwpx','photo.hwp','broken.hwp','big.hwpx'];
+  const calls = [];
+  const rows = await convertMixedMarkdownBatch(names.map(n=>file(n,n==='big.hwpx' ? 20*1024*1024 + 1 : 123)), {
+    signal: run.signal,
+    readPdf: async f => { calls.push(f.name); return data('PDF 0012'); },
+    readDocx: async f => { calls.push(f.name); return wordData('Word 0034'); },
+    async readHwp(f, signal) {
+      calls.push(f.name); assert.equal(signal,run.signal);
+      if(f.name==='broken.hwp')throw Error('private failure');
+      return { content: '한글 ' + f.name, warnings: f.name==='photo.hwp' ? ['private warning'] : [],
+        hasNestedTables: f.name==='photo.hwp', omittedPictures: f.name==='photo.hwpx' };
+    },
+  });
+  assert.deepEqual(calls,names.slice(0,-1));
+  assert.deepEqual(rows.map(r=>r.error??r.output.name),
+    ['same.md','same (2).md','same (3).md','same (4).md','photo-partial.md','photo-partial (2).md','unreadable','size']);
+  assert.deepEqual(rows.filter(r=>r.output).map(r=>r.output.warning), [false,false,false,false,true,true]);
+  assert.match(rows[4].output.coverage,/그림 제외/);
+  assert.match(rows[5].output.coverage,/중첩 표.*내용 확인/);
+  assert.doesNotMatch(JSON.stringify(rows),/private/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows,run.signal)).arrayBuffer(),{ checkCRC32:true });
+  assert.deepEqual(Object.keys(zip.files),rows.slice(0,6).map(r=>r.output.name));
+  assert.equal(await zip.file('same (2).md').async('string'),'한글 same.hwp');
+  assert.equal(await zip.file('same (4).md').async('string'),'한글 same.HWPX');
+});
+
+test('mixed Hancom parsing accounts exact UTF-8 bytes and cancellation never starts the next format',async()=>{
+  const c=new AbortController(), text='한'.repeat(2_100_000), seen=[];
+  const opts={signal:c.signal,readPdf:async()=>data('tail'),readDocx:async()=>wordData('unused'),
+    readHwp:async f=>{seen.push(f.name);return {content:text,warnings:[],hasNestedTables:false};}};
+  const rows=await convertMixedMarkdownBatch(['a.hwp','b.hwpx','c.hwp','tail.pdf'].map(n=>file(n)),opts);
+  assert.deepEqual(rows.map(r=>r.error??r.output.bytes.byteLength),[6_300_000,6_300_000,'output-limit',4]);
+  await assert.rejects(convertMixedMarkdownBatch([file('a.hwpx'),file('tail.pdf')],{
+    ...opts,readHwp:async()=>{c.abort();return {content:'discard',warnings:[],hasNestedTables:false};},
+    readPdf:async()=>{assert.fail('unexpected read');},
+  }),{name:'AbortError'});
+});
