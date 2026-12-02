@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import ts from 'typescript';
 const source = readFileSync(new URL('../src/lib/entry-actions.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext } }).outputText;
-const { readEntryAction, shouldOpenPrintImportVisually, ENTRY_ACTIONS, ENTRY_SOURCES } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { readEntryAction, shouldOpenPrintImportVisually, ENTRY_ACTIONS, ENTRY_SOURCES, OPEN_DOCUMENTS_HREF } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 test('accepts only product actions and known acquisition sources', () => {
   for (const action of ENTRY_ACTIONS) for (const source of ENTRY_SOURCES) assert.deepEqual(readEntryAction(new URLSearchParams({ action, source })), { action, source });
 });
@@ -22,4 +22,11 @@ test('only small documents imported through their matching print guide open visu
     assert.equal(shouldOpenPrintImportVisually(action, source, null), expected);
     assert.equal(shouldOpenPrintImportVisually(action, source, 4), false);
   }
+});
+
+test('converted result list uses a fixed read-only editor route without document data', () => {
+  const link = new URL(OPEN_DOCUMENTS_HREF, 'https://www.mdview.kr');
+  assert.equal(link.pathname, '/');
+  assert.deepEqual([...link.searchParams.entries()], [['action', 'open-documents']]);
+  assert.deepEqual(readEntryAction(link.searchParams), { action: 'open-documents', source: 'direct' });
 });
