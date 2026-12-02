@@ -220,3 +220,26 @@ test('paragraphs and headings decode safe Markdown entities only once before XML
     assert.ok(xml.includes('<hp:t>' + value + '</hp:t>'), xml);
   }
 });
+
+test('batch HWPX reports an omitted in-document image while retaining both captions', async () => {
+  const file = await generate(`앞 문장\n\n![사각형](${imageData})\n\n뒤 문장`);
+  const result = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly: true });
+  assert.equal(result.omittedPictures, true);
+  assert.match(result.content, /앞 문장[\s\S]*뒤 문장/);
+  assert.doesNotMatch(result.content, /data:image/);
+  const single = await runWorker('hwp-parser', { type: 'parse', file });
+  assert.equal(single.omittedPictures, undefined);
+  assert.ok(single.content.includes(imageData));
+});
+
+test('batch HWPX ignores pictures in comments, CDATA and unused resources', async () => {
+  const zip = await JSZip.loadAsync(await generate('본문만 있는 문서'));
+  const path = 'Contents/section0.xml';
+  const xml = await zip.file(path).async('text');
+  zip.file(path, xml.replace('<hp:t>본문만 있는 문서</hp:t>', '<hp:t>본문만 있는 문서</hp:t><!-- <hp:pic/> --><![CDATA[<hc:img/>]]>'));
+  zip.file('BinData/unused.png', Buffer.from(cellPng, 'base64'));
+  const file = await zip.generateAsync({ type: 'arraybuffer' });
+  const result = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly: true });
+  assert.match(result.content, /본문만 있는 문서/);
+  assert.equal(result.omittedPictures, undefined);
+});

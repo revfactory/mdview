@@ -15,7 +15,7 @@ const messages = {
   'output-limit': '전체 마크다운 출력 용량을 초과했습니다.',
   unreadable: '변환하지 못했습니다. 파일이 정상적으로 열리는지와 암호 설정을 확인하세요.',
 };
-type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[] };
+type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[]; omittedPictures?: true };
 const toMB = (bytes: number) => bytes / (1024 * 1024);
 const isHwp = (file: File) => /\.(?:hwp|hwpx)$/i.test(file.name);
 function isFileDrag(data: DataTransfer) {
@@ -155,8 +155,8 @@ export function HwpBatchConverter() {
       const { urls, release } = createBatchDownloadUrls(outputs, item =>
         new Blob([item.markdown], { type: 'text/markdown;charset=utf-8' }));
       rowDownloads.current = release;
-      setResults(items.map(({ fileName, outputName, warnings, error }) => ({
-        fileName, outputName, warnings, error, downloadUrl: outputName === undefined ? undefined : urls.get(outputName),
+      setResults(items.map(({ fileName, outputName, warnings, omittedPictures, error }) => ({
+        fileName, outputName, warnings, omittedPictures, error, downloadUrl: outputName === undefined ? undefined : urls.get(outputName),
       })));
       let archiveUrl: string | undefined;
       if (zip) {
@@ -236,6 +236,7 @@ export function HwpBatchConverter() {
         {bundle && <a className="guide-button guide-button-secondary" href={bundle} download="MDView-Sources.md"
           aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>본문 묶음 .md 다운로드</a>}
       </div>
+      {results.some(result => result.omittedPictures) && <p className="guide-note">그림이 있는 파일은 본문만 다운로드됩니다. 아래 파일 목록에서 확인하세요.</p>}
       {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.</p>}
       {bundleTooLarge && <p className="mt-2 text-sm">본문 묶음은 {toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)}MB까지입니다. ZIP 또는 개별 파일은 받을 수 있습니다.</p>}
       {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label="변환 진행률" />}
@@ -244,6 +245,7 @@ export function HwpBatchConverter() {
         {results.map((result, index) => <li key={index}>
           <strong>{result.fileName}</strong>{' · '}
           {result.error ? messages[result.error] : <>완료: {result.outputName}{result.warnings?.length ? ` (경고 ${result.warnings.length}건)` : ''}</>}
+          {result.omittedPictures && <p className="mt-1 font-semibold">그림 제외: 본문만 변환했습니다. 그림은 원본에서 확인하세요.</p>}
           {result.downloadUrl && <div className="mt-1">
             <a className="guide-button guide-button-secondary" href={result.downloadUrl} download={result.outputName}
               aria-label={`${result.outputName} 다운로드`}>이 파일 다운로드</a>

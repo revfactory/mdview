@@ -24,7 +24,7 @@ function record(tag, level, data) {
   return Buffer.concat([header, data]);
 }
 
-function fixture(compress, damaged = false) {
+function fixture(compress, damaged = false, pictureTag = 79) {
   const header = Buffer.alloc(256);
   header.write('HWP Document File');
   header.writeUInt32LE(0x05000300, 32);
@@ -37,7 +37,7 @@ function fixture(compress, damaged = false) {
   const picture = Buffer.from([1, 0, 0, 0]);
   const records = Buffer.concat([
     record(66, 0, paraHeader), record(67, 1, paragraph),
-    record(71, 1, control), record(79, 2, picture),
+    ...(pictureTag ? [record(71, 1, control), record(pictureTag, 2, picture)] : []),
   ]);
   const container = CFB.utils.cfb_new();
   CFB.utils.cfb_add(container, 'FileHeader', header);
@@ -78,9 +78,17 @@ test('a broken compressed body reports an error rather than a completed document
 
 for (const [name, compress] of [['raw deflate', deflateRawSync], ['zlib', deflateSync]]) {
   test(`batch HWP worker keeps Korean text and deliberately omits embedded images from ${name}`, async () => {
-    const [result] = await parse(fixture(compress), true);
+    const [result] = await parse(fixture(compress, false, 85), true);
     assert.equal(result?.type, 'complete', JSON.stringify(result));
     assert.match(result.content, /합성 레거시 한글 문서/);
     assert.doesNotMatch(result.content, /data:image/);
+    assert.equal(result.omittedPictures, true);
   });
 }
+
+test('batch HWP unused BinData is not reported as an omitted picture', async () => {
+  const [result] = await parse(fixture(deflateRawSync, false, 0), true);
+  assert.equal(result?.type, 'complete', JSON.stringify(result));
+  assert.match(result.content, /합성 레거시 한글 문서/);
+  assert.equal(result.omittedPictures, undefined);
+});

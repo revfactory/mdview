@@ -28,6 +28,7 @@ interface ParsedHwp {
   content: string;
   warnings: string[];
   hasNestedTables: boolean;
+  omittedPictures?: true;
 }
 
 interface CompleteResponse extends ParsedHwp {
@@ -69,6 +70,8 @@ const HWPTAG_PARA_TEXT = 67;
 const HWPTAG_CTRL_HEADER = 71;
 const HWPTAG_LIST_HEADER = 72;
 const HWPTAG_TABLE = 77;  // HWPTAG_BEGIN(16) + 61
+// Hancom HWP 5.0 rev 1.3, table 57: HWPTAG_BEGIN(16) + 69.
+const HWPTAG_BODY_PICTURE = 85;
 
 function parseRecords(data: Uint8Array): HwpRecord[] {
   const records: HwpRecord[] = [];
@@ -929,6 +932,7 @@ function parseHwpBinary(
 
   const allMarkdown: string[] = [];
   const tableStructure = { hasNestedTables: false };
+  let omittedPictures = false;
   let expandedRemaining = BATCH_EXPANSION_LIMIT;
   let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
@@ -966,6 +970,9 @@ function parseHwpBinary(
     postProgress(percent + 10, '레코드 파싱 중...');
 
     const records = parseRecords(sectionData);
+    if (batchTextOnly && !omittedPictures) {
+      omittedPictures = records.some(record => record.tagId === HWPTAG_BODY_PICTURE);
+    }
     const docTree = buildDocTree(records, imageMap);
     if (batchTextOnly && !tableStructure.hasNestedTables) tableStructure.hasNestedTables = hasNestedDocTables(docTree);
     const markdown = docTreeToMarkdown(docTree);
@@ -995,7 +1002,7 @@ function parseHwpBinary(
   }
 
   postProgress(100, '변환 완료');
-  return { content, warnings, ...tableStructure };
+  return { content, warnings, ...tableStructure, ...(omittedPictures ? { omittedPictures: true } : {}) };
 }
 
 // =============================================
@@ -1172,6 +1179,34 @@ function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, n
   return levels.get(ref) ?? 0;
 }
 
+// Walk bounded section markup, not ZIP filenames: previews, unused resources,
+// comments and CDATA are not pictures contained in the original body.
+function hasHwpxBodyPicture(xml: string): boolean {
+  const starts = /<!--|<!\[CDATA\[|<\?|<([A-Za-z_][\w:.-]*)(?=[\s/>])/g;
+  let match: RegExpExecArray | null;
+  while ((match = starts.exec(xml))) {
+    if (!match[1]) {
+      const end = match[0] === '<!--' ? '-->' : match[0] === '<?' ? '?>' : ']]>';
+      const index = xml.indexOf(end, starts.lastIndex);
+      if (index < 0) return false;
+      starts.lastIndex = index + end.length;
+      continue;
+    }
+    let quote = '';
+    let i = starts.lastIndex;
+    for (; i < xml.length; i++) {
+      const ch = xml[i];
+      if (quote) { if (ch === quote) quote = ''; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '>') break;
+      else if (ch === '<') break;
+    }
+    starts.lastIndex = i + Number(xml[i] === '>');
+    if (xml[i] === '>' && /^(?:hp:pic|(?:hc|hp|dr):img|dr:pict|pic:pic)$/.test(match[1])) return true;
+  }
+  return false;
+}
+
 async function parseHwpx(
   buffer: ArrayBuffer, batchTextOnly = false
 ): Promise<ParsedHwp> {
@@ -1284,6 +1319,7 @@ async function parseHwpx(
 
   const allMarkdown: string[] = [];
   const tableStructure = { hasNestedTables: false };
+  let omittedPictures = false;
   const header = await readBoundedOutlineHeader(zip.file('Contents/header.xml'));
   const outlineLevels = header === undefined ? new Map<string, number>() : readOutlineLevels(header);
 
@@ -1291,6 +1327,7 @@ async function parseHwpx(
     const file = zip.file(sectionPath);
     if (!file) continue;
     const xmlContent = batchTextOnly ? await readBatchZipText(file, budget) : await file.async('text');
+    if (batchTextOnly && !omittedPictures) omittedPictures = hasHwpxBodyPicture(xmlContent);
     const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels, batchTextOnly ? tableStructure : undefined);
     if (markdown) {
       if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
@@ -1315,7 +1352,7 @@ async function parseHwpx(
     warnings.push('문서가 매우 커서 일부 이미지가 제외되었습니다.');
   }
 
-  return { content: hwpxContent, warnings, ...tableStructure };
+  return { content: hwpxContent, warnings, ...tableStructure, ...(omittedPictures ? { omittedPictures: true } : {}) };
 }
 
 /**

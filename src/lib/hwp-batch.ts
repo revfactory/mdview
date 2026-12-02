@@ -7,11 +7,11 @@ const HWP_EXTENSION = /\.(?:hwp|hwpx)$/i;
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i;
 
 type BatchInput = Pick<File, 'name' | 'size'>;
-type Converted = { content: string; warnings: string[] };
+type Converted = { content: string; warnings: string[]; omittedPictures?: true };
 type BatchCode = 'format' | 'size' | 'empty' | 'output-limit' | 'unreadable';
 export type HwpBatchItem =
-  | { fileName: string; outputName: string; markdown: string; warnings: string[]; error?: never }
-  | { fileName: string; error: BatchCode; outputName?: never; markdown?: never; warnings?: never };
+  | { fileName: string; outputName: string; markdown: string; warnings: string[]; omittedPictures?: true; error?: never }
+  | { fileName: string; error: BatchCode; outputName?: never; markdown?: never; warnings?: never; omittedPictures?: never };
 
 export class HwpBatchLimitError extends Error {
   constructor(readonly code: 'count' | 'total-size') {
@@ -88,7 +88,8 @@ export async function convertHwpBatch<F extends BatchInput>(
           else {
             remaining -= size;
             item = { fileName: file.name, outputName: reserveBatchOutputName(file.name, used),
-              markdown: result.content, warnings: result.warnings };
+              markdown: result.content, warnings: result.warnings,
+              ...(result.omittedPictures ? { omittedPictures: true } : {}) };
           }
         }
       } catch {

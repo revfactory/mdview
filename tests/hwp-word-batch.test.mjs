@@ -80,3 +80,13 @@ test('abort during a writer never returns partial results or starts another file
   assert.equal(count, 1);
   await assert.rejects(zipHwpWordBatch([], c.signal), { name: 'AbortError' });
 });
+
+test('omitted HWP pictures are disclosed on Word output and Markdown recovery without changing bytes', async () => {
+  const rows = await convertHwpWordBatch([file('a.hwpx'), file('b.hwp')], dependencies({
+    parse: async f => ({ content: '그림 앞\n\n그림 뒤', hasNestedTables: f.name === 'b.hwp', warnings: [], omittedPictures: true }),
+  }));
+  assert.deepEqual(rows.map(row => row.output.kind), ['docx', 'markdown']);
+  assert.ok(rows.every(row => row.output.warning && /그림은 옮기지 않았습니다/.test(row.output.coverage)));
+  assert.deepEqual(rows[0].output.bytes, Uint8Array.of(80, 75));
+  assert.equal(new TextDecoder().decode(rows[1].output.bytes), '그림 앞\n\n그림 뒤');
+});
