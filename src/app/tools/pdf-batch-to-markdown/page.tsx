@@ -37,7 +37,7 @@ export default function PdfMarkdownBatchPage() {
             글자를 전혀 읽지 못한 파일은 결과에 넣지 않으며, 다른 파일은 계속 처리합니다. 그림과 원본 쪽 배치는 보존하지 않습니다.</p>
           <p>파일당 전체 200페이지까지 변환합니다. 범위를 골라야 하는 PDF는 <Link href="/tools/pdf-to-markdown" prefetch={false} className="guide-editor-link">단일 PDF 마크다운 변환</Link>,
             이미지로 된 PDF는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false} className="guide-editor-link">스캔 PDF 글자 인식</Link>으로 처리하세요.</p>
-          <p>변환한 파일을 이어서 편집하려면 ZIP을 푼 후 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
+          <p>정상 변환 결과는 위에서 문서 목록에 바로 추가할 수 있습니다. ZIP을 풀어 여러 파일을 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
             편집기의 파일 크기 및 합계 제한은 변환 도구와 다릅니다.</p>
         </section>
       </main>

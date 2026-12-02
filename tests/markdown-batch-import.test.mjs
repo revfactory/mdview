@@ -7,7 +7,7 @@ const src = readFileSync(new URL('../src/lib/markdown-batch-import.ts', import.m
 const compiled = ts.transpileModule(src, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
 } });
-const { prepareMarkdownBatch, MARKDOWN_BATCH_LIMITS: limits } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputText).toString('base64'));
+const { canSaveConvertedBatch, prepareMarkdownBatch, MARKDOWN_BATCH_LIMITS: limits } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputText).toString('base64'));
 const signal = () => new AbortController().signal;
 
 test('strict batch import preserves Unicode, CRLF, whitespace and duplicate base names', async () => {
@@ -63,4 +63,14 @@ test('paragraph/table alternation near size cap still partitions without changin
   assert.ok(pages.length > 10);
   assert.equal(mergeChunks(pages), input);
   assert.ok(pages.slice(0, -1).every(page => page.markdown.endsWith('\r\n\r\n')));
+});
+
+test('converted Markdown handoff uses the same exact per-file, total and count caps', () => {
+  const full = { size: limits.fileBytes };
+  assert.equal(canSaveConvertedBatch(Array(8).fill(full)), true);
+  assert.equal(canSaveConvertedBatch([...Array(8).fill(full), { size: 1 }]), false);
+  assert.equal(canSaveConvertedBatch([{ size: limits.fileBytes + 1 }]), false);
+  assert.equal(canSaveConvertedBatch([{ size: 0 }]), false);
+  assert.equal(canSaveConvertedBatch([]), false);
+  assert.equal(canSaveConvertedBatch(Array(51).fill({ size: 1 })), false);
 });
