@@ -10,12 +10,14 @@ import { decodeImportedText } from '@/lib/text-import-encoding';
 
 interface MarkdownImportProps {
   open: boolean;
+  startInBatch?: boolean;
+  onBatchOpen?: () => void;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
   onBatchSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownImport({ open, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
+export function MarkdownImport({ open, startInBatch, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -183,7 +185,7 @@ export function MarkdownImport({ open, onClose, onImportComplete, onBatchSave }:
       : `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
     : '';
 
-  if (open && batchOpen) return <MarkdownBatchImport onClose={handleClose} onSave={onBatchSave} />;
+  if (open && (startInBatch || batchOpen)) return <MarkdownBatchImport onClose={handleClose} onSave={onBatchSave} />;
 
   return (
     <Modal open={open} onClose={handleClose} title="Markdown 가져오기" size="md">
@@ -263,7 +265,7 @@ export function MarkdownImport({ open, onClose, onImportComplete, onBatchSave }:
         )}
 
         {!isReading && content === null && (
-          <Button variant="secondary" onClick={() => setBatchOpen(true)}>마크다운 여러 파일 가져오기</Button>
+          <Button variant="secondary" onClick={() => { setBatchOpen(true); onBatchOpen?.(); }}>마크다운 여러 파일 가져오기</Button>
         )}
 
         {legacyBytes && (

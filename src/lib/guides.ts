@@ -18,7 +18,7 @@ export interface Guide {
   eyebrow: string;
   summary: string;
   outcome: string;
-  action: 'import-hwp' | 'import-markdown' | 'import-pdf' | 'new';
+  action: 'import-hwp' | 'import-markdown' | 'import-markdown-batch' | 'import-pdf' | 'new';
   actionLabel: string;
   pasteLabel?: string;
   preferPaste?: true;
@@ -30,6 +30,32 @@ export interface Guide {
   related: string[];
 }
 export const guides: Guide[] = [
+  {
+    slug: 'markdown-batch-import',
+    title: '마크다운 파일 여러 개 한 번에 열기',
+    description: 'UTF-8 .md·.markdown 파일을 최대 50개까지 한 번에 현재 브라우저에 추가하고 편집하세요. 설치, 회원가입, 파일 업로드 없이 사용할 수 있습니다.',
+    eyebrow: 'Markdown 일괄 가져오기',
+    summary: '한 폴더에 모아 둔 Markdown 초안이나 백업에서 꺼낸 .md 파일을 하나씩 열지 않아도 됩니다. 파일을 여러 개 선택하면 각각을 새 문서로 저장합니다. 이미 열어 둔 문서는 그대로 유지됩니다.',
+    outcome: '파일 여러 개 선택 → 목록 확인 → 브라우저에 저장 → 문서 선택 후 편집',
+    action: 'import-markdown-batch', actionLabel: '마크다운 파일 여러 개 열기',
+    steps: [
+      { title: '보관할 파일만 고르기', text: 'UTF-8로 저장된 .md 또는 .markdown 파일을 준비하세요. 백업이나 다른 앱에서 ZIP으로 받았다면 먼저 압축을 풀고 필요한 Markdown 파일만 고릅니다.' },
+      { title: '가져오기 창 열고 여러 파일 선택', text: '이 페이지의 “마크다운 파일 여러 개 열기”를 누르고 “마크다운 여러 파일 선택”을 선택하세요. 휴대폰에서는 여러 항목을 고를 수 있는 파일 선택 화면을 사용하세요.' },
+      { title: '파일 목록 확인하고 저장', text: '파일 목록과 개수를 확인한 후 “문서 N개 추가”를 누르세요. 같은 이름을 선택해도 기존 문서를 덮어쓰지 않고 각각 별도로 추가합니다.' },
+      { title: '왼쪽 문서 목록에서 열어 확인', text: '저장이 끝나면 왼쪽 문서 목록에서 추가한 문서를 엽니다. 긴 문서는 페이지로 나뉠 수 있습니다. 목록에 보이지 않으면 검색어를 지우고 “모든 문서”를 확인하세요.' },
+    ],
+    sections: [
+      { title: '파일 개수와 크기 제한', bullets: ['한 번에 최대 50개, 파일당 1 MB, 합계 8 MB까지 선택할 수 있습니다.', '여러 파일 가져오기는 UTF-8 .md와 .markdown만 지원합니다. .txt나 .mdx 또는 CP949로 저장한 문서는 에디터의 단일 파일 가져오기를 사용하세요.', '파일 하나라도 비어 있거나 읽을 수 없으면 이번 목록은 저장되지 않습니다. 문제가 있는 파일을 제외하거나 UTF-8로 다시 저장해 선택하세요.'] },
+      { title: '백업 ZIP과 다른 앱에서 옮길 때', paragraphs: ['ZIP 전체를 복원하거나 폴더, PDF, 이미지 첨부를 함께 가져오는 기능은 아닙니다. .md에 들어 있는 링크와 이미지 주소는 텍스트로 남지만, 상대 경로가 가리키는 파일이나 다른 앱의 전용 링크가 자동으로 연결되진 않습니다.', '문서 본문은 이 브라우저에 저장되며 가져올 때 파일을 업로드하지 않습니다. mdview.kr과 www.mdview.kr, 다른 브라우저나 기기 사이에 자동으로 동기화하지 않으니 원본 파일은 별도로 보관하세요.'] },
+      { title: '저장에 실패했을 때', paragraphs: ['저장이 실패하면 이번에 선택한 새 문서가 일부만 남지 않습니다. 큰 묶음은 나누어 다시 시도하세요. 브라우저 저장 공간을 확보할 때 기존 문서를 잃지 않도록 사이트 데이터 삭제에 앞서 중요한 문서를 백업하세요.'] },
+    ],
+    questions: [
+      { question: '이름이 같은 파일을 두 개 선택하면 어떻게 되나요?', answer: '제목은 같아도 독립된 문서가 됩니다. 기존 문서가 있더라도 바꾸지 않습니다.' },
+      { question: '계정이나 서버 업로드가 필요한가요?', answer: '아니요. 파일을 선택하고 저장하면 지금 이용 중인 브라우저가 문서를 보관합니다.' },
+      { question: 'MDView에서 받은 백업 ZIP을 그대로 열 수 있나요?', answer: '직접 복원은 지원하지 않습니다. 압축을 푼 뒤 원하는 UTF-8 Markdown 파일만 선택하세요. 원본 PDF와 첨부 파일은 따로 보관합니다.' },
+    ],
+    related: ['markdown-editor', 'markdown-cheatsheet'],
+  },
   {
     slug: 'pdf-to-markdown', title: 'PDF를 마크다운으로 변환하고 편집하는 방법',
     description: '텍스트 PDF를 브라우저에서 마크다운으로 변환하고 .md로 저장하세요. 일부 구조화된 PDF의 표를 편집 가능한 표로 옮기고, 스캔 PDF의 OCR·이미지 변환 제한을 확인하세요.',
@@ -212,7 +238,7 @@ export const guides: Guide[] = [
       { question: '마크다운 문법을 모두 알아야 하나요?', answer: '아니요. WYSIWYG 모드에서 도구 모음으로 제목, 굵게, 목록, 표 등을 편집할 수 있습니다. 소스 보기를 함께 사용하면 작성한 내용이 어떤 마크다운으로 표현되는지 익힐 수 있습니다.' },
       { question: '다른 에디터에서도 똑같이 보이나요?', answer: '기본 제목과 목록은 널리 지원되지만 체크리스트, HTML 표, 수식 등은 도구마다 지원 범위가 다릅니다. 최종 게시할 서비스에서 파일을 열어 확인하세요.' },
       { question: '옛 한글 Windows에서 저장한 .txt 파일을 열 수 있나요?', answer: '.md 파일 열기에서 .txt도 선택할 수 있습니다. UTF-8로 읽을 수 없다는 안내가 나오고 한글 Windows에서 작성한 파일이라면 ‘한글 인코딩(CP949)으로 열기’를 선택해 미리보기를 확인하세요. 글자가 맞지 않으면 원래 편집기에서 UTF-8로 저장한 사본을 다시 여세요.' },
-    ], related: ['markdown-cheatsheet', 'hwp-to-markdown', 'markdown-to-pdf'],
+    ], related: ['markdown-batch-import', 'markdown-cheatsheet', 'hwp-to-markdown'],
   },
   {
     slug: 'markdown-cheatsheet', title: '마크다운 문법 모음: 제목·목록·표·코드 예제',
@@ -241,7 +267,7 @@ export const guides: Guide[] = [
       { question: '문법을 썼는데 기호가 그대로 보여요.', answer: '소스 보기는 기호를 포함한 원문을 보여 주는 모드입니다. 결과는 WYSIWYG 또는 넓은 화면의 분할 보기에서 확인하세요. 코드 블록 안에서는 #이나 ** 같은 기호가 서식이 아니라 문자로 표시되는 것이 정상입니다.' },
       { question: '붙여 넣은 글 전체가 코드 블록이 되면 어떻게 하나요?', answer: '글 전체를 감싼 백틱 세 개가 있는지 확인하세요. 일반 문서로 편집하려면 불필요한 바깥쪽 코드 펜스만 제거하고, 본문에서 실제 코드 예제를 감싼 펜스는 유지합니다.' },
       { question: '모든 마크다운 도구에서 같은 결과가 나오나요?', answer: '아닙니다. 기본 제목·문단·목록 외에 표, 체크리스트, 취소선과 줄바꿈 처리 등은 도구별로 다를 수 있습니다. 최종 게시할 곳에서 확인하고, 이 가이드를 모든 서식의 호환성 보장으로 보지는 마세요.' },
-    ], related: ['markdown-editor', 'markdown-to-hwpx'],
+    ], related: ['markdown-editor', 'markdown-to-hwpx', 'markdown-batch-import'],
   },
 ];
 export function getGuide(slug: string): Guide | undefined { return guides.find((guide) => guide.slug === slug); }

@@ -10,7 +10,7 @@ async function loadModule(path) {
 const { guides, getGuide, guideActionHref, guideMarkdownImportHref, guidePasteHref } = await loadModule('../src/lib/guides.ts');
 const { readEntryAction } = await loadModule('../src/lib/entry-actions.ts');
 test('every guide has a distinct URL, title and description', () => {
-  assert.equal(guides.length, 7);
+  assert.equal(guides.length, 8);
   for (const field of ['slug', 'title', 'description']) assert.equal(new Set(guides.map((guide) => guide[field])).size, guides.length);
   for (const guide of guides) assert.match(guide.slug, /^[a-z]+(?:-[a-z]+)*$/);
 });
@@ -137,4 +137,12 @@ test('the HWPX guide prioritizes copied answers but keeps the separate Markdown 
   assert.equal(guidePasteHref(guide), '/?action=paste-markdown&source=markdown-to-hwpx');
   assert.equal(guideActionHref(guide), '/?action=import-markdown&source=markdown-to-hwpx');
   assert.deepEqual(guides.filter(other => other.preferPaste).map(other => other.slug), [guide.slug]);
+});
+
+test('the Markdown batch guide exposes the one-step chooser and honest backup limits', () => {
+  const guide = getGuide('markdown-batch-import');
+  assert.equal(guideActionHref(guide), '/?action=import-markdown-batch&source=markdown-batch-import');
+  assert.ok(getGuide('markdown-editor').related.includes(guide.slug));
+  assert.match(JSON.stringify(guide), /50개.*1 MB.*8 MB/);
+  assert.match(JSON.stringify(guide), /직접 복원은 지원하지 않습니다/);
 });

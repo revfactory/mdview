@@ -21,6 +21,7 @@
 
 The interface and these task guides are in Korean:
 
+- [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
 - [Convert Excel .xlsx sheets to Markdown tables](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/tools/pptx-to-markdown)
 - [Convert spreadsheet cells or CSV to Markdown tables](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
