@@ -6,9 +6,10 @@ type CopyState = 'idle' | 'copying' | 'copied' | 'manual';
 
 // Render with key={result.url} so a replacement cannot inherit an older
 // clipboard status. The caller keeps the download and editor actions.
-export function CopyMarkdownResult({ markdown, disabled, onCopied }: {
+export function CopyMarkdownResult({ markdown, disabled, onCopied, label = '마크다운 전체 복사' }: {
   markdown: string;
   disabled?: boolean;
+  label?: string;
   onCopied?: () => void;
 }) {
   const id = useId();
@@ -54,7 +55,7 @@ export function CopyMarkdownResult({ markdown, disabled, onCopied }: {
       <button type="button" className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
         disabled={disabled || state === 'copying' || !markdown}
         aria-describedby={id + '-status'} onClick={() => void copy()}>
-        {state === 'copying' ? '복사 중…' : '마크다운 전체 복사'}
+        {state === 'copying' ? '복사 중…' : label}
       </button>
       <p role="status" id={id + '-status'} className="text-sm empty:sr-only">
         {state === 'copied' ? '마크다운 전체를 복사했습니다.' :
