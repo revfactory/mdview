@@ -96,14 +96,6 @@ function buildProtectedRanges(text: string): ProtectedRange[] {
   return ranges;
 }
 
-/** offset 이 보호 영역 내부에 있는지 확인 */
-function isProtected(offset: number, ranges: ProtectedRange[]): boolean {
-  for (const r of ranges) {
-    if (offset >= r.start && offset < r.end) return true;
-  }
-  return false;
-}
-
 // ---------------------------------------------------------------------------
 // 분할 후보(split candidate) 수집
 // ---------------------------------------------------------------------------
@@ -118,6 +110,14 @@ interface SplitCandidate {
  * 보호 영역 내부의 후보는 제외한다.
  */
 function collectSplitCandidates(text: string, protectedRanges: ProtectedRange[]): SplitCandidate[] {
+  // A document can alternate tables and paragraph breaks on thousands of
+  // lines. The candidates are visited in order, so never rescan past ranges.
+  const ranges = [...protectedRanges].sort((a, b) => a.start - b.start);
+  let rangeIndex = 0;
+  const isProtected = (lineStart: number) => {
+    while (rangeIndex < ranges.length && ranges[rangeIndex].end <= lineStart) rangeIndex++;
+    return rangeIndex < ranges.length && ranges[rangeIndex].start <= lineStart;
+  };
   const candidates: SplitCandidate[] = [];
   const lines = text.split('\n');
   let offset = 0;
@@ -131,7 +131,7 @@ function collectSplitCandidates(text: string, protectedRanges: ProtectedRange[])
     if (HR_RE.test(line.trim())) {
       // 수평선 다음 줄부터 새 청크 시작
       const splitAt = lineEnd + 1; // '\n' 다음
-      if (splitAt < text.length && !isProtected(lineStart, protectedRanges)) {
+      if (splitAt < text.length && !isProtected(lineStart)) {
         candidates.push({ offset: splitAt, priority: 1 });
       }
     }
@@ -144,13 +144,13 @@ function collectSplitCandidates(text: string, protectedRanges: ProtectedRange[])
         // 2순위: 이미 이전 빈 줄에서 3순위 후보가 들어갔을 수 있으므로
         // 현재 빈 줄 다음을 2순위로 등록
         const splitAt = lineEnd + 1;
-        if (splitAt < text.length && !isProtected(lineStart, protectedRanges)) {
+        if (splitAt < text.length && !isProtected(lineStart)) {
           candidates.push({ offset: splitAt, priority: 2 });
         }
       } else {
         // 3순위: 빈 줄 1개 — 빈 줄 다음
         const splitAt = lineEnd + 1;
-        if (splitAt < text.length && !isProtected(lineStart, protectedRanges)) {
+        if (splitAt < text.length && !isProtected(lineStart)) {
           candidates.push({ offset: splitAt, priority: 3 });
         }
       }

@@ -21,6 +21,7 @@ async function mounted(strict,run){
  };
  const modal=loadUI('../src/components/ui/modal.tsx'),button=loadUI('../src/components/ui/button.tsx');
  const context={exports:{},require:name=>{
+  if(name==='./markdown-batch-import')return {MarkdownBatchImport:()=>null};
   if(name==='@/components/ui/modal')return modal;
   if(name==='@/components/ui/button')return button;
   if(name==='@/lib/text-import-encoding')return loadUI('../src/lib/text-import-encoding.ts');

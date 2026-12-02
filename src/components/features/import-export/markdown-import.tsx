@@ -4,15 +4,18 @@ import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { Upload, FileText, CheckCircle, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
+import { MarkdownBatchImport } from './markdown-batch-import';
+import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 
 interface MarkdownImportProps {
   open: boolean;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
+  onBatchSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImportProps) {
+export function MarkdownImport({ open, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -30,6 +33,7 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
   const savingRef = useRef(false);
   const attemptedRef = useRef(false);
   const mountedRef = useRef(true);
+  const [batchOpen, setBatchOpen] = useState(false);
   useEffect(() => {
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
@@ -48,6 +52,7 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
     setIsReading(false);
     setError(null);
     setLegacyBytes(null);
+    setBatchOpen(false);
     onClose();
   }, [onClose]);
 
@@ -120,6 +125,15 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragOver(false);
+      if (e.dataTransfer.files.length > 1) {
+        readRunRef.current++;
+        setSelectedFile(null);
+        setContent(null);
+        setLegacyBytes(null);
+        setIsReading(false);
+        setError('여러 파일은 아래 “마크다운 여러 파일 가져오기”에서 선택해 주세요.');
+        return;
+      }
       const file = e.dataTransfer.files[0];
       if (file) void processFile(file);
     },
@@ -168,6 +182,8 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
       ? `${(selectedFile.size / 1024).toFixed(1)} KB`
       : `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
     : '';
+
+  if (open && batchOpen) return <MarkdownBatchImport onClose={handleClose} onSave={onBatchSave} />;
 
   return (
     <Modal open={open} onClose={handleClose} title="Markdown 가져오기" size="md">
@@ -244,6 +260,10 @@ export function MarkdownImport({ open, onClose, onImportComplete }: MarkdownImpo
               </>
             )}
           </div>
+        )}
+
+        {!isReading && content === null && (
+          <Button variant="secondary" onClick={() => setBatchOpen(true)}>마크다운 여러 파일 가져오기</Button>
         )}
 
         {legacyBytes && (

@@ -44,6 +44,7 @@ import {
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
+import { saveMarkdownBatch } from '@/db/markdown-batch-import';
 import { createImportedDocument } from '@/lib/import-document';
 import { chunkDocument } from '@/lib/chunk-document';
 import { pdfCoverageNotice, type PdfMarkdownResult } from '@/lib/pdf-to-markdown';
@@ -888,6 +889,7 @@ export default function Home() {
         open={mdImportSource !== null}
         onClose={() => setMdImportSource(null)}
         onImportComplete={handleMdImportComplete}
+        onBatchSave={saveMarkdownBatch}
       />
 
       {pasteSource !== null && (
