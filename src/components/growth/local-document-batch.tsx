@@ -163,7 +163,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 
 type Row = { file: string; error: HwpWordBatchError }
   | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string; advisory?: string };
-type Output = { rows: Row[]; archive?: string; bundle?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[] };
+type Output = { rows: Row[]; archive?: string; bundle?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; sample: boolean };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
@@ -227,9 +227,13 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     setError('');
   }
 
-  async function convert(event: FormEvent<HTMLFormElement>) {
+  function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!files.length || job.current || editorJob.current) return;
+    void convertSelection(false);
+  }
+
+  async function convertSelection(sample: boolean) {
+    if (job.current || editorJob.current || (sample ? !mixedMarkdown || files.length > 0 : !files.length)) return;
     const controller = new AbortController();
     job.current = controller;
     const signal = controller.signal;
@@ -242,10 +246,18 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     clearOutput();
     setBusy(true);
     setStopRequested(false);
-    setNotice(`${profile.input} 파일을 읽는 중입니다.`);
+    setNotice(sample ? '공개 한글·PDF 예제를 불러오는 중입니다.' : `${profile.input} 파일을 읽는 중입니다.`);
     setError('');
     try {
-      const items = await runFiles(direction, files, signal,
+      let inputs = files;
+      if (sample) {
+        const { loadMixedMarkdownSamples } = await import('@/lib/mixed-markdown-samples');
+        signal.throwIfAborted();
+        inputs = await loadMixedMarkdownSamples(signal);
+        if (!current()) return;
+        setNotice('한글·PDF 예제를 변환하는 중입니다.');
+      }
+      const items = await runFiles(direction, inputs, signal,
         (done, total) => { if (current()) setNotice(`${total}개 중 ${done}개를 처리했습니다.`); });
       if (!current()) return;
       const nativeCount = items.filter(item => 'output' in item &&
@@ -273,7 +285,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
         if (blob instanceof File) editorFiles.push(blob);
         return { file: item.file, ...entry, url: makeUrl(blob) };
       });
-      const failed = files.length - nativeCount - recovered;
+      const failed = inputs.length - nativeCount - recovered;
       const archive = archiveBlob && makeUrl(archiveBlob);
       // The optional bundle must not take away ZIP/individual downloads.
       let bundle: string | undefined;
@@ -285,15 +297,16 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           if (result.kind === 'size') bundleTooLarge = true;
         } catch { /* Individual outputs are already available. */ }
       }
-      setOutput({ rows, archive, bundle, bundleTooLarge, nativeCount, recovered, editorFiles });
+      setOutput({ rows, archive, bundle, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, sample });
       setNotice(nativeCount || recovered
         ? `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`
         : `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
-      if (archive && nativeCount) profile.ready();
+      if (!sample && archive && nativeCount) profile.ready();
     } catch {
       if (current()) {
         clearOutput();
-        setError('변환을 마치지 못했습니다. 같은 파일을 다시 선택하거나 파일 수를 줄여 보세요.');
+        setError(sample ? '예제를 불러오거나 변환하지 못했습니다. 다시 시도하거나 내 파일을 선택해 주세요.'
+          : '변환을 마치지 못했습니다. 같은 파일을 다시 선택하거나 파일 수를 줄여 보세요.');
         setNotice('');
       }
     } finally {
@@ -306,7 +319,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
   }
 
   async function saveInEditor() {
-    if (!output || !markdown || job.current || editorJob.current ||
+    if (!output || output.sample || !markdown || job.current || editorJob.current ||
       savedOutput.current === output || !canSaveConvertedBatch(output.editorFiles)) return;
     const controller = new AbortController();
     editorJob.current = controller;
@@ -352,21 +365,30 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           onClick={() => {
             job.current?.abort();
             setStopRequested(true);
-            setNotice('변환을 취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.');
+            setNotice(files.length ? '변환을 취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.'
+              : '예제 변환을 취소했습니다. 다시 시도하거나 내 파일을 선택할 수 있습니다.');
           }}>취소</button>}
       </div>
+      {mixedMarkdown && !files.length && <div className="grid gap-2">
+        <button type="button" aria-describedby="mixed-batch-example-help" onClick={() => void convertSelection(true)}
+          className="guide-button guide-button-secondary justify-self-start disabled:opacity-50" disabled={busy || editorSaving}>
+          예제로 변환해 보기
+        </button>
+        <p id="mixed-batch-example-help" className="text-sm">내 파일을 고르기 전에 공개 한글·PDF 예제 두 개로 시험해 볼 수 있습니다.</p>
+      </div>}
       <p role="status">{notice}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <section aria-label="파일별 일괄 변환 결과" className="grid min-w-0 gap-3">
+        {output.sample && <p className="guide-note">예제 변환 결과입니다. 내 파일을 선택하면 예제 결과를 지우고 새 변환을 시작할 수 있습니다. 예제는 문서 목록에 저장하지 않습니다.</p>}
         {output.archive && <a href={output.archive} className="guide-button guide-button-primary justify-self-start"
-          download={output.nativeCount ? profile.zip : partialZip}
+          download={output.sample ? 'MDView-Example-Markdown.zip' : output.nativeCount ? profile.zip : partialZip}
           onClick={() => {
-            if (!output.nativeCount || archiveClicked.current) return;
+            if (output.sample || !output.nativeCount || archiveClicked.current) return;
             archiveClicked.current = true;
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : recoveryLabel + ' ZIP 다운로드'}</a>}
         {output.bundle && <div className="grid gap-2">
-          <a href={output.bundle} download="MDView-Markdown-Bundle.md" aria-describedby={profile.id + '-bundle-note'}
+          <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : 'MDView-Markdown-Bundle.md'} aria-describedby={profile.id + '-bundle-note'}
             className="guide-button guide-button-secondary justify-self-start">완료 결과를 .md 파일 하나로 받기</a>
           <p id={profile.id + '-bundle-note'} className="text-sm">
             변환을 완료한 {output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다.

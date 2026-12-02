@@ -1,0 +1,38 @@
+const assets = [
+  { url: '/examples/mdview-meeting-sample.hwpx', name: '예제-한글.hwpx', size: 3641, type: 'application/hwp+zip' },
+  { url: '/examples/pdf-to-markdown-sample.pdf', name: '예제-PDF.pdf', size: 2635, type: 'application/pdf' },
+] as const;
+
+/** Only fetch these two public synthetic assets, and only after an explicit click. */
+export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typeof fetch = fetch): Promise<File[]> {
+  const files: File[] = [];
+  for (const asset of assets) {
+    signal.throwIfAborted();
+    const response = await request(asset.url, {
+      signal, mode: 'same-origin', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
+    });
+    if (!response.ok || !response.body) throw new Error('Example file not available');
+    const reader = response.body.getReader();
+    const bytes = new Uint8Array(asset.size);
+    let offset = 0;
+    try {
+      while (true) {
+        signal.throwIfAborted();
+        const { value, done } = await reader.read();
+        signal.throwIfAborted();
+        if (done) break;
+        if (offset + value.byteLength > asset.size) throw new Error('Unexpected example file size');
+        bytes.set(value, offset);
+        offset += value.byteLength;
+      }
+    } catch (error) {
+      void reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      reader.releaseLock();
+    }
+    if (offset !== asset.size) throw new Error('Unexpected example file size');
+    files.push(new File([bytes], asset.name, { type: asset.type }));
+  }
+  return files;
+}
