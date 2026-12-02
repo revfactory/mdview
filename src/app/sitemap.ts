@@ -17,6 +17,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: `${GUIDE_SITE_URL}/tools/image-to-text`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-batch-to-hwpx`, changeFrequency: 'monthly', priority: 0.8 },
+    { url: `${GUIDE_SITE_URL}/tools/pdf-batch-to-docx`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-to-hwpx`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-to-docx`, changeFrequency: 'monthly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/pdf-to-markdown`, changeFrequency: 'monthly', priority: 0.8 },

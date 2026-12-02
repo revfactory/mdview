@@ -16,7 +16,8 @@ const hwp = load('hwp-batch');
 const local = load('hwp-word-batch', {'./hwp-batch':hwp,'./docx-input':load('docx-input')});
 const pdfDirect = load('pdf-direct',{'./pdf-file':load('pdf-file')});
 const imports={'./hwp-batch':hwp,'./hwp-word-batch':local,'./pdf-direct':pdfDirect,'./pdf-to-markdown':load('pdf-to-markdown')};
-const {convertPdfHwpxBatch}=load('pdf-hwpx-batch',imports);
+const {convertPdfDocumentBatch}=load('pdf-document-batch',imports);
+const convertPdfHwpxBatch=(files, opts)=>convertPdfDocumentBatch(files, 'hwpx', opts);
 const file=(name,size=123)=>({name,size});
 const ready=(n=12,hasFallback=false)=>({kind:'ready',bytes:new ArrayBuffer(n),hasFallback});
 const data=(markdown='본문',skips=0)=>({markdown,noTextPageCount:skips,firstNoTextPages:skips?[2]:[]});
@@ -70,12 +71,25 @@ test('PDF batch relays cancellation to active work and a per-file read deadline 
     async read(_f,signal){opened++;controller.abort();assert.ok(signal.aborted);return data();}
   })),{name:'AbortError'});
   assert.equal(opened,1);
-  const {convertPdfHwpxBatch:fast}=load('pdf-hwpx-batch',imports,c=>setTimeout(c,0));
-  const result=await fast([file('hang.pdf'),file('next.pdf')],options({
+  const {convertPdfDocumentBatch:fast}=load('pdf-document-batch',imports,c=>setTimeout(c,0));
+  const result=await fast([file('hang.pdf'),file('next.pdf')],'hwpx',options({
     async read(f,signal){
       if(f.name==='hang.pdf')await new Promise((_,rej)=>signal.addEventListener('abort',()=>rej(signal.reason),{once:true}));
       return data();
     }
   }));
   assert.deepEqual(result.map(n=>n.error??n.output.kind),['timeout','hwpx']);
+});
+
+test('Word ZIP contains editable-output names only for complete PDFs with a safe writer result', async()=>{
+  const output=await convertPdfDocumentBatch(['plan.pdf','PLAN.pdf','scan-mix.pdf','writer-fallback.pdf','scan-empty.pdf'].map(x=>file(x)), 'docx', options({
+    read: async input=>data(input.name==='scan-empty.pdf'?'':input.name, input.name==='scan-mix.pdf'?1:0),
+    write: async source=>ready(12,source==='writer-fallback.pdf')
+  }));
+  assert.deepEqual(output.map(x=>[x.output?.name,x.output?.kind??x.error]), [
+    ['plan.docx','docx'],['PLAN (2).docx','docx'],['scan-mix-partial.md','markdown'],['writer-fallback.md','markdown'],[undefined,'no-text']
+  ]);
+  const archive=await local.zipHwpWordBatch(output,new AbortController().signal);
+  const zip=await require('jszip').loadAsync(await archive.arrayBuffer());
+  assert.deepEqual(Object.keys(zip.files),['plan.docx','PLAN (2).docx','scan-mix-partial.md','writer-fallback.md']);
 });

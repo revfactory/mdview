@@ -6,7 +6,7 @@ import type { HwpWordWorkerResult } from './hwp-word-result';
 
 const FILE_DEADLINE_MS = 30_000;
 type Input = Pick<File, 'name' | 'size'>;
-type Item = LocalDocumentBatchItem<'hwpx'>;
+type Format = 'hwpx' | 'docx';
 type Options<F extends Input> = {
   read: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   write: (markdown: string, signal: AbortSignal) => Promise<HwpWordWorkerResult>;
@@ -14,9 +14,10 @@ type Options<F extends Input> = {
   onProgress?: (complete: number, total: number) => void;
 };
 
-export async function convertPdfHwpxBatch<F extends Input>(
-  files: readonly F[], { read, write, signal, onProgress }: Options<F>,
-): Promise<Item[]> {
+export async function convertPdfDocumentBatch<F extends Input, T extends Format>(
+  files: readonly F[], format: T, { read, write, signal, onProgress }: Options<F>,
+): Promise<LocalDocumentBatchItem<T>[]> {
+  type Item = LocalDocumentBatchItem<T>;
   signal.throwIfAborted();
   validateHwpBatch(files);
   const items: Item[] = [];
@@ -57,8 +58,8 @@ export async function convertPdfHwpxBatch<F extends Input>(
       if (bytes.length > remaining) return fail('output-limit');
       remaining -= bytes.length;
       const name = reservePortableBatchName(file.name, names,
-        nativeBytes ? 'pdf-to-hwpx' : partial ? 'pdf-to-partial-md' : 'pdf-to-md');
-      return { file: file.name, output: { name, kind: nativeBytes ? 'hwpx' : 'markdown', bytes, warning: partial } };
+        nativeBytes ? (format === 'docx' ? 'pdf-to-docx' : 'pdf-to-hwpx') : partial ? 'pdf-to-partial-md' : 'pdf-to-md');
+      return { file: file.name, output: { name, kind: nativeBytes ? format : 'markdown', bytes, warning: partial } };
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener('abort', stop);

@@ -47,6 +47,14 @@ const profiles = {
     recovery: '그림·복잡한 표 등 옮길 수 없는 내용이나 본문 한도가 있는 파일은 HWPX 대신 읽어낸 마크다운으로 제공합니다.',
     ready: analytics.wordHwpxBatchReady, clicked: analytics.wordHwpxBatchDownload,
   },
+  'pdf-word': {
+    id: 'pdf-word-batch-file', limitsId: 'pdf-word-batch-limits',
+    input: 'PDF', target: 'Word', form: 'PDF 일괄 Word 변환',
+    accept: '.pdf,application/pdf', inputMb: 25,
+    zip: 'MDView-PDF-Word.zip', issue: { ...pdfIssues, failed: wordIssues.failed },
+    recovery: '일부 페이지만 읽었거나 Word로 만들 수 없는 파일은 복구 마크다운으로 제공합니다. 원본과 비교해 주세요.',
+    ready: analytics.pdfWordBatchReady, clicked: analytics.pdfWordBatchDownload,
+  },
   'pdf-hwpx': {
     id: 'pdf-hwpx-batch-file', limitsId: 'pdf-hwpx-batch-limits',
     input: 'PDF', target: 'HWPX', form: 'PDF 일괄 HWPX 변환',
@@ -69,14 +77,18 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     signal.throwIfAborted();
     return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
   }
-  if (direction === 'pdf-hwpx') {
-    const [{ convertPdfHwpxBatch }, { convertDirectPdf }, { buildPdfHwpx }] = await Promise.all([
-      import('@/lib/pdf-hwpx-batch'), import('@/lib/pdf-direct'), import('@/lib/pdf-hwpx-browser'),
+  if (direction === 'pdf-hwpx' || direction === 'pdf-word') {
+    const format = direction === 'pdf-word' ? 'docx' : 'hwpx';
+    const [{ convertPdfDocumentBatch }, { convertDirectPdf }, write] = await Promise.all([
+      import('@/lib/pdf-document-batch'), import('@/lib/pdf-direct'),
+      format === 'docx'
+        ? import('@/lib/hwp-word-browser').then(module => module.buildHwpWord)
+        : import('@/lib/pdf-hwpx-browser').then(module => module.buildPdfHwpx),
     ]);
     signal.throwIfAborted();
-    return convertPdfHwpxBatch(files, {
+    return convertPdfDocumentBatch(files, format, {
       read: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
-      write: buildPdfHwpx, signal, onProgress,
+      write, signal, onProgress,
     });
   }
   const [{ convertWordHwpxBatch }, { convertWordToHwpx }] = await Promise.all([
@@ -229,7 +241,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : '복구 마크다운 ZIP 다운로드'}</a>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
-        {direction === 'pdf-hwpx' && (output.recovered > 0 ||
+        {(direction === 'pdf-hwpx' || direction === 'pdf-word') && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
           <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
