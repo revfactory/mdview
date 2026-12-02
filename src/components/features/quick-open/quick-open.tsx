@@ -1,13 +1,14 @@
 'use client';
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Search, FileText, Clock } from 'lucide-react';
+import { Search, FileText, Clock, X } from 'lucide-react';
 import { useDocuments } from '@/hooks/use-documents';
 import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
 
 interface QuickOpenProps {
   open: boolean;
+  focusListOnOpen?: boolean;
   onClose: () => void;
   onSelectDocument: (id: string, viaKeyboard: boolean) => void;
 }
@@ -16,11 +17,12 @@ export function QuickOpen(props: QuickOpenProps) {
   return props.open ? <QuickOpenContent {...props} /> : null;
 }
 
-function QuickOpenContent({ onClose, onSelectDocument }: QuickOpenProps) {
+function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }: QuickOpenProps) {
   const [query, setQuery] = useState('');
   const [requestedIndex, setSelectedIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(true);
   const documents = useDocuments();
 
@@ -32,14 +34,14 @@ function QuickOpenContent({ onClose, onSelectDocument }: QuickOpenProps) {
 
   useEffect(() => {
     const previousFocus = document.activeElement;
-    const frame = requestAnimationFrame(() => inputRef.current?.focus());
+    const frame = requestAnimationFrame(() => (focusListOnOpen ? closeRef.current : inputRef.current)?.focus());
     return () => {
       cancelAnimationFrame(frame);
       if (restoreFocus.current && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
         previousFocus.focus();
       }
     };
-  }, []);
+  }, [focusListOnOpen]);
 
   // Scroll selected item into view
   useEffect(() => {
@@ -67,7 +69,7 @@ function QuickOpenContent({ onClose, onSelectDocument }: QuickOpenProps) {
           const first = inputRef.current;
           if (!first) return;
           const items = listRef.current?.querySelectorAll<HTMLButtonElement>('[data-quick-open-item]');
-          const last = items?.item(items.length - 1) ?? first;
+          const last = items?.item(items.length - 1) ?? closeRef.current ?? first;
           if (e.shiftKey ? e.target === first : e.target === last) {
             e.preventDefault();
             (e.shiftKey ? last : first).focus();
@@ -83,8 +85,8 @@ function QuickOpenContent({ onClose, onSelectDocument }: QuickOpenProps) {
           setSelectedIndex(Math.max(selectedIndex - 1, 0));
           break;
         case 'Enter':
-          // A focused result owns its native Enter click, not the highlighted row.
-          if ((e.target as HTMLElement)?.closest('[data-quick-open-item]')) return;
+          // Focused buttons own their native Enter click, not the highlighted row.
+          if ((e.target as HTMLElement)?.closest('button')) return;
           e.preventDefault();
           if (filtered[selectedIndex]) {
             handleSelect(filtered[selectedIndex].id, true);
@@ -129,8 +131,12 @@ function QuickOpenContent({ onClose, onSelectDocument }: QuickOpenProps) {
               setQuery(e.target.value);
               setSelectedIndex(0);
             }}
-            className="flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] outline-none"
+            className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] outline-none"
           />
+          {focusListOnOpen && <button type="button" ref={closeRef} aria-label="문서 목록 닫기"
+            onClick={onClose} className="inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-lg hover:bg-[var(--color-surface)]">
+            <X aria-hidden="true" className="h-5 w-5" />
+          </button>}
           <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-text-muted)] bg-[var(--color-surface)] rounded border border-[var(--color-border)]">
             ESC
           </kbd>

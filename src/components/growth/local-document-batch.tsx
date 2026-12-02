@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
@@ -340,7 +341,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
                 {editorSaving ? '문서 목록에 추가하는 중…' : editorSaved ? '문서 목록에 추가했습니다' : '문서 목록에 ' + output.editorFiles.length + '개 추가'}
               </button>
             : <p className="guide-note">문서 목록에 한 번에 추가할 수 있는 용량(파일당 1 MiB, 전체 8 MiB)을 넘었습니다. ZIP 또는 개별 파일로 받으세요.</p>}
-          {editorSaved && <p role="status"><Link href="/" prefetch={false} className="guide-editor-link">편집기 문서 목록 열기</Link></p>}
+          {editorSaved && <p role="status"><Link href={OPEN_DOCUMENTS_HREF} prefetch={false} className="guide-editor-link">편집기 문서 목록 열기</Link></p>}
           {editorError && <p role="alert" className="guide-note">{editorError}</p>}
         </div>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}

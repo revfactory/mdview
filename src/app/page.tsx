@@ -79,6 +79,7 @@ export default function Home() {
   const preparingExportRef = useRef(false);
   const [pasteSource, setPasteSource] = useState<EntrySource | null>(null);
   const [quickOpenOpen, setQuickOpenOpen] = useState(false);
+  const [quickOpenFromBatch, setQuickOpenFromBatch] = useState(false);
   const editorRegion = useRef<HTMLDivElement>(null);
   const focusAfterQuickOpen = useRef(false);
 
@@ -154,6 +155,11 @@ export default function Home() {
   const handleNewDocument = useCallback(() => handleCreateDocument('blank'), [handleCreateDocument]);
 
   const handleStart = useCallback((action: EntryAction, source: EntrySource) => {
+    if (action === 'open-documents') {
+      setQuickOpenFromBatch(true);
+      setQuickOpenOpen(true);
+      return;
+    }
     analytics.startAction(action, source);
     if (action === 'import-hwp' || action === 'import-markdown' || action === 'import-markdown-batch' || action === 'import-pdf') {
       const ui = useUIStore.getState();
@@ -936,7 +942,12 @@ export default function Home() {
       />
       <QuickOpen
         open={quickOpenOpen}
-        onClose={() => setQuickOpenOpen(false)}
+        focusListOnOpen={quickOpenFromBatch}
+        onClose={() => {
+          if (quickOpenFromBatch && !focusAfterQuickOpen.current) focusAfterQuickOpen.current = true;
+          setQuickOpenFromBatch(false);
+          setQuickOpenOpen(false);
+        }}
         onSelectDocument={handleQuickOpenSelect}
       />
 
