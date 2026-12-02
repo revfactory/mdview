@@ -167,7 +167,9 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 
 type Row = { file: string; error: HwpWordBatchError }
   | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string; advisory?: string };
-type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; sample: boolean };
+const BUNDLE_FILENAME = 'MDView-Markdown-Bundle.md';
+type EditorTarget = 'files' | 'bundle';
+type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; editorBundle?: File; sample: boolean };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
@@ -186,11 +188,12 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [output, setOutput] = useState<Output>();
-  const [editorSaving, setEditorSaving] = useState(false);
-  const [editorSaved, setEditorSaved] = useState(false);
+  const [editorSavingTarget, setEditorSavingTarget] = useState<EditorTarget | null>(null);
+  const editorSaving = editorSavingTarget !== null;
+  const [editorSaved, setEditorSaved] = useState<Partial<Record<EditorTarget, true>>>({});
   const [editorError, setEditorError] = useState('');
   const editorJob = useRef<AbortController | null>(null);
-  const savedOutput = useRef<Output | null>(null);
+  const savedEditorOutputs = useRef<Partial<Record<EditorTarget, Output>>>({});
   const editorNote = profile.id + '-editor-note';
   const job = useRef<AbortController | null>(null);
   const urls = useRef<string[]>([]);
@@ -234,8 +237,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     urls.current = [];
     archiveClicked.current = false;
     setOutput(undefined);
-    savedOutput.current = null;
-    setEditorSaved(false);
+    savedEditorOutputs.current = {};
+    setEditorSaved({});
     setEditorError('');
   }
 
@@ -351,6 +354,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       // The optional bundle must not take away ZIP/individual downloads.
       let bundle: string | undefined;
       let bundleText: string | undefined;
+      let editorBundle: File | undefined;
       let bundleTooLarge = false;
       if (markdown && nativeCount > 1) {
         try {
@@ -358,11 +362,14 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           if (result.kind === 'ready') {
             bundle = makeUrl(result.blob);
             bundleText = result.text;
+            if (mixedMarkdown && !sample && canSaveConvertedBatch([result.blob])) {
+              editorBundle = new File([result.blob], BUNDLE_FILENAME, { type: result.blob.type });
+            }
           }
           if (result.kind === 'size') bundleTooLarge = true;
         } catch { /* Individual outputs are already available. */ }
       }
-      setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, sample });
+      setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, editorBundle, sample });
       setNotice(nativeCount || recovered
         ? `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`
         : `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
@@ -383,22 +390,24 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     }
   }
 
-  async function saveInEditor() {
+  async function saveInEditor(target: EditorTarget) {
     if (!output || output.sample || !markdown || job.current || editorJob.current ||
-      savedOutput.current === output || !canSaveConvertedBatch(output.editorFiles)) return;
+      savedEditorOutputs.current[target] === output) return;
+    const selection = target === 'files' ? output.editorFiles : output.editorBundle ? [output.editorBundle] : [];
+    if (!canSaveConvertedBatch(selection)) return;
     const controller = new AbortController();
     editorJob.current = controller;
-    setEditorSaving(true);
+    setEditorSavingTarget(target);
     setEditorError('');
     try {
       const [{ saveMarkdownBatch }, entries] = await Promise.all([
-        import('@/db/markdown-batch-import'), prepareMarkdownBatch(output.editorFiles, controller.signal),
+        import('@/db/markdown-batch-import'), prepareMarkdownBatch(selection, controller.signal),
       ]);
       controller.signal.throwIfAborted();
       await saveMarkdownBatch(entries);
-      savedOutput.current = output;
-      analytics.convertedBatchSavedToEditor(mixedMarkdown ? 'mixed' : pdfMarkdown ? 'pdf' : 'docx');
-      if (editorJob.current === controller) setEditorSaved(true);
+      savedEditorOutputs.current[target] = output;
+      if (target === 'files') analytics.convertedBatchSavedToEditor(mixedMarkdown ? 'mixed' : pdfMarkdown ? 'pdf' : 'docx');
+      if (editorJob.current === controller) setEditorSaved(saved => ({ ...saved, [target]: true }));
     } catch {
       if (editorJob.current === controller) {
         setEditorError('변환 결과를 문서 목록에 추가하지 못했습니다. 다시 시도하거나 파일을 다운로드하세요.');
@@ -406,7 +415,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     } finally {
       if (editorJob.current === controller) {
         editorJob.current = null;
-        setEditorSaving(false);
+        setEditorSavingTarget(null);
       }
     }
   }
@@ -466,7 +475,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : recoveryLabel + ' ZIP 다운로드'}</a>}
         {output.bundle && <div className="grid gap-2">
-          <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : 'MDView-Markdown-Bundle.md'} aria-describedby={profile.id + '-bundle-note'}
+          <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={profile.id + '-bundle-note'}
             className="guide-button guide-button-secondary justify-self-start">완료 결과를 .md 파일 하나로 받기</a>
           <p id={profile.id + '-bundle-note'} className="text-sm">
             변환을 완료한 {output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다.
@@ -479,16 +488,27 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
         {output.editorFiles.length > 0 && <div className="grid gap-2">
           <p id={editorNote} className="text-sm">
             변환 완료 파일만 이 브라우저의 문서 목록에 새 문서로 추가합니다. 현재 편집 중인 문서는 바뀌지 않습니다.
+            {output.editorBundle && ' 파일별로 추가하거나 다운로드와 동일한 묶음을 문서 하나로 추가할 수 있습니다.'}
             {output.recovered > 0 && ' 일부 추출 파일은 다운로드에서 받을 수 있습니다.'}
           </p>
-          {canSaveConvertedBatch(output.editorFiles)
-            ? <button type="button" aria-describedby={editorNote} onClick={() => void saveInEditor()}
-                className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
-                disabled={editorSaving || editorSaved}>
-                {editorSaving ? '문서 목록에 추가하는 중…' : editorSaved ? '문서 목록에 추가했습니다' : '문서 목록에 ' + output.editorFiles.length + '개 추가'}
+          <div className="flex flex-wrap gap-2">
+            {canSaveConvertedBatch(output.editorFiles) && (
+              <button type="button" aria-describedby={editorNote} onClick={() => void saveInEditor('files')}
+                className="guide-button guide-button-secondary disabled:opacity-50" disabled={editorSaving || editorSaved.files}>
+                {editorSavingTarget === 'files' ? '문서 목록에 추가하는 중…' : editorSaved.files ? '문서 목록에 추가했습니다' : '문서 목록에 ' + output.editorFiles.length + '개 추가'}
               </button>
-            : <p className="guide-note">문서 목록에 한 번에 추가할 수 있는 용량(파일당 1 MiB, 전체 8 MiB)을 넘었습니다. ZIP 또는 개별 파일로 받으세요.</p>}
-          {editorSaved && <p role="status"><Link href={OPEN_DOCUMENTS_HREF} prefetch={false} className="guide-editor-link">편집기 문서 목록 열기</Link></p>}
+            )}
+            {output.editorBundle && (
+              <button type="button" aria-describedby={editorNote} onClick={() => void saveInEditor('bundle')}
+                className="guide-button guide-button-secondary disabled:opacity-50" disabled={editorSaving || editorSaved.bundle}>
+                {editorSavingTarget === 'bundle' ? '묶음 문서를 추가하는 중…' : editorSaved.bundle ? '묶음 문서 1개를 추가했습니다' : '문서 목록에 묶음 1개 추가'}
+              </button>
+            )}
+          </div>
+          {!canSaveConvertedBatch(output.editorFiles) && <p className="guide-note">문서 목록에 한 번에 추가할 수 있는 용량(파일당 1 MiB, 전체 8 MiB)을 넘었습니다. ZIP 또는 개별 파일로 받으세요.</p>}
+          {mixedMarkdown && output.bundle && !output.editorBundle &&
+            <p className="text-sm">묶음이 문서 하나에 저장할 수 있는 1 MiB를 넘었습니다. 묶음 다운로드와 복사는 계속 이용할 수 있습니다.</p>}
+          {(editorSaved.files || editorSaved.bundle) && <p role="status"><Link href={OPEN_DOCUMENTS_HREF} prefetch={false} className="guide-editor-link">편집기 문서 목록 열기</Link></p>}
           {editorError && <p role="alert" className="guide-note">{editorError}</p>}
         </div>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
