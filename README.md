@@ -19,6 +19,7 @@
 
 설치나 회원가입 없이 [MDView 에디터 열기](https://mdview.kr/). HWP·HWPX를 가져오고, Markdown 또는 HWPX 파일로 내보낼 수 있습니다.
 
+- [마크다운 파일 여러 개 한 번에 열기](https://www.mdview.kr/guides/markdown-batch-import)
 - [마크다운 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_table_to_xlsx)
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [파워포인트 .pptx 슬라이드 글자와 표를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)

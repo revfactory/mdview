@@ -257,3 +257,14 @@ test('Office clipboard completion accepts only fixed formats and never sends con
   assert.deepEqual(JSON.parse(JSON.stringify(calls)), ['docx', 'pptx', 'xlsx'].map(format =>
     ['event', 'office_markdown_copy_complete', { format }]));
 });
+
+test('committed Markdown batch records a separate event with only an allowlisted source', () => {
+  const calls = [];
+  const { analytics } = load({ gtag(...args) { calls.push(args); } });
+  analytics.markdownBatchImportComplete('markdown-batch-import');
+  analytics.markdownBatchImportComplete('private-title.md');
+  assert.deepEqual(JSON.parse(JSON.stringify(calls)), [
+    ['event', 'markdown_batch_import_complete', { entry_source: 'markdown-batch-import' }],
+    ['event', 'markdown_batch_import_complete', { entry_source: 'direct' }],
+  ]);
+});

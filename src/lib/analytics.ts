@@ -54,6 +54,9 @@ export const analytics = {
     trackEvent({ action: 'open', category: 'document' }),
 
   // Import / Export
+  markdownBatchImportComplete: (source: EntrySource) =>
+    gtag('event', 'markdown_batch_import_complete', { entry_source: ENTRY_SOURCES.includes(source) ? source : 'direct' }),
+
   importMarkdown: (source?: EntrySource) =>
     trackFileAction('import', 'markdown', source),
 

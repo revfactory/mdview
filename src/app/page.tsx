@@ -44,6 +44,7 @@ import {
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
+import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
 import { saveMarkdownBatch } from '@/db/markdown-batch-import';
 import { createImportedDocument } from '@/lib/import-document';
 import { chunkDocument } from '@/lib/chunk-document';
@@ -67,7 +68,8 @@ export default function Home() {
   const isMobile = useUIStore((s) => s.isMobile);
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
   const [hwpImportSource, setHwpImportSource] = useState<EntrySource | null>(null);
-  const [mdImportSource, setMdImportSource] = useState<EntrySource | null>(null);
+  const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean } | null>(null);
+  const mdImportSource = mdImport?.source ?? null;
   const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
   const [pdfImportSource, setPdfImportSource] = useState<EntrySource | null>(null);
   // Match conversions to their PDF in the current tab only. IDs never reach analytics.
@@ -153,12 +155,13 @@ export default function Home() {
 
   const handleStart = useCallback((action: EntryAction, source: EntrySource) => {
     analytics.startAction(action, source);
-    if (action === 'import-hwp' || action === 'import-markdown' || action === 'import-pdf') {
+    if (action === 'import-hwp' || action === 'import-markdown' || action === 'import-markdown-batch' || action === 'import-pdf') {
       const ui = useUIStore.getState();
       // An open mobile sidebar would cover the file chooser's drop area.
       if (ui.isMobile) ui.actions.closeSidebar();
       if (action === 'import-hwp') setHwpImportSource(source);
-      else if (action === 'import-markdown') setMdImportSource(source);
+      else if (action === 'import-markdown' || action === 'import-markdown-batch')
+        setMdImport({ source, batch: action === 'import-markdown-batch' });
       else setPdfImportSource(source);
     }
     if (action === 'paste-markdown') {
@@ -558,6 +561,11 @@ export default function Home() {
     [openImportedDocument, mdImportSource]
   );
 
+  const handleMdBatchSave = useCallback(async (entries: readonly MarkdownBatchEntry[]) => {
+    await saveMarkdownBatch(entries);
+    analytics.markdownBatchImportComplete(mdImportSource ?? 'direct');
+  }, [mdImportSource]);
+
   const handlePasteMarkdown = useCallback(async (markdown: string, source: EntrySource = 'home') => {
     await openImportedDocument(markdown, '붙여넣은 문서');
     useUIStore.getState().actions.setViewMode('wysiwyg');
@@ -887,9 +895,11 @@ export default function Home() {
 
       <MarkdownImport
         open={mdImportSource !== null}
-        onClose={() => setMdImportSource(null)}
+        startInBatch={mdImport?.batch}
+        onBatchOpen={() => analytics.startAction('import-markdown-batch', mdImportSource ?? 'direct')}
+        onClose={() => setMdImport(null)}
         onImportComplete={handleMdImportComplete}
-        onBatchSave={saveMarkdownBatch}
+        onBatchSave={handleMdBatchSave}
       />
 
       {pasteSource !== null && (
