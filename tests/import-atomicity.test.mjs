@@ -34,9 +34,14 @@ async function withImport(run) {
     '@/lib/chunk-document': load('lib/chunk-document.ts'),
     '@/lib/markdown': { markdownToHtmlAsync: async () => '<h1>small</h1>' },
   });
+  const { saveMarkdownBatch } = load('db/markdown-batch-import.ts', {
+    '@/db': { db }, '@/db/documents': documents, '@/db/chunks': chunks,
+    '@/lib/chunk-document': load('lib/chunk-document.ts'),
+    '@/lib/import-document': { IMPORT_CHUNK_THRESHOLD: 300_000 },
+  });
   try {
     await db.open();
-    await run({ db, createImportedDocument, ...documents, ...chunks });
+    await run({ db, createImportedDocument, saveMarkdownBatch, ...documents, ...chunks });
   } finally {
     await db.delete();
   }
@@ -267,4 +272,45 @@ test('cache-only HTML population does not conflict with an unchanged Markdown ba
   await updateChunk(id, 0, shown.pages[0].markdown, '<p>cache only</p>');
   const saved = await replacePaginatedSource(id, 'new source', [{index: 0, markdown: 'new source'}], shown);
   assert.equal(saved.source, 'new source');
+}));
+
+test('batch appends duplicate names separately and preserves every large Markdown page', () => withImport(async ({
+  db, saveMarkdownBatch, getAllChunksMarkdown,
+}) => {
+  await db.documents.add({ id: 'existing', title: 'same', content: 'do not replace' });
+  const exact = '001 😀\r\n## Title\r\n';
+  await saveMarkdownBatch([{ title: 'same', content: exact }, { title: 'same', content: source }]);
+  const all = await db.documents.toArray();
+  assert.equal(all.length, 3);
+  assert.equal(new Set(all.map(d => d.id)).size, 3);
+  assert.ok(all.every(d => d.title === 'same'));
+  assert.equal((await db.documents.get('existing')).content, 'do not replace');
+  assert.equal(all.find(d => d.content === exact).htmlContent, '');
+  const large = all.find(d => d.content === source);
+  assert.equal(large.isChunked, true);
+  assert.ok(large.chunkCount > 2);
+  assert.equal(await getAllChunksMarkdown(large.id), source);
+}));
+
+test('late chunk write failure rolls back both new documents and their chunks, then allows retry', () => withImport(async ({
+  db, saveMarkdownBatch, saveChunks,
+}) => {
+  await db.documents.add({ id: 'existing', content: 'keep' });
+  await saveChunks('existing', [{ index: 0, markdown: 'keep' }]);
+  const before = await db.chunks.toArray();
+  let rejected = false;
+  function fail(_key, item, transaction) {
+    if (item.chunkIndex !== 1) return;
+    this.onsuccess = () => { rejected = true; transaction.abort(); };
+  }
+  db.chunks.hook('creating', fail);
+  const files = [{ title: 'first', content: 'first' }, { title: 'second', content: source }];
+  try { await assert.rejects(saveMarkdownBatch(files)); } finally { db.chunks.hook('creating').unsubscribe(fail); }
+  assert.equal(rejected, true);
+  db.close();
+  await db.open();
+  assert.deepEqual(await db.documents.toArray(), [{ id: 'existing', content: 'keep' }]);
+  assert.deepEqual(await db.chunks.toArray(), before);
+  await saveMarkdownBatch(files);
+  assert.equal(await db.documents.count(), 3);
 }));
