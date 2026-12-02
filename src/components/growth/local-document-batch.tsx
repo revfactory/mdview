@@ -65,6 +65,18 @@ const profiles = {
     recovery: '일부 추출 파일에는 그대로 옮기지 못한 표나 본문 요소가 있습니다. 원본과 비교해 주세요.',
     ready: analytics.docxMarkdownBatchReady, clicked: analytics.docxMarkdownBatchDownload,
   },
+  'mixed-markdown': {
+    id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
+    input: 'PDF 또는 Word', target: '마크다운', form: 'PDF와 Word 함께 마크다운 변환',
+    accept: '.pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document', inputMb: 25,
+    zip: 'MDView-Mixed-Markdown.zip',
+    issue: { ...pdfIssues, format: 'PDF 또는 Word .docx만 변환할 수 있습니다.',
+      size: '비어 있거나 파일당 한도(PDF 25 MiB, Word 16 MiB)를 초과했습니다.',
+      unreadable: '파일을 읽지 못했습니다. 암호, 손상 또는 PDF 최대 200페이지 한도를 확인하세요.',
+      failed: '마크다운 파일을 만들지 못했습니다.' },
+    recovery: '일부 추출 파일은 페이지나 본문 요소를 모두 옮기지 못했습니다. 원본과 비교해 주세요.',
+    ready: analytics.mixedMarkdownBatchReady, clicked: analytics.mixedMarkdownBatchDownload,
+  },
   'pdf-markdown': {
     id: 'pdf-markdown-batch-file', limitsId: 'pdf-markdown-batch-limits',
     input: 'PDF', target: '마크다운', form: 'PDF 일괄 마크다운 변환',
@@ -94,6 +106,17 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
+  }
+  if (direction === 'mixed-markdown') {
+    const [{ convertMixedMarkdownBatch }, { convertDirectPdf }, { convertDocxFile }] = await Promise.all([
+      import('@/lib/mixed-markdown-batch'), import('@/lib/pdf-direct'), import('@/lib/docx-to-markdown'),
+    ]);
+    signal.throwIfAborted();
+    return convertMixedMarkdownBatch(files, {
+      readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
+      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true }),
+      signal, onProgress,
+    });
   }
   if (direction === 'docx-markdown') {
     const [{ convertDocxMarkdownBatch }, { convertDocxFile }] = await Promise.all([
@@ -144,8 +167,9 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
   const profile = profiles[direction];
   const pdfMarkdown = direction === 'pdf-markdown';
   const docxMarkdown = direction === 'docx-markdown';
-  const markdown = pdfMarkdown || docxMarkdown;
-  const partialZip = docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
+  const mixedMarkdown = direction === 'mixed-markdown';
+  const markdown = pdfMarkdown || docxMarkdown || mixedMarkdown;
+  const partialZip = mixedMarkdown ? 'MDView-Mixed-Partial-Markdown.zip' : docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
     : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
   const recoveryLabel = markdown ? '일부 추출 마크다운' : '복구 마크다운';
   const [files, setFiles] = useState<File[]>([]);
@@ -283,7 +307,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       controller.signal.throwIfAborted();
       await saveMarkdownBatch(entries);
       savedOutput.current = output;
-      analytics.convertedBatchSavedToEditor(pdfMarkdown ? 'pdf' : 'docx');
+      analytics.convertedBatchSavedToEditor(mixedMarkdown ? 'mixed' : pdfMarkdown ? 'pdf' : 'docx');
       if (editorJob.current === controller) setEditorSaved(true);
     } catch {
       if (editorJob.current === controller) {
@@ -305,7 +329,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={choose} aria-describedby={profile.limitsId}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · 파일당 {profile.inputMb} MB · 전체 50 MB · 결과 합계 16 MiB</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? 'PDF 25 MiB/파일 · Word 16 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
       </div>
       {files.length > 0 && !output && <ul className="list-disc space-y-1 pl-5" aria-label="선택한 파일">
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
@@ -345,7 +369,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           {editorError && <p role="alert" className="guide-note">{editorError}</p>}
         </div>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
-        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown) && (output.recovered > 0 ||
+        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown || mixedMarkdown) && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
           <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>

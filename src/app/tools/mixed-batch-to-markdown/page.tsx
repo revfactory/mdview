@@ -1,0 +1,46 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { GUIDE_SITE_URL } from '@/lib/guides';
+import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
+import '../../guides/guides.css';
+
+const title = 'PDF·Word 여러 파일을 마크다운으로 함께 변환 | MDView';
+const description = '텍스트 PDF와 Word(.docx)를 섞어 최대 10개까지 마크다운으로 변환하세요. 가입이나 업로드 없이 .md ZIP으로 받거나 브라우저의 편집기에서 엽니다.';
+const url = GUIDE_SITE_URL + '/tools/mixed-batch-to-markdown';
+export const metadata: Metadata = {
+  title, description, alternates: { canonical: url },
+  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
+};
+
+export default function MixedMarkdownBatchPage() {
+  return (
+    <div className="guide-shell">
+      <a className="guide-skip" href="#mixed-markdown-batch-content">본문으로 이동</a>
+      <header className="guide-header">
+        <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
+          <Link className="guide-brand" href="/">MDView</Link>
+          <Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+        </nav>
+      </header>
+      <main id="mixed-markdown-batch-content" className="guide-container guide-main">
+        <header className="guide-hero guide-article-hero">
+          <p className="guide-eyebrow">설치·가입·업로드 없이 · PDF와 Word를 섞어 최대 10개</p>
+          <h1>PDF와 Word를 한 번에 마크다운으로 변환</h1>
+          <p className="guide-lead">텍스트 PDF와 Word 문서(.docx)를 함께 고르면 파일마다 .md를 만듭니다.
+            ZIP으로 한 번에 받거나, 완전히 변환된 결과를 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
+        </header>
+        <LocalDocumentBatchConverter direction="mixed-markdown" />
+        <section className="guide-section mt-9">
+          <h2>어디까지 옮길 수 있나요?</h2>
+          <p>PDF는 파일당 200페이지까지 선택 가능한 텍스트와 지원되는 표를 읽습니다. 글자가 없는 페이지는 일부 추출로 표시합니다.
+            모두 이미지인 경우 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 이용하세요.</p>
+          <p>Word는 본문·제목·단순 표를 옮깁니다. 복잡한 표나 이미지·각주 등 옮기지 못한 부분이 있으면 별도로 표시합니다.
+            이전 Word 형식(.doc)이나 PDF·DOCX 외 파일은 지원하지 않습니다. 원본 파일은 서버에 올리지 않으며, 서로 다른 형식에서 파일 이름이 같아도 결과를 덮어쓰지 않습니다.</p>
+          <p>한 형식만 변환하려면 <Link href="/tools/pdf-batch-to-markdown" className="guide-editor-link">PDF 일괄 변환</Link> 또는
+            {' '}<Link href="/tools/docx-batch-to-markdown" className="guide-editor-link">Word 일괄 변환</Link>을 이용하세요.</p>
+        </section>
+      </main>
+    </div>
+  );
+}

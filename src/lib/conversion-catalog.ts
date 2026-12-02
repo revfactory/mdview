@@ -8,6 +8,7 @@ export const sourceFormats = [
   { id: 'csv', label: 'CSV·TSV 또는 복사한 엑셀 표' },
   { id: 'pptx', label: 'PowerPoint (.pptx)' },
   { id: 'image', label: '사진·캡처 이미지' },
+  { id: 'mixed-documents', label: 'PDF와 Word 섞어서' },
 ] as const;
 
 export const outcomeFormats = [
@@ -28,6 +29,7 @@ type Tool = {
 };
 
 export const conversionTools = [
+  { from: 'mixed-documents', to: 'markdown-zip', route: '/tools/mixed-batch-to-markdown', target: '마크다운 (.md ZIP)', title: 'PDF·Word 함께 → 마크다운', description: '텍스트 PDF와 Word 문서를 섞어 한 번에 변환합니다.' },
   { from: 'hanword', to: 'docx', route: '/tools/hwp-to-docx', target: 'Word (.docx)', title: '한글 → Word', description: '한글 본문과 표를 편집 가능한 Word 파일로 바꿉니다.' },
   { from: 'hanword', to: 'docx-zip', route: '/tools/hwp-batch-to-docx', target: 'Word (.docx ZIP)', title: '한글 → Word 일괄 변환', description: 'HWP·HWPX를 최대 10개까지 변환하고 Word 파일을 ZIP으로 받습니다.' },
   { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
