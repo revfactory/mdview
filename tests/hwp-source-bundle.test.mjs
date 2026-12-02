@@ -4,7 +4,10 @@ import { test } from 'node:test';
 import { marked } from 'marked';
 import ts from 'typescript';
 
-const source = readFileSync(new URL('../src/lib/hwp-batch-source-bundle.ts', import.meta.url), 'utf8');
+const helper = readFileSync(new URL('../src/lib/source-bundle-text.ts', import.meta.url), 'utf8');
+const helperJs = ts.transpileModule(helper, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const helperUrl = 'data:text/javascript;base64,' + Buffer.from(helperJs).toString('base64');
+const source = readFileSync(new URL('../src/lib/hwp-batch-source-bundle.ts', import.meta.url), 'utf8').replace('./source-bundle-text', helperUrl);
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
 const { makeHwpSourceBundle, HWP_SOURCE_BUNDLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const good = (fileName, markdown) => ({ fileName, markdown, outputName: 'result.md', warnings: [] });

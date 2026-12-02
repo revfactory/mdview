@@ -7,6 +7,7 @@ import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
+import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
 
 const wordIssues: Record<HwpWordBatchError, string> = {
@@ -161,7 +162,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 
 type Row = { file: string; error: HwpWordBatchError }
   | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string; advisory?: string };
-type Output = { rows: Row[]; archive?: string; nativeCount: number; recovered: number; editorFiles: File[] };
+type Output = { rows: Row[]; archive?: string; bundle?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[] };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
@@ -273,7 +274,17 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       });
       const failed = files.length - nativeCount - recovered;
       const archive = archiveBlob && makeUrl(archiveBlob);
-      setOutput({ rows, archive, nativeCount, recovered, editorFiles });
+      // The optional bundle must not take away ZIP/individual downloads.
+      let bundle: string | undefined;
+      let bundleTooLarge = false;
+      if (markdown && nativeCount > 1) {
+        try {
+          const result = makeLocalMarkdownBundle(items);
+          if (result.kind === 'ready') bundle = makeUrl(result.blob);
+          if (result.kind === 'size') bundleTooLarge = true;
+        } catch { /* Individual outputs are already available. */ }
+      }
+      setOutput({ rows, archive, bundle, bundleTooLarge, nativeCount, recovered, editorFiles });
       setNotice(nativeCount || recovered
         ? `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`
         : `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
@@ -353,6 +364,15 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             archiveClicked.current = true;
             profile.clicked();
           }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : recoveryLabel + ' ZIP 다운로드'}</a>}
+        {output.bundle && <div className="grid gap-2">
+          <a href={output.bundle} download="MDView-Markdown-Bundle.md" aria-describedby={profile.id + '-bundle-note'}
+            className="guide-button guide-button-secondary justify-self-start">완료 결과를 .md 파일 하나로 받기</a>
+          <p id={profile.id + '-bundle-note'} className="text-sm">
+            변환을 완료한 {output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다.
+            일부 추출·실패한 파일은 포함하지 않습니다.
+          </p>
+        </div>}
+        {output.bundleTooLarge && <p className="text-sm">한 파일로 묶을 수 있는 2 MiB를 넘었습니다. ZIP이나 개별 파일로 받으세요.</p>}
         {output.editorFiles.length > 0 && <div className="grid gap-2">
           <p id={editorNote} className="text-sm">
             변환 완료 파일만 이 브라우저의 문서 목록에 새 문서로 추가합니다. 현재 편집 중인 문서는 바뀌지 않습니다.

@@ -5,7 +5,7 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import '../../guides/guides.css';
 
 const title = 'PDF·Word 여러 파일을 마크다운으로 함께 변환 | MDView';
-const description = '텍스트 PDF와 Word(.docx)를 섞어 최대 10개까지 마크다운으로 변환하세요. 가입이나 업로드 없이 .md ZIP으로 받거나 브라우저의 편집기에서 엽니다.';
+const description = '텍스트 PDF와 Word(.docx)를 섞어 최대 10개까지 마크다운으로 변환하세요. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
 const url = GUIDE_SITE_URL + '/tools/mixed-batch-to-markdown';
 export const metadata: Metadata = {
   title, description, alternates: { canonical: url },
@@ -28,7 +28,7 @@ export default function MixedMarkdownBatchPage() {
           <p className="guide-eyebrow">설치·가입·업로드 없이 · PDF와 Word를 섞어 최대 10개</p>
           <h1>PDF와 Word를 한 번에 마크다운으로 변환</h1>
           <p className="guide-lead">텍스트 PDF와 Word 문서(.docx)를 함께 고르면 파일마다 .md를 만듭니다.
-            ZIP으로 한 번에 받거나, 완전히 변환된 결과를 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
+            ZIP으로 받거나, 변환을 완료한 파일만 하나의 .md로 묶거나 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
         </header>
         <LocalDocumentBatchConverter direction="mixed-markdown" />
         <section className="guide-section mt-9">
