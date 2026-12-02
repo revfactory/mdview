@@ -93,3 +93,36 @@ test('Word ZIP contains editable-output names only for complete PDFs with a safe
   const zip=await require('jszip').loadAsync(await archive.arrayBuffer());
   assert.deepEqual(Object.keys(zip.files),['plan.docx','PLAN (2).docx','scan-mix-partial.md','writer-fallback.md']);
 });
+
+test('Markdown target packages exact UTF-8, distinct partial output and scan-only failure without a writer', async () => {
+  const signal = new AbortController().signal;
+  const original = '한글 🐚 0007\r\n\r\n| A | B |\r\n| --- | --- |\r\n| x | y |\r\n';
+  const items = await convertPdfDocumentBatch(
+    ['table.pdf', 'TABLE.PDF', '../mixed.pdf', 'empty.pdf'].map(n => file(n)), 'markdown', {
+      signal,
+      async read(input) {
+        if (input.name === 'empty.pdf') return data('   ');
+        return data(original, input.name.includes('mixed') ? 1 : 0);
+      },
+    });
+  assert.deepEqual(items.map(x => [x.output?.name, x.output?.warning ?? x.error]), [
+    ['table.md', false], ['TABLE (2).md', false], ['_mixed-partial.md', true], [undefined, 'no-text'],
+  ]);
+  assert.equal(items[0].output.coverage, undefined);
+  assert.match(items[2].output.coverage, /2페이지에서 추출된 텍스트가 없습니다/);
+  const archive = await local.zipHwpWordBatch(items, signal);
+  const zip = await require('jszip').loadAsync(await archive.arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['table.md', 'TABLE (2).md', '_mixed-partial.md']);
+  assert.equal(await zip.file('table.md').async('string'), original);
+  assert.equal(await zip.file('_mixed-partial.md').async('string'), original);
+});
+
+test('Markdown budget uses real encoded bytes before packaging', async () => {
+  const preferred = '한'.repeat(2_000_000);
+  const files = ['one.pdf', 'two.pdf', 'three.pdf', 'next.pdf'].map(n => file(n));
+  const items = await convertPdfDocumentBatch(files, 'markdown', {
+    signal: new AbortController().signal,
+    read: async f => data(f.name === 'next.pdf' ? 'ok' : preferred),
+  });
+  assert.deepEqual(items.map(x => x.error ?? x.output.bytes.length), [6_000_000, 6_000_000, 'output-limit', 2]);
+});

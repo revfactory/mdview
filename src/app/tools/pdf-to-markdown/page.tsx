@@ -31,6 +31,7 @@ export default function PdfDirectPage() {
           <p>글자를 선택할 수 없는 이미지 PDF는 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식 (OCR)</Link>을 이용하세요.</p>
         </header>
         <p className="mb-4 text-sm">Word 파일이 필요하면 <Link href="/tools/pdf-to-docx" prefetch={false} className="guide-editor-link">텍스트 PDF → Word</Link>, 한컴오피스에서 편집하려면 <Link href="/tools/pdf-to-hwpx" prefetch={false} className="guide-editor-link">텍스트 PDF → 한글 HWPX</Link>를 이용하세요.</p>
+        <p className="mb-5"><Link href="/tools/pdf-batch-to-markdown" className="guide-editor-link">PDF 여러 개를 마크다운 ZIP으로 받기 ↗</Link></p>
         <PdfDirectConverter />
         <section className="guide-section mt-9">
           <h2>PDF에서 필요한 페이지만 변환하려면?</h2>

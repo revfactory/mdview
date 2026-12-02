@@ -7,8 +7,8 @@ const HWP_FORMAT = /\.(?:hwp|hwpx)$/i;
 
 type Input = Pick<File, 'name' | 'size'>;
 export type HwpWordBatchError = 'format' | 'size' | 'unreadable' | 'empty' | 'limit' | 'failed' | 'output-limit' | 'no-text' | 'timeout';
-type LocalDocumentBatchOutput<T extends 'docx' | 'hwpx'> = { name: string; kind: T | 'markdown'; bytes: Uint8Array<ArrayBuffer>; warning: boolean };
-export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx'> = { file: string; output: LocalDocumentBatchOutput<T> } | { file: string; error: HwpWordBatchError };
+type LocalDocumentBatchOutput<T extends 'docx' | 'hwpx' | 'markdown'> = { name: string; kind: T | 'markdown'; bytes: Uint8Array<ArrayBuffer>; warning: boolean; coverage?: string };
+export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx' | 'markdown'> = { file: string; output: LocalDocumentBatchOutput<T> } | { file: string; error: HwpWordBatchError };
 export type HwpWordBatchItem = LocalDocumentBatchItem<'docx'>;
 
 type Dependencies<F extends Input> = {
@@ -77,7 +77,7 @@ export async function convertHwpWordBatch<F extends Input>(
   return items;
 }
 
-export async function zipHwpWordBatch(items: readonly LocalDocumentBatchItem<'docx' | 'hwpx'>[], signal: AbortSignal) {
+export async function zipHwpWordBatch(items: readonly LocalDocumentBatchItem<'docx' | 'hwpx' | 'markdown'>[], signal: AbortSignal) {
   signal.throwIfAborted();
   const { default: JSZip } = await import('jszip');
   signal.throwIfAborted();

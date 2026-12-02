@@ -6,16 +6,17 @@ import type { HwpWordWorkerResult } from './hwp-word-result';
 
 const FILE_DEADLINE_MS = 30_000;
 type Input = Pick<File, 'name' | 'size'>;
-type Format = 'hwpx' | 'docx';
-type Options<F extends Input> = {
+type Format = 'hwpx' | 'docx' | 'markdown';
+type Options<F extends Input, T extends Format> = {
   read: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
-  write: (markdown: string, signal: AbortSignal) => Promise<HwpWordWorkerResult>;
   signal: AbortSignal;
   onProgress?: (complete: number, total: number) => void;
-};
+} & (T extends 'markdown'
+  ? { write?: never }
+  : { write: (markdown: string, signal: AbortSignal) => Promise<HwpWordWorkerResult> });
 
 export async function convertPdfDocumentBatch<F extends Input, T extends Format>(
-  files: readonly F[], format: T, { read, write, signal, onProgress }: Options<F>,
+  files: readonly F[], format: T, { read, write, signal, onProgress }: Options<F, T>,
 ): Promise<LocalDocumentBatchItem<T>[]> {
   type Item = LocalDocumentBatchItem<T>;
   signal.throwIfAborted();
@@ -44,9 +45,10 @@ export async function convertPdfDocumentBatch<F extends Input, T extends Format>
           describeDirectPdfFailure(reason).kind === 'no-text' ? 'no-text' : 'unreadable');
       }
       if (!parsed.markdown.trim()) return fail('no-text');
-      const partial = !!pdfCoverageNotice(parsed);
+      const coverage = pdfCoverageNotice(parsed);
+      const partial = !!coverage;
       let built: HwpWordWorkerResult = { kind: 'failed' };
-      if (!partial) {
+      if (format !== 'markdown' && !partial && write) {
         try { built = await write(parsed.markdown, controller.signal); }
         catch { signal.throwIfAborted(); }
       }
@@ -59,7 +61,10 @@ export async function convertPdfDocumentBatch<F extends Input, T extends Format>
       remaining -= bytes.length;
       const name = reservePortableBatchName(file.name, names,
         nativeBytes ? (format === 'docx' ? 'pdf-to-docx' : 'pdf-to-hwpx') : partial ? 'pdf-to-partial-md' : 'pdf-to-md');
-      return { file: file.name, output: { name, kind: nativeBytes ? format : 'markdown', bytes, warning: partial } };
+      return { file: file.name, output: {
+        name, kind: nativeBytes ? format : 'markdown', bytes, warning: partial,
+        ...(format === 'markdown' && coverage ? { coverage } : {}),
+      } };
     } finally {
       clearTimeout(deadline);
       signal.removeEventListener('abort', stop);

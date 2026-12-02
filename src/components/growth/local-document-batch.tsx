@@ -55,6 +55,14 @@ const profiles = {
     recovery: '일부 페이지만 읽었거나 Word로 만들 수 없는 파일은 복구 마크다운으로 제공합니다. 원본과 비교해 주세요.',
     ready: analytics.pdfWordBatchReady, clicked: analytics.pdfWordBatchDownload,
   },
+  'pdf-markdown': {
+    id: 'pdf-markdown-batch-file', limitsId: 'pdf-markdown-batch-limits',
+    input: 'PDF', target: '마크다운', form: 'PDF 일괄 마크다운 변환',
+    accept: '.pdf,application/pdf', inputMb: 25,
+    zip: 'MDView-PDF-Markdown.zip', issue: pdfIssues,
+    recovery: '일부 추출 파일에는 읽지 못한 페이지가 있습니다. 전체 결과가 아니므로 원본과 비교해 주세요.',
+    ready: analytics.pdfMarkdownBatchReady, clicked: analytics.pdfMarkdownBatchDownload,
+  },
   'pdf-hwpx': {
     id: 'pdf-hwpx-batch-file', limitsId: 'pdf-hwpx-batch-limits',
     input: 'PDF', target: 'HWPX', form: 'PDF 일괄 HWPX 변환',
@@ -66,7 +74,7 @@ const profiles = {
 } as const;
 type Direction = keyof typeof profiles;
 type ResultKind = 'docx' | 'hwpx' | 'markdown';
-type BatchItems = LocalDocumentBatchItem<'docx' | 'hwpx'>[];
+type BatchItems = LocalDocumentBatchItem<ResultKind>[];
 
 async function runFiles(direction: Direction, files: File[], signal: AbortSignal,
   onProgress: (done: number, total: number) => void): Promise<BatchItems> {
@@ -76,6 +84,16 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
+  }
+  if (direction === 'pdf-markdown') {
+    const [{ convertPdfDocumentBatch }, { convertDirectPdf }] = await Promise.all([
+      import('@/lib/pdf-document-batch'), import('@/lib/pdf-direct'),
+    ]);
+    signal.throwIfAborted();
+    return convertPdfDocumentBatch(files, 'markdown', {
+      read: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
+      signal, onProgress,
+    });
   }
   if (direction === 'pdf-hwpx' || direction === 'pdf-word') {
     const format = direction === 'pdf-word' ? 'docx' : 'hwpx';
@@ -99,11 +117,13 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
 }
 
 type Row = { file: string; error: HwpWordBatchError }
-  | { file: string; kind: ResultKind; name: string; url: string; warning: boolean };
+  | { file: string; kind: ResultKind; name: string; url: string; warning: boolean; coverage?: string };
 type Output = { rows: Row[]; archive?: string; nativeCount: number; recovered: number };
 
 export function LocalDocumentBatchConverter({ direction }: { direction: Direction }) {
   const profile = profiles[direction];
+  const markdown = direction === 'pdf-markdown';
+  const recoveryLabel = markdown ? '일부 추출 마크다운' : '복구 마크다운';
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
@@ -167,8 +187,10 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       const items = await runFiles(direction, files, signal,
         (done, total) => { if (current()) setNotice(`${total}개 중 ${done}개를 처리했습니다.`); });
       if (!current()) return;
-      const nativeCount = items.filter(item => 'output' in item && item.output.kind !== 'markdown').length;
-      const recovered = items.filter(item => 'output' in item && item.output.kind === 'markdown').length;
+      const nativeCount = items.filter(item => 'output' in item &&
+        (markdown ? !item.output.warning : item.output.kind !== 'markdown')).length;
+      const recovered = items.filter(item => 'output' in item && item.output.kind === 'markdown' &&
+        (!markdown || item.output.warning)).length;
       let archiveBlob: Blob | undefined;
       if (nativeCount + recovered > 0) {
         setNotice('결과 ZIP을 만드는 중입니다.');
@@ -190,8 +212,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       const archive = archiveBlob && makeUrl(archiveBlob);
       setOutput({ rows, archive, nativeCount, recovered });
       setNotice(nativeCount || recovered
-        ? `${profile.target} ${nativeCount}개 · 복구 마크다운 ${recovered}개 · 변환 실패 ${failed}개`
-        : `${profile.target} 또는 복구 마크다운을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
+        ? `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`
+        : `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`);
       if (archive && nativeCount) profile.ready();
     } catch {
       if (current()) {
@@ -234,14 +256,14 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <section aria-label="파일별 일괄 변환 결과" className="grid min-w-0 gap-3">
         {output.archive && <a href={output.archive} className="guide-button guide-button-primary justify-self-start"
-          download={output.nativeCount ? profile.zip : 'MDView-Recovered-Markdown.zip'}
+          download={output.nativeCount ? profile.zip : markdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip'}
           onClick={() => {
             if (!output.nativeCount || archiveClicked.current) return;
             archiveClicked.current = true;
             profile.clicked();
-          }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : '복구 마크다운 ZIP 다운로드'}</a>}
+          }}>{output.nativeCount ? '변환 결과 ZIP 다운로드' : recoveryLabel + ' ZIP 다운로드'}</a>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
-        {(direction === 'pdf-hwpx' || direction === 'pdf-word') && (output.recovered > 0 ||
+        {(direction === 'pdf-hwpx' || direction === 'pdf-word' || markdown) && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
           <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
@@ -250,10 +272,10 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           {output.rows.map((row, i) => <li key={i} className="grid min-w-0 gap-2 rounded-lg border border-[var(--color-border)] p-3">
             <p className="break-all font-semibold"><bdi>{row.file}</bdi></p>
             {'error' in row ? <p>변환 실패: {profile.issue[row.error]}</p> : <>
-              <p className="break-all">{row.kind !== 'markdown' ? profile.target : '복구 마크다운'}: <bdi>{row.name}</bdi></p>
-              {row.warning && <p className="text-sm">옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.</p>}
+              <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
+              {row.warning && <p className="text-sm">{row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
-                aria-label={`${row.name} 받기`}>{row.kind !== 'markdown' ? profile.target + ' 받기' : '복구 마크다운 받기'}</a>
+                aria-label={`${row.name} 받기`}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ' 받기'}</a>
             </>}
           </li>)}
         </ol>
