@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/conversion-catalog.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { conversionTools, sourceFormats, toolsForSource } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { conversionTools, sourceFormats, toolsForSource, outcomeFormats, findConversionTools } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('each supported conversion has a unique format pair and a real product route', () => {
   assert.equal(new Set(conversionTools.map(x => x.route)).size, conversionTools.length);
@@ -29,4 +29,19 @@ test('HWP Word ZIP is discoverable without replacing single Word or Markdown con
   assert.deepEqual(toolsForSource('hanword').map(x=>x.route), [
     '/tools/hwp-to-docx', '/tools/hwp-batch-to-docx', '/tools/hwp-batch', '/guides/hwp-to-pdf',
   ]);
+});
+
+test('outcome-only and combined filtering keeps individual, ZIP, and real OCR outputs discoverable', () => {
+  assert.deepEqual(findConversionTools('', ''), conversionTools);
+  for (const output of outcomeFormats) assert.ok(findConversionTools('', output.id).length);
+  assert.deepEqual(findConversionTools('pdf', 'docx').map(x => x.route), [
+    '/tools/pdf-to-docx', '/tools/pdf-batch-to-docx',
+  ]);
+  for (const out of ['hwpx', 'docx', 'markdown'])
+    assert.deepEqual(findConversionTools('scan', out).map(x => x.route), ['/tools/scanned-pdf-to-markdown']);
+  for (const out of ['text', 'markdown'])
+    assert.deepEqual(findConversionTools('image', out).map(x => x.route), ['/tools/image-to-text']);
+  assert.deepEqual(findConversionTools('image', 'xlsx'), []);
+  assert.deepEqual(findConversionTools('pdf', 'arbitrary-output'), []);
+  assert.deepEqual(findConversionTools('unknown-source', 'docx'), []);
 });

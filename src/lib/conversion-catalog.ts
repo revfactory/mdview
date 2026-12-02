@@ -10,7 +10,17 @@ export const sourceFormats = [
   { id: 'image', label: '사진·캡처 이미지' },
 ] as const;
 
+export const outcomeFormats = [
+  { id: 'markdown', label: '마크다운 (.md)' },
+  { id: 'docx', label: 'Word (.docx)' },
+  { id: 'hwpx', label: '한글 (.hwpx)' },
+  { id: 'pdf', label: 'PDF' },
+  { id: 'xlsx', label: '엑셀 (.xlsx)' },
+  { id: 'text', label: '복사할 텍스트' },
+] as const;
+
 export type SourceFormat = typeof sourceFormats[number]['id'];
+type OutcomeFormat = typeof outcomeFormats[number]['id'];
 type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'ocr-document';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
@@ -44,6 +54,19 @@ export const conversionTools = [
 ] as const satisfies readonly Tool[];
 
 export type CatalogToolRoute = typeof conversionTools[number]['route'];
+
+const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
+  markdown: ['markdown'], 'markdown-zip': ['markdown'],
+  docx: ['docx'], 'docx-zip': ['docx'],
+  hwpx: ['hwpx'], 'hwpx-zip': ['hwpx'],
+  pdf: ['pdf'], xlsx: ['xlsx'], text: ['text', 'markdown'],
+  'ocr-document': ['markdown', 'docx', 'hwpx'],
+};
+
+export function findConversionTools(source: string, outcome: string) {
+  return conversionTools.filter(tool => (!source || tool.from === source) &&
+    (!outcome || outputs[tool.to].some(format => format === outcome)));
+}
 
 export function toolsForSource(source: string) {
   return conversionTools.filter(tool => tool.from === source);
