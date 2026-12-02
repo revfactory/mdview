@@ -1,12 +1,13 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
 
@@ -174,6 +175,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
   const partialZip = mixedMarkdown ? 'MDView-Mixed-Partial-Markdown.zip' : docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
     : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
   const recoveryLabel = markdown ? '일부 추출 마크다운' : '복구 마크다운';
+  const [dragging, setDragging] = useState(false);
+  const dropZone = useRef<HTMLDivElement | null>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
@@ -199,6 +202,30 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
     urls.current = [];
   }, []);
 
+  useEffect(() => {
+    if (!mixedMarkdown) return;
+    function resetDrag() { setDragging(false); }
+    function preventNavigation(event: globalThis.DragEvent) {
+      const { dataTransfer, target } = event;
+      if (!dataTransfer || !hasLocalFiles(dataTransfer)) return;
+      event.preventDefault();
+      if (event.type === 'drop') resetDrag();
+      else if (job.current || editorJob.current || !(target instanceof Node) || !dropZone.current?.contains(target)) {
+        dataTransfer.dropEffect = 'none';
+      }
+    }
+    window.addEventListener('dragover', preventNavigation);
+    window.addEventListener('drop', preventNavigation);
+    window.addEventListener('dragend', resetDrag);
+    window.addEventListener('blur', resetDrag);
+    return () => {
+      window.removeEventListener('dragover', preventNavigation);
+      window.removeEventListener('drop', preventNavigation);
+      window.removeEventListener('dragend', resetDrag);
+      window.removeEventListener('blur', resetDrag);
+    };
+  }, [mixedMarkdown]);
+
   function clearOutput() {
     for (const url of urls.current) URL.revokeObjectURL(url);
     urls.current = [];
@@ -212,6 +239,33 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const next = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
+    selectFiles(next);
+  }
+
+  function dragOver(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    const available = !job.current && !editorJob.current;
+    event.dataTransfer.dropEffect = available ? 'copy' : 'none';
+    setDragging(available);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    if (job.current || editorJob.current) return;
+    const result = readLocalFileDrop(event.dataTransfer);
+    if (result.kind !== 'files') {
+      setError(result.kind === 'directory'
+        ? '폴더 대신 폴더 안의 문서 파일을 놓아 주세요. 기존 선택은 유지했습니다.'
+        : '파일을 가져오지 못했습니다. 파일 선택 버튼을 이용해 주세요.');
+      return;
+    }
+    selectFiles(result.files);
+  }
+
+  function selectFiles(next: File[]) {
     if (!next.length || job.current || editorJob.current) return;
     try {
       validateHwpBatch(next);
@@ -219,6 +273,10 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
       setError(problem instanceof HwpBatchLimitError && problem.code === 'count'
         ? '한 번에 최대 10개까지 선택할 수 있습니다. 기존 선택은 유지했습니다.'
         : '파일 합계는 50 MB 이하로 선택하세요. 기존 선택은 유지했습니다.');
+      return;
+    }
+    if (mixedMarkdown && !next.some(file => /\.(?:hwp|hwpx|pdf|docx)$/i.test(file.name))) {
+      setError('한글(.hwp·.hwpx), PDF, Word(.docx) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.');
       return;
     }
     clearOutput();
@@ -348,11 +406,24 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
 
   return (
     <form className="guide-section grid min-w-0 gap-4" aria-label={profile.form} onSubmit={convert}>
-      <div>
+      <div {...(mixedMarkdown ? {
+        ref: dropZone,
+        'data-dragging': dragging && !busy && !editorSaving,
+        className: 'guide-batch-drop rounded-lg border-2 border-dashed border-[var(--color-border)] p-3',
+        onDragEnter: dragOver,
+        onDragOver: dragOver,
+        onDragLeave: (event: DragEvent<HTMLDivElement>) => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+        },
+        onDrop: drop,
+      } : {})}>
         <label htmlFor={profile.id} className="mb-2 block font-semibold">변환할 {profile.input} 파일 선택</label>
+        {mixedMarkdown && <p id="mixed-batch-drop-help" className="mb-2 text-sm">
+          파일을 이곳에 끌어놓거나 선택하세요. 새 파일로 바꾸면 이전 선택과 변환 결과가 바뀝니다.
+        </p>}
         <input id={profile.id} type="file" multiple
           accept={profile.accept} disabled={busy || editorSaving}
-          onChange={choose} aria-describedby={profile.limitsId}
+          onChange={choose} aria-describedby={profile.limitsId + (mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word 16 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
       </div>
