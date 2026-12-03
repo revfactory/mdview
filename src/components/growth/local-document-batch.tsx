@@ -48,6 +48,15 @@ const mixedIssuesEn: typeof wordIssues = {
   'output-limit': 'The batch reached the 16 MiB output limit. Convert this file separately.',
 };
 
+const hwpWordIssuesEn: typeof wordIssues = {
+  ...mixedIssuesEn,
+  format: 'This is not an HWP or HWPX file.',
+  size: 'The file is empty or exceeds 20 MiB.',
+  unreadable: 'Could not read this Hancom file. Check for damage, password protection or an unsupported HWP version.',
+  limit: 'The extracted text or document structure exceeds a limit. Split the document and try again.',
+  failed: 'Could not produce an editable Word file.',
+};
+
 function mixedNotesEn(file: string) {
   if (/\.pdf$/i.test(file)) return 'Some pages or elements were not extracted. Image-only pages require OCR.';
   if (/\.xlsx$/i.test(file)) return 'Some spreadsheet content could not be represented. Formulas need cached values. Cell formats and graphics are not included.';
@@ -199,9 +208,12 @@ type EditorTarget = 'files' | 'bundle';
 type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; editorBundle?: File; sample: boolean };
 
 export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { direction: Direction; locale?: ToolLocale }) {
-  const en = locale === 'en' && direction === 'mixed-markdown';
+  const hwpWordEn = locale === 'en' && direction === 'hwp-word';
+  const en = hwpWordEn || (locale === 'en' && direction === 'mixed-markdown');
   const ui = (english: string, korean: string) => en ? english : korean;
-  const profile = en ? { ...profiles['mixed-markdown'], input: 'Hancom, PDF, or Office',
+  const profile = hwpWordEn ? { ...profiles['hwp-word'], input: 'Hancom', form: 'Convert Hancom files to Word',
+    issue: hwpWordIssuesEn, recovery: 'Complex tables could not be converted to Word. Extracted text is available as recovery Markdown.',
+  } : en ? { ...profiles['mixed-markdown'], input: 'Hancom, PDF, or Office',
     target: 'Markdown', form: 'Convert meeting files to Markdown', issue: mixedIssuesEn,
     recovery: 'Partial results may omit content. Compare them with the originals.',
   } : profiles[direction];
@@ -211,7 +223,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const markdown = pdfMarkdown || docxMarkdown || mixedMarkdown;
   const partialZip = mixedMarkdown ? 'MDView-Mixed-Partial-Markdown.zip' : docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
     : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
-  const recoveryLabel = ui('Partial Markdown', markdown ? '일부 추출 마크다운' : '복구 마크다운');
+  const recoveryLabel = ui(hwpWordEn ? 'Recovery Markdown' : 'Partial Markdown', markdown ? '일부 추출 마크다운' : '복구 마크다운');
   const [dragging, setDragging] = useState(false);
   const dropZone = useRef<HTMLDivElement | null>(null);
   const [files, setFiles] = useState<File[]>([]);
@@ -403,8 +415,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       }
       setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, recovered, editorFiles: sample ? [] : editorFiles, editorBundle, sample });
       setNotice(nativeCount || recovered
-        ? ui(`Complete: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
-        : ui(`No Markdown produced. Check the ${failed} failed files below.`, `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`));
+        ? ui(hwpWordEn ? `Word files: ${nativeCount}. Markdown recoveries: ${recovered}. Failed: ${failed}.` : `Complete: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
+        : ui(hwpWordEn ? `No Word or Markdown files produced. Check the ${failed} failed files below.` : `No Markdown produced. Check the ${failed} failed files below.`, `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`));
       if (!sample && archive && nativeCount) profile.ready();
     } catch {
       if (current()) {
@@ -473,13 +485,13 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={choose} aria-describedby={profile.limitsId + (mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">{ui('Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
       </div>
       {files.length > 0 && !output && <ul className="list-disc space-y-1 pl-5" aria-label={ui('Selected files', '선택한 파일')}>
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
       </ul>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{ui('Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{ui(hwpWordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
         {busy && <button type="button" className="guide-button guide-button-secondary" disabled={stopRequested}
           onClick={() => {
             job.current?.abort();
@@ -505,7 +517,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
             if (output.sample || !output.nativeCount || archiveClicked.current) return;
             archiveClicked.current = true;
             profile.clicked();
-          }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui('Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
+          }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui(hwpWordEn ? 'Download recovery ZIP' : 'Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
         {output.bundle && <div className="grid gap-2">
           <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={profile.id + '-bundle-note'}
             className="guide-button guide-button-secondary justify-self-start">{ui('Download one Markdown bundle (.md)', '완료 결과를 .md 파일 하나로 받기')}</a>
@@ -555,7 +567,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
               : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
-              {row.warning && <p className="text-sm">{en ? mixedNotesEn(row.file) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
+              {row.warning && <p className="text-sm">{en ? (hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               {row.advisory && !en && <p className="text-sm">{row.advisory}</p>}
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>

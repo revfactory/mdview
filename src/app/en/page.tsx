@@ -21,6 +21,7 @@ export default function EnglishHome() {
         <h1>Convert Markdown without uploading your files</h1>
         <p className="guide-lead">Turn notes into editable Word files, Excel sheets into Markdown tables, or mixed meeting files into one bundle. No account or installation required.</p>
         <div className="flex flex-wrap gap-2">
+          <Link href={localePaths.hancomBatchToWord.en} className="guide-button guide-button-secondary w-fit">Convert Hancom files to Word</Link>
           <Link href={localePaths.mixedToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert mixed meeting files</Link>
           <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
           <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>
