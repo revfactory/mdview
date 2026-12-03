@@ -27,7 +27,7 @@ export default function ToolsPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·업로드 없이 브라우저에서</p>
           <h1>문서 변환 도구</h1>
-          <p className="guide-lead">가지고 있는 파일을 고르면 바꿀 수 있는 형식과 알맞은 도구를 보여 드립니다.</p>
+          <p className="guide-lead">하려는 작업을 검색하거나, 가지고 있는 파일과 받고 싶은 형식을 골라 보세요.</p>
         </header>
         <ToolFinder />
       </main>

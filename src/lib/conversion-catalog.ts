@@ -73,3 +73,73 @@ export function findConversionTools(source: string, outcome: string) {
 export function toolsForSource(source: string) {
   return conversionTools.filter(tool => tool.from === source);
 }
+
+const sourceSearchAliases: Record<SourceFormat, string> = {
+  hanword: '한글 한컴 hwp hwpx hancom',
+  docx: '워드 word docx',
+  pdf: 'pdf',
+  scan: '스캔 스캔pdf scannedpdf ocr',
+  markdown: '마크다운 markdown md',
+  excel: '엑셀 excel xlsx',
+  csv: 'csv tsv 복사 붙여넣기 표',
+  pptx: '파워포인트 ppt pptx powerpoint 슬라이드 발표자료',
+  image: '이미지 사진 캡처 screenshot image ocr',
+  'mixed-documents': '혼합 여러형식 회의자료 회의록 묶음 mixed',
+};
+
+const outcomeSearchAliases: Record<OutcomeFormat, string> = {
+  markdown: '마크다운 markdown md',
+  docx: '워드 word docx',
+  hwpx: '한글 한컴 hwpx hancom',
+  pdf: 'pdf',
+  xlsx: '엑셀 excel xlsx',
+  text: '텍스트 글자 text',
+};
+
+const searchStopWords = new Set(['변환', '변환하기', '저장', '파일', '문서', 'converter', 'convert', 'file', 'files']);
+const searchSuffix = /(?:으로|에서|로|을|를)$/u;
+
+function searchTokens(value: string) {
+  return (value.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])
+    .map(word => word.length > 2 ? word.replace(searchSuffix, '') : word)
+    .filter(word => !searchStopWords.has(word));
+}
+
+type CatalogEntry = (typeof conversionTools)[number];
+function matchesSide(input: readonly string[], text: string) {
+  const words = searchTokens(text);
+  return input.every(token => words.includes(token));
+}
+
+export const TOOL_SEARCH_MAX_LENGTH = 100;
+
+/** Client-only lookup; returns public catalog routes, never the search query. */
+export function searchConversionTools(query: string, source = '', outcome = '') {
+  const base = findConversionTools(source, outcome);
+  const value = query.slice(0, TOOL_SEARCH_MAX_LENGTH).normalize('NFKC').toLowerCase();
+  const directional = value.split(/(?:→|->|\bto\b|에서)/u);
+  if (directional.length === 2) {
+    const [from, to] = directional.map(searchTokens);
+    if (from.length && to.length) {
+      const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
+        (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||
+        (tool.from === 'mixed-documents' && from.length > 1 && matchesSide(from, '혼합 회의 자료 여러 형식'));
+      return base.filter(tool => sourceMatches(tool) &&
+        outputs[tool.to].some(type => matchesSide(to, outcomeSearchAliases[type])));
+    }
+  }
+  const tokens = searchTokens(value);
+  if (!tokens.length) return base;
+  const matching = (tool: CatalogEntry) => {
+    const descriptor = [tool.title, tool.description, sourceSearchAliases[tool.from],
+      ...outputs[tool.to].map(type => outcomeSearchAliases[type])].join(' ');
+    const words = searchTokens(descriptor);
+    return tokens.every(token => words.includes(token) ||
+      (token.length >= 2 && words.some(word => word.startsWith(token))));
+  };
+  const hits = base.filter(matching);
+  if (tokens.length !== 2) return hits;
+  const direct = hits.filter(tool => matchesSide([tokens[0]], sourceSearchAliases[tool.from]) &&
+    outputs[tool.to].some(type => matchesSide([tokens[1]], outcomeSearchAliases[type])));
+  return [...direct, ...hits.filter(tool => !direct.includes(tool))];
+}
