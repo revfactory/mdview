@@ -89,3 +89,14 @@ test('Excel round-trip notes track UTF-8, cell count, and generated headers sepa
   const rows = await workbookToMarkdown(fixture([sheet('데이터', Array(501).fill('0').join('\n'))]), false);
   assert.deepEqual(rows.reverseLimits, { bytes: false, cells: false, rows: true, sheetsOverLimit: 1 });
 });
+
+test('workbook reports sheets with known drawings alongside cell-level omissions', async () => {
+  const out = await workbookToMarkdown(fixture([
+    sheet('일정', '코드\n00123', { missingFormulas: 2 }),
+    sheet('시각화', '코드\n00456', { omittedVisuals: true, merged: true }),
+  ]), true);
+  assert.equal(out.omittedVisuals, 1);
+  assert.equal(out.missingFormulas, 2);
+  assert.equal(out.merged, true);
+  assert.match(out.markdown, /00123[\s\S]*00456/);
+});

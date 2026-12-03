@@ -23,7 +23,7 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
   const sections: string[] = [];
   const shapes: { bytes: number; rows: number; columns: number }[] = [];
   let bytes = 0, empty = 0, missingFormulas = 0, normalizedWhitespaceCells = 0, singleRow = 0;
-  let merged = false;
+  let merged = false, omittedVisuals = 0;
   for (const [index, { name }] of book.sheets.entries()) {
     signal?.throwIfAborted();
     const data = await book.load(index, signal).catch((error: unknown) => {
@@ -56,7 +56,8 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     missingFormulas += data.missingFormulas;
     normalizedWhitespaceCells += table.normalizedWhitespaceCells;
     merged ||= data.merged;
+    if (data.omittedVisuals) omittedVisuals++;
   }
   if (!sections.length) throw new Error('XLSX_EMPTY');
-  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, syntheticHeaders: !firstRowHeader };
+  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, omittedVisuals, syntheticHeaders: !firstRowHeader };
 }

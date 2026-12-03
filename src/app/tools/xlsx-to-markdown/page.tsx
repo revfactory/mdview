@@ -37,6 +37,7 @@ export default function XlsxTablePage() {
           <p>여러 시트를 변환하면 원래 순서대로 시트 이름이 각 표의 제목이 됩니다. 빈 시트는 건너뛰고, 숨긴 행이나 열이 있는 시트가 있으면 전체 변환을 중단합니다. 이때는 원하는 시트만 따로 변환할 수 있습니다.</p>
           <p>수식을 다시 계산하지 않고 파일에 저장된 결과만 읽습니다. 엑셀 셀 서식과 차트는 옮기지 않으며, 날짜가 표시 형식에 따라 숫자로 나올 수 있습니다.</p>
           <p>특정 셀 범위, CSV나 탭 구분 TXT는 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀 붙여넣기·CSV 변환</Link>을 이용하세요.</p>
+          <p>엑셀을 한글·PDF·Word·PowerPoint와 함께 묶으려면 <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">회의 자료 혼합 변환</Link>을 이용하세요.</p>
           <p>반대 변환은 <Link href="/tools/markdown-table-to-xlsx" className="guide-editor-link">마크다운 표를 엑셀로</Link>에서 할 수 있습니다.</p>
         </section>
       </main>
