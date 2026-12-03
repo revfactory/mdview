@@ -28,7 +28,7 @@ export default function ScannedPdfPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">한글·영어 OCR · 문서를 서버에 올리지 않음</p>
           <h1>스캔 PDF에서 글자 인식하기</h1>
-          <p className="guide-lead">이미지로 저장된 PDF에서 글자를 읽어 마크다운(.md)으로 받습니다. 인식 상태를 확인한 내 파일은 편집 가능한 한글(.hwpx)이나 Word(.docx)로도 받을 수 있습니다. 원본 25 MB·2,000페이지 이하, 한 번에 1~5페이지를 처리하고 버튼으로 다음 범위를 이어서 인식할 수 있습니다.</p>
+          <p className="guide-lead">이미지로 저장된 PDF에서 글자를 읽어 마크다운으로 복사하거나 .md 파일로 받습니다. 인식 상태를 확인한 내 파일은 편집 가능한 한글(.hwpx)이나 Word(.docx)로도 받을 수 있습니다. 원본 25 MB·2,000페이지 이하, 한 번에 1~5페이지를 처리하고 버튼으로 다음 범위를 이어서 인식할 수 있습니다.</p>
           <p>처음 이미지 페이지를 처리할 때 인식 도구와 언어 파일을 사이트에서 내려받으므로 시간이 걸릴 수 있습니다. 원본 PDF와 변환 결과는 서버에 보내거나 문서 목록에 저장하지 않습니다.</p>
         </header>
         <ScanConverter />
