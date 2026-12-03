@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { ScanDocumentExport } from './document-export';
 import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
@@ -77,8 +78,8 @@ export function ScanConverter() {
   }
 
   async function runScan(source: Source) {
-    if (active.current) return;
     const isExample = source.kind === 'example';
+    if (active.current || (isExample && result && !result.isExample)) return;
     setError('');
     setNotice('');
     const previous = source.kind === 'retry' ? source.previous : null;
@@ -191,9 +192,20 @@ export function ScanConverter() {
         <h2 id="scan-input-heading">스캔 PDF 선택</h2>
         <div className="guide-note mb-6" aria-labelledby="scan-example-heading">
           <h3 id="scan-example-heading">내 PDF 없이 먼저 써보기</h3>
-          <p>한 장짜리 가상 회의록의 한글과 영어를 실제로 인식합니다. 예제를 눌러도 선택한 내 파일이나 페이지 범위는 바뀌지 않습니다.</p>
-          <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
-            onClick={() => void runScan({ kind: 'example' })}>예제 스캔 PDF 변환해 보기</button>
+          <p>한 장짜리 가상 회의록의 한글과 영어를 실제로 인식합니다.</p>
+          {result && !result.isExample ? (
+            <>
+              <p>내 PDF 결과를 남겨 두고 새 탭에서 예제를 체험할 수 있습니다.</p>
+              <a href="/tools/scanned-pdf-to-markdown#scan-example-heading" target="_blank" rel="noopener noreferrer"
+                className="guide-button guide-button-secondary w-fit">예제 열기 (새 탭)</a>
+            </>
+          ) : (
+            <>
+              <p>예제를 눌러도 선택한 내 파일이나 페이지 범위는 바뀌지 않습니다.</p>
+              <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+                onClick={() => void runScan({ kind: 'example' })}>예제 스캔 PDF 변환해 보기</button>
+            </>
+          )}
         </div>
         <form className="grid gap-4" onSubmit={submit}>
           <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
@@ -252,7 +264,10 @@ export function ScanConverter() {
           <ul className="guide-bullets">
             {result.pages.map(page => <li key={page.number}>원본 {page.number}페이지: {scanPageLabel(page.state)}</li>)}
           </ul>
-          <a href={result.url} download={result.name} className="guide-button guide-button-primary mb-4">마크다운 받기 (.md)</a>
+          <div className="mb-4 grid items-start gap-2 sm:grid-cols-[auto_1fr]">
+            <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">마크다운 받기 (.md)</a>
+            <CopyMarkdownResult key={result.url} markdown={result.markdown} disabled={!!stage} />
+          </div>
           {documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
           {priorDownload && !result.isExample && <div className="guide-note mb-3">
             <p>이전에 인식한 범위는 따로 받을 수 있습니다.</p>
