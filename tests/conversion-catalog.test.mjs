@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/conversion-catalog.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { conversionTools, sourceFormats, toolsForSource, outcomeFormats, findConversionTools } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { conversionTools, sourceFormats, toolsForSource, outcomeFormats, findConversionTools, searchConversionTools } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('each supported conversion has a unique format pair and a real product route', () => {
   assert.equal(new Set(conversionTools.map(x => x.route)).size, conversionTools.length);
@@ -44,4 +44,25 @@ test('outcome-only and combined filtering keeps individual, ZIP, and real OCR ou
   assert.deepEqual(findConversionTools('image', 'xlsx'), []);
   assert.deepEqual(findConversionTools('pdf', 'arbitrary-output'), []);
   assert.deepEqual(findConversionTools('unknown-source', 'docx'), []);
+});
+
+test('task search respects direction, compatible format filters and published routes', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(tool => tool.route);
+  for (const query of ['PDF → Word', 'ＰＤＦ -> Ｗｏｒｄ', 'pdf TO 워드', 'PDF에서 Word로']) {
+    assert.deepEqual(routes(query), ['/tools/pdf-to-docx', '/tools/pdf-batch-to-docx']);
+  }
+  assert.deepEqual(routes('Word → PDF'), []);
+  assert.deepEqual(routes('PDF → Word', 'scan'), []);
+  assert.deepEqual(routes('PDF → Word', 'pdf', 'markdown'), []);
+  assert.deepEqual(routes('스캔 PDF → 마크다운'), ['/tools/scanned-pdf-to-markdown']);
+});
+
+test('task search finds aliases and preserves no-query filtering without guessing an unrelated destination', () => {
+  assert.equal(searchConversionTools('엑셀 마크다운')[0].route, '/tools/xlsx-to-markdown');
+  assert.equal(searchConversionTools('한글 → PDF'.normalize('NFD'))[0].route, '/guides/hwp-to-pdf');
+  assert.equal(searchConversionTools('회의자료')[0].route, '/tools/mixed-batch-to-markdown');
+  assert.deepEqual(searchConversionTools('OCR').map(tool => tool.route).sort(),
+    ['/tools/image-to-text', '/tools/scanned-pdf-to-markdown']);
+  assert.deepEqual(searchConversionTools('   ', 'pdf', 'docx'), findConversionTools('pdf', 'docx'));
+  assert.deepEqual(searchConversionTools('unsupported arbitrary query'), []);
 });

@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.130] - 2026-12-03
+
+### Added
+
+- 문서 변환 도구 목록에서 PDF → Word, 엑셀 마크다운, OCR처럼 작업 이름을 검색할 수 있습니다. 검색어는 브라우저 안에서만 처리하며, 기존 형식 필터와 함께 쓸 수 있습니다.
+
 ## [0.3.129] - 2026-12-03
 
 ### Added
@@ -1194,7 +1200,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.129...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.130...HEAD
+[0.3.130]: https://github.com/revfactory/mdview/compare/v0.3.129...v0.3.130
 [0.3.129]: https://github.com/revfactory/mdview/compare/v0.3.128...v0.3.129
 [0.3.128]: https://github.com/revfactory/mdview/compare/v0.3.127...v0.3.128
 [0.3.127]: https://github.com/revfactory/mdview/compare/v0.3.126...v0.3.127
