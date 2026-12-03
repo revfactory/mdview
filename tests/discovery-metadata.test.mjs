@@ -403,6 +403,6 @@ test('English home groups every English converter by intended output and links d
     assert.ok(content.some(node => node.type === 'a' && node.props.href === '#' + section.props.id));
   }
   const sampleLink = localeModule.localePaths.mixedToMarkdown.en + '#mixed-batch-example';
-  assert.ok(content.some(node => node.props.href === sampleLink));
+  assert.ok(content.some(node => node.type === 'a' && node.props.href === sampleLink));
   assert.match(read('../src/components/growth/local-document-batch.tsx'), /id="mixed-batch-example" tabIndex=\{-1\}/);
 });

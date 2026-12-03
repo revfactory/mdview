@@ -58,7 +58,7 @@ export default function EnglishHome() {
       <aside aria-labelledby="english-try-a-sample" className="guide-section guide-note grid gap-2">
         <h2 id="english-try-a-sample" className="!mb-0">Try it without a file</h2>
         <p>See how MDView turns a sample Hancom file and a text PDF into one Markdown document.</p>
-        <Link href={localePaths.mixedToMarkdown.en + '#mixed-batch-example'} className="guide-button guide-button-secondary w-fit">Open the sample converter</Link>
+        <a href={localePaths.mixedToMarkdown.en + '#mixed-batch-example'} className="guide-button guide-button-secondary w-fit">Open the sample converter</a>
       </aside>
       {tools.map(({ id, title, items }) => (
         <section key={id} id={id} tabIndex={-1} aria-labelledby={id + '-title'} className="guide-section">
