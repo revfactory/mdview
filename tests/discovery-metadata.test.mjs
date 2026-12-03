@@ -390,3 +390,19 @@ test('mixed meeting conversions form a reciprocal language pair without changing
   assert.equal(en.languages.en, absolute('/en/tools/mixed-batch-to-markdown'));
   assert.equal(en.languages['x-default'], ko.canonical);
 });
+
+test('English home groups every English converter by intended output and links directly to the sample', () => {
+  const content = [...elements(enHome.default())];
+  const sections = content.filter(node => node.type === 'section');
+  assert.deepEqual(sections.map(node => node.props.id), ['to-markdown', 'from-markdown', 'hancom-to-word']);
+  const expectedPaths = Object.values(localeModule.localePaths).map(value => value.en).filter(path => path.startsWith('/en/tools/'));
+  const toolPaths = sections.flatMap(node => [...elements(node)].map(n => n.props.href).filter(Boolean));
+  assert.deepEqual(toolPaths.sort(), expectedPaths.sort());
+  for (const section of sections) {
+    assert.equal(section.props.tabIndex, -1);
+    assert.ok(content.some(node => node.type === 'a' && node.props.href === '#' + section.props.id));
+  }
+  const sampleLink = localeModule.localePaths.mixedToMarkdown.en + '#mixed-batch-example';
+  assert.ok(content.some(node => node.props.href === sampleLink));
+  assert.match(read('../src/components/growth/local-document-batch.tsx'), /id="mixed-batch-example" tabIndex=\{-1\}/);
+});
