@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.136] - 2026-12-04
+
+### Fixed
+
+- CSV·복사한 셀 변환에서 새 입력이 반영되지 않았을 때 이전 표를 실수로 복사하지 않도록 했습니다. 현재 표의 자동 복사가 실패해도 전체 텍스트를 선택할 수 있습니다.
+
 ## [0.3.135] - 2026-12-03
 
 ### Added
@@ -1230,7 +1236,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.135...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.136...HEAD
+[0.3.136]: https://github.com/revfactory/mdview/compare/v0.3.135...v0.3.136
 [0.3.135]: https://github.com/revfactory/mdview/compare/v0.3.134...v0.3.135
 [0.3.134]: https://github.com/revfactory/mdview/compare/v0.3.133...v0.3.134
 [0.3.133]: https://github.com/revfactory/mdview/compare/v0.3.132...v0.3.133
