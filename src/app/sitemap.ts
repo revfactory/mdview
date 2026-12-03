@@ -7,6 +7,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.mixedToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.home.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.xlsxToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.wordToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL, changeFrequency: 'weekly', priority: 1.0 },
     { url: `${GUIDE_SITE_URL}/guides`, changeFrequency: 'weekly', priority: 0.8 },

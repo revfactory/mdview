@@ -115,6 +115,8 @@ const root = load('../src/app/(ko)/layout.tsx', {
 });
 const englishPageImports = { ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '@/components/growth/docx-converter': { DocxConverter: 'section' },
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
+englishPageImports['@/components/growth/docx-import-converter'] = { DocxImportConverter: 'section' };
+const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
 const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
@@ -146,6 +148,7 @@ const pages = [
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
+  { path: '/en/tools/docx-to-markdown', metadata: enWordToMarkdown.metadata },
   { path: '/tools/docx-batch-to-markdown', metadata: docxMarkdownBatch.metadata },
   { path: '/tools/pdf-to-hwpx', metadata: pdfHwpx.metadata },
   { path: '/tools/pdf-batch-to-markdown', metadata: pdfMarkdownBatch.metadata },

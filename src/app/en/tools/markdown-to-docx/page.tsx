@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { DocxConverter } from '@/components/growth/docx-converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -26,6 +27,7 @@ export default function EnglishMarkdownToWord() {
         <h2>What formatting carries over?</h2>
         <p>Headings, bold and italic text, numbered and bulleted lists, simple tables, quotes, and code blocks. Images, links, and HTML are shown as text, not embedded or run.</p>
         <p>Review math, footnotes, and complex layouts in the downloaded document. Your input text and file stay in your browser.</p>
+        <p>Starting with a Word file? <Link href={localePaths.wordToMarkdown.en} className="guide-editor-link">Convert Word to Markdown</Link>.</p>
       </section>
     </EnglishToolShell>
   );

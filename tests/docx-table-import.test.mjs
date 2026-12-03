@@ -52,6 +52,15 @@ test('simple unmarked Word table preserves every data row underneath synthetic h
   assert.deepEqual(table.rows.map(r => r.map(cell => cell.text)), [['00123', '김|유리'], ['', 'A&amp;B']]);
 });
 
+test('English synthetic Word headers do not translate or strip original cells', async () => {
+  const rows = [row([c('00123'), c('한글')]), row([c(''), c('Ready')])];
+  const en = await convert(rows, 'Original', undefined, { headerLocale: 'en' });
+  const ko = await convert(rows, 'Original');
+  assert.equal(en.markdown, ko.markdown.replace('| 열 1 | 열 2 |', '| Column 1 | Column 2 |'));
+  assert.deepEqual(onlyTable(en.markdown).rows.map(r => r.map(cell => cell.text)), [['00123', '한글'], ['', 'Ready']]);
+  assert.equal(en.addedTableHeaders, true);
+});
+
 test('explicit Word header is preserved without generating labels', async () => {
   const result = await convert([row([c('번호')], true), row([c('00004')])]);
   assert.equal(result.addedTableHeaders, false);
