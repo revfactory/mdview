@@ -4,8 +4,9 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { decodeImportedText } from '@/lib/text-import-encoding';
-import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
+const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
 function errorMessage(error: unknown) {
@@ -24,7 +25,7 @@ function errorMessage(error: unknown) {
 export function TableConverter() {
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
-  const [format, setFormat] = useState<TableDelimiter>('tsv');
+  const [format, setFormat] = useState<TableDelimiter | 'auto'>('auto');
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
   const [pendingKorean, setPendingKorean] = useState<{ bytes: ArrayBuffer; format: TableDelimiter }>();
@@ -116,14 +117,22 @@ export function TableConverter() {
     setError('');
     setStatus('');
     try {
-      const data = delimitedToMarkdown(input, format, header);
+      const delimiter = format === 'auto' ? detectPastedDelimiter(input, header) : format;
+      if (delimiter === 'ambiguous' || delimiter === 'unknown') {
+        setStale(true);
+        setError(!input.trim() ? errorMessage(new DelimitedTableError('empty')) : delimiter === 'ambiguous'
+          ? '여러 구분 기호로 해석할 수 있습니다. 원본의 실제 구분 기호를 선택하고 다시 변환하세요.'
+          : '구분 기호를 확인하지 못했습니다. 탭·쉼표·세미콜론 중 원본에 맞는 기호를 선택하고 다시 변환하세요.');
+        return;
+      }
+      const data = delimitedToMarkdown(input, delimiter, header);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
       discardSavedResult();
       setResult({ ...data, url, name: 'table.md', title: '마크다운 표' });
       setStale(false);
-      setStatus('마크다운 표가 준비되었습니다.');
+      setStatus(format === 'auto' ? delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.' : '마크다운 표가 준비되었습니다.');
       analytics.tableMarkdownReady();
     } catch (err) {
       setStale(true);
@@ -188,9 +197,9 @@ export function TableConverter() {
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">구분 기호
-              <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' ? value : 'tsv'); }}
+              <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' || value === 'tsv' ? value : 'auto'); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
-                <option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option><option value="semicolon">세미콜론 (;)</option>
+                <option value="auto">자동 감지</option><option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option><option value="semicolon">세미콜론 (;)</option>
               </select>
             </label>
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
