@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
@@ -34,7 +35,6 @@ export function TableConverter() {
   const [result, setResult] = useState<Result>();
   const [stale, setStale] = useState(false);
   const activeUrl = useRef<string | null>(null);
-  const preview = useRef<HTMLTextAreaElement>(null);
   const generation = useRef(0);
 
   useEffect(() => () => {
@@ -140,22 +140,6 @@ export function TableConverter() {
     }
   }
 
-  async function copy() {
-    if (!result) return;
-    const version = generation.current;
-    try {
-      await navigator.clipboard.writeText(result.markdown);
-      if (generation.current === version) setStatus('마크다운 표를 복사했습니다.');
-    } catch {
-      if (generation.current !== version) return;
-      preview.current?.focus();
-      preview.current?.select();
-      setStatus(result.markdown.length <= 12000
-        ? '자동으로 복사하지 못했습니다. 선택된 텍스트를 복사하거나 파일을 다운로드하세요.'
-        : '자동으로 복사하지 못했습니다. 전체 표는 파일로 다운로드하세요.');
-    }
-  }
-
   return (
     <section className="guide-section grid gap-4" aria-labelledby="table-converter-title">
       <h2 id="table-converter-title">셀을 붙여넣거나 파일 선택</h2>
@@ -212,17 +196,18 @@ export function TableConverter() {
       <p role="status">{reading ? '파일을 읽는 중입니다.' : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
-        {stale && <p className="guide-note">아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.</p>}
+        {stale && <p id="table-stale-result" className="guide-note">아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.</p>}
         {result.normalizedWhitespaceCells > 0 && <p className="guide-note">표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.</p>}
         <div>
           <label htmlFor="table-result" className="block font-semibold">마크다운 결과</label>
-          <textarea id="table-result" ref={preview} rows={8} readOnly value={result.markdown.slice(0, 12000)}
+          <textarea id="table-result" rows={8} readOnly value={result.markdown.slice(0, 12000)}
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
-          {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 복사와 다운로드에는 변환된 전체 표가 들어 있습니다.</p>}
+          {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드 파일에는 전체 표가 들어 있습니다.</p>}
         </div>
+        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} disabled={reading || opening} />}
         <div className="flex flex-wrap gap-3">
-          <button type="button" className="guide-button guide-button-secondary" onClick={copy}>마크다운 전체 복사</button>
-          <a href={result.url} download="table.md" className="guide-button guide-button-primary">.md 다운로드</a>
+          <a href={result.url} download="table.md" className="guide-button guide-button-primary"
+            aria-describedby={stale ? 'table-stale-result' : undefined}>{stale ? '이전 .md 다운로드' : '.md 다운로드'}</a>
           <button type="button" disabled={stale || reading || opening}
             onClick={() => { if (!stale && !reading) void openInEditor(result); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
