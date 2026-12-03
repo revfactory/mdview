@@ -97,6 +97,32 @@ export function detectCsvDelimiter(raw: string): 'csv' | 'semicolon' {
   return 'csv';
 }
 
+export type PastedDelimiter = TableDelimiter | 'ambiguous' | 'unknown';
+
+// Only infer a separator when one parse matches the actual rectangular table.
+// When a valid input contains multiple plausible separators, require a choice
+// instead of converting successfully with the wrong columns.
+export function detectPastedDelimiter(raw: string, firstRowHeader: boolean): PastedDelimiter {
+  const options = [['tsv', '\t'], ['csv', ','], ['semicolon', ';']] as const;
+  const present = options.filter(([, separator]) => raw.includes(separator));
+  if (!present.length) { parseRecords(raw, 'tsv'); return 'unknown'; }
+  // Preserve the specific parser error (shape, limits, etc.) for a clear input.
+  if (present.length === 1) return present[0][0];
+  let found: TableDelimiter | undefined;
+  for (const [format] of present) {
+    try {
+      const records = parseRecords(raw, format);
+      if ((records[0]?.length ?? 0) < 2 || (firstRowHeader && records.length < 2)) continue;
+      if (found) return 'ambiguous';
+      found = format;
+    } catch (error) {
+      if (!(error instanceof DelimitedTableError) || error.code === 'size' ||
+          error.code === 'empty' || error.code === 'control') throw error;
+    }
+  }
+  return found ?? 'unknown';
+}
+
 export function delimitedToMarkdown(
   raw: string, format: TableDelimiter, firstRowHeader: boolean,
   { allowSingleColumn = false, headerLanguage = 'ko' }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en' } = {},

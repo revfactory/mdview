@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { delimitedToMarkdown, detectCsvDelimiter, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('CSV BOM and CRLF, quoting, Korean, trailing empties and signed values keep record structure', () => {
   const r = delimitedToMarkdown('\uFEFF지역,내용,금액,비고\r\n"부산, A","문자 ""인용""",0,\r\n제주,완료,-5,\r\n', 'csv', true);
@@ -106,4 +106,25 @@ test('CSV detection defaults to comma for valid, ambiguous, malformed, oversized
   assert.equal(detectCsvDelimiter('A;B\n1;2'), 'semicolon');
   assert.equal(detectCsvDelimiter('Titel;Preis\nTest;1,20'), 'semicolon');
   assert.equal(delimitedToMarkdown('A;B', 'semicolon', false).markdown, '| 열 1 | 열 2 |\n| --- | --- |\n| A | B |\n');
+});
+
+test('pasted tables distinguish TSV, CSV, and semicolon CSV without changing values', () => {
+  for (const [raw, delimiter, payload] of [
+    ['코드\t금액\n00123\t1,200\n00007\t3,100', 'tsv', '| 00123 | 1,200 |'],
+    ['코드,비고\n00123,"서울; 출장"\n00007,제주', 'csv', '| 00123 | 서울; 출장 |'],
+    ['코드;지역;금액\n00123;"서울, 서울역";1,200\n00007;제주;900', 'semicolon', '| 00123 | 서울, 서울역 | 1,200 |'],
+  ]) {
+    assert.equal(detectPastedDelimiter(raw, true), delimiter);
+    assert.ok(delimitedToMarkdown(raw, delimiter, true).markdown.includes(payload));
+  }
+});
+
+test('pasted tables require manual selection when two separators make a valid table', () => {
+  const raw = 'a,b;c\n00123,d;e';
+  assert.equal(detectPastedDelimiter(raw, true), 'ambiguous');
+  assert.notEqual(delimitedToMarkdown(raw, 'csv', true).markdown, delimitedToMarkdown(raw, 'semicolon', true).markdown);
+  assert.equal(detectPastedDelimiter('one value\nanother value', true), 'unknown');
+  assert.throws(() => detectPastedDelimiter('a'.repeat(TABLE_MAX_BYTES + 1), true), { code: 'size' });
+  assert.equal(detectPastedDelimiter('column\tvalue\nragged', true), 'tsv');
+  assert.throws(() => delimitedToMarkdown('column\tvalue\nragged', 'tsv', true), { code: 'shape' });
 });

@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.131] - 2026-12-03
+
+### Added
+
+- 엑셀 셀이나 CSV를 붙여넣을 때 탭·쉼표·세미콜론을 자동으로 구분합니다. 두 가지 이상으로 읽히면 기존 결과와 입력을 유지하고 구분 기호를 직접 선택하도록 안내합니다.
+
 ## [0.3.130] - 2026-12-03
 
 ### Added
@@ -1200,7 +1206,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.130...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.131...HEAD
+[0.3.131]: https://github.com/revfactory/mdview/compare/v0.3.130...v0.3.131
 [0.3.130]: https://github.com/revfactory/mdview/compare/v0.3.129...v0.3.130
 [0.3.129]: https://github.com/revfactory/mdview/compare/v0.3.128...v0.3.129
 [0.3.128]: https://github.com/revfactory/mdview/compare/v0.3.127...v0.3.128
