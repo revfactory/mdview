@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.134] - 2026-12-03
+
+### Improved
+
+- 한·영 한글 → Word 일괄 변환 화면에서 한컴 저장소 ZIP을 풀고 원본을 선택하는 방법을 안내합니다. ZIP만 잘못 선택하면 기존 파일과 결과를 그대로 유지합니다.
+
 ## [0.3.133] - 2026-12-03
 
 ### Fixed
@@ -1218,7 +1224,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.133...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.134...HEAD
+[0.3.134]: https://github.com/revfactory/mdview/compare/v0.3.133...v0.3.134
 [0.3.133]: https://github.com/revfactory/mdview/compare/v0.3.132...v0.3.133
 [0.3.132]: https://github.com/revfactory/mdview/compare/v0.3.131...v0.3.132
 [0.3.131]: https://github.com/revfactory/mdview/compare/v0.3.130...v0.3.131

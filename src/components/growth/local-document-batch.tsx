@@ -208,7 +208,8 @@ type EditorTarget = 'files' | 'bundle';
 type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; recovered: number; editorFiles: File[]; editorBundle?: File; sample: boolean };
 
 export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { direction: Direction; locale?: ToolLocale }) {
-  const hwpWordEn = locale === 'en' && direction === 'hwp-word';
+  const hwpWord = direction === 'hwp-word';
+  const hwpWordEn = locale === 'en' && hwpWord;
   const en = hwpWordEn || (locale === 'en' && direction === 'mixed-markdown');
   const ui = (english: string, korean: string) => en ? english : korean;
   const profile = hwpWordEn ? { ...profiles['hwp-word'], input: 'Hancom', form: 'Convert Hancom files to Word',
@@ -217,6 +218,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
     target: 'Markdown', form: 'Convert meeting files to Markdown', issue: mixedIssuesEn,
     recovery: 'Partial results may omit content. Compare them with the originals.',
   } : profiles[direction];
+  const archiveHelpId = `${profile.id}-archive-help`;
+  const extractArchive = ui('Extract the ZIP on your device, then choose the individual .hwp or .hwpx files.', 'ZIP 압축을 푼 뒤 안에 있는 .hwp 또는 .hwpx 파일을 선택하세요.');
   const pdfMarkdown = direction === 'pdf-markdown';
   const docxMarkdown = direction === 'docx-markdown';
   const mixedMarkdown = direction === 'mixed-markdown';
@@ -317,6 +320,10 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
 
   function selectFiles(next: File[]) {
     if (!next.length || job.current || editorJob.current) return;
+    if (hwpWord && next.every(file => /\.zip$/i.test(file.name))) {
+      setError(`${extractArchive} ${ui('Your selection is unchanged.', '기존 선택은 유지했습니다.')}`);
+      return;
+    }
     try {
       validateHwpBatch(next);
     } catch (problem) {
@@ -483,9 +490,16 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
         </p>}
         <input id={profile.id} type="file" multiple
           accept={profile.accept} disabled={busy || editorSaving}
-          onChange={choose} aria-describedby={profile.limitsId + (mixedMarkdown ? ' mixed-batch-drop-help' : '')}
+          onChange={choose} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        {hwpWord && <p id={archiveHelpId} className="mt-2 text-sm">
+          {ui('Did Hancom Docs download your files as a ZIP? ', '한컴 저장소(한컴독스·한컴오피스 클라우드)에서 받은 파일이 ZIP인가요? ')}
+          {extractArchive}{' '}
+          <a className="guide-editor-link" href="https://support.hancomdocs.com/789a9734-673f-4d32-af9d-f45dd4dcf83e" hrefLang="ko">
+            {ui('Hancom download help (Korean)', '한컴 다운로드 도움말')}
+          </a>
+        </p>}
       </div>
       {files.length > 0 && !output && <ul className="list-disc space-y-1 pl-5" aria-label={ui('Selected files', '선택한 파일')}>
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
@@ -563,7 +577,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
         <ol className="grid min-w-0 gap-3">
           {output.rows.map((row, i) => <li key={i} className="grid min-w-0 gap-2 rounded-lg border border-[var(--color-border)] p-3">
             <p className="break-all font-semibold"><bdi>{row.file}</bdi></p>
-            {'error' in row ? <p>{ui('Failed: ', '변환 실패: ')}{mixedMarkdown && /\.xlsx$/i.test(row.file) && row.error === 'unreadable'
+            {'error' in row ? <p>{ui('Failed: ', '변환 실패: ')}{hwpWord && row.error === 'format' && /\.zip$/i.test(row.file)
+              ? extractArchive
+              : mixedMarkdown && /\.xlsx$/i.test(row.file) && row.error === 'unreadable'
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
               : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
