@@ -143,3 +143,13 @@ test('recent-view search respects its own collection without leaking older folde
     await c.search('Gamma'); assert.deepEqual(titles(c), ['Gamma 문서 열기']);
   }, fixtures, tree, fixtures.slice(0, 2));
 });
+
+test('an open document keeps a separate conversion catalog link without sharing editor data', async () => {
+  await mounted(async ({ container }) => {
+    const link = container.querySelector('a[aria-label="문서 변환 도구 (새 탭)"]');
+    assert.ok(link);
+    assert.equal(link.getAttribute('href'), '/tools');
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.deepEqual(link.getAttribute('rel').split(' ').sort(), ['noopener', 'noreferrer']);
+  });
+});

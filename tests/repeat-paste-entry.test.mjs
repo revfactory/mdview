@@ -9,7 +9,7 @@ test('an open document has a separate sidebar action for pasting as a new docume
   const home = read('app/(ko)/page.tsx');
   // Unlike choosing a file or editing the selected document, this uses the
   // same explicit new-document action as the existing guide entry.
-  assert.match(sidebar, /activeDocumentId && onPasteMarkdown && \([\s\S]*?onClick=\{onPasteMarkdown\}[\s\S]*?붙여넣어 새 마크다운 문서 만들기/);
+  assert.match(sidebar, /activeDocumentId && \([\s\S]*?onPasteMarkdown && <button[\s\S]*?onClick=\{onPasteMarkdown\}[\s\S]*?붙여넣어 새 마크다운 문서 만들기/);
   assert.match(home, /onPasteMarkdown=\{\(\) => handleStart\('paste-markdown', 'direct'\)\}/);
 });
 
