@@ -4,7 +4,7 @@ import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
-const description = 'Convert Word and Markdown in both directions, Excel to Markdown, or mixed meeting files to one Markdown bundle. No sign-up, installation, or file uploads.';
+const description = 'Convert Word and Markdown in both directions, Excel and PDF to Markdown, or mixed meeting files to one Markdown bundle. No sign-up, installation, or file uploads.';
 const alternates = { canonical: localizedAlternates('home', 'en').canonical };
 
 export const metadata: Metadata = {
@@ -24,6 +24,7 @@ export default function EnglishHome() {
           <Link href={localePaths.hancomBatchToWord.en} className="guide-button guide-button-secondary w-fit">Convert Hancom files to Word</Link>
           <Link href={localePaths.mixedToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert mixed meeting files</Link>
           <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
+          <Link href={localePaths.pdfToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert PDF pages to Markdown</Link>
           <Link href={localePaths.markdownToPdf.en} className="guide-button guide-button-secondary w-fit">Preview and save Markdown as PDF</Link>
           <Link href={localePaths.wordToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert Word to Markdown</Link>
           <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>

@@ -91,10 +91,11 @@ export function pdfPagesToMarkdown(pages: PdfPageText[]): string {
   return pdfPagesToMarkdownResult(pages).markdown;
 }
 
-export function pdfCoverageNotice({ noTextPageCount, firstNoTextPages }: PdfMarkdownResult): string | undefined {
+export function pdfCoverageNotice({ noTextPageCount, firstNoTextPages }: PdfMarkdownResult, locale: 'ko' | 'en' = 'ko'): string | undefined {
   if (!noTextPageCount) return;
   const remaining = noTextPageCount - firstNoTextPages.length;
   const list = firstNoTextPages.join(', ');
+  if (locale === 'en') return `No text found on page${noTextPageCount === 1 ? '' : 's'} ${list}${remaining ? ` and ${remaining} more` : ''}. Check these pages in the original PDF.`;
   return remaining
     ? `${list}페이지 외 ${remaining}개 페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`
     : `${list}페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`;
