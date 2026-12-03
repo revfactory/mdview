@@ -42,3 +42,14 @@ test('sample request cancellation never advances to the second example',async()=
   }),{name:'AbortError'});
   assert.equal(count,1);
 });
+
+test('localized demo names do not change the downloaded fixture bytes', async () => {
+  const seen = [];
+  const files = await loadMixedMarkdownSamples(new AbortController().signal, async path => {
+    seen.push(path);
+    return new Response(inputs[seen.length - 1]);
+  }, 'en');
+  assert.deepEqual(seen, paths);
+  assert.deepEqual(files.map(file => file.name), ['sample-hancom.hwpx', 'sample-text.pdf']);
+  for (let i = 0; i < files.length; i++) assert.deepEqual(Buffer.from(await files[i].arrayBuffer()), inputs[i]);
+});

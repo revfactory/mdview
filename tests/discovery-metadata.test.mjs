@@ -113,10 +113,11 @@ const root = load('../src/app/(ko)/layout.tsx', {
   '@/lib/analytics-bootstrap': load('../src/lib/analytics-bootstrap.ts'),
   '../globals.css': {}, '@/styles/editor.css': {}, '@/styles/pdf-viewer.css': {}, 'katex/dist/katex.min.css': {},
 });
-const englishPageImports = { ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' },
+const englishPageImports = { ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '@/components/growth/docx-converter': { DocxConverter: 'section' },
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
+const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
@@ -125,6 +126,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
+  { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/guides', metadata: index.metadata },
@@ -355,4 +357,13 @@ test('only equivalent localized converters advertise reciprocal language variant
   });
   assert.equal(enHome.metadata.alternates.languages, undefined);
   assert.equal(root.metadata.alternates.languages, undefined);
+});
+
+test('mixed meeting conversions form a reciprocal language pair without changing the original URL', () => {
+  const ko = pages.find(page => page.path === '/tools/mixed-batch-to-markdown').metadata.alternates;
+  const en = enMixed.metadata.alternates;
+  assert.deepEqual(JSON.parse(JSON.stringify(ko.languages)), JSON.parse(JSON.stringify(en.languages)));
+  assert.equal(ko.languages.ko, absolute('/tools/mixed-batch-to-markdown'));
+  assert.equal(en.languages.en, absolute('/en/tools/mixed-batch-to-markdown'));
+  assert.equal(en.languages['x-default'], ko.canonical);
 });

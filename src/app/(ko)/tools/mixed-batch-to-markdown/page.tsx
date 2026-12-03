@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
 
 const title = '한글·PDF·Word·PPTX·엑셀 일괄 마크다운 변환 | MDView';
 const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX를 섞어 최대 10개까지 마크다운으로 변환하세요. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
-const url = GUIDE_SITE_URL + '/tools/mixed-batch-to-markdown';
+const alternates = localizedAlternates('mixedToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -20,7 +21,8 @@ export default function MixedMarkdownBatchPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
-          <Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+          <div className="flex flex-wrap gap-2"><Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+            <Link className="guide-editor-link" href={localePaths.mixedToMarkdown.en} hrefLang="en" lang="en">English</Link></div>
         </nav>
       </header>
       <main id="mixed-markdown-batch-content" className="guide-container guide-main">

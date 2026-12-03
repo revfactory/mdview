@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.129] - 2026-12-03
+
+### Added
+
+- 한글·PDF·Word·PowerPoint·엑셀 혼합 변환을 영어로 제공하고, 공개 한글·PDF 예제와 파일별 누락 안내, ZIP 및 완료 결과 묶음 .md 다운로드를 지원합니다. 파일은 브라우저에서만 처리합니다.
+
 ## [0.3.128] - 2026-12-03
 
 ### Added
@@ -1188,7 +1194,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.128...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.129...HEAD
+[0.3.129]: https://github.com/revfactory/mdview/compare/v0.3.128...v0.3.129
 [0.3.128]: https://github.com/revfactory/mdview/compare/v0.3.127...v0.3.128
 [0.3.127]: https://github.com/revfactory/mdview/compare/v0.3.126...v0.3.127
 [0.3.126]: https://github.com/revfactory/mdview/compare/v0.3.125...v0.3.126
