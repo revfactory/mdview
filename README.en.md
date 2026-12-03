@@ -19,10 +19,10 @@
 
 [Open the MDView editor](https://mdview.kr/) without installation or an account. Import HWP/HWPX files, then export Markdown or HWPX.
 
-Start at [MDView in English](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or convert [Markdown to Word in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). The main editor and the other tools and guides below are currently in Korean:
+Start at [MDView in English](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or convert [Markdown to Word in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). The main editor and most other tools and guides below are currently in Korean:
 
 - [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
-- [Convert Excel .xlsx sheets to Markdown tables](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
+- [Convert Excel .xlsx sheets to Markdown tables in English](https://www.mdview.kr/en/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_xlsx_to_markdown)
 - [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/tools/pptx-to-markdown)
 - [Convert spreadsheet cells or CSV to Markdown tables](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
 - **Word ↔ Markdown**: [Convert DOCX to Markdown](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [Convert Markdown to DOCX in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word)

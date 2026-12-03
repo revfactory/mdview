@@ -69,7 +69,7 @@ const pptx = load('../src/app/(ko)/tools/pptx-to-markdown/page.tsx', {
   ...guideImports, './converter': { PptxImportConverter: 'section' }, '../../guides/guides.css': {},
 });
 const xlsx = load('../src/app/(ko)/tools/xlsx-to-markdown/page.tsx', {
-  ...guideImports, './converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
 });
 const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx', {
   ...guideImports, './converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
@@ -114,9 +114,10 @@ const root = load('../src/app/(ko)/layout.tsx', {
   '../globals.css': {}, '@/styles/editor.css': {}, '@/styles/pdf-viewer.css': {}, 'katex/dist/katex.min.css': {},
 });
 const englishPageImports = { ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' },
-  '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' } };
+  '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
+const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
 const site = 'https://www.mdview.kr';
@@ -124,6 +125,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
+  { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/guides', metadata: index.metadata },
   { path: '/tools', metadata: tools.metadata },
@@ -348,6 +350,9 @@ test('only equivalent localized converters advertise reciprocal language variant
     'x-default': `${site}/tools/markdown-to-docx`,
   };
   for (const page of [docx, enDocx]) assert.deepEqual({ ...page.metadata.alternates.languages }, expected);
+  for (const page of [xlsx, enXlsx]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/xlsx-to-markdown`, en: `${site}/en/tools/xlsx-to-markdown`, 'x-default': `${site}/tools/xlsx-to-markdown`,
+  });
   assert.equal(enHome.metadata.alternates.languages, undefined);
   assert.equal(root.metadata.alternates.languages, undefined);
 });

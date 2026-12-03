@@ -99,7 +99,7 @@ export function detectCsvDelimiter(raw: string): 'csv' | 'semicolon' {
 
 export function delimitedToMarkdown(
   raw: string, format: TableDelimiter, firstRowHeader: boolean,
-  { allowSingleColumn = false }: { allowSingleColumn?: boolean } = {},
+  { allowSingleColumn = false, headerLanguage = 'ko' }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en' } = {},
 ): DelimitedMarkdownResult {
   const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
@@ -107,7 +107,7 @@ export function delimitedToMarkdown(
   if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');
 
   const syntheticHeaders = !firstRowHeader;
-  const headers = firstRowHeader ? records[0] : records[0].map((_, i) => '열 ' + (i + 1));
+  const headers = firstRowHeader ? records[0] : records[0].map((_, i) => (headerLanguage === 'en' ? 'Column ' : '열 ') + (i + 1));
   const body = firstRowHeader ? records.slice(1) : records;
   let normalizedWhitespaceCells = 0;
   function encodeCell(rawCell: string): string {

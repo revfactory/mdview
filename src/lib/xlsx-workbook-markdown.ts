@@ -11,13 +11,13 @@ export class XlsxSheetConversionError extends Error {
   }
 }
 
-function heading(name: string) {
+function heading(name: string, locale: 'ko' | 'en') {
   // Render worksheet titles as literal text, not HTML, links or Markdown.
-  const plain = name.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim() || '시트';
+  const plain = name.replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ').trim() || (locale === 'en' ? 'Sheet' : '시트');
   return '## ' + plain.replace(/[!-/:-@\[-`{-~]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal) {
+export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko') {
   if (book.sheets.length > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
   const encoder = new TextEncoder();
   const sections: string[] = [];
@@ -36,17 +36,17 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     let table;
     try {
       try {
-        table = delimitedToMarkdown(data.csv, 'csv', firstRowHeader, { allowSingleColumn: true });
+        table = delimitedToMarkdown(data.csv, 'csv', firstRowHeader, { allowSingleColumn: true, headerLanguage: locale });
       } catch (error) {
         if (!firstRowHeader || !(error instanceof DelimitedTableError) || error.code !== 'records') throw error;
         // A single populated row still contributes all its data.
-        table = delimitedToMarkdown(data.csv, 'csv', false, { allowSingleColumn: true });
+        table = delimitedToMarkdown(data.csv, 'csv', false, { allowSingleColumn: true, headerLanguage: locale });
         singleRow++;
       }
     } catch (error) {
       throw new XlsxSheetConversionError(index + 1, error);
     }
-    const title = heading(name) + '\n\n';
+    const title = heading(name, locale) + '\n\n';
     const section = title + table.markdown + '\n';
     const tableBytes = encoder.encode(table.markdown).byteLength;
     shapes.push({ bytes: tableBytes, rows: data.rows + Number(table.syntheticHeaders), columns: data.columns });

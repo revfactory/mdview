@@ -4,7 +4,7 @@ import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
-const description = 'Turn Markdown into an editable Word document right in your browser. No sign-up, installation, or file uploads. Try a sample or convert your own file.';
+const description = 'Convert Markdown to an editable Word document or Excel sheets to Markdown. No sign-up, installation, or file uploads.';
 const alternates = { canonical: localizedAlternates('home', 'en').canonical };
 
 export const metadata: Metadata = {
@@ -19,13 +19,16 @@ export default function EnglishHome() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">MDView in English</p>
         <h1>Convert Markdown without uploading your files</h1>
-        <p className="guide-lead">Turn notes, README drafts, or AI-generated Markdown into an editable Word document. No account or installation required.</p>
-        <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
+        <p className="guide-lead">Turn notes into an editable Word document or convert Excel sheets into Markdown tables. No account or installation required.</p>
+        <div className="flex flex-wrap gap-2">
+          <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
+          <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>
+        </div>
       </header>
       <section className="guide-section mt-9" aria-label="Available tools">
         <h2>Available in English</h2>
         <p>Paste Markdown or open a .md file, then download a Word document. You can test the converter with sample meeting notes before using your own file.</p>
-        <p>The main editor and other converters are currently in Korean.</p>
+        <p>You can also convert an Excel workbook without first exporting to CSV. The main editor and the remaining converters are currently in Korean.</p>
       </section>
     </EnglishToolShell>
   );

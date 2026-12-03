@@ -1,4 +1,4 @@
-export type ToolLocale = 'ko' | 'en';
+export type { ToolLocale } from './locale-paths';
 
 const ko = {
   form: '마크다운 Word 변환',

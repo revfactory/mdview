@@ -100,3 +100,12 @@ test('workbook reports sheets with known drawings alongside cell-level omissions
   assert.equal(out.merged, true);
   assert.match(out.markdown, /00123[\s\S]*00456/);
 });
+
+test('English workbook mode localizes synthetic headings without translating cells or altering Korean mode', async () => {
+  const book = fixture([sheet('수요', '00007'), sheet('Codes', 'code\n00041')]);
+  const en = await workbookToMarkdown(book, true, undefined, 'en');
+  const ko = await workbookToMarkdown(book, true);
+  assert.match(en.markdown, /## 수요[\s\S]*\| Column 1 \|[\s\S]*00007[\s\S]*## Codes[\s\S]*00041/);
+  assert.match(ko.markdown, /\| 열 1 \|/);
+  assert.doesNotMatch(en.markdown, /\| 열 1 \|/);
+});
