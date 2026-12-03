@@ -1,11 +1,11 @@
 import Link from 'next/link';
 import { localePaths } from '@/lib/locale-paths';
 
-export function EnglishToolShell({ koHref, children }: { koHref: string; children: React.ReactNode }) {
+export function EnglishToolShell({ koHref, children, print = false }: { koHref: string; children: React.ReactNode; print?: boolean }) {
   return (
-    <div className="guide-shell">
-      <a className="guide-skip" href="#main-content">Skip to content</a>
-      <header className="guide-header">
+    <div className={print ? "guide-shell md-print-shell" : "guide-shell"}>
+      <a className={print ? "guide-skip md-print-screen" : "guide-skip"} href="#main-content">Skip to content</a>
+      <header className={print ? "guide-header md-print-screen" : "guide-header"}>
         <nav className="guide-container guide-navigation" aria-label="Main navigation">
           <Link href={localePaths.home.en} className="guide-brand">MDView</Link>
           <a href={koHref} className="guide-editor-link" hrefLang="ko" lang="ko">한국어</a>

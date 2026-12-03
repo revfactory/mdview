@@ -31,11 +31,16 @@ test('raw HTML, image and links are neutral text and produce no tag attributes f
   const result = prepareMarkdownPrint('# 안전한 문서\n\n![설명](https://example.invalid/image.png) [참고](https://example.invalid/page)\n\n<section>메모</section>\n\n&lt;공개&gt;');
   assert.equal(result.hasFallback, true);
   const flat = flatten(result.nodes);
-  for (const expected of ['[이미지: 설명]', '참고', '<section>메모</section>', '<공개>']) assert(flat.some(v => v.trim() === expected), expected);
+  for (const expected of ['imagePlaceholder', '설명', '참고', '<section>메모</section>', '<공개>']) assert(flat.some(v => v.trim() === expected), expected);
   const json = JSON.stringify(result.nodes);
   assert(!json.includes('example.invalid'));
   assert(!json.includes('"href":'));
   assert(!json.includes('"src":'));
+});
+test('image placeholders retain only alt text and defer the locale label to the view', () => {
+  const result = prepareMarkdownPrint('![Alt &amp; text](https://example.invalid/a.png) ![](https://example.invalid/b.png)');
+  const items = result.nodes[0].children.filter(n => n.tag === 'imagePlaceholder');
+  assert.equal(JSON.stringify(items), '[{"tag":"imagePlaceholder","children":["Alt & text"]},{"tag":"imagePlaceholder","children":[]}]');
 });
 test('rejects empty, oversized UTF-8 and too-wide tables rather than clipping output', () => {
   assert.equal(prepareMarkdownPrint('\uFEFF  \n').error, 'empty');

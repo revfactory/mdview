@@ -1,15 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
-import { MarkdownPrintConverter } from './converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { MarkdownPrintConverter } from '@/components/growth/markdown-print-converter';
 import '../../guides/guides.css';
 import './print.css';
 
 const title = '마크다운 PDF 변환 (.md → PDF) | MDView';
 const description = '마크다운을 붙여넣거나 .md 파일을 선택해 PDF로 저장하세요. 제목, 목록, 표와 코드를 미리 보고 브라우저 인쇄 창에서 저장합니다. 설치, 가입, 문서 업로드 없이 이용할 수 있습니다.';
-const url = `${GUIDE_SITE_URL}/tools/markdown-to-pdf`;
+const alternates = localizedAlternates('markdownToPdf', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -21,7 +22,10 @@ export default function MarkdownPdfPage() {
       <header className="guide-header md-print-screen">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides/markdown-to-pdf" className="guide-editor-link">PDF 저장 방법 ↗</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/guides/markdown-to-pdf" className="guide-editor-link">PDF 저장 방법 ↗</Link>
+            <a href={localePaths.markdownToPdf.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
+          </div>
         </nav>
       </header>
       <main id="markdown-pdf-content" className="guide-container guide-main">

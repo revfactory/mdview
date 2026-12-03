@@ -102,7 +102,7 @@ const scanPdf = load('../src/app/(ko)/tools/scanned-pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { ScanConverter: 'section' }, '../../guides/guides.css': {},
 });
 const markdownPrint = load('../src/app/(ko)/tools/markdown-to-pdf/page.tsx', {
-  ...guideImports, './converter': { MarkdownPrintConverter: 'section' }, '../../guides/guides.css': {}, './print.css': {},
+  ...guideImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../guides/guides.css': {}, './print.css': {},
 });
 const root = load('../src/app/(ko)/layout.tsx', {
   'next/script': 'script',
@@ -121,6 +121,7 @@ const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
+const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enCsv = load('../src/app/en/tools/csv-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' } });
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
@@ -132,6 +133,7 @@ const pages = [
   { path: '/en', metadata: enHome.metadata },
   { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
+  { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
@@ -359,6 +361,9 @@ test('only equivalent localized converters advertise reciprocal language variant
     'x-default': `${site}/tools/markdown-to-docx`,
   };
   for (const page of [docx, enDocx]) assert.deepEqual({ ...page.metadata.alternates.languages }, expected);
+  for (const page of [markdownPrint, enPdf]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/markdown-to-pdf`, en: `${site}/en/tools/markdown-to-pdf`, 'x-default': `${site}/tools/markdown-to-pdf`,
+  });
   for (const page of [tableTools, enCsv]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/csv-to-markdown`, en: `${site}/en/tools/csv-to-markdown`, 'x-default': `${site}/tools/csv-to-markdown`,
   });
