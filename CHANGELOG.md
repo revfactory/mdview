@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.132] - 2026-12-03
+
+### Added
+
+- 영어로 한글 HWP·HWPX 문서를 최대 10개씩 Word로 변환합니다. 파일별 성공·실패와 복구용 마크다운을 확인하고 .docx 또는 ZIP으로 받을 수 있습니다. 파일은 브라우저에서 처리합니다.
+
 ## [0.3.131] - 2026-12-03
 
 ### Added
@@ -1206,7 +1212,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.131...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.132...HEAD
+[0.3.132]: https://github.com/revfactory/mdview/compare/v0.3.131...v0.3.132
 [0.3.131]: https://github.com/revfactory/mdview/compare/v0.3.130...v0.3.131
 [0.3.130]: https://github.com/revfactory/mdview/compare/v0.3.129...v0.3.130
 [0.3.129]: https://github.com/revfactory/mdview/compare/v0.3.128...v0.3.129

@@ -22,6 +22,7 @@
 Start at [MDView in English](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or convert [Markdown to Word in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). The main editor and most other tools and guides below are currently in Korean:
 
 - [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
+- [Batch convert Korean HWP/HWPX files to editable Word in English](https://www.mdview.kr/en/tools/hwp-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_batch_word)
 - [Combine HWP/HWPX, PDF, and Office meeting files into Markdown in English](https://www.mdview.kr/en/tools/mixed-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_mixed_meeting_files)
 - [Convert Excel .xlsx sheets to Markdown tables in English](https://www.mdview.kr/en/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_xlsx_to_markdown)
 - [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/tools/pptx-to-markdown)

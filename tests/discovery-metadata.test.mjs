@@ -117,6 +117,7 @@ const englishPageImports = { ...guideImports, '@/components/growth/local-documen
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
+const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
@@ -126,6 +127,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
+  { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
@@ -354,6 +356,9 @@ test('only equivalent localized converters advertise reciprocal language variant
   for (const page of [docx, enDocx]) assert.deepEqual({ ...page.metadata.alternates.languages }, expected);
   for (const page of [xlsx, enXlsx]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/xlsx-to-markdown`, en: `${site}/en/tools/xlsx-to-markdown`, 'x-default': `${site}/tools/xlsx-to-markdown`,
+  });
+  for (const page of [hwpWordBatch, enHancom]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/hwp-batch-to-docx`, en: `${site}/en/tools/hwp-batch-to-docx`, 'x-default': `${site}/tools/hwp-batch-to-docx`,
   });
   assert.equal(enHome.metadata.alternates.languages, undefined);
   assert.equal(root.metadata.alternates.languages, undefined);
