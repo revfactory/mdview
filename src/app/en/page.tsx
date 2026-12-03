@@ -24,6 +24,7 @@ export default function EnglishHome() {
           <Link href={localePaths.hancomBatchToWord.en} className="guide-button guide-button-secondary w-fit">Convert Hancom files to Word</Link>
           <Link href={localePaths.mixedToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert mixed meeting files</Link>
           <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
+          <Link href={localePaths.markdownToPdf.en} className="guide-button guide-button-secondary w-fit">Preview and save Markdown as PDF</Link>
           <Link href={localePaths.wordToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert Word to Markdown</Link>
           <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>
           <Link href={localePaths.csvToMarkdown.en} className="guide-button guide-button-secondary w-fit">Paste spreadsheet cells or convert CSV</Link>

@@ -102,7 +102,7 @@ export function prepareMarkdownPrint(input: string): PrintReply {
         case 'image': {
           hasFallback = true;
           const alt = entityText((token as Tokens.Image).text);
-          result.push(node('span', [alt ? `[이미지: ${alt}]` : '[이미지]']));
+          result.push(node('imagePlaceholder', alt ? [alt] : []));
           break;
         }
         default:
