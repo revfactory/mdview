@@ -68,7 +68,7 @@ export default function Home() {
   const isMobile = useUIStore((s) => s.isMobile);
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
   const [hwpImportSource, setHwpImportSource] = useState<EntrySource | null>(null);
-  const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean } | null>(null);
+  const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
   const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
   const [pdfImportSource, setPdfImportSource] = useState<EntrySource | null>(null);
@@ -179,6 +179,13 @@ export default function Home() {
       void handleCreateDocument(action === 'new' ? 'blank' : 'sample', true);
     }
   }, [handleCreateDocument]);
+
+  const handleWelcomeMarkdownDrop = useCallback((initialFile: File) => {
+    const ui = useUIStore.getState();
+    if (ui.isMobile) ui.actions.closeSidebar();
+    analytics.startAction('import-markdown', 'home');
+    setMdImport({ source: 'home', batch: false, initialFile });
+  }, []);
 
   const entryHandled = useRef(false);
   useEffect(() => {
@@ -872,7 +879,8 @@ export default function Home() {
                   )
                 )
               ) : (
-                <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown} />
+                <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
+                  onDropMarkdown={handleWelcomeMarkdownDrop} />
               )}
             </div>
 
@@ -902,6 +910,7 @@ export default function Home() {
       <MarkdownImport
         open={mdImportSource !== null}
         startInBatch={mdImport?.batch}
+        initialFile={mdImport?.initialFile}
         onBatchOpen={() => analytics.startAction('import-markdown-batch', mdImportSource ?? 'direct')}
         onClose={() => setMdImport(null)}
         onImportComplete={handleMdImportComplete}

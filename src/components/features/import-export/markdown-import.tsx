@@ -11,13 +11,14 @@ import { decodeImportedText } from '@/lib/text-import-encoding';
 interface MarkdownImportProps {
   open: boolean;
   startInBatch?: boolean;
+  initialFile?: File;
   onBatchOpen?: () => void;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
   onBatchSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownImport({ open, startInBatch, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
+export function MarkdownImport({ open, startInBatch, initialFile, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -101,6 +102,14 @@ export function MarkdownImport({ open, startInBatch, onBatchOpen, onClose, onImp
       if (run === readRunRef.current) setIsReading(false);
     }
   }, []);
+
+  useEffect(() => {
+    // A first-visit drop only preselects the file. The existing confirmation
+    // button is still the sole route to writing a document.
+    if (!open || startInBatch || !initialFile) return;
+    const frame = requestAnimationFrame(() => { void processFile(initialFile); });
+    return () => cancelAnimationFrame(frame);
+  }, [open, startInBatch, initialFile, processFile]);
 
   const openKoreanText = () => {
     if (!legacyBytes) return;
