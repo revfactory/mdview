@@ -5,6 +5,7 @@ export const SITE_ORIGIN = 'https://www.mdview.kr';
 export const localePaths = {
   home: { ko: '/', en: '/en' },
   xlsxToMarkdown: { ko: '/tools/xlsx-to-markdown', en: '/en/tools/xlsx-to-markdown' },
+  mixedToMarkdown: { ko: '/tools/mixed-batch-to-markdown', en: '/en/tools/mixed-batch-to-markdown' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
 } as const;
 

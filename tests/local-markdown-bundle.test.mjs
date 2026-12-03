@@ -51,3 +51,17 @@ test('requires two complete Markdown outputs and caps exact Blob bytes including
   assert.equal(makeLocalMarkdownBundle([good('표.pdf', '가' + 'a'.repeat(pad)), b]).blob.size, LOCAL_MARKDOWN_BUNDLE_MAX_BYTES);
   assert.deepEqual(makeLocalMarkdownBundle([good('표.pdf', '가' + 'a'.repeat(pad + 1)), b], true), { kind: 'size' });
 });
+
+test('English bundle only localizes its wrapper, preserving all source bytes and ordering', async () => {
+  const a = good('Original.hwpx', '# 자료\n00123\n');
+  const b = good('Second.pdf', '# Meeting\nA | B\n');
+  const out = makeLocalMarkdownBundle([a, good('partial.pdf', 'Should not be included', true), b], true, 'en');
+  assert.equal(out.kind, 'ready');
+  const bytes = Buffer.from(await out.blob.arrayBuffer());
+  assert.equal(out.text, bytes.toString('utf8'));
+  assert.ok(bytes.indexOf(a.output.bytes) > 0);
+  assert.ok(bytes.indexOf(b.output.bytes) > bytes.indexOf(a.output.bytes));
+  assert.match(out.text, /^# Markdown document bundle\n\nComplete: 2 · Excluded: 1\n/);
+  assert.match(out.text, /## Document 1[\s\S]*Original file: Original\.hwpx[\s\S]*## Document 2[\s\S]*Original file: Second\.pdf/);
+  assert.doesNotMatch(out.text, /partial\.pdf|Should not be included/);
+});

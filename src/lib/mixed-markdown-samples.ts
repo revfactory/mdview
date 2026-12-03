@@ -4,7 +4,7 @@ const assets = [
 ] as const;
 
 /** Only fetch these two public synthetic assets, and only after an explicit click. */
-export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typeof fetch = fetch): Promise<File[]> {
+export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typeof fetch = fetch, locale: 'ko' | 'en' = 'ko'): Promise<File[]> {
   const files: File[] = [];
   for (const asset of assets) {
     signal.throwIfAborted();
@@ -32,7 +32,7 @@ export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typ
       reader.releaseLock();
     }
     if (offset !== asset.size) throw new Error('Unexpected example file size');
-    files.push(new File([bytes], asset.name, { type: asset.type }));
+    files.push(new File([bytes], (locale === 'en' ? ('sample' + (asset.name.endsWith('.hwpx') ? '-hancom.hwpx' : '-text.pdf')) : asset.name), { type: asset.type }));
   }
   return files;
 }

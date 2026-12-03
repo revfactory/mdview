@@ -4,7 +4,7 @@ import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
-const description = 'Convert Markdown to an editable Word document or Excel sheets to Markdown. No sign-up, installation, or file uploads.';
+const description = 'Convert Markdown to editable Word, Excel to Markdown, or mixed meeting files to one Markdown bundle. No sign-up, installation, or file uploads.';
 const alternates = { canonical: localizedAlternates('home', 'en').canonical };
 
 export const metadata: Metadata = {
@@ -19,8 +19,9 @@ export default function EnglishHome() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">MDView in English</p>
         <h1>Convert Markdown without uploading your files</h1>
-        <p className="guide-lead">Turn notes into an editable Word document or convert Excel sheets into Markdown tables. No account or installation required.</p>
+        <p className="guide-lead">Turn notes into editable Word files, Excel sheets into Markdown tables, or mixed meeting files into one bundle. No account or installation required.</p>
         <div className="flex flex-wrap gap-2">
+          <Link href={localePaths.mixedToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert mixed meeting files</Link>
           <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
           <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>
         </div>
