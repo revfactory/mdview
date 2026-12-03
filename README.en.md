@@ -19,13 +19,13 @@
 
 [Open the MDView editor](https://mdview.kr/) without installation or an account. Import HWP/HWPX files, then export Markdown or HWPX.
 
-The interface and these task guides are in Korean:
+Start at [MDView in English](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or convert [Markdown to Word in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). The main editor and the other tools and guides below are currently in Korean:
 
 - [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
 - [Convert Excel .xlsx sheets to Markdown tables](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/tools/pptx-to-markdown)
 - [Convert spreadsheet cells or CSV to Markdown tables](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
-- **Word ↔ Markdown**: [Convert DOCX to Markdown](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [Convert Markdown to DOCX](https://www.mdview.kr/tools/markdown-to-docx)
+- **Word ↔ Markdown**: [Convert DOCX to Markdown](https://www.mdview.kr/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_markdown) · [Convert Markdown to DOCX in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word)
 - **PDF to Markdown**: [Convert selected pages to .md](https://www.mdview.kr/tools/pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_range_convert) · [Open the original PDF in the editor](https://mdview.kr/?action=import-pdf&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_quick_open) · [Conversion guide](https://mdview.kr/guides/pdf-to-markdown) · [Try the sample PDF](https://mdview.kr/guides/pdf-to-markdown#conversion-example)
 - [Convert multiple PDFs to Markdown ZIP](https://www.mdview.kr/tools/pdf-batch-to-markdown)
 - [Extract Korean and English text from scanned PDFs as .md](https://www.mdview.kr/tools/scanned-pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=scanned_pdf_ocr)

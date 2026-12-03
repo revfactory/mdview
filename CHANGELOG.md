@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.126] - 2026-12-03
+
+### Added
+
+- 영어 안내 페이지와 마크다운 → Word 영어 변환을 추가했습니다. 영어 예제, 파일 선택, 오류, 다운로드까지 사용하고 한국어 버전으로 전환할 수 있습니다. 기존 한국어 URL은 그대로입니다.
+
 ## [0.3.125] - 2026-12-03
 
 ### Added
@@ -1170,7 +1176,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.125...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.126...HEAD
+[0.3.126]: https://github.com/revfactory/mdview/compare/v0.3.125...v0.3.126
 [0.3.125]: https://github.com/revfactory/mdview/compare/v0.3.124...v0.3.125
 [0.3.124]: https://github.com/revfactory/mdview/compare/v0.3.123...v0.3.124
 [0.3.123]: https://github.com/revfactory/mdview/compare/v0.3.122...v0.3.123

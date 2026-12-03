@@ -42,7 +42,7 @@ test('optional bootstrap failure never interrupts the page', () => {
   assert.doesNotThrow(() => vm.runInNewContext(script, { window: { location: { hostname: 'mdview.kr', protocol: 'https:' } }, document: { createElement() { throw new Error('blocked'); } } }));
 });
 test('layout has no unconditional external GA script', () => {
-  const layout = readFileSync(new URL('../src/app/layout.tsx', import.meta.url), 'utf8');
+  const layout = readFileSync(new URL('../src/app/(ko)/layout.tsx', import.meta.url), 'utf8');
   assert.ok(layout.includes('{ANALYTICS_BOOTSTRAP_SCRIPT}'));
   const ast = ts.createSourceFile('layout.tsx', layout, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   const externalScripts = [];

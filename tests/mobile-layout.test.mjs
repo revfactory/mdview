@@ -62,7 +62,7 @@ test('export is labeled on screen, not only in its accessibility name', () => {
 
 // Exercise the actual integration wrapper, not just Toolbar's own CSS rules.
 function renderToolbarFrame(focusMode) {
-  const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/app/(ko)/page.tsx', import.meta.url), 'utf8');
   const ast = ts.createSourceFile('page.tsx', page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
   let frame;
   function visit(node) {

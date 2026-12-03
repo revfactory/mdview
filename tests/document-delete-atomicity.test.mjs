@@ -65,7 +65,7 @@ test('ordinary documents without a file or chunks can still be deleted', () => w
 }));
 
 test('UI delegates all deletion to the atomic document operation', () => {
-  const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/app/(ko)/page.tsx', import.meta.url), 'utf8');
   const handler = page.slice(page.indexOf('const handleDeleteDocument'), page.indexOf('const handleDuplicateDocument'));
   assert.match(handler, /await deleteDocument\(id\)/);
   assert.doesNotMatch(handler, /deleteChunks/);

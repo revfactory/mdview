@@ -6,7 +6,7 @@ const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 
 
 test('an open document has a separate sidebar action for pasting as a new document', () => {
   const sidebar = read('components/layout/sidebar.tsx');
-  const home = read('app/page.tsx');
+  const home = read('app/(ko)/page.tsx');
   // Unlike choosing a file or editing the selected document, this uses the
   // same explicit new-document action as the existing guide entry.
   assert.match(sidebar, /activeDocumentId && onPasteMarkdown && \([\s\S]*?onClick=\{onPasteMarkdown\}[\s\S]*?붙여넣어 새 마크다운 문서 만들기/);
