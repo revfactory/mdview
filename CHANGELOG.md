@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.128] - 2026-12-03
+
+### Added
+
+- 한국어·영어 Excel → Markdown 변환에서 파일 없이 두 시트의 공개 예제를 변환하고 복사하거나 내려받을 수 있습니다. 내 파일과 결과는 그대로 유지하며 예제는 실제 사용 통계에 포함하지 않습니다.
+
 ## [0.3.127] - 2026-12-03
 
 ### Added
@@ -1182,7 +1188,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.127...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.128...HEAD
+[0.3.128]: https://github.com/revfactory/mdview/compare/v0.3.127...v0.3.128
 [0.3.127]: https://github.com/revfactory/mdview/compare/v0.3.126...v0.3.127
 [0.3.126]: https://github.com/revfactory/mdview/compare/v0.3.125...v0.3.126
 [0.3.125]: https://github.com/revfactory/mdview/compare/v0.3.124...v0.3.125

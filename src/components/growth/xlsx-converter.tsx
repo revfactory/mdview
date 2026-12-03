@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { xlsxConverterMessages } from '@/lib/xlsx-converter-messages';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { analytics } from '@/lib/analytics';
+import { XlsxConverterExample } from '@/components/growth/xlsx-converter-example';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { delimitedToMarkdown, DelimitedTableError, type DelimitedMarkdownResult } from '@/lib/delimited-to-markdown';
@@ -133,6 +134,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           aria-describedby="xlsx-limits" onChange={choose} disabled={opening} />
         <p id="xlsx-limits" className="mt-2 text-sm">{copy.limits}</p>
       </div>
+      <XlsxConverterExample locale={locale} />
       {workbook && <form className="grid justify-items-start gap-3" onSubmit={event => { event.preventDefault(); void convert(); }}>
         {workbook.sheets.length > 1 && <label className="flex items-center gap-2 py-2">
           <input type="checkbox" checked={allSheets} disabled={busy || opening || workbook.sheets.length > XLSX_ALL_SHEET_LIMIT}
