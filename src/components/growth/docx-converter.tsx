@@ -124,7 +124,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       };
       job.onerror = () => fail(copy.startupFailed);
       job.onmessageerror = () => fail(copy.resultFailed);
-      job.postMessage(source);
+      job.postMessage({ source, locale });
       setBusy('converting');
     } catch {
       fail(copy.unsupported);
