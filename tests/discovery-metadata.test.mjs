@@ -22,102 +22,109 @@ function load(path, overrides = {}) {
 // Execute the real metadata/route functions. Unrelated layout components and
 // CSS are inert: these tests do not simulate Next's head rendering or a crawl.
 const guideModule = load('../src/lib/guides.ts');
-const guideImports = { '@/lib/guides': guideModule, 'next/link': 'a' };
+const localeModule = load('../src/lib/locale-paths.ts');
+const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a' };
 const notFound = new Error('not found');
-const { PdfGuideExample } = load('../src/app/guides/pdf-guide-example.tsx', {
+const { PdfGuideExample } = load('../src/app/(ko)/guides/pdf-guide-example.tsx', {
   '@/lib/analytics': { analytics: { pdfExampleComplete() { throw new Error('static rendering must not emit a completion'); } } },
 });
-const detail = load('../src/app/guides/[slug]/page.tsx', {
-  ...guideImports, '../hwpx-guide-example': load('../src/app/guides/hwpx-guide-example.tsx'), '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
+const detail = load('../src/app/(ko)/guides/[slug]/page.tsx', {
+  ...guideImports, '../hwpx-guide-example': load('../src/app/(ko)/guides/hwpx-guide-example.tsx'), '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
 });
-const index = load('../src/app/guides/page.tsx', guideImports);
-const batch = load('../src/app/tools/hwp-batch/page.tsx', {
+const index = load('../src/app/(ko)/guides/page.tsx', guideImports);
+const batch = load('../src/app/(ko)/tools/hwp-batch/page.tsx', {
   'next/link': 'a', './converter': { HwpBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const reverseBatch = load('../src/app/tools/markdown-to-hwpx-batch/page.tsx', {
+const reverseBatch = load('../src/app/(ko)/tools/markdown-to-hwpx-batch/page.tsx', {
   'next/link': 'a', './converter': { HwpxBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const docx = load('../src/app/tools/markdown-to-docx/page.tsx', {
-  ...guideImports, './converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
+const docx = load('../src/app/(ko)/tools/markdown-to-docx/page.tsx', {
+  ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
 });
-const hwpWord = load('../src/app/tools/hwp-to-docx/page.tsx', {
+const hwpWord = load('../src/app/(ko)/tools/hwp-to-docx/page.tsx', {
   ...guideImports, './converter': { HwpWordConverter: 'section' }, '../../guides/guides.css': {},
 });
-const hwpWordBatch = load('../src/app/tools/hwp-batch-to-docx/page.tsx', {
+const hwpWordBatch = load('../src/app/(ko)/tools/hwp-batch-to-docx/page.tsx', {
   ...guideImports, './converter': { HwpWordBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const tools = load('../src/app/tools/page.tsx', {
+const tools = load('../src/app/(ko)/tools/page.tsx', {
   ...guideImports, './tool-finder': { ToolFinder: 'section' }, '../guides/guides.css': {},
 });
-const wordHwpxBatch = load('../src/app/tools/docx-batch-to-hwpx/page.tsx', {
+const wordHwpxBatch = load('../src/app/(ko)/tools/docx-batch-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const wordHwpx = load('../src/app/tools/docx-to-hwpx/page.tsx', {
+const wordHwpx = load('../src/app/(ko)/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
-const docxMarkdownBatch = load('../src/app/tools/docx-batch-to-markdown/page.tsx', {
+const docxMarkdownBatch = load('../src/app/(ko)/tools/docx-batch-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const docxImport = load('../src/app/tools/docx-to-markdown/page.tsx', {
+const docxImport = load('../src/app/(ko)/tools/docx-to-markdown/page.tsx', {
   ...guideImports, './converter': { DocxImportConverter: 'section' }, '../../guides/guides.css': {},
 });
-const tableTools = load('../src/app/tools/csv-to-markdown/page.tsx', {
+const tableTools = load('../src/app/(ko)/tools/csv-to-markdown/page.tsx', {
   ...guideImports, './converter': { TableConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pptx = load('../src/app/tools/pptx-to-markdown/page.tsx', {
+const pptx = load('../src/app/(ko)/tools/pptx-to-markdown/page.tsx', {
   ...guideImports, './converter': { PptxImportConverter: 'section' }, '../../guides/guides.css': {},
 });
-const xlsx = load('../src/app/tools/xlsx-to-markdown/page.tsx', {
+const xlsx = load('../src/app/(ko)/tools/xlsx-to-markdown/page.tsx', {
   ...guideImports, './converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
 });
-const markdownXlsx = load('../src/app/tools/markdown-table-to-xlsx/page.tsx', {
+const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx', {
   ...guideImports, './converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
 });
-const quickPdf = load('../src/app/tools/pdf-to-markdown/page.tsx', {
+const quickPdf = load('../src/app/(ko)/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pdfWord = load('../src/app/tools/pdf-to-docx/page.tsx', {
+const pdfWord = load('../src/app/(ko)/tools/pdf-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pdfHwpx = load('../src/app/tools/pdf-to-hwpx/page.tsx', {
+const pdfHwpx = load('../src/app/(ko)/tools/pdf-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pdfHwpxBatch = load('../src/app/tools/pdf-batch-to-hwpx/page.tsx', {
+const pdfHwpxBatch = load('../src/app/(ko)/tools/pdf-batch-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const mixedMarkdownBatch = load('../src/app/tools/mixed-batch-to-markdown/page.tsx', {
+const mixedMarkdownBatch = load('../src/app/(ko)/tools/mixed-batch-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pdfMarkdownBatch = load('../src/app/tools/pdf-batch-to-markdown/page.tsx', {
+const pdfMarkdownBatch = load('../src/app/(ko)/tools/pdf-batch-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const pdfWordBatch = load('../src/app/tools/pdf-batch-to-docx/page.tsx', {
+const pdfWordBatch = load('../src/app/(ko)/tools/pdf-batch-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
-const imageOcr = load('../src/app/tools/image-to-text/page.tsx', {
+const imageOcr = load('../src/app/(ko)/tools/image-to-text/page.tsx', {
   ...guideImports, './converter': { ImageTextConverter: 'section' }, '../../guides/guides.css': {},
 });
-const scanPdf = load('../src/app/tools/scanned-pdf-to-markdown/page.tsx', {
+const scanPdf = load('../src/app/(ko)/tools/scanned-pdf-to-markdown/page.tsx', {
   ...guideImports, './converter': { ScanConverter: 'section' }, '../../guides/guides.css': {},
 });
-const markdownPrint = load('../src/app/tools/markdown-to-pdf/page.tsx', {
+const markdownPrint = load('../src/app/(ko)/tools/markdown-to-pdf/page.tsx', {
   ...guideImports, './converter': { MarkdownPrintConverter: 'section' }, '../../guides/guides.css': {}, './print.css': {},
 });
-const root = load('../src/app/layout.tsx', {
+const root = load('../src/app/(ko)/layout.tsx', {
   'next/script': 'script',
   sonner: { Toaster: 'aside' },
   '@/components/ui/error-boundary': { ErrorBoundary: 'div' },
   '@/components/layout/theme-sync': { ThemeSync: 'span' },
   '@/lib/theme': load('../src/lib/theme.ts'),
   '@/lib/analytics-bootstrap': load('../src/lib/analytics-bootstrap.ts'),
-  './globals.css': {}, '@/styles/editor.css': {}, '@/styles/pdf-viewer.css': {}, 'katex/dist/katex.min.css': {},
+  '../globals.css': {}, '@/styles/editor.css': {}, '@/styles/pdf-viewer.css': {}, 'katex/dist/katex.min.css': {},
 });
+const englishPageImports = { ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' },
+  '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' } };
+const enHome = load('../src/app/en/page.tsx', englishPageImports);
+const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
 const site = 'https://www.mdview.kr';
 const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
+  { path: '/en', metadata: enHome.metadata },
+  { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/guides', metadata: index.metadata },
   { path: '/tools', metadata: tools.metadata },
   { path: '/tools/hwp-batch', metadata: batch.metadata },
@@ -192,10 +199,10 @@ test('each public page has distinct search text and matching canonical/Open Grap
   for (const { path, metadata } of pages) {
     assert.equal(absolute(metadata.openGraph.url), absolute(path));
     assert.equal(new URL(metadata.openGraph.url).origin, site);
-    assert.equal(metadata.openGraph.locale, 'ko_KR');
+    assert.equal(metadata.openGraph.locale, path.startsWith('/en') ? 'en_US' : 'ko_KR');
     assert.ok(metadata.openGraph.title && metadata.openGraph.description);
     assert.ok(metadata.twitter.title && metadata.twitter.description);
-    assert.equal(metadata.twitter.card, 'summary_large_image');
+    assert.equal(metadata.twitter.card, path.startsWith('/en') ? 'summary' : 'summary_large_image');
     assert.notEqual(metadata.robots?.index, false);
   }
 });
@@ -312,7 +319,7 @@ test('homepage site name is consistent with canonical metadata, without a second
   assert.equal(data[0].name, root.metadata.applicationName);
   assert.equal(data[0].url, absolute(root.metadata.alternates.canonical));
   assert.equal(data[0].alternateName, new URL(data[0].url).hostname.replace(/^www\./, ''));
-  assert.match(read('../src/app/page.tsx'), /<SiteName \/>/);
+  assert.match(read('../src/app/(ko)/page.tsx'), /<SiteName \/>/);
   assert.equal(structuredData(root.default({ children: index.default() })).some(item => item['@type'] === 'WebSite'), false);
   for (const { slug } of guideModule.guides) {
     assert.equal(structuredData(await detail.default(params(slug))).some(item => item['@type'] === 'WebSite'), false);
@@ -331,4 +338,16 @@ test('static HWPX comparison mirrors the checked-in sample and only links to the
   assert.equal((example.match(/<th scope="col">/g) ?? []).length, 4);
   assert.match(example, /href="\/\?action=import-hwp&amp;source=hwp-to-markdown"/);
   assert.doesNotMatch(example, /<button|download=|<script/);
+});
+
+
+test('only equivalent localized converters advertise reciprocal language variants', () => {
+  const expected = {
+    ko: `${site}/tools/markdown-to-docx`,
+    en: `${site}/en/tools/markdown-to-docx`,
+    'x-default': `${site}/tools/markdown-to-docx`,
+  };
+  for (const page of [docx, enDocx]) assert.deepEqual({ ...page.metadata.alternates.languages }, expected);
+  assert.equal(enHome.metadata.alternates.languages, undefined);
+  assert.equal(root.metadata.alternates.languages, undefined);
 });

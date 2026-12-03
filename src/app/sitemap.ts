@@ -1,7 +1,10 @@
 import type { MetadataRoute } from 'next';
+import { localePaths } from '@/lib/locale-paths';
 import { guides, GUIDE_SITE_URL } from '@/lib/guides';
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
+    { url: GUIDE_SITE_URL + localePaths.home.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.markdownToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL, changeFrequency: 'weekly', priority: 1.0 },
     { url: `${GUIDE_SITE_URL}/guides`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/hwp-batch`, changeFrequency: 'monthly', priority: 0.8 },

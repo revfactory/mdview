@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
 
-const path = new URL('../src/app/page.tsx', import.meta.url);
+const path = new URL('../src/app/(ko)/page.tsx', import.meta.url);
 const contents = readFileSync(path, 'utf8');
 const source = ts.createSourceFile(path.pathname, contents, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let callback;

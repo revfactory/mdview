@@ -24,7 +24,7 @@ test('large source updates and document switches do not retain prior counts', ()
 });
 test('status bar selects current source counts over stale visual counts and labels the convention', () => {
   const bar = readFileSync(new URL('../src/components/layout/status-bar.tsx', import.meta.url), 'utf8');
-  const page = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
+  const page = readFileSync(new URL('../src/app/(ko)/page.tsx', import.meta.url), 'utf8');
   assert.match(bar, /sourceCounts\?\.characters \?\? editorCharCount/);
   assert.match(bar, /sourceCounts\?\.words \?\? editorWordCount/);
   assert.match(bar, /단어는 공백으로 구분합니다/);

@@ -5,7 +5,7 @@ import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { ThemeSync } from '@/components/layout/theme-sync';
 import { THEME_BOOTSTRAP_SCRIPT } from '@/lib/theme';
 import { ANALYTICS_BOOTSTRAP_SCRIPT } from '@/lib/analytics-bootstrap';
-import './globals.css';
+import '../globals.css';
 import '@/styles/editor.css';
 import '@/styles/pdf-viewer.css';
 import 'katex/dist/katex.min.css';
@@ -29,9 +29,7 @@ export const metadata: Metadata = {
     '무료 에디터',
     '마크다운 뷰어',
   ],
-  alternates: {
-    canonical: 'https://www.mdview.kr',
-  },
+  alternates: { canonical: 'https://www.mdview.kr' },
   openGraph: {
     title: 'MDView - 무료 온라인 마크다운 에디터',
     description:

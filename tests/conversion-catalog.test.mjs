@@ -12,7 +12,7 @@ test('each supported conversion has a unique format pair and a real product rout
   assert.equal(new Set(conversionTools.map(x => x.from + ':' + x.to)).size, conversionTools.length);
   for (const { id } of sourceFormats) assert.ok(toolsForSource(id).length);
   for (const { route } of conversionTools) {
-    if (route.startsWith('/tools/')) assert.ok(existsSync(new URL('../src/app' + route + '/page.tsx', import.meta.url)), route);
+    if (route.startsWith('/tools/')) assert.ok(existsSync(new URL('../src/app/(ko)' + route + '/page.tsx', import.meta.url)), route);
     else assert.equal(route, '/guides/hwp-to-pdf');
   }
 });

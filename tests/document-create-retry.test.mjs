@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 
 // Exercise the page callback with controllable storage completions.
-const source = readFileSync(new URL('../src/app/page.tsx', import.meta.url), 'utf8');
+const source = readFileSync(new URL('../src/app/(ko)/page.tsx', import.meta.url), 'utf8');
 const parsed = ts.createSourceFile('page.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
 let callback;
 function visit(node) {

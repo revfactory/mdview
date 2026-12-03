@@ -102,7 +102,7 @@ export function MarkdownPrintConverter() {
       setError(message);
     }
     try {
-      const job = new Worker(new URL('../../../workers/markdown-print.worker.ts', import.meta.url));
+      const job = new Worker(new URL('../../../../workers/markdown-print.worker.ts', import.meta.url));
       worker.current = job;
       job.onmessage = (event: MessageEvent<PrintReply>) => {
         if (id !== generation.current || !event.isTrusted || event.origin !== '' || event.source !== null) return;

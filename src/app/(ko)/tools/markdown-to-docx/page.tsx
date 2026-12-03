@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GUIDE_SITE_URL } from '@/lib/guides';
-import { DocxConverter } from './converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { DocxConverter } from '@/components/growth/docx-converter';
 import '../../guides/guides.css';
 
 const title = '마크다운 Word 변환 (.md → .docx) | MDView';
 const description = 'AI 답변이나 마크다운 파일을 편집 가능한 Word 문서(.docx)로 바꾸세요. 제목, 목록과 표를 옮길 수 있으며 설치, 가입, 파일 업로드가 필요 없습니다.';
 const url = `${GUIDE_SITE_URL}/tools/markdown-to-docx`;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates: localizedAlternates('markdownToWord', 'ko'),
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -20,7 +21,10 @@ export default function DocxPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides" className="guide-editor-link">전체 사용법 ↗</Link>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href="/guides" className="guide-editor-link">전체 사용법 ↗</Link>
+            <a href={localePaths.markdownToWord.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
+          </div>
         </nav>
       </header>
       <main id="docx-content" className="guide-container guide-main">

@@ -24,7 +24,10 @@ const ocrTools = [
 export function WelcomePanel({ onStart, onPasteMarkdown }: WelcomePanelProps) {
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-col px-5 py-8 sm:px-10 sm:py-12" aria-labelledby="welcome-title">
-      <p className="mb-3 text-sm font-medium text-[var(--color-accent)]">MDView · 무료 온라인 마크다운 에디터</p>
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-medium text-[var(--color-accent)]">MDView · 무료 온라인 마크다운 에디터</p>
+        <a href="/en" hrefLang="en" lang="en" className="text-sm font-medium text-[var(--color-accent)] underline underline-offset-4">English</a>
+      </div>
       <h1 id="welcome-title" className="text-2xl font-bold leading-tight tracking-tight sm:text-4xl">한글 파일부터 마크다운까지,<br className="hidden sm:block" /> 바로 열고 편집하세요.</h1>
       <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--color-text-secondary)] sm:text-base">HWP·HWPX와 .md 파일을 가져오거나 새 글을 시작하세요. PDF는 원본 그대로 열어 보고, 필요하면 마크다운으로 바꿔 편집할 수 있습니다. 설치나 회원가입 없이 마크다운 또는 HWPX로 내보낼 수 있습니다.</p>
       <div className="mt-6 flex flex-wrap gap-2">
