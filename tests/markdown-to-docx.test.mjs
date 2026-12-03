@@ -80,7 +80,7 @@ test('generates a portable download name without losing Korean', () => {
   assert.equal(Buffer.byteLength(docxFilename('한'.repeat(200) + '.md')), 185);
 });
 
-test('dedicated worker accepts only authentic parent-port string messages', async () => {
+test('dedicated worker accepts only authentic parent-port conversion requests with supported locales', async () => {
   const workerSource = readFileSync(new URL('../src/workers/markdown-to-docx.worker.ts', import.meta.url), 'utf8');
   const js = ts.transpileModule(workerSource, { compilerOptions: {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
@@ -90,15 +90,25 @@ test('dedicated worker accepts only authentic parent-port string messages', asyn
   const modules = { '../lib/docx-input': await import(inputUrl), '../lib/markdown-to-docx': { markdownToDocx } };
   vm.runInNewContext(js, { exports: {}, self: worker, require: name => modules[name] });
   const handler = worker.onmessage;
-  const correct = { isTrusted: true, origin: '', source: null, data: '# 제목' };
-  for (const change of [{ isTrusted: false }, { origin: 'https://elsewhere.invalid' }, { source: {} }, { data: 1 }]) {
+  const correct = { isTrusted: true, origin: '', source: null, data: { source: '# Heading 한글', locale: 'ko' } };
+  for (const change of [{ isTrusted: false }, { origin: 'https://elsewhere.invalid' }, { source: {} }, { data: 1 }, { data: '# Heading' }, { data: { source: 1, locale: 'en' } }, { data: { source: '# Heading', locale: 'ja' } }]) {
     await handler({ ...correct, ...change });
   }
   assert.deepEqual(responses, []);
   await handler(correct);
-  const zip = await JSZip.loadAsync(responses[0][0].bytes);
-  assert.match(await zip.file('word/document.xml').async('string'), /제목/);
-  assert.equal(responses[0][1].transfer[0], responses[0][0].bytes);
+  await handler({ ...correct, data: { ...correct.data, locale: 'en' } });
+  assert.equal(responses.length, 2);
+  const documents = [];
+  for (const [index, language] of ['ko-KR', 'en-US'].entries()) {
+    const [result, options] = responses[index];
+    const zip = await JSZip.loadAsync(result.bytes, { checkCRC32: true });
+    documents.push(await zip.file('word/document.xml').async('string'));
+    assert.match(await zip.file('word/styles.xml').async('string'),
+      new RegExp(`<w:lang w:val="${language}" w:eastAsia="ko-KR"/>`));
+    assert.equal(options.transfer[0], result.bytes);
+  }
+  assert.match(documents[0], /Heading 한글/);
+  assert.equal(documents[0], documents[1]);
 });
 
 test('HWP-only table mode emits one readable anchor and native horizontal and vertical Word spans', async () => {

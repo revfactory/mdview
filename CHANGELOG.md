@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.133] - 2026-12-03
+
+### Fixed
+
+- 영문 Markdown → Word 변환 결과가 영문 맞춤법 검사를 기본으로 사용하도록 DOCX 언어를 바로잡았습니다. 한글 변환과 문서 내용은 그대로입니다.
+
 ## [0.3.132] - 2026-12-03
 
 ### Added
@@ -1212,7 +1218,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.132...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.133...HEAD
+[0.3.133]: https://github.com/revfactory/mdview/compare/v0.3.132...v0.3.133
 [0.3.132]: https://github.com/revfactory/mdview/compare/v0.3.131...v0.3.132
 [0.3.131]: https://github.com/revfactory/mdview/compare/v0.3.130...v0.3.131
 [0.3.130]: https://github.com/revfactory/mdview/compare/v0.3.129...v0.3.130
