@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.127] - 2026-12-03
+
+### Added
+
+- Excel → Markdown 영어 경로를 추가했습니다. 시트 선택, 통합 문서 변환, 오류 안내, 복사와 다운로드를 영어로 이용할 수 있습니다. 원본 시트 이름과 셀 값은 번역하지 않습니다.
+
 ## [0.3.126] - 2026-12-03
 
 ### Added
@@ -1176,7 +1182,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.126...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.127...HEAD
+[0.3.127]: https://github.com/revfactory/mdview/compare/v0.3.126...v0.3.127
 [0.3.126]: https://github.com/revfactory/mdview/compare/v0.3.125...v0.3.126
 [0.3.125]: https://github.com/revfactory/mdview/compare/v0.3.124...v0.3.125
 [0.3.124]: https://github.com/revfactory/mdview/compare/v0.3.123...v0.3.124

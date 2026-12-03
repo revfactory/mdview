@@ -6,12 +6,14 @@ type CopyState = 'idle' | 'copying' | 'copied' | 'manual';
 
 // Render with key={result.url} so a replacement cannot inherit an older
 // clipboard status. The caller keeps the download and editor actions.
-export function CopyMarkdownResult({ markdown, disabled, onCopied, label = '마크다운 전체 복사' }: {
+export function CopyMarkdownResult({ markdown, disabled, onCopied, label, locale = 'ko' }: {
   markdown: string;
   disabled?: boolean;
   label?: string;
+  locale?: 'ko' | 'en';
   onCopied?: () => void;
 }) {
+  const english = locale === 'en';
   const id = useId();
   const [state, setState] = useState<CopyState>('idle');
   const manual = useRef<HTMLTextAreaElement>(null);
@@ -55,19 +57,19 @@ export function CopyMarkdownResult({ markdown, disabled, onCopied, label = '마�
       <button type="button" className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
         disabled={disabled || state === 'copying' || !markdown}
         aria-describedby={id + '-status'} onClick={() => void copy()}>
-        {state === 'copying' ? '복사 중…' : label}
+        {state === 'copying' ? (english ? 'Copying…' : '복사 중…') : label ?? (english ? 'Copy Markdown' : '마크다운 전체 복사')}
       </button>
       <p role="status" id={id + '-status'} className="text-sm empty:sr-only">
-        {state === 'copied' ? '마크다운 전체를 복사했습니다.' :
-          state === 'manual' ? '자동으로 복사하지 못했습니다. 아래에서 전체 내용을 선택해 복사하거나 .md 파일을 받으세요.' : ''}
+        {state === 'copied' ? (english ? 'Markdown copied.' : '마크다운 전체를 복사했습니다.') :
+          state === 'manual' ? (english ? 'Could not copy automatically. Select the text below or download the .md file.' : '자동으로 복사하지 못했습니다. 아래에서 전체 내용을 선택해 복사하거나 .md 파일을 받으세요.') : ''}
       </p>
       {state === 'manual' && !disabled && (
         <div>
-          <label htmlFor={id}>복사할 마크다운 전체</label>
+          <label htmlFor={id}>{english ? 'Full Markdown text' : '복사할 마크다운 전체'}</label>
           <textarea id={id} ref={manual} value={markdown} readOnly rows={6}
             spellCheck={false} className="block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
           <button type="button" className="guide-button guide-button-secondary mt-2" onClick={selectAll}>
-            전체 선택
+            {english ? 'Select all' : '전체 선택'}
           </button>
         </div>
       )}

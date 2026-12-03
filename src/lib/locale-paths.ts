@@ -1,12 +1,15 @@
+export type ToolLocale = 'ko' | 'en';
+
 export const SITE_ORIGIN = 'https://www.mdview.kr';
 
 export const localePaths = {
   home: { ko: '/', en: '/en' },
+  xlsxToMarkdown: { ko: '/tools/xlsx-to-markdown', en: '/en/tools/xlsx-to-markdown' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
 } as const;
 
 type Page = keyof typeof localePaths;
-export function localizedAlternates(page: Page, locale: 'ko' | 'en') {
+export function localizedAlternates(page: Page, locale: ToolLocale) {
   const paths = localePaths[page];
   const ko = new URL(paths.ko, SITE_ORIGIN).href;
   const en = new URL(paths.en, SITE_ORIGIN).href;

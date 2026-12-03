@@ -1,7 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { GUIDE_SITE_URL } from '@/lib/guides';
-import { XlsxTableConverter } from './converter';
+import { XlsxTableConverter } from '@/components/growth/xlsx-converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 
 const title = '엑셀 파일을 마크다운으로 변환 (.xlsx → .md) | MDView';
@@ -9,7 +10,7 @@ const description = '엑셀 .xlsx 파일을 열고 한 시트 또는 표시된 �
 const url = GUIDE_SITE_URL + '/tools/xlsx-to-markdown';
 
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates: localizedAlternates('xlsxToMarkdown', 'ko'),
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -21,7 +22,10 @@ export default function XlsxTablePage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+            <a href={localePaths.xlsxToMarkdown.en} className="guide-editor-link" hrefLang="en" lang="en">English</a>
+          </div>
         </nav>
       </header>
       <main id="xlsx-main" className="guide-container guide-main">
