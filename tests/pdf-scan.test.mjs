@@ -80,3 +80,34 @@ test('retry merges only exact requested original pages and never replaces alread
   assert.equal(api.recoverScanPages(merged,[ready],r)[1],ready);
   assert.equal(api.recoverScanPages(p,[weak,{...improved,text:'   '}],r),p);
 });
+
+test('OCR history keeps the newest contiguous suffix within both limits', () => {
+  const part = (n, bytes = 12) => ({ range: { start: n, end: n }, bytes });
+  const prior = Array.from({ length: 9 }, (_, index) => part(index + 1));
+  const ranges = api.retainPriorScanRanges(prior, part(10));
+  assert.equal(ranges.kept.length, 9);
+  assert.equal(ranges.kept[0], prior[1]);
+  assert.equal(ranges.dropped[0], prior[0]);
+  assert.equal(prior.length, 9);
+  const max = api.SCAN_HISTORY_BYTES;
+  const byteLimited = api.retainPriorScanRanges([part(1), part(2, max)], part(3, max - 1));
+  assert.equal(byteLimited.kept.length, 1);
+  assert.equal(byteLimited.kept[0].range.start, 3);
+  assert.equal(byteLimited.dropped.length, 2);
+  assert.equal(api.retainPriorScanRanges(prior, part(10, max + 1)).kept.length, 0);
+});
+
+test('OCR combined output requires ordered adjacent complete ranges and counts separating bytes', () => {
+  const part = (start, end, bytes = 12) => ({ range: { start, end }, bytes });
+  const range = api.combinedScanRange([part(1,1), part(2,6)], part(7,8));
+  assert.equal(range.start, 1);
+  assert.equal(range.end, 8);
+  assert.equal(api.combinedScanRange([], part(1,1)), null);
+  assert.equal(api.combinedScanRange([part(1,1), part(3,4)], part(5,5)), null);
+  assert.equal(api.combinedScanRange([part(1,3), part(3,4)], part(5,5)), null);
+  assert.equal(api.combinedScanRange([part(3,4)], part(1,2)), null);
+  assert.equal(api.combinedScanRange([part(1,6)], part(7,7)), null);
+  const max = api.SCAN_HISTORY_BYTES;
+  assert.equal(api.combinedScanRange([part(1,1,max-2)], part(2,2,1)).end, 2);
+  assert.equal(api.combinedScanRange([part(1,1,max-1)], part(2,2,1)), null);
+});

@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.123] - 2026-12-03
+
+### Added
+
+- 같은 스캔 PDF의 연속 범위를 탭 안에 보관하고, 확인이 끝난 연속 페이지를 기존 페이지 번호 그대로 마크다운 한 파일로 받을 수 있습니다. 범위별 다운로드도 유지합니다.
+
 ## [0.3.122] - 2026-12-03
 
 ### Added
@@ -1148,7 +1154,9 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.75...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.123...HEAD
+[0.3.123]: https://github.com/revfactory/mdview/compare/v0.3.122...v0.3.123
+[0.3.122]: https://github.com/revfactory/mdview/compare/v0.3.121...v0.3.122
 [0.3.75]: https://github.com/revfactory/mdview/compare/v0.3.74...v0.3.75
 [0.3.74]: https://github.com/revfactory/mdview/compare/v0.3.73...v0.3.74
 [0.3.73]: https://github.com/revfactory/mdview/compare/v0.3.72...v0.3.73
