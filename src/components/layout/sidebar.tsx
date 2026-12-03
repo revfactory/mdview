@@ -19,6 +19,7 @@ import {
   Trash2,
   FileCode,
   ClipboardPaste,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { SearchInput } from '../ui/search-input';
 import { Tooltip } from '../ui/tooltip';
@@ -389,16 +390,22 @@ export function Sidebar({
         </button>
       </div>
 
-      {activeDocumentId && onPasteMarkdown && (
-        <div className="px-3 mb-2 shrink-0">
-          <button
+      {activeDocumentId && (
+        <div className="px-3 mb-2 shrink-0 space-y-1.5">
+          {onPasteMarkdown && <button
             type="button"
             onClick={onPasteMarkdown}
             className="flex w-full min-h-11! min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2 py-1.5 text-left text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] cursor-pointer"
           >
             <ClipboardPaste className="w-4 h-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
             <span className="min-w-0">붙여넣어 새 마크다운 문서 만들기</span>
-          </button>
+          </button>}
+          <a href="/tools" target="_blank" rel="noopener noreferrer" aria-label="문서 변환 도구 (새 탭)"
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2 py-1.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">
+            <ArrowRightLeft className="w-4 h-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+            <span className="min-w-0">문서 변환 도구</span>
+            <span className="ml-auto shrink-0 text-[var(--color-text-muted)]" aria-hidden="true">↗</span>
+          </a>
         </div>
       )}
 
