@@ -70,13 +70,13 @@ const profiles = {
   },
   'mixed-markdown': {
     id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
-    input: '한글·PDF·Word·PPTX', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
-    accept: '.hwp,.hwpx,.pdf,.docx,.pptx,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation', inputMb: 25,
+    input: '한글·PDF·Word·PPTX·엑셀', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
+    accept: '.hwp,.hwpx,.pdf,.docx,.pptx,.xlsx,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', inputMb: 25,
     zip: 'MDView-Mixed-Markdown.zip',
-    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, PowerPoint PPTX만 변환할 수 있습니다.',
-      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·PPTX 16 MiB)를 초과했습니다.',
+    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX만 변환할 수 있습니다.',
+      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·PPTX 16 MiB, XLSX 8 MiB)를 초과했습니다.',
       unreadable: '파일을 읽지 못했습니다. 암호, 손상 또는 PDF 최대 200페이지 한도를 확인하세요.',
-      limit: '본문이나 문서 구조가 한도를 초과했습니다. PowerPoint는 100장 이하로 나눠 다시 시도하세요.',
+      limit: '본문이나 문서 구조가 한도를 초과했습니다. PowerPoint 100장, 엑셀 표시된 워크시트 12개·결과 1 MiB 한도를 확인하세요.',
       failed: '마크다운 파일을 만들지 못했습니다.' },
     recovery: '일부 추출 파일은 페이지나 본문 요소를 모두 옮기지 못했습니다. 원본과 비교해 주세요.',
     ready: analytics.mixedMarkdownBatchReady, clicked: analytics.mixedMarkdownBatchDownload,
@@ -121,6 +121,12 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true }),
       readHwp: parseMixedBatchHwpFile,
       readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
+      readXlsx: async (file, sourceSignal) => {
+        const [{ openXlsxFile }, { workbookToMarkdown }] = await Promise.all([
+          import('@/lib/xlsx-to-markdown'), import('@/lib/xlsx-workbook-markdown'),
+        ]);
+        return workbookToMarkdown(await openXlsxFile(file, sourceSignal), true, sourceSignal);
+      },
       signal, onProgress,
     });
   }
@@ -281,8 +287,8 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
         : '파일 합계는 50 MB 이하로 선택하세요. 기존 선택은 유지했습니다.');
       return;
     }
-    if (mixedMarkdown && !next.some(file => /\.(?:hwp|hwpx|pdf|docx|pptx)$/i.test(file.name))) {
-      setError('한글(.hwp·.hwpx), PDF, Word(.docx), PowerPoint(.pptx) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.');
+    if (mixedMarkdown && !next.some(file => /\.(?:hwp|hwpx|pdf|docx|pptx|xlsx)$/i.test(file.name))) {
+      setError('한글(.hwp·.hwpx), PDF, Word(.docx), PowerPoint(.pptx), 엑셀(.xlsx) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.');
       return;
     }
     clearOutput();
@@ -441,7 +447,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={choose} aria-describedby={profile.limitsId + (mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">최대 10개 · {mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일' : '파일당 ' + profile.inputMb + ' MB'} · 전체 50 MB · 결과 합계 16 MiB</p>
       </div>
       {files.length > 0 && !output && <ul className="list-disc space-y-1 pl-5" aria-label="선택한 파일">
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
@@ -520,7 +526,9 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
         <ol className="grid min-w-0 gap-3">
           {output.rows.map((row, i) => <li key={i} className="grid min-w-0 gap-2 rounded-lg border border-[var(--color-border)] p-3">
             <p className="break-all font-semibold"><bdi>{row.file}</bdi></p>
-            {'error' in row ? <p>변환 실패: {profile.issue[row.error]}</p> : <>
+            {'error' in row ? <p>변환 실패: {mixedMarkdown && /\.xlsx$/i.test(row.file) && row.error === 'unreadable'
+              ? '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.'
+              : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
               {row.warning && <p className="text-sm">{row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               {row.advisory && <p className="text-sm">{row.advisory}</p>}
@@ -530,6 +538,10 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
             {mixedMarkdown && /\.pdf$/i.test(row.file) && ('error' in row ? row.error === 'no-text' : row.warning) && (
               <p className="text-sm">글자가 선택되지 않는 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
                 className="guide-editor-link" target="_blank" rel="noopener noreferrer">스캔 PDF 글자 인식 (새 탭)</Link>에서 원본 PDF를 다시 선택해 처리할 수 있습니다.</p>
+            )}
+            {mixedMarkdown && /\.xlsx$/i.test(row.file) && ('error' in row || row.warning) && (
+              <p className="text-sm">워크시트별로 확인하려면 <Link href="/tools/xlsx-to-markdown" prefetch={false}
+                className="guide-editor-link" target="_blank" rel="noopener noreferrer">엑셀 시트 변환 (새 탭)</Link>에서 원본을 다시 선택하세요.</p>
             )}
           </li>)}
         </ol>

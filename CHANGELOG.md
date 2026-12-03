@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.125] - 2026-12-03
+
+### Added
+
+- 한글·PDF·Word·PowerPoint 혼합 마크다운 변환에 엑셀 .xlsx를 추가했습니다. 표시된 워크시트의 셀 값을 순서대로 읽으며, 숨긴 시트는 내보내지 않습니다. 병합이나 수식 값 누락 등이 발견되면 일부 추출로 표시합니다.
+
 ## [0.3.124] - 2026-12-03
 
 ### Added
@@ -1164,7 +1170,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.124...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.125...HEAD
+[0.3.125]: https://github.com/revfactory/mdview/compare/v0.3.124...v0.3.125
 [0.3.124]: https://github.com/revfactory/mdview/compare/v0.3.123...v0.3.124
 [0.3.123]: https://github.com/revfactory/mdview/compare/v0.3.122...v0.3.123
 [0.3.122]: https://github.com/revfactory/mdview/compare/v0.3.121...v0.3.122

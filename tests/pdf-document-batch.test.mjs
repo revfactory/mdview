@@ -134,6 +134,7 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './hwp-batch': hwp, './hwp-word-batch': local, './docx-markdown-batch': docxMarkdown,
   './pdf-document-batch': { convertPdfDocumentBatch },
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
+  './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
 });
 const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
 
@@ -255,4 +256,42 @@ test('mixed PPTX cancellation stops later formats', async()=>{
     signal:c.signal,readPptx:async()=>{c.abort();throw Error('discard');},
     readPdf:async()=>assert.fail('must not read later file'),
   }),{name:'AbortError'});
+});
+
+test('mixed Excel uses the shared collision and ZIP namespace and keeps known spreadsheet losses out of completed results', async () => {
+  const names = ['shared.pdf','SHARED.XLSX','visual.xlsx','hidden.xlsx','too-many.xlsx','empty.xlsx','large.xlsx','legacy.xls'];
+  const seen = [], signal = new AbortController().signal;
+  const rows = await convertMixedMarkdownBatch(names.map(n => file(n, n === 'large.xlsx' ? 8 * 1024 * 1024 + 1 : 123)), {
+    signal,
+    readPdf: async () => data('PDF 0042'),
+    async readXlsx(f, s) {
+      assert.equal(s, signal);
+      seen.push(f.name);
+      if (f.name === 'hidden.xlsx') throw Error('XLSX_SHEET', { cause: Error('XLSX_HIDDEN') });
+      if (f.name === 'too-many.xlsx') throw Error('XLSX_WORKBOOK_LIMIT');
+      if (f.name === 'empty.xlsx') throw Error('XLSX_EMPTY');
+      const changed = f.name === 'visual.xlsx' ? 1 : 0;
+      return { markdown: '## 재고\n\n| 코드 |\n| --- |\n| 00123 |\n', converted: 2, empty: 1,
+        missingFormulas: changed, merged: !!changed, omittedVisuals: changed, normalizedWhitespaceCells: changed };
+    },
+  });
+  assert.deepEqual(seen, names.slice(1, 6));
+  assert.deepEqual(rows.map(r => r.error ?? r.output.name), [
+    'shared.md','SHARED (2).md','visual-partial.md','unreadable','limit','empty','size','format',
+  ]);
+  assert.deepEqual(rows.filter(r => r.output).map(r => r.output.warning), [false, false, true]);
+  assert.match(rows[1].output.advisory, /워크시트 2개.*숨긴 시트.*빈 시트 1개/);
+  assert.match(rows[2].output.coverage, /수식 1개.*셀 병합.*줄바꿈.*시각 요소/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['shared.md','SHARED (2).md','visual-partial.md']);
+  assert.match(await zip.file('SHARED (2).md').async('string'), /00123/);
+});
+
+test('mixed Excel cancellation stops the queue without opening a later document', async () => {
+  const controller = new AbortController();
+  await assert.rejects(convertMixedMarkdownBatch([file('x.xlsx'), file('next.pdf')], {
+    signal: controller.signal,
+    readXlsx: async () => { controller.abort(); throw Error('discard'); },
+    readPdf: async () => assert.fail('later input must not start'),
+  }), { name: 'AbortError' });
 });

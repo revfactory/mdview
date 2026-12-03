@@ -1,4 +1,6 @@
 import { DOCX_MAX_BYTES } from './docx-package';
+import { XLSX_FILE_LIMIT } from './xlsx-to-markdown';
+import type { workbookToMarkdown } from './xlsx-workbook-markdown';
 import type { pptxToMarkdown } from './pptx-to-markdown';
 import type { DocxMarkdownResult } from './docx-to-markdown';
 import { convertDocxMarkdownBatch } from './docx-markdown-batch';
@@ -14,6 +16,7 @@ type Options<F extends Input> = {
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
   readPptx: (file: F, signal: AbortSignal) => ReturnType<typeof pptxToMarkdown>;
+  readXlsx: (file: F, signal: AbortSignal) => ReturnType<typeof workbookToMarkdown>;
   readHwp: (file: F, signal: AbortSignal) => Promise<HancomText>;
   signal: AbortSignal;
   onProgress?: (done: number, total: number) => void;
@@ -21,7 +24,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readPdf, readDocx, readPptx, readHwp, signal, onProgress }: Options<F>,
+  files: readonly F[], { readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -80,17 +83,45 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     } };
   }
 
+  async function spreadsheet(file: F): Promise<MarkdownItem> {
+    if (!file.size || file.size > XLSX_FILE_LIMIT) return { file: file.name, error: 'size' };
+    try {
+      const result = await readXlsx(file, signal);
+      signal.throwIfAborted();
+      if (!result.markdown.trim()) return { file: file.name, error: 'empty' };
+      if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
+      const bytes = encoder.encode(result.markdown);
+      const issues = [];
+      if (result.missingFormulas) issues.push(`저장된 결과가 없는 수식 ${result.missingFormulas}개`);
+      if (result.merged) issues.push('셀 병합 구조 제외');
+      if (result.normalizedWhitespaceCells) issues.push('셀 안 줄바꿈·탭을 공백으로 변경');
+      if (result.omittedVisuals) issues.push('그림·차트 등 시각 요소 제외');
+      return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning: issues.length > 0,
+        ...(issues.length ? { coverage: issues.join(' · ') + '. 원본과 비교해 주세요.' } : {}),
+        advisory: `표시된 워크시트 ${result.converted}개의 셀 값을 옮겼습니다. 숨긴 시트와 셀 서식은 제외합니다.` +
+          (result.empty ? ` 빈 시트 ${result.empty}개는 건너뛰었습니다.` : '') +
+          (result.singleRow ? ` 값이 한 행뿐인 시트 ${result.singleRow}개에는 제목 행을 추가했습니다.` : ''),
+      } };
+    } catch (error) {
+      signal.throwIfAborted();
+      const code = error instanceof Error ? (error.message === 'XLSX_SHEET' && error.cause instanceof Error
+        ? error.cause.message : error.message) : '';
+      return { file: file.name, error: code === 'XLSX_TYPE' ? 'format' : code === 'XLSX_EMPTY' ? 'empty'
+        : code === 'XLSX_LIMIT' || code === 'XLSX_WORKBOOK_LIMIT' ? 'limit' : 'unreadable' };
+    }
+  }
+
   onProgress?.(0, files.length);
   for (const file of files) {
     signal.throwIfAborted();
     const format = /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.pptx$/i.test(file.name) ? 'pptx' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
       const [row] = format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal })
-        : [format === 'pptx' ? await powerpoint(file) : await hancom(file)];
+        : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file) : await hancom(file)];
       signal.throwIfAborted();
       if ('error' in row) rows.push(row);
       else if (row.output.bytes.byteLength > remaining) rows.push({ file: file.name, error: 'output-limit' });
