@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { convertDirectPdf, describeDirectPdfFailure, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
@@ -22,6 +23,7 @@ export function PdfDirectConverter() {
   const objectUrl = useRef<string | null>(null);
   const [stage, setStage] = useState<Stage>();
   const [result, setResult] = useState<Result>();
+  const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<PdfDirectFailure>();
   const [selected, setSelected] = useState<File>();
@@ -41,6 +43,8 @@ export function PdfDirectConverter() {
     event.currentTarget.value = '';
     if (!file || locked.current) return;
     setSelected(file);
+    setStale(true);
+    clearOpenError();
     if (chooseRange) {
       setError(undefined);
       setMessage('');
@@ -58,6 +62,7 @@ export function PdfDirectConverter() {
     const live = () => current.current === controller && !controller.signal.aborted;
     setError(undefined);
     setMessage('');
+    setStale(true);
     setStage({ name: file.name, completed: 0 });
     try {
       const data = await convertDirectPdf(file, {
@@ -75,6 +80,7 @@ export function PdfDirectConverter() {
       if (obsolete) URL.revokeObjectURL(obsolete);
       discardSavedResult();
       setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data) });
+      setStale(false);
       setMessage('마크다운 파일을 받을 수 있습니다.');
       analytics.pdfMarkdownReady(data.noTextPageCount > 0);
     } catch (problem) {
@@ -100,6 +106,8 @@ export function PdfDirectConverter() {
           <input type="checkbox" checked={chooseRange} disabled={!!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {
               setChooseRange(event.currentTarget.checked);
+              setStale(true);
+              clearOpenError();
               setError(undefined);
               setMessage('');
             }} />
@@ -117,12 +125,12 @@ export function PdfDirectConverter() {
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-3">
                 <label className="grid min-w-0 gap-1 text-sm">시작 페이지
                   <input required type="number" min={1} step={1} inputMode="numeric" value={fromPage}
-                    onChange={event => setFromPage(event.currentTarget.value)}
+                    onChange={event => { setFromPage(event.currentTarget.value); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">끝 페이지 (선택)
                   <input type="number" min={1} step={1} inputMode="numeric" value={toPage}
-                    onChange={event => setToPage(event.currentTarget.value)}
+                    onChange={event => { setToPage(event.currentTarget.value); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
               </div>
@@ -151,18 +159,21 @@ export function PdfDirectConverter() {
         <p role="alert" className="text-sm">{error.message}</p>
         {error.kind === 'no-text' && <ScanRecoveryLink />}
       </div>}
-      {result && <section className="guide-note grid min-w-0 gap-3" aria-label="마지막 변환 결과">
-        <h2>마지막 변환 결과</h2>
+      {result && <section className="guide-note grid min-w-0 gap-3" aria-labelledby="pdf-result-title">
+        <h2 id="pdf-result-title">{stale ? '이전 변환 결과' : '변환 결과'}</h2>
+        {stale && <p id="pdf-stale-result" className="text-sm">아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.</p>}
         <p className="break-all text-sm">{result.name}</p>
         {result.coverage && <div className="grid gap-2">
           <p className="text-sm font-semibold" role="status">{result.coverage}</p>
-          {!stage && !error && <ScanRecoveryLink />}
+          {!stale && !stage && !error && <ScanRecoveryLink />}
         </div>}
+        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}
         <div className="flex flex-wrap gap-3">
-          <a href={result.url} download={result.name} className="guide-button guide-button-primary">마크다운 받기 (.md)</a>
-          <button type="button" disabled={!!stage || opening} aria-describedby="pdf-edit-storage"
+          <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}
+            className="guide-button guide-button-primary">{stale ? '이전 .md 다운로드' : '마크다운 받기 (.md)'}</a>
+          <button type="button" disabled={stale || !!stage || opening} aria-describedby="pdf-edit-storage"
             className="guide-button guide-button-secondary disabled:opacity-50"
-            onClick={() => { if (!current.current) void openInEditor(result); }}>
+            onClick={() => { if (!stale && !current.current) void openInEditor(result); }}>
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>
         </div>
