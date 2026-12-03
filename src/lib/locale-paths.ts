@@ -7,6 +7,7 @@ export const localePaths = {
   xlsxToMarkdown: { ko: '/tools/xlsx-to-markdown', en: '/en/tools/xlsx-to-markdown' },
   hancomBatchToWord: { ko: '/tools/hwp-batch-to-docx', en: '/en/tools/hwp-batch-to-docx' },
   mixedToMarkdown: { ko: '/tools/mixed-batch-to-markdown', en: '/en/tools/mixed-batch-to-markdown' },
+  wordToMarkdown: { ko: '/tools/docx-to-markdown', en: '/en/tools/docx-to-markdown' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
 } as const;
 

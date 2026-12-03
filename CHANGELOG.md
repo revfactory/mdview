@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.135] - 2026-12-03
+
+### Added
+
+- 영어 Word → Markdown 변환을 추가했습니다. 파일을 업로드하지 않고 .docx를 확인·복사·다운로드할 수 있으며, 영어 Markdown → Word 도구와 서로 이동할 수 있습니다.
+
 ## [0.3.134] - 2026-12-03
 
 ### Improved
@@ -1224,7 +1230,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.134...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.135...HEAD
+[0.3.135]: https://github.com/revfactory/mdview/compare/v0.3.134...v0.3.135
 [0.3.134]: https://github.com/revfactory/mdview/compare/v0.3.133...v0.3.134
 [0.3.133]: https://github.com/revfactory/mdview/compare/v0.3.132...v0.3.133
 [0.3.132]: https://github.com/revfactory/mdview/compare/v0.3.131...v0.3.132

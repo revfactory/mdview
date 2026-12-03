@@ -1,0 +1,33 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { DocxImportConverter } from '@/components/growth/docx-import-converter';
+import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+
+const title = 'Word to Markdown Converter (.docx to .md) | MDView';
+const description = 'Convert a Word .docx file to Markdown in your browser. Preview, copy or download headings, text and simple tables without uploading the original.';
+const alternates = localizedAlternates('wordToMarkdown', 'en');
+
+export const metadata: Metadata = {
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', siteName: 'MDView', locale: 'en_US', images: ['/logo.png'] },
+  twitter: { card: 'summary', title, description, images: ['/logo.png'] },
+};
+
+export default function EnglishWordToMarkdown() {
+  return (
+    <EnglishToolShell koHref={localePaths.wordToMarkdown.ko}>
+      <header className="guide-hero guide-article-hero">
+        <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
+        <h1>Convert Word to Markdown</h1>
+        <p className="guide-lead">Choose a .docx file, preview its Markdown, then copy the full text or download a .md file. No account or installation required.</p>
+      </header>
+      <DocxImportConverter locale="en" />
+      <section className="guide-section mt-9">
+        <h2>What carries over?</h2>
+        <p>Body text, standard headings, direct bold and italics, and simple tables. Depending on the document, formatting, images, footnotes, list numbering or tracked changes may be missing. The converter does not fetch linked files.</p>
+        <p>Need an editable Word file again? <Link href={localePaths.markdownToWord.en} className="guide-editor-link">Convert Markdown to Word</Link>.</p>
+      </section>
+    </EnglishToolShell>
+  );
+}

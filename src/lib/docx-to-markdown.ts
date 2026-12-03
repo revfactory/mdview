@@ -22,6 +22,7 @@ export type WordGridInputCell = {
   vertical: 'none' | 'restart' | 'continue';
 };
 type DocxExtractionOptions = {
+  headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
   renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
@@ -250,7 +251,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     }
     if (options.renderRectangularTable) return options.renderRectangularTable(values, hasHeader);
     const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
-    const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `열 ${i + 1}`);
+    const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `${options.headerLocale === 'en' ? 'Column' : '열'} ${i + 1}`);
     if (!hasHeader) addedTableHeaders = true;
     return [line(header), line(header.map(() => '---')), ...values.slice(hasHeader ? 1 : 0).map(line)].join('\n');
   }

@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { DocxImportConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = 'Word 마크다운 변환 (.docx → .md) | MDView';
 const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 .md로 받거나 편집기에서 바로 열 수 있습니다.';
-const url = GUIDE_SITE_URL + '/tools/docx-to-markdown';
+const alternates = localizedAlternates('wordToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -20,7 +21,10 @@ export default function DocxImportPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+          <div className="flex flex-wrap gap-2">
+            <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+            <Link href={localePaths.wordToMarkdown.en} hrefLang="en" lang="en" className="guide-editor-link">English</Link>
+          </div>
         </nav>
       </header>
       <main id="docx-import-content" className="guide-container guide-main">
