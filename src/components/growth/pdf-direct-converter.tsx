@@ -12,7 +12,14 @@ type Result = { name: string; url: string; markdown: string; coverage?: string }
 type Stage = { name: string; completed: number; total?: number };
 
 function ScanRecoveryLink({ english }: { english: boolean }) {
-  if (english) return <p className="text-sm">For scanned pages, try the <Link href="/tools/scanned-pdf-to-markdown" hrefLang="ko" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">scanned PDF OCR tool (Korean interface)</Link>. Select the file again and choose up to five consecutive pages.</p>;
+  if (english) return (
+    <p className="text-sm">
+      Missing text from a scan, or only seeing page numbers or headers? Open the{' '}
+      <Link href="/tools/scanned-pdf-to-markdown" hrefLang="ko" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">scanned PDF OCR tool (Korean interface)</Link>.
+      Select the original PDF again, choose up to five consecutive pages, and turn on full-page OCR{' '}
+      (<span lang="ko">텍스트가 있어도 페이지 전체 OCR</span>).
+    </p>
+  );
   return <p className="text-sm">
     스캔한 페이지라면 <Link href="/tools/scanned-pdf-to-markdown" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">스캔 PDF 글자 인식(OCR)</Link>을 시도해 보세요. 파일을 다시 선택하고 연속된 페이지를 최대 5페이지까지 지정할 수 있습니다.
   </p>;
@@ -167,10 +174,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <h2 id="pdf-result-title">{stale ? t('이전 변환 결과', 'Previous conversion') : t('변환 결과', 'Conversion result')}</h2>
         {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy the new result.')}</p>}
         <p className="break-all text-sm">{result.name}</p>
-        {result.coverage && <div className="grid gap-2">
-          <p className="text-sm font-semibold" role="status">{result.coverage}</p>
-          {!stale && !stage && !error && <ScanRecoveryLink english={english} />}
-        </div>}
+        {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
+        {!stale && !stage && !error && (english || result.coverage) && <ScanRecoveryLink english={english} />}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}
