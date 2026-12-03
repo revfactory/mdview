@@ -456,7 +456,7 @@ export function LocalDocumentBatchConverter({ direction }: { direction: Directio
               : '예제 변환을 취소했습니다. 다시 시도하거나 내 파일을 선택할 수 있습니다.');
           }}>취소</button>}
       </div>
-      {mixedMarkdown && !files.length && <div className="grid gap-2">
+      {mixedMarkdown && !files.length && <div id="mixed-batch-example" tabIndex={-1} className="grid gap-2">
         <button type="button" aria-describedby="mixed-batch-example-help" onClick={() => void convertSelection(true)}
           className="guide-button guide-button-secondary justify-self-start disabled:opacity-50" disabled={busy || editorSaving}>
           예제로 변환해 보기

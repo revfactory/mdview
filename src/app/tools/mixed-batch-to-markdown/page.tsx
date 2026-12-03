@@ -33,6 +33,8 @@ export default function MixedMarkdownBatchPage() {
         <LocalDocumentBatchConverter direction="mixed-markdown" />
         <section className="guide-section mt-9">
           <h2>어디까지 옮길 수 있나요?</h2>
+          <p>회의록과 발표 자료를 한 문서나 AI 입력으로 정리한다면 <Link href="/guides/meeting-files-to-markdown" prefetch={false}
+            className="guide-editor-link">회의·발표 자료 변환 가이드</Link>에서 공개 예제와 검토 순서를 확인하세요.</p>
           <p>한글은 본문과 지원되는 표를 읽습니다. 그림과 복잡한 표 등 그대로 옮기지 못한 내용이 확인되면 일부 추출로 표시합니다.</p>
           <p>PDF는 파일당 200페이지까지 선택 가능한 텍스트와 지원되는 표를 읽습니다. 글자가 없는 페이지는 일부 추출로 표시합니다.
             모두 이미지인 경우 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 이용하세요.</p>

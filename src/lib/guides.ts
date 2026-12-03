@@ -9,16 +9,15 @@ export interface GuideSection {
   sampleOutput?: { href: string; label: string };
   comparison?: { before: string; after: string };
   hwpxExample?: true;
-  links?: { href: string; label: string }[];
+  links?: ({ href: string; label: string; sameTab?: never } | { href: `/tools/${string}`; label: string; sameTab: true })[];
 }
-export interface Guide {
+interface GuideContent {
   slug: string;
   title: string;
   description: string;
   eyebrow: string;
   summary: string;
   outcome: string;
-  action: 'import-hwp' | 'import-markdown' | 'import-markdown-batch' | 'import-pdf' | 'new';
   actionLabel: string;
   pasteLabel?: string;
   preferPaste?: true;
@@ -29,6 +28,10 @@ export interface Guide {
   questions: { question: string; answer: string }[];
   related: string[];
 }
+export type Guide = GuideContent & (
+  { action: 'import-hwp' | 'import-markdown' | 'import-markdown-batch' | 'import-pdf' | 'new'; toolHref?: never } |
+  { action?: never; toolHref: '/tools/mixed-batch-to-markdown' }
+);
 export const guides: Guide[] = [
   {
     slug: 'markdown-batch-import',
@@ -55,6 +58,46 @@ export const guides: Guide[] = [
       { question: 'MDView에서 받은 백업 ZIP을 그대로 열 수 있나요?', answer: '직접 복원은 지원하지 않습니다. 압축을 푼 뒤 원하는 UTF-8 Markdown 파일만 선택하세요. 원본 PDF와 첨부 파일은 따로 보관합니다.' },
     ],
     related: ['markdown-editor', 'markdown-cheatsheet'],
+  },
+  {
+    slug: 'meeting-files-to-markdown',
+    title: '회의 자료 한글·PDF·Word·PPTX를 마크다운으로 한 번에 변환하기',
+    description: '회의록, 보고서, 발표 자료를 한글 HWP·HWPX, 텍스트 PDF, Word DOCX, PowerPoint PPTX 그대로 함께 고르세요. 브라우저에서 변환한 뒤 원본 이름으로 구분된 마크다운 한 파일을 복사하거나 편집할 수 있습니다.',
+    eyebrow: '여러 형식의 회의·발표 자료 정리',
+    summary: '한글 회의록, PDF 참고 자료, Word 보고서, PowerPoint 발표가 따로 있다면 하나씩 열어 복사하지 않아도 됩니다. 내용을 마크다운으로 바꿔 원본 이름으로 구분해 두면 한 번에 검토하거나, 필요한 부분만 AI에 붙여 넣기 좋습니다. MDView에서 변환할 때 원본은 서버로 전송되지 않습니다.',
+    outcome: '여러 형식 선택 → 파일별 누락 확인 → 마크다운 묶음 복사 또는 편집',
+    toolHref: '/tools/mixed-batch-to-markdown', actionLabel: '내 파일로 혼합 변환',
+    previewSectionId: 'try-public-example',
+    steps: [
+      { title: '자료를 넣을 순서대로 고르기', text: '회의록, 참고 자료, 발표 순서처럼 읽을 순서를 정하세요. 한글(.hwp·.hwpx), 글자가 선택되는 PDF, Word(.docx), PowerPoint(.pptx)를 최대 10개, 총 50 MiB까지 한 번에 고릅니다. 컴퓨터에서는 파일을 끌어놓아도 됩니다.' },
+      { title: '변환하고 빠진 내용 확인하기', text: '“마크다운 일괄 변환”을 누릅니다. 숫자·단위·표·슬라이드 제목은 원본과 비교하세요. “일부 추출” 또는 “변환 실패”로 표시된 파일은 완료 묶음에 들어가지 않습니다. 읽힌 일부 결과는 ZIP이나 개별 파일로 받을 수 있습니다.' },
+      { title: '한 묶음으로 복사하거나 문서로 저장하기', text: '완료 파일이 2개 이상이면 “완료 결과 묶음 복사” 또는 “완료 결과를 .md 파일 하나로 받기”를 사용하세요. 1 MiB 이하면 “문서 목록에 묶음 1개 추가”로 현재 브라우저에서 한 문서로 검토할 수 있습니다. 기존 문서는 바뀌지 않습니다.' },
+      { title: '다른 곳에 보내기 전에 필요한 부분만 남기기', text: '담당자, 기한, 결정 사항을 원본과 대조하세요. AI 서비스나 다른 사람에게 전달한다면 공개해도 되는 파일명과 본문만 남깁니다. 원본을 별도로 보관하세요.' },
+    ],
+    sections: [
+      { id: 'try-public-example', title: '내 파일 없이 공개 예제로 체험', paragraphs: [
+        '변환 도구에서 “예제로 변환해 보기”를 누르면 공개 한글과 PDF 두 파일을 읽습니다. 파일별 변환 결과 목록을 확인하고 ZIP이나 하나의 마크다운으로 받아 보세요. 예제는 문서 목록에 추가되지 않고, 내 파일은 그다음에 선택하면 됩니다.',
+      ], links: [{ href: '/tools/mixed-batch-to-markdown#mixed-batch-example', label: '공개 예제 버튼으로 이동', sameTab: true }] },
+      { id: 'choose-output', title: '목적에 맞는 결과 고르기', bullets: [
+        '한 번에 붙여넣기: 최대 2 MiB의 완료 묶음을 복사합니다. 본문은 원본 이름과 함께 문서별 텍스트 블록으로 구분됩니다.',
+        '고쳐 쓰기: 묶음 1개를 문서 목록에 추가하거나 완료 파일을 각각 추가합니다. 묶음이 1 MiB보다 크면 저장 버튼 대신 복사나 다운로드를 이용하세요.',
+        '받아서 보관하기: ZIP에는 옮길 수 있던 개별 결과가 들어갑니다. 일부 추출 파일은 이름에 -partial이 붙고, 읽지 못한 파일 자체가 ZIP에 들어가지는 않습니다.',
+      ] },
+      { id: 'check-omissions', title: '변환되지 않은 내용은 원본에서 확인', bullets: [
+        '한글·Word: 본문과 일부 표를 옮깁니다. 그림·복잡한 표·각주·원본 쪽 배치가 그대로 남는 도구는 아닙니다.',
+        'PDF: 파일당 최대 200페이지의 선택 가능한 글자를 처리합니다. 스캔 이미지에는 글자 인식 도구가 필요하며, PDF 결과의 글자 인식 안내는 기존 변환 결과를 남긴 채 새 탭에서 열립니다.',
+        'PowerPoint: 파일당 최대 100장의 보이는 슬라이드에서 제목·본문·기본 표를 옮깁니다. 숨긴 슬라이드, 발표자 노트, 이미지 속 글자는 포함하지 않습니다.',
+      ], links: [{ href: '/tools/scanned-pdf-to-markdown', label: '스캔 PDF 글자 인식' }] },
+      { id: 'review-before-sharing', title: '자료를 비교할 때 물어볼 내용', code: '자료에 나온 결정, 담당자, 기한을 표로 정리해 주세요. 항목마다 원본 파일명을 표시하고, 자료에 없는 내용은 확인 필요로 남겨 주세요.', paragraphs: [
+        '예를 들어 회의록과 발표 자료의 일정이 다르면 어느 자료의 값인지 함께 적도록 요청하고 직접 확인하세요. MDView는 외부 AI에 묶음을 자동으로 보내지 않습니다. 붙여넣기는 해당 서비스에 내용을 보내는 별도 행동입니다.',
+      ] },
+    ],
+    questions: [
+      { question: '이름이 같은 파일이 여러 개면 덮어쓰나요?', answer: '아니요. 여러 형식에서 같은 이름을 쓰더라도 개별 결과의 이름을 구분합니다. 묶음에서도 순서와 확장자가 포함된 원본 파일명으로 확인할 수 있습니다.' },
+      { question: 'PPT나 스캔 PDF도 같이 변환할 수 있나요?', answer: 'PowerPoint는 .pptx만 지원합니다. .ppt나 .pptm은 지원하지 않습니다. 이미지로만 된 PDF는 먼저 스캔 PDF 글자 인식 도구를 이용하세요.' },
+      { question: '변환한 문서를 다른 브라우저에서도 볼 수 있나요?', answer: '문서 목록은 현재 브라우저에만 저장되어 자동 동기화되지 않습니다. 다른 기기에 옮기거나 보관하려면 마크다운 파일을 내려받으세요.' },
+    ],
+    related: ['hwp-to-markdown', 'pdf-to-markdown', 'markdown-batch-import'],
   },
   {
     slug: 'pdf-to-markdown', title: 'PDF를 마크다운으로 변환하고 편집하는 방법',
@@ -271,7 +314,7 @@ export const guides: Guide[] = [
   },
 ];
 export function getGuide(slug: string): Guide | undefined { return guides.find((guide) => guide.slug === slug); }
-export function guideActionHref(guide: Guide): string { return `/?action=${guide.action}&source=${guide.slug}`; }
+export function guideActionHref(guide: Guide): string { return guide.toolHref ?? `/?action=${guide.action}&source=${guide.slug}`; }
 export function guidePasteHref(guide: Guide): string | undefined {
   return guide.pasteLabel ? `/?action=paste-markdown&source=${guide.slug}` : undefined;
 }
