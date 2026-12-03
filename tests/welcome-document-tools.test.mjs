@@ -24,7 +24,7 @@ function render() {
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
-  const props = { onStart() {}, async onPasteMarkdown() {} };
+  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {} };
   return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
 }
 
@@ -42,4 +42,5 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.ok(page.querySelector('a[href="/tools/image-to-text"]'));
   assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
   assert.ok(page.querySelector('details#qa-paste'));
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /8 MiB 이하/);
 });
