@@ -51,6 +51,40 @@ export function nextScanRange(current: ScanRange, totalPages: number): ScanRange
   return { start: current.end + 1, end: Math.min(current.end + SCAN_MAX_PAGES, totalPages) };
 }
 
+export const SCAN_HISTORY_RANGES = 10; // Including the current range.
+export const SCAN_HISTORY_BYTES = 2 * 1024 * 1024;
+
+type ScanArchivePart = { range: ScanRange; bytes: number };
+
+export function retainPriorScanRanges<T extends ScanArchivePart>(
+  history: readonly T[], current: T,
+) {
+  const all = [...history, current];
+  let first = all.length;
+  let bytes = 0;
+  // Keep a contiguous suffix, never drop an interior range to fit the cap.
+  while (first > 0 && all.length - first < SCAN_HISTORY_RANGES - 1) {
+    const nextBytes = bytes + all[first - 1].bytes;
+    if (nextBytes > SCAN_HISTORY_BYTES) break;
+    bytes = nextBytes;
+    first--;
+  }
+  return { kept: all.slice(first), dropped: all.slice(0, first) };
+}
+
+export function combinedScanRange(history: readonly ScanArchivePart[], current: ScanArchivePart): ScanRange | null {
+  if (!history.length || history.length >= SCAN_HISTORY_RANGES) return null;
+  const all = [...history, current];
+  let bytes = 0;
+  for (let i = 0; i < all.length; i++) {
+    const part = all[i];
+    if (!validScanRange(part.range) || (i > 0 && part.range.start !== all[i - 1].range.end + 1)) return null;
+    bytes += part.bytes + (i === 0 ? 0 : 1); // One LF between Markdown chunks.
+    if (bytes > SCAN_HISTORY_BYTES) return null;
+  }
+  return { start: all[0].range.start, end: current.range.end };
+}
+
 export function scanRangeLabel({ start, end }: ScanRange) {
   return start === end ? `${start}페이지` : `${start}~${end}페이지`;
 }
