@@ -1,0 +1,33 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { TableConverter } from '@/components/growth/delimited-table-converter';
+import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+
+const title = 'CSV to Markdown Table Converter | MDView';
+const description = 'Convert CSV, TSV, or cells copied from Excel or Google Sheets into a Markdown table. Copy it or download a .md file without uploading your data.';
+const alternates = localizedAlternates('csvToMarkdown', 'en');
+export const metadata: Metadata = {
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', siteName: 'MDView', locale: 'en_US', images: ['/logo.png'] },
+  twitter: { card: 'summary', title, description, images: ['/logo.png'] },
+};
+
+export default function EnglishCsvToMarkdown() {
+  return (
+    <EnglishToolShell koHref={localePaths.csvToMarkdown.ko}>
+      <header className="guide-hero guide-article-hero">
+        <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
+        <h1>Convert CSV to a Markdown table</h1>
+        <p className="guide-lead">Paste a range from Excel or Google Sheets, or open a CSV, TSV, or tab-separated TXT file. Copy the result into a README, issue, or AI prompt, or download it as .md.</p>
+      </header>
+      <TableConverter locale="en" />
+      <section className="guide-section mt-9">
+        <h2>Convert only the cells you need</h2>
+        <p>Copy the range in your spreadsheet and paste it above. This tool uses the text you paste, not the workbook’s formulas or formatting. Check dates and codes in the result before sharing.</p>
+        <p>In Auto-detect mode, the converter chooses tabs, commas, or semicolons only when one matches. If several match, select the delimiter yourself. If the range has no header row, turn off the first-row option.</p>
+        <p>To choose a whole worksheet instead, use <Link href={localePaths.xlsxToMarkdown.en} className="guide-editor-link">Excel to Markdown</Link>.</p>
+      </section>
+    </EnglishToolShell>
+  );
+}

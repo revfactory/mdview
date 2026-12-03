@@ -178,7 +178,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.normalizedWhitespaceCells > 0 && copy.whitespace}
           {!!output.omittedVisuals && copy.visuals}
         </p>}
-        {english ? <p className="text-sm">Excel display formatting is not carried over. Dates, percentages, or zero-padded numbers may look different. Check important values against the workbook.</p> :
+        {english ? <p className="text-sm">Excel display formatting is not carried over. Dates, percentages, or zero-padded numbers may look different. For the values as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
         <p className="text-sm">엑셀의 표시 형식은 적용하지 않습니다. 날짜·백분율·앞자리 0이 있는 코드가 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
         {!stale && <CopyMarkdownResult key={output.url} locale={locale} markdown={output.markdown} disabled={opening}
           onCopied={() => analytics.officeMarkdownCopied('xlsx')} />}

@@ -6,6 +6,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.hancomBatchToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.mixedToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.home.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.csvToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.xlsxToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.wordToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToWord.en, changeFrequency: 'monthly', priority: 0.8 },

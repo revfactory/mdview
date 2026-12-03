@@ -26,6 +26,7 @@ export default function EnglishHome() {
           <Link href={localePaths.markdownToWord.en} className="guide-button guide-button-primary w-fit">Open Markdown to Word converter</Link>
           <Link href={localePaths.wordToMarkdown.en} className="guide-button guide-button-secondary w-fit">Convert Word to Markdown</Link>
           <Link href={localePaths.xlsxToMarkdown.en} className="guide-button guide-button-secondary w-fit">Open Excel to Markdown converter</Link>
+          <Link href={localePaths.csvToMarkdown.en} className="guide-button guide-button-secondary w-fit">Paste spreadsheet cells or convert CSV</Link>
         </div>
       </header>
       <section className="guide-section mt-9" aria-label="Available tools">

@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { XlsxTableConverter } from '@/components/growth/xlsx-converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -25,6 +26,7 @@ export default function EnglishExcelToMarkdown() {
         <h2>What gets converted?</h2>
         <p>Visible worksheets are listed in workbook order. Within each worksheet, the converter keeps blank cells inside the used range. Hidden sheets are excluded, and a worksheet with hidden rows or columns is not converted.</p>
         <p>Formula results are read from the workbook, not recalculated. Cell styling, charts, and display formats are not copied. Text codes such as 00123 keep their leading zeros when they are stored as text.</p>
+        <p>Working with a specific range or need to keep the values as they appear on screen? <Link href={localePaths.csvToMarkdown.en} className="guide-editor-link">Paste copied cells instead</Link> and check the result before copying it.</p>
       </section>
     </EnglishToolShell>
   );
