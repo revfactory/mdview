@@ -10,17 +10,35 @@ async function loadModule(path) {
 const { guides, getGuide, guideActionHref, guideMarkdownImportHref, guidePasteHref } = await loadModule('../src/lib/guides.ts');
 const { readEntryAction } = await loadModule('../src/lib/entry-actions.ts');
 test('every guide has a distinct URL, title and description', () => {
-  assert.equal(guides.length, 8);
+  assert.equal(guides.length, 9);
   for (const field of ['slug', 'title', 'description']) assert.equal(new Set(guides.map((guide) => guide[field])).size, guides.length);
   for (const guide of guides) assert.match(guide.slug, /^[a-z]+(?:-[a-z]+)*$/);
 });
 test('guide links stay on the current origin and resolve to real actions', () => {
   for (const guide of guides) {
-    const href = guideActionHref(guide); assert.match(href, /^\/\?/);
+    const href = guideActionHref(guide);
+    if (guide.toolHref) {
+      assert.equal(guide.action, undefined);
+      assert.equal(href, '/tools/mixed-batch-to-markdown');
+      continue;
+    }
+    assert.match(href, /^\/\?/);
     const url = new URL(href, 'https://mdview.kr'); assert.equal(url.origin, 'https://mdview.kr');
     assert.deepEqual(readEntryAction(url.searchParams), { action: guide.action, source: guide.slug });
   }
 });
+test('the mixed meeting guide links to exactly the public example entry and its real tool', () => {
+  const guide = getGuide('meeting-files-to-markdown');
+  assert.equal(guideActionHref(guide), '/tools/mixed-batch-to-markdown');
+  const sample = guide.sections.find(section => section.id === guide.previewSectionId);
+  assert.equal(sample.links[0].href, '/tools/mixed-batch-to-markdown#mixed-batch-example');
+  assert.equal(sample.links[0].sameTab, true);
+  const converter = readFileSync(new URL('../src/components/growth/local-document-batch.tsx', import.meta.url), 'utf8');
+  assert.match(converter, /id="mixed-batch-example"/);
+  assert.equal(guidePasteHref(guide), undefined);
+  assert.equal(guideMarkdownImportHref(guide), undefined);
+});
+
 test('related links resolve and every guide has substantive task steps', () => {
   for (const guide of guides) {
     assert.equal(getGuide(guide.slug), guide); assert.ok(guide.steps.length >= 4); assert.ok(guide.sections.length >= 3); assert.ok(guide.questions.length >= 2);
@@ -103,7 +121,7 @@ test('PDF guide adds a static before/after example without changing old anchors 
   assert.match(example.comparison.after, /금요일 오후까지/);
   assert.match(example.comparison.after, /확인한 항목 수: 48$/);
   assert.equal(getGuide('markdown-to-hwpx').previewSectionId, 'chatgpt-to-hwpx');
-  assert.ok(guides.filter(({ slug }) => !['pdf-to-markdown', 'markdown-to-hwpx', 'hwp-to-markdown'].includes(slug)).every(other => other.previewSectionId === undefined));
+  assert.ok(guides.filter(({ slug }) => !['pdf-to-markdown', 'markdown-to-hwpx', 'hwp-to-markdown', 'meeting-files-to-markdown'].includes(slug)).every(other => other.previewSectionId === undefined));
 });
 
 

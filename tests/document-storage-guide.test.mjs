@@ -64,7 +64,7 @@ test('storage guidance distinguishes separate profiles and origins from missing 
   }
 });
 
-test('other guides retain their anchors and same-origin editor actions without recovery links', async () => {
+test('other guides retain their anchors and same-origin actions without recovery links', async () => {
   for (const guide of guideModule.guides.filter(value => value.slug !== 'markdown-editor')) {
     const html = await renderGuide(guide.slug);
     assert.doesNotMatch(html, /id="document-storage"|href="https:\/\/(?:www\.)?mdview\.kr\//);
@@ -73,7 +73,11 @@ test('other guides retain their anchors and same-origin editor actions without r
       for (const index of [0, 1, 2]) assert.ok(html.includes(`id="section-${index}"`));
       assert.ok(html.includes('id="chatgpt-to-hwpx"'));
     }
-    assert.ok(html.includes(`href="/?action=${guide.action}&amp;source=${guide.slug}"`));
+    if (guide.toolHref) {
+      assert.ok(html.includes(`href="${guide.toolHref}"`));
+    } else {
+      assert.ok(html.includes(`href="/?action=${guide.action}&amp;source=${guide.slug}"`));
+    }
   }
 });
 
