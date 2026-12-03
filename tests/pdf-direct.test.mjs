@@ -123,3 +123,22 @@ test('PDF Word page range admits only 1-based decimal page numbers and caps each
   assert.throws(() => parsePdfWordRange('1','201'), /200페이지/);
   assert.throws(() => parsePdfWordRange('1800','2000'), /200페이지/);
 });
+
+test('English input and extraction failures retain the same range boundaries', async () => {
+  const a = setup({ pages: 2, result: { ...output, markdown: '' } });
+  const en = { ...opts(), locale: 'en' };
+  await assert.rejects(a.convertDirectPdf(new File([], 'empty.pdf'), en), /file is empty/i);
+  await assert.rejects(a.convertDirectPdf(new File(['hello'], 'fake.txt'), en), /choose a pdf/i);
+  await assert.rejects(a.convertDirectPdf(good, { ...en, range: { start: 2, end: 3 } }), /this pdf has 2 pages/i);
+  await assert.rejects(a.convertDirectPdf(good, en), error => {
+    const failure = a.describeDirectPdfFailure(error, 'en');
+    assert.equal(failure.kind, 'no-text');
+    assert.match(failure.message, /no text was found/i);
+    return true;
+  });
+  assert.match(a.describeDirectPdfFailure(Object.assign(new Error(), { name: 'PasswordException' }), 'en').message, /password-protected/i);
+  assert.equal(a.directPdfOutputName('.pdf', { start: 2, end: 2 }, 'en'), 'Untitled-p2.md');
+  const { pdfCoverageNotice } = load('pdf-to-markdown');
+  assert.match(pdfCoverageNotice(output, 'en'), /on page 2\./);
+  assert.match(pdfCoverageNotice({ noTextPageCount: 4, firstNoTextPages: [2, 4] }, 'en'), /on pages 2, 4 and 2 more/);
+});

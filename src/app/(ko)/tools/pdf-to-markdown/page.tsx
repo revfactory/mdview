@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
-import { PdfDirectConverter } from './converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { PdfDirectConverter } from '@/components/growth/pdf-direct-converter';
 import '../../guides/guides.css';
 
 const title = 'PDF 마크다운 변환 (.pdf → .md) | MDView';
 const description = 'PDF를 선택하면 브라우저에서 바로 마크다운(.md)으로 변환합니다. 전체 또는 필요한 페이지만 골라 서버 업로드 없이 .md로 받거나 편집기에서 바로 열 수 있습니다.';
-const url = `${GUIDE_SITE_URL}/tools/pdf-to-markdown`;
+const alternates = localizedAlternates('pdfToMarkdown', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,7 +20,10 @@ export default function PdfDirectPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides/pdf-to-markdown" className="guide-editor-link">편집 방법 보기 ↗</Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link href="/guides/pdf-to-markdown" className="guide-editor-link">편집 방법 보기 ↗</Link>
+            <Link href={localePaths.pdfToMarkdown.en} lang="en" hrefLang="en" className="guide-editor-link">English</Link>
+          </div>
         </nav>
       </header>
       <main id="pdf-direct-content" className="guide-container guide-main">
