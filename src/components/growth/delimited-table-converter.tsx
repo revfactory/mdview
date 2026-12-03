@@ -7,10 +7,23 @@ import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
+const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
-function errorMessage(error: unknown) {
+function errorMessage(error: unknown, english: boolean) {
+  if (english) {
+    if (!(error instanceof DelimitedTableError)) return 'Could not read the table. Your input was kept.';
+    switch (error.code) {
+      case 'empty': return 'Paste a table or choose a CSV, TSV, or TXT file.';
+      case 'size': return 'The table is too large. Split it into parts under 256 KB.';
+      case 'columns': return 'Each row must have 2–50 columns. Check the delimiter.';
+      case 'records': return 'Include at least one data row and no more than 501 rows including the header.';
+      case 'shape': return `Record ${error.record} has a different number of columns from the first row (${error.expectedColumns}). Include empty cells so the column counts match.`;
+      case 'quote': return `Check the quotes and delimiter in record ${error.record}.`;
+      case 'control': return 'The table contains control characters. Save it as plain text and try again.';
+    }
+  }
   if (!(error instanceof DelimitedTableError)) return '표를 읽지 못했습니다. 입력은 그대로 두었습니다.';
   switch (error.code) {
     case 'empty': return '표를 붙여넣거나 CSV·TSV·TXT 파일을 선택하세요.';
@@ -23,7 +36,8 @@ function errorMessage(error: unknown) {
   }
 }
 
-export function TableConverter() {
+export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
+  const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
   const [format, setFormat] = useState<TableDelimiter | 'auto'>('auto');
@@ -59,11 +73,11 @@ export function TableConverter() {
     restart();
     const id = generation.current;
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
-      setError('CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
+      setError(english ? 'Choose a CSV, TSV, or tab-separated TXT file. For .xlsx files, use Excel to Markdown.' : 'CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
       return;
     }
     if (file.size > TABLE_MAX_BYTES) {
-      setError('256 KB 이하의 CSV·TSV·TXT 파일을 선택하세요.');
+      setError(english ? 'Choose a CSV, TSV, or TXT file of up to 256 KB.' : '256 KB 이하의 CSV·TSV·TXT 파일을 선택하세요.');
       return;
     }
     setReading(true);
@@ -74,14 +88,14 @@ export function TableConverter() {
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'needs-encoding') {
         setPendingKorean({ bytes, format: fileFormat });
-        setError('UTF-8로 읽을 수 없습니다. 한글 Windows에서 저장한 파일이라면 CP949로 다시 읽어 보세요.');
+        setError(english ? 'Could not read as UTF-8. If saved on Korean Windows, try CP949.' : 'UTF-8로 읽을 수 없습니다. 한글 Windows에서 저장한 파일이라면 CP949로 다시 읽어 보세요.');
       } else if (decoded.kind === 'decoded') {
         applyFileText(decoded.text, fileFormat);
       } else {
-        setError('파일의 인코딩이 손상되었거나 지원되지 않습니다. 기존 입력은 그대로 두었습니다.');
+        setError(english ? 'File encoding is invalid or unsupported. Your previous input was kept.' : '파일의 인코딩이 손상되었거나 지원되지 않습니다. 기존 입력은 그대로 두었습니다.');
       }
     } catch {
-      if (generation.current === id) setError('파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
+      if (generation.current === id) setError(english ? 'Could not open the file. Your previous input was kept.' : '파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
     } finally {
       if (generation.current === id) setReading(false);
     }
@@ -89,15 +103,15 @@ export function TableConverter() {
 
   function applyFileText(value: string, fileFormat: TableDelimiter) {
     if (new TextEncoder().encode(value).byteLength > TABLE_MAX_BYTES) {
-      setError('파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
+      setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
       return;
     }
     setInput(value);
     const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
     setFormat(detected);
     setStatus(detected === 'semicolon'
-      ? '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
-      : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+      ? english ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.' : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
+      : english ? 'File loaded. Check the delimiter and header options before converting.' : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
   }
 
   function retryKorean() {
@@ -106,7 +120,7 @@ export function TableConverter() {
     restart();
     const decoded = decodeImportedText(bytes, true);
     if (decoded.kind === 'decoded') applyFileText(decoded.text, fileFormat);
-    else setError('CP949로도 읽을 수 없습니다. UTF-8로 다시 저장해 주세요. 기존 입력은 그대로 두었습니다.');
+    else setError(english ? 'Could not read as CP949. Save as UTF-8 and retry. Your previous input was kept.' : 'CP949로도 읽을 수 없습니다. UTF-8로 다시 저장해 주세요. 기존 입력은 그대로 두었습니다.');
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
@@ -120,33 +134,35 @@ export function TableConverter() {
       const delimiter = format === 'auto' ? detectPastedDelimiter(input, header) : format;
       if (delimiter === 'ambiguous' || delimiter === 'unknown') {
         setStale(true);
-        setError(!input.trim() ? errorMessage(new DelimitedTableError('empty')) : delimiter === 'ambiguous'
-          ? '여러 구분 기호로 해석할 수 있습니다. 원본의 실제 구분 기호를 선택하고 다시 변환하세요.'
-          : '구분 기호를 확인하지 못했습니다. 탭·쉼표·세미콜론 중 원본에 맞는 기호를 선택하고 다시 변환하세요.');
+        setError(!input.trim() ? errorMessage(new DelimitedTableError('empty'), english) : delimiter === 'ambiguous'
+          ? english ? 'More than one delimiter fits. Select the delimiter used in the source and retry.' : '여러 구분 기호로 해석할 수 있습니다. 원본의 실제 구분 기호를 선택하고 다시 변환하세요.'
+          : english ? 'Could not detect the delimiter. Choose tabs, commas, or semicolons to match the source.' : '구분 기호를 확인하지 못했습니다. 탭·쉼표·세미콜론 중 원본에 맞는 기호를 선택하고 다시 변환하세요.');
         return;
       }
-      const data = delimitedToMarkdown(input, delimiter, header);
+      const data = delimitedToMarkdown(input, delimiter, header, { headerLanguage: locale });
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
       discardSavedResult();
       setResult({ ...data, url, name: 'table.md', title: '마크다운 표' });
       setStale(false);
-      setStatus(format === 'auto' ? delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.' : '마크다운 표가 준비되었습니다.');
+      setStatus(format === 'auto'
+        ? english ? englishDelimiterLabels[delimiter] + ' detected. Markdown is ready.' : delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.'
+        : english ? 'Markdown table is ready.' : '마크다운 표가 준비되었습니다.');
       analytics.tableMarkdownReady();
     } catch (err) {
       setStale(true);
-      setError(errorMessage(err));
+      setError(errorMessage(err, english));
     }
   }
 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="table-converter-title">
-      <h2 id="table-converter-title">셀을 붙여넣거나 파일 선택</h2>
+      <h2 id="table-converter-title">{english ? 'Paste cells or choose a file' : '셀을 붙여넣거나 파일 선택'}</h2>
       <form className="grid gap-4" onSubmit={convert} aria-describedby="table-converter-limits">
         <fieldset disabled={opening} className="grid min-w-0 gap-4">
           <div>
-            <label htmlFor="table-source" className="block font-semibold">스프레드시트 셀 또는 CSV 텍스트</label>
+            <label htmlFor="table-source" className="block font-semibold">{english ? 'Spreadsheet cells or CSV text' : '스프레드시트 셀 또는 CSV 텍스트'}</label>
             <textarea id="table-source" rows={7} value={input} spellCheck={false}
               onPaste={(event) => {
                 if (locked.current) { event.preventDefault(); return; }
@@ -155,14 +171,14 @@ export function TableConverter() {
                 const total = input.length - (field.selectionEnd - field.selectionStart) + text.length;
                 if (total > TABLE_MAX_BYTES) {
                   event.preventDefault();
-                  setError('붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                  setError(english ? 'The pasted table is too large. Your previous input was kept.' : '붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
                 }
               }}
               onChange={(event) => {
                 if (locked.current) return;
                 const text = event.target.value;
                 if (text.length > TABLE_MAX_BYTES) {
-                  setError('표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                  setError(english ? 'The table is too large. Your previous input was kept.' : '표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
                   return;
                 }
                 restart();
@@ -171,50 +187,50 @@ export function TableConverter() {
               className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
           </div>
           <div>
-            <label htmlFor="table-file" className="block font-semibold">또는 CSV·TSV·TXT 파일 열기</label>
+            <label htmlFor="table-file" className="block font-semibold">{english ? 'Or open a CSV, TSV, or TXT file' : '또는 CSV·TSV·TXT 파일 열기'}</label>
             <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
               className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           </div>
           {pendingKorean && <div className="flex flex-wrap gap-3">
-            <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>한글 Windows 인코딩(CP949)으로 다시 읽기</button>
-            <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) restart(); }}>파일 읽기 취소</button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>{english ? 'Retry with Korean Windows encoding (CP949)' : '한글 Windows 인코딩(CP949)으로 다시 읽기'}</button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) restart(); }}>{english ? 'Cancel opening file' : '파일 읽기 취소'}</button>
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
-            <label className="flex items-center gap-2 font-semibold">구분 기호
+            <label className="flex items-center gap-2 font-semibold">{english ? 'Delimiter' : '구분 기호'}
               <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' || value === 'tsv' ? value : 'auto'); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
-                <option value="auto">자동 감지</option><option value="tsv">탭 (TSV)</option><option value="csv">쉼표 (CSV)</option><option value="semicolon">세미콜론 (;)</option>
+                <option value="auto">{english ? 'Auto-detect' : '자동 감지'}</option><option value="tsv">{english ? 'Tabs (TSV)' : '탭 (TSV)'}</option><option value="csv">{english ? 'Commas (CSV)' : '쉼표 (CSV)'}</option><option value="semicolon">{english ? 'Semicolons (;)' : '세미콜론 (;)'}</option>
               </select>
             </label>
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
-              onChange={event => { if (locked.current) return; restart(); setHeader(event.target.checked); }} />첫 행을 제목으로 사용</label>
+              onChange={event => { if (locked.current) return; restart(); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
           </div>
-          <p id="table-converter-limits" className="text-sm">UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열</p>
-          <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">마크다운 표로 변환</button>
+          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8, UTF-16 with BOM, or CP949 (retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns' : 'UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열'}</p>
+          <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
         </fieldset>
       </form>
-      <p role="status">{reading ? '파일을 읽는 중입니다.' : status}</p>
+      <p role="status">{reading ? english ? 'Reading file…' : '파일을 읽는 중입니다.' : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
-        {stale && <p id="table-stale-result" className="guide-note">아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.</p>}
-        {result.normalizedWhitespaceCells > 0 && <p className="guide-note">표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.</p>}
+        {stale && <p id="table-stale-result" className="guide-note">{english ? 'This is the previous table. Convert again to use your new input.' : '아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.'}</p>}
+        {result.normalizedWhitespaceCells > 0 && <p className="guide-note">{english ? 'Line breaks or tabs within cells were replaced with spaces to fit the table format.' : '표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.'}</p>}
         <div>
-          <label htmlFor="table-result" className="block font-semibold">마크다운 결과</label>
+          <label htmlFor="table-result" className="block font-semibold">{english ? 'Markdown result' : '마크다운 결과'}</label>
           <textarea id="table-result" rows={8} readOnly value={result.markdown.slice(0, 12000)}
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
-          {result.markdown.length > 12000 && <p className="text-sm">미리보기는 처음 12,000자입니다. 다운로드 파일에는 전체 표가 들어 있습니다.</p>}
+          {result.markdown.length > 12000 && <p className="text-sm">{english ? 'Preview shows the first 12,000 characters. The download contains the full table.' : '미리보기는 처음 12,000자입니다. 다운로드 파일에는 전체 표가 들어 있습니다.'}</p>}
         </div>
-        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} disabled={reading || opening} />}
+        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={reading || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download="table.md" className="guide-button guide-button-primary"
-            aria-describedby={stale ? 'table-stale-result' : undefined}>{stale ? '이전 .md 다운로드' : '.md 다운로드'}</a>
-          <button type="button" disabled={stale || reading || opening}
+            aria-describedby={stale ? 'table-stale-result' : undefined}>{english ? (stale ? 'Download previous .md' : 'Download .md') : (stale ? '이전 .md 다운로드' : '.md 다운로드')}</a>
+          {!english && <button type="button" disabled={stale || reading || opening}
             onClick={() => { if (!stale && !reading) void openInEditor(result); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
-          </button>
+          </button>}
         </div>
-        <p id="table-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>
+        {!english && <p id="table-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>

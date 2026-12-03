@@ -63,7 +63,7 @@ const docxImport = load('../src/app/(ko)/tools/docx-to-markdown/page.tsx', {
   ...guideImports, './converter': { DocxImportConverter: 'section' }, '../../guides/guides.css': {},
 });
 const tableTools = load('../src/app/(ko)/tools/csv-to-markdown/page.tsx', {
-  ...guideImports, './converter': { TableConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' }, '../../guides/guides.css': {},
 });
 const pptx = load('../src/app/(ko)/tools/pptx-to-markdown/page.tsx', {
   ...guideImports, './converter': { PptxImportConverter: 'section' }, '../../guides/guides.css': {},
@@ -121,6 +121,7 @@ const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
+const enCsv = load('../src/app/en/tools/csv-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' } });
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
@@ -131,6 +132,7 @@ const pages = [
   { path: '/en', metadata: enHome.metadata },
   { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
+  { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/guides', metadata: index.metadata },
@@ -357,6 +359,9 @@ test('only equivalent localized converters advertise reciprocal language variant
     'x-default': `${site}/tools/markdown-to-docx`,
   };
   for (const page of [docx, enDocx]) assert.deepEqual({ ...page.metadata.alternates.languages }, expected);
+  for (const page of [tableTools, enCsv]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/csv-to-markdown`, en: `${site}/en/tools/csv-to-markdown`, 'x-default': `${site}/tools/csv-to-markdown`,
+  });
   for (const page of [xlsx, enXlsx]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/xlsx-to-markdown`, en: `${site}/en/tools/xlsx-to-markdown`, 'x-default': `${site}/tools/xlsx-to-markdown`,
   });

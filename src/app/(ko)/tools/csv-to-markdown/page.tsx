@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
-import { TableConverter } from './converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { TableConverter } from '@/components/growth/delimited-table-converter';
 import '../../guides/guides.css';
 
 const title = 'CSV·엑셀 표 마크다운 변환 | MDView';
 const description = '엑셀이나 Google Sheets에서 복사한 표 또는 CSV(쉼표·세미콜론)·TSV·탭 구분 TXT를 GitHub에서 쓸 수 있는 마크다운 표로 바꾸세요. 파일 업로드 없이 복사하거나 .md로 내려받고, 편집기에서 바로 열 수 있습니다.';
-const url = GUIDE_SITE_URL + '/tools/csv-to-markdown';
+const alternates = localizedAlternates('csvToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -20,7 +21,10 @@ export default function TableConverterPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+            <a href={localePaths.csvToMarkdown.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
+          </div>
         </nav>
       </header>
       <main id="table-tool-content" className="guide-container guide-main">
