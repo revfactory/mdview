@@ -9,6 +9,16 @@
 
 ## [Unreleased]
 
+## [0.3.124] - 2026-12-03
+
+### Added
+
+- 마크다운 → Word 변환에서 원본 입력 없이 가상 회의록을 실제 Word 파일로 받아 제목, 목록, 표를 체험할 수 있습니다.
+
+### Fixed
+
+- 마크다운 → Word 변환에서 잘못된 새 파일을 고르거나 읽기를 취소해도 이전 변환 결과를 다시 받을 수 있습니다.
+
 ## [0.3.123] - 2026-12-03
 
 ### Added
@@ -1154,7 +1164,8 @@
 
 ---
 
-[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.123...HEAD
+[Unreleased]: https://github.com/revfactory/mdview/compare/v0.3.124...HEAD
+[0.3.124]: https://github.com/revfactory/mdview/compare/v0.3.123...v0.3.124
 [0.3.123]: https://github.com/revfactory/mdview/compare/v0.3.122...v0.3.123
 [0.3.122]: https://github.com/revfactory/mdview/compare/v0.3.121...v0.3.122
 [0.3.75]: https://github.com/revfactory/mdview/compare/v0.3.74...v0.3.75
