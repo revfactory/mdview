@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { PdfRangeExample } from '@/components/growth/pdf-range-example';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
@@ -21,6 +22,7 @@ export default function EnglishPdfWordPage() {
         <h1>Convert PDF to editable Word</h1>
         <p className="guide-lead">Choose a PDF with selectable text. Download a .docx for the whole PDF or selected pages without uploading or saving the original to your document list.</p>
       </header>
+      <PdfRangeExample format="docx" />
       <PdfDocumentConverter format="docx" locale="en" />
       <section className="guide-section mt-9">
         <h2>What does the Word file preserve?</h2>
