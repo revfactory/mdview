@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
 
 const title = 'PDF를 Word로 변환 (.pdf → .docx) | MDView';
 const description = '텍스트 PDF의 본문과 지원되는 표를 편집 가능한 Word 파일로 받으세요. 필요한 페이지만 고르고, 설치·가입·서버 업로드 없이 브라우저에서 변환합니다.';
-const url = `${GUIDE_SITE_URL}/tools/pdf-to-docx`;
+const alternates = localizedAlternates('pdfToWord', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -21,6 +21,7 @@ export default function PdfWordPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
           <Link className="guide-editor-link" href="/tools">다른 변환 도구 ↗</Link>
+          <a href={localePaths.pdfToWord.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
         </nav>
       </header>
       <main id="pdf-word-content" className="guide-container guide-main">

@@ -10,10 +10,15 @@ function publish(result: HwpWordWorkerResult) {
 }
 
 self.onmessage = async (event: MessageEvent<unknown>) => {
-  if (!event.isTrusted || event.origin !== '' || event.source !== null || typeof event.data !== 'string') return;
+  if (!event.isTrusted || event.origin !== '' || event.source !== null) return;
+  const data = event.data;
+  const english = !!data && typeof data === 'object' && 'locale' in data && data.locale === 'en'
+    && 'source' in data && typeof data.source === 'string';
+  const source = typeof data === 'string' ? data : english ? data.source : undefined;
+  if (typeof source !== 'string') return;
   try {
-    const { markdown } = prepareHwpWordSource(event.data);
-    publish({ kind: 'ready', ...await markdownToDocx(markdown, { hwpTables: true }) });
+    const { markdown } = prepareHwpWordSource(source);
+    publish({ kind: 'ready', ...await markdownToDocx(markdown, { hwpTables: true, proofingLocale: english ? 'en' : 'ko' }) });
   } catch (error) {
     if (error instanceof UnsupportedHwpWordTable) publish({ kind: 'complex-table' });
     else if (error instanceof DocxLimitError) publish({ kind: 'limit' });
