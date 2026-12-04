@@ -25,7 +25,7 @@ type OutcomeFormat = typeof outcomeFormats[number]['id'];
 type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'ocr-document';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
-  target: string; title: string; description: string;
+  target: string; title: string; description: string; copiesExtractedText?: true;
 };
 
 export const conversionTools = [
@@ -42,9 +42,9 @@ export const conversionTools = [
   { from: 'pdf', to: 'hwpx-zip', route: '/tools/pdf-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: '여러 PDF → 한글 일괄 변환', description: '텍스트 PDF를 최대 10개 골라 편집 가능한 한글로 변환한 뒤 ZIP으로 받습니다.' },
   { from: 'pdf', to: 'docx', route: '/tools/pdf-to-docx', target: 'Word (.docx)', title: 'PDF → Word', description: '텍스트 PDF에서 필요한 페이지를 골라 편집 가능한 Word로 받습니다.' },
   { from: 'pdf', to: 'docx-zip', route: '/tools/pdf-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 PDF → Word 일괄 변환', description: '텍스트 PDF를 최대 10개 변환하고 편집 가능한 Word 파일을 ZIP으로 받습니다.' },
-  { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', target: '마크다운 (.md)', title: 'PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽습니다.' },
+  { from: 'pdf', to: 'markdown', route: '/tools/pdf-to-markdown', copiesExtractedText: true, target: '마크다운 복사·파일 (.md)', title: '텍스트 PDF → 마크다운', description: '글자를 선택할 수 있는 PDF에서 본문과 지원하는 표를 읽고 마크다운으로 복사합니다.' },
   { from: 'pdf', to: 'markdown-zip', route: '/tools/pdf-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '여러 PDF → 마크다운 일괄 변환', description: '텍스트 PDF 최대 10개를 각각 마크다운으로 변환하고 ZIP으로 받습니다.' },
-  { from: 'scan', to: 'ocr-document', route: '/tools/scanned-pdf-to-markdown', target: '한글 (.hwpx)·Word (.docx)·마크다운 (.md)', title: '스캔 PDF 글자 인식 (OCR)', description: '스캔에서 한글·영어를 인식해 편집할 수 있는 문서로 받습니다.' },
+  { from: 'scan', to: 'ocr-document', route: '/tools/scanned-pdf-to-markdown', copiesExtractedText: true, target: '한글 (.hwpx)·Word (.docx)·마크다운 (.md)', title: '스캔 PDF 글자 인식 (OCR)', description: '스캔에서 한글·영어를 인식해 마크다운으로 복사하거나 편집 가능한 문서로 받습니다.' },
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
@@ -65,9 +65,13 @@ const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
   'ocr-document': ['markdown', 'docx', 'hwpx'],
 };
 
+function toolOutcomes(tool: Tool): readonly OutcomeFormat[] {
+  return tool.copiesExtractedText ? [...outputs[tool.to], 'text'] : outputs[tool.to];
+}
+
 export function findConversionTools(source: string, outcome: string) {
   return conversionTools.filter(tool => (!source || tool.from === source) &&
-    (!outcome || outputs[tool.to].some(format => format === outcome)));
+    (!outcome || toolOutcomes(tool).some(format => format === outcome)));
 }
 
 export function toolsForSource(source: string) {
@@ -117,6 +121,14 @@ export const TOOL_SEARCH_MAX_LENGTH = 100;
 export function searchConversionTools(query: string, source = '', outcome = '') {
   const base = findConversionTools(source, outcome);
   const value = query.slice(0, TOOL_SEARCH_MAX_LENGTH).normalize('NFKC').toLowerCase();
+  const extraction = value.trim().match(/^(pdf|텍스트\s+pdf|스캔\s*pdf|스캔|이미지|사진|캡처)(?:\s*에서\s*|\s+)(?:글자|텍스트)(?:을|를)?\s*(?:추출|복사)(?:하기)?$/u);
+  if (extraction) {
+    const format = extraction[1].replace(/\s+/gu, '');
+    const sources: readonly SourceFormat[] = format === 'pdf' ? ['pdf', 'scan'] :
+      format === '텍스트pdf' ? ['pdf'] : format.startsWith('스캔') ? ['scan'] : ['image'];
+    return base.filter(tool => sources.includes(tool.from) && toolOutcomes(tool).includes('text'));
+  }
+
   const directional = value.split(/(?:→|->|\bto\b|에서)/u);
   if (directional.length === 2) {
     const [from, to] = directional.map(searchTokens);
@@ -125,14 +137,14 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||
         (tool.from === 'mixed-documents' && from.length > 1 && matchesSide(from, '혼합 회의 자료 여러 형식'));
       return base.filter(tool => sourceMatches(tool) &&
-        outputs[tool.to].some(type => matchesSide(to, outcomeSearchAliases[type])));
+        toolOutcomes(tool).some(type => matchesSide(to, outcomeSearchAliases[type])));
     }
   }
   const tokens = searchTokens(value);
   if (!tokens.length) return base;
   const matching = (tool: CatalogEntry) => {
     const descriptor = [tool.title, tool.description, sourceSearchAliases[tool.from],
-      ...outputs[tool.to].map(type => outcomeSearchAliases[type])].join(' ');
+      ...toolOutcomes(tool).map(type => outcomeSearchAliases[type])].join(' ');
     const words = searchTokens(descriptor);
     return tokens.every(token => words.includes(token) ||
       (token.length >= 2 && words.some(word => word.startsWith(token))));
@@ -140,6 +152,6 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
   const hits = base.filter(matching);
   if (tokens.length !== 2) return hits;
   const direct = hits.filter(tool => matchesSide([tokens[0]], sourceSearchAliases[tool.from]) &&
-    outputs[tool.to].some(type => matchesSide([tokens[1]], outcomeSearchAliases[type])));
+    toolOutcomes(tool).some(type => matchesSide([tokens[1]], outcomeSearchAliases[type])));
   return [...direct, ...hits.filter(tool => !direct.includes(tool))];
 }

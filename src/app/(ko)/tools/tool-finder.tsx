@@ -27,7 +27,7 @@ export function ToolFinder() {
           <label className="font-semibold" htmlFor="tool-search">변환 작업 검색</label>
           <input id="tool-search" ref={searchField} type="search" className={selectClass}
             value={query} maxLength={TOOL_SEARCH_MAX_LENGTH} autoComplete="off" spellCheck={false}
-            placeholder="예: PDF → Word, 엑셀 마크다운, OCR"
+            placeholder="예: PDF에서 글자 추출, PDF → Word, OCR"
             aria-controls="tool-results" aria-describedby="tool-search-help"
             onChange={event => setQuery(event.currentTarget.value)} />
           <p id="tool-search-help" className="text-sm">검색어는 서버로 보내지 않습니다.</p>
