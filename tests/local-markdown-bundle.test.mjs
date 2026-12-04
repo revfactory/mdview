@@ -30,7 +30,7 @@ test('bundle groups exact markdown bytes in input order, excluding partial, fail
   assert.deepEqual(Buffer.from(out.text, 'utf8'), bytes);
   assert.ok(bytes.indexOf(a.output.bytes) >= 0);
   assert.ok(bytes.indexOf(b.output.bytes) > bytes.indexOf(a.output.bytes));
-  assert.match(text, /완료 2개 · 제외 3개/);
+  assert.match(text, /포함 2개 · 제외 3개/);
   assert.match(text, /원본 파일: 회의  정리\.pdf/);
   assert.match(text, /원본 파일: 회의 정리\.docx/);
   assert.doesNotMatch(text, /PARTIAL|FAIL|WORD|marker|\u202e/);
@@ -61,7 +61,7 @@ test('English bundle only localizes its wrapper, preserving all source bytes and
   assert.equal(out.text, bytes.toString('utf8'));
   assert.ok(bytes.indexOf(a.output.bytes) > 0);
   assert.ok(bytes.indexOf(b.output.bytes) > bytes.indexOf(a.output.bytes));
-  assert.match(out.text, /^# Markdown document bundle\n\nComplete: 2 · Excluded: 1\n/);
+  assert.match(out.text, /^# Markdown document bundle\n\nIncluded: 2 · Excluded: 1\n/);
   assert.match(out.text, /## Document 1[\s\S]*Original file: Original\.hwpx[\s\S]*## Document 2[\s\S]*Original file: Second\.pdf/);
   assert.doesNotMatch(out.text, /partial\.pdf|Should not be included/);
 });

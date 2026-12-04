@@ -12,20 +12,20 @@ export function makeLocalMarkdownBundle(
   includeText = false,
   locale: 'ko' | 'en' = 'ko',
 ): Bundle {
-  const complete = items.flatMap(item => 'output' in item && item.output.kind === 'markdown' && !item.output.warning
+  const included = items.flatMap(item => 'output' in item && item.output.kind === 'markdown' && !item.output.warning
     ? [{ file: item.file, bytes: item.output.bytes }] : []);
-  if (complete.length < 2) return { kind: 'too-few' };
+  if (included.length < 2) return { kind: 'too-few' };
   const encoder = new TextEncoder();
   const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
   const header = locale === 'en'
-    ? `# Markdown document bundle\n\nComplete: ${complete.length} · Excluded: ${items.length - complete.length}\n`
-    : `# 문서 마크다운 묶음\n\n변환 완료 ${complete.length}개 · 제외 ${items.length - complete.length}개\n`;
+    ? `# Markdown document bundle\n\nIncluded: ${included.length} · Excluded: ${items.length - included.length}\n`
+    : `# 문서 마크다운 묶음\n\n포함 ${included.length}개 · 제외 ${items.length - included.length}개\n`;
   let remaining = LOCAL_MARKDOWN_BUNDLE_MAX_BYTES - encoder.encode(header).byteLength;
-  for (const entry of complete) remaining -= entry.bytes.byteLength;
+  for (const entry of included) remaining -= entry.bytes.byteLength;
   if (remaining < 0) return { kind: 'size' };
   const parts: BlobPart[] = [header];
   const textParts = includeText ? [header] : undefined;
-  for (const [index, { file, bytes }] of complete.entries()) {
+  for (const [index, { file, bytes }] of included.entries()) {
     const label = (locale === 'en' ? 'Original file: ' : '원본 파일: ') + safeLabel(file);
     // When formats or names differ only slightly, the original extension and
     // the numbered headings distinguish them without turning names into links.
