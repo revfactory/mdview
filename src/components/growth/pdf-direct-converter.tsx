@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { localePaths } from '@/lib/locale-paths';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
@@ -15,9 +16,8 @@ function ScanRecoveryLink({ english }: { english: boolean }) {
   if (english) return (
     <p className="text-sm">
       Missing text from a scan, or only seeing page numbers or headers? Open the{' '}
-      <Link href="/tools/scanned-pdf-to-markdown" hrefLang="ko" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">scanned PDF OCR tool (Korean interface)</Link>.
-      Select the original PDF again, choose up to five consecutive pages, and turn on full-page OCR{' '}
-      (<span lang="ko">텍스트가 있어도 페이지 전체 OCR</span>).
+      <Link href={localePaths.scannedPdfToMarkdown.en} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">English scanned PDF OCR tool (new tab)</Link>.
+      Select the original PDF again, choose up to five consecutive pages, and turn on full-page OCR.
     </p>
   );
   return <p className="text-sm">

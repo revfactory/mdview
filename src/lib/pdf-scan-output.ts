@@ -85,7 +85,8 @@ export function combinedScanRange(history: readonly ScanArchivePart[], current: 
   return { start: all[0].range.start, end: current.range.end };
 }
 
-export function scanRangeLabel({ start, end }: ScanRange) {
+export function scanRangeLabel({ start, end }: ScanRange, locale: "ko" | "en" = "ko") {
+  if (locale === "en") return start === end ? `page ${start}` : `pages ${start}–${end}`;
   return start === end ? `${start}페이지` : `${start}~${end}페이지`;
 }
 
@@ -114,13 +115,22 @@ const stateLabel = {
   failed: '페이지 처리 실패',
 } as const;
 
-export function scanPageLabel(state: ScanPage['state']) {
-  return stateLabel[state];
+const stateLabelEn: Record<ScanPage['state'], string> = {
+  original: 'PDF text',
+  'original-fallback': 'OCR incomplete · selectable PDF text only',
+  recognized: 'OCR',
+  'low-confidence': 'OCR · check accuracy',
+  empty: 'No text recognized',
+  failed: 'Page could not be processed',
+};
+
+export function scanPageLabel(state: ScanPage['state'], locale: 'ko' | 'en' = 'ko') {
+  return (locale === 'en' ? stateLabelEn : stateLabel)[state];
 }
 
-export function scanMarkdown(pages: ScanPage[]): string {
+export function scanMarkdown(pages: ScanPage[], locale: "ko" | "en" = "ko"): string {
   return pages.map(page => [
-    `## 원본 ${page.number}페이지 (${scanPageLabel(page.state)})`,
+    `## ${locale === "en" ? `Page ${page.number}` : `원본 ${page.number}페이지`} (${scanPageLabel(page.state, locale)})`,
     ...('text' in page ? [scanTextBlock(page.text)] : []),
   ].join('\n\n')).join('\n\n') + '\n';
 }

@@ -609,9 +609,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               <p className="text-sm">
                 {ui('If a scanned page is missing text or only its header or page number was extracted, open the ',
                   '스캔 페이지의 본문이 빠지고 머리말이나 페이지 번호만 남았다면 ')}
-                <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
-                  className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (Korean interface, new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
-                {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR (“텍스트가 있어도 페이지 전체 OCR”) for the affected pages. This result stays here.',
+                <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false}
+                  className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
+                {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR for the affected pages. This result stays here.',
                   '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}
               </p>
             )}

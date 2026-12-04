@@ -1,16 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ScanConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '스캔 PDF OCR → 한글 HWPX·Word·마크다운 | MDView';
 const description = '스캔 PDF에서 한글·영어를 인식해 마크다운이나 편집 가능한 한글 HWPX·Word로 받으세요. 선택 가능한 글자와 스캔 이미지가 섞여 있어도 페이지 전체를 인식할 수 있습니다. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
-const url = `${GUIDE_SITE_URL}/tools/scanned-pdf-to-markdown`;
+const alternates = localizedAlternates('scannedPdfToMarkdown', 'ko');
 
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -22,6 +22,7 @@ export default function ScannedPdfPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
           <Link href="/tools/pdf-to-markdown" className="guide-editor-link">일반 PDF 변환</Link>
+          <a href={localePaths.scannedPdfToMarkdown.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
         </nav>
       </header>
       <main id="scan-content" className="guide-container guide-main">

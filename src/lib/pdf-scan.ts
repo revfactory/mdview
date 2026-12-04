@@ -7,7 +7,9 @@ import type { PDFDocumentLoadingTask, PDFPageProxy } from './pdfjs';
 
 import { ocrClient, ScanWorkerError } from './local-ocr-worker';
 
-class ScanInputError extends Error {}
+class ScanInputError extends Error {
+  constructor(message: string, readonly english: string) { super(message); }
+}
 
 async function rasterize(page: PDFPageProxy, extraRotation: ScanRotation, signal: AbortSignal) {
   signal.throwIfAborted();
@@ -36,13 +38,14 @@ async function rasterize(page: PDFPageProxy, extraRotation: ScanRotation, signal
   }
 }
 
-export function describeScanError(error: unknown) {
-  if (error instanceof ScanInputError) return error.message;
+export function describeScanError(error: unknown, locale: "ko" | "en" = "ko") {
+  const en = locale === "en";
+  if (error instanceof ScanInputError) return en ? error.english : error.message;
   const name = typeof error === 'object' && error !== null && 'name' in error ? error.name : '';
-  if (name === 'PasswordException') return '암호로 보호된 PDF는 변환할 수 없습니다.';
-  if (name === 'InvalidPDFException') return '손상되었거나 올바르지 않은 PDF입니다.';
-  if (error instanceof ScanWorkerError) return 'OCR 파일을 불러오거나 실행하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.';
-  return '스캔 PDF를 처리하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.';
+  if (name === 'PasswordException') return en ? 'Password-protected PDFs cannot be converted.' : '암호로 보호된 PDF는 변환할 수 없습니다.';
+  if (name === 'InvalidPDFException') return en ? 'This PDF is damaged or invalid.' : '손상되었거나 올바르지 않은 PDF입니다.';
+  if (error instanceof ScanWorkerError) return en ? 'Could not load or run OCR. Check your connection and try again.' : 'OCR 파일을 불러오거나 실행하지 못했습니다. 연결을 확인하고 다시 시도해 주세요.';
+  return en ? 'Could not process this PDF. Check that the original opens normally.' : '스캔 PDF를 처리하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.';
 }
 
 type ScanResult = { pages: ScanPage[]; totalPages: number };
@@ -58,19 +61,19 @@ type ConvertOptions = {
 
 export async function scanPdf(file: File, { signal, range, rotation, mode = 'auto', retry, progress }: ConvertOptions): Promise<ScanResult> {
   signal.throwIfAborted();
-  if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation) || (mode !== 'auto' && mode !== 'all-image')) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.');
+  if (!validScanRange(range) || ![0, 90, 180, 270].includes(rotation) || (mode !== 'auto' && mode !== 'all-image')) throw new ScanInputError('원본 순서 기준으로 최대 5페이지를 선택하세요.', 'Choose up to five consecutive pages from the original PDF.');
   const numbers = retry ? [...retry.numbers] :
     Array.from({ length: range.end - range.start + 1 }, (_, i) => range.start + i);
   if (retry && (!validScanPageSubset(range, numbers) || !Number.isSafeInteger(retry.totalPages) ||
       retry.totalPages < range.end || retry.totalPages > SCAN_MAX_SOURCE_PAGES)) {
-    throw new ScanInputError('다시 인식할 페이지 범위를 확인하세요.');
+    throw new ScanInputError('다시 인식할 페이지 범위를 확인하세요.', 'Check the page range to retry.');
   }
   const fileError = validatePdfFileMeta(file);
-  if (fileError) throw new ScanInputError(fileError);
-  if (file.size > SCAN_MAX_BYTES) throw new ScanInputError('25 MB 이하의 PDF만 열 수 있습니다.');
+  if (fileError) throw new ScanInputError(fileError, file.size === 0 ? "This file is empty." : "Choose a PDF file up to 25 MB.");
+  if (file.size > SCAN_MAX_BYTES) throw new ScanInputError('25 MB 이하의 PDF만 열 수 있습니다.', 'Choose a PDF up to 25 MB.');
   const head = new Uint8Array(await file.slice(0, PDF_HEADER_SEARCH_BYTES).arrayBuffer());
   signal.throwIfAborted();
-  if (!hasPdfHeader(head)) throw new ScanInputError('올바른 PDF 파일을 선택하세요.');
+  if (!hasPdfHeader(head)) throw new ScanInputError('올바른 PDF 파일을 선택하세요.', 'Choose a valid PDF file.');
   const { openPdfDocument, readPageText } = await import('./pdfjs');
   signal.throwIfAborted();
   const bytes = new Uint8Array(await file.arrayBuffer());
@@ -93,10 +96,11 @@ export async function scanPdf(file: File, { signal, range, rotation, mode = 'aut
     }
     const pdf = await task.promise;
     signal.throwIfAborted();
-    if (pdf.numPages > SCAN_MAX_SOURCE_PAGES) throw new ScanInputError('원본은 최대 2,000페이지까지 열 수 있습니다.');
-    if (range.end > pdf.numPages) throw new ScanInputError(`이 PDF는 ${pdf.numPages}페이지입니다. 범위를 확인하세요.`);
+    if (pdf.numPages > SCAN_MAX_SOURCE_PAGES) throw new ScanInputError('원본은 최대 2,000페이지까지 열 수 있습니다.', 'The PDF can have up to 2,000 pages.');
+    if (range.end > pdf.numPages) throw new ScanInputError(`이 PDF는 ${pdf.numPages}페이지입니다. 범위를 확인하세요.`,
+      `This PDF has ${pdf.numPages} ${pdf.numPages === 1 ? "page" : "pages"}. Check the page range.`);
     if (retry && retry.totalPages !== pdf.numPages) {
-      throw new ScanInputError('원본 PDF의 페이지 수가 달라졌습니다. 새로 인식해 주세요.');
+      throw new ScanInputError('원본 PDF의 페이지 수가 달라졌습니다. 새로 인식해 주세요.', 'The PDF page count changed. Start a new scan.');
     }
     const pages: ScanPage[] = [];
     let workerError = false;

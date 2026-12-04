@@ -10,6 +10,7 @@ export const localePaths = {
   mixedToMarkdown: { ko: '/tools/mixed-batch-to-markdown', en: '/en/tools/mixed-batch-to-markdown' },
   wordToMarkdown: { ko: '/tools/docx-to-markdown', en: '/en/tools/docx-to-markdown' },
   pptxToMarkdown: { ko: '/tools/pptx-to-markdown', en: '/en/tools/pptx-to-markdown' },
+  scannedPdfToMarkdown: { ko: '/tools/scanned-pdf-to-markdown', en: '/en/tools/scanned-pdf-to-markdown' },
   pdfToMarkdown: { ko: '/tools/pdf-to-markdown', en: '/en/tools/pdf-to-markdown' },
   markdownToPdf: { ko: '/tools/markdown-to-pdf', en: '/en/tools/markdown-to-pdf' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
