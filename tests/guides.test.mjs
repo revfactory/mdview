@@ -164,3 +164,18 @@ test('the Markdown batch guide exposes the one-step chooser and honest backup li
   assert.match(JSON.stringify(guide), /50개.*1 MB.*8 MB/);
   assert.match(JSON.stringify(guide), /직접 복원은 지원하지 않습니다/);
 });
+
+
+test('the Hancom-to-Notebook guide sends readers to local conversion and official desktop instructions', () => {
+  const guide = getGuide('meeting-files-to-markdown');
+  const notebook = guide.sections.find(section => section.id === 'hancom-to-notebook');
+  assert.ok(notebook);
+  assert.match(notebook.title, /HWP·HWPX.*Gemini Notebook/);
+  assert.deepEqual(notebook.links.map(({ href, sameTab }) => [href, !!sameTab]), [
+    ['/tools/mixed-batch-to-markdown', true],
+    ['https://support.google.com/gemininotebook/answer/16215270?co=GENIE.Platform%3DDESKTOP&hl=ko', false],
+  ]);
+  assert.match(notebook.paragraphs.join(' '), /각각 추가.*별도 업로드/);
+  const linkedTool = readFileSync(new URL('../src/app/(ko)/tools/mixed-batch-to-markdown/page.tsx', import.meta.url), 'utf8');
+  assert.match(linkedTool, /\/guides\/meeting-files-to-markdown#hancom-to-notebook/);
+});
