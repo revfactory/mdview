@@ -433,7 +433,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       }
       setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, hasConversion, recovered, editorFiles: sample ? [] : editorFiles, editorBundle, sample });
       setNotice(nativeCount || recovered
-        ? ui(hwpWordEn ? `Word files: ${nativeCount}. Markdown recoveries: ${recovered}. Failed: ${failed}.` : `Complete: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
+        ? ui(hwpWordEn ? `Word files: ${nativeCount}. Markdown recoveries: ${recovered}. Failed: ${failed}.` : `Ready: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
         : ui(hwpWordEn ? `No Word or Markdown files produced. Check the ${failed} failed files below.` : `No Markdown produced. Check the ${failed} failed files below.`, `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`));
       if (!sample && archive && hasConversion) profile.ready();
     } catch {
@@ -557,17 +557,21 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
           }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui(hwpWordEn ? 'Download recovery ZIP' : 'Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
         {output.bundle && <div className="grid gap-2">
           <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={profile.id + '-bundle-note'}
-            className="guide-button guide-button-secondary justify-self-start">{ui('Download one Markdown bundle (.md)', '완료 결과를 .md 파일 하나로 받기')}</a>
+            className="guide-button guide-button-secondary justify-self-start">{ui('Download one Markdown bundle (.md)', '변환 결과를 .md 파일 하나로 받기')}</a>
           <p id={profile.id + '-bundle-note'} className="text-sm">
-            {ui(`Includes the original names and Markdown of ${output.nativeCount} complete results in selection order. Partial and failed files are excluded.`, `완료된 ${output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다. 일부 추출·실패한 파일은 포함하지 않습니다.`)}
+            {ui(`Includes the original names and Markdown of ${output.nativeCount} files in selection order. Results with detected omissions and failed files are excluded.`, `${output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다. 누락이 감지되거나 변환에 실패한 파일은 제외합니다.`)}
+            {mixedMarkdown && output.rows.some(row => !('error' in row) && !row.warning && /\.pdf$/i.test(row.file)) && (
+              <> {ui('Even without a warning, a PDF result can omit scanned text. Check the original before using the bundle.',
+                '경고가 없어도 PDF 결과에서 스캔 본문이 빠질 수 있습니다. 묶음을 쓰기 전에 원본과 비교하세요.')}</>
+            )}
           </p>
           {output.bundleText && <CopyMarkdownResult key={output.bundle} markdown={output.bundleText}
-            locale={en ? 'en' : 'ko'} label={ui('Copy complete Markdown bundle', '완료 결과 묶음 복사')} disabled={busy || editorSaving} />}
+            locale={en ? 'en' : 'ko'} label={ui('Copy Markdown bundle', '마크다운 묶음 복사')} disabled={busy || editorSaving} />}
         </div>}
         {output.bundleTooLarge && <p className="text-sm">{ui('The bundle would exceed 2 MiB. Download the ZIP or individual files instead.', '한 파일로 묶을 수 있는 2 MiB를 넘었습니다. ZIP이나 개별 파일로 받으세요.')}</p>}
         {!en && output.editorFiles.length > 0 && <div className="grid gap-2">
           <p id={editorNote} className="text-sm">
-            변환 완료 파일만 이 브라우저의 문서 목록에 새 문서로 추가합니다. 현재 편집 중인 문서는 바뀌지 않습니다.
+            누락이 감지되지 않은 변환 결과만 이 브라우저의 문서 목록에 새 문서로 추가합니다. 현재 편집 중인 문서는 바뀌지 않습니다.
             {output.editorBundle && ' 파일별로 추가하거나 다운로드와 동일한 묶음을 문서 하나로 추가할 수 있습니다.'}
             {output.recovered > 0 && ' 일부 추출 파일은 다운로드에서 받을 수 있습니다.'}
           </p>
@@ -617,14 +621,16 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
             {mixedMarkdown && /\.pdf$/i.test(row.file) && (!('error' in row) || row.error === 'no-text') && (
-              <p className="text-sm">
-                {ui('If a scanned page is missing text or only its header or page number was extracted, open the ',
+              <div className="grid gap-2 text-sm">
+                <p>{ui('If a scanned page is missing text or only its header or page number was extracted, open the ',
                   '스캔 페이지의 본문이 빠지고 머리말이나 페이지 번호만 남았다면 ')}
                 <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false}
                   className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
                 {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR for the affected pages. This result stays here.',
-                  '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}
-              </p>
+                  '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}</p>
+                {!output.sample && <p>{ui('To put the recovered text in your bundle, download the OCR Markdown. If you scanned only some pages, first combine that text with the text from the other pages and check it against the entire PDF. Then use the main file picker to select the other files and the reviewed .md instead of this PDF, and convert again. Save any downloads you need first. Do not use “Add more files,” which keeps the original PDF.',
+                  '복구한 글자를 묶음에 넣으려면 인식 결과를 .md로 받으세요. 일부 페이지만 인식했다면 나머지 페이지의 텍스트와 합친 뒤 PDF 전체와 비교하세요. 필요한 결과를 먼저 다운로드한 다음, 위의 파일 선택에서 이 PDF 대신 확인한 .md와 나머지 파일을 함께 선택해 다시 변환하세요. ‘파일 더 추가’를 누르면 원본 PDF가 남습니다.')}</p>}
+              </div>
             )}
             {mixedMarkdown && /\.xlsx$/i.test(row.file) && ('error' in row || row.warning) && (
               <p className="text-sm">{ui('To try worksheets one at a time, use the ', '워크시트별로 확인하려면 ')}<Link href={en ? localePaths.xlsxToMarkdown.en : localePaths.xlsxToMarkdown.ko} prefetch={false}
