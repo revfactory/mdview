@@ -116,6 +116,7 @@ const root = load('../src/app/(ko)/layout.tsx', {
 const englishPageImports = { ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '@/components/growth/docx-converter': { DocxConverter: 'section' },
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 englishPageImports['@/components/growth/docx-import-converter'] = { DocxImportConverter: 'section' };
+englishPageImports['@/components/growth/docx-example'] = { DocxExample: 'section' };
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
