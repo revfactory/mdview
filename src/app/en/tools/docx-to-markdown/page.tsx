@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { DocxExample } from '@/components/growth/docx-example';
 import { DocxImportConverter } from '@/components/growth/docx-import-converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Word to Markdown Converter (.docx to .md) | MDView';
-const description = 'Convert a Word .docx file to Markdown in your browser. Preview, copy or download headings, text and simple tables without uploading the original.';
+const description = 'Convert a Word .docx file to Markdown in your browser. Preview, copy or download headings, text and simple tables without uploads. Try a sample without your own file.';
 const alternates = localizedAlternates('wordToMarkdown', 'en');
 
 export const metadata: Metadata = {
@@ -21,8 +22,10 @@ export default function EnglishWordToMarkdown() {
         <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
         <h1>Convert Word to Markdown</h1>
         <p className="guide-lead">Choose a .docx file, preview its Markdown, then copy the full text or download a .md file. No account or installation required.</p>
+        <a href="#word-to-markdown-example" className="guide-editor-link">Try with a sample Word file</a>
       </header>
       <DocxImportConverter locale="en" />
+      <DocxExample />
       <section className="guide-section mt-9">
         <h2>What carries over?</h2>
         <p>Body text, standard headings, direct bold and italics, and simple tables. Depending on the document, formatting, images, footnotes, list numbering or tracked changes may be missing. The converter does not fetch linked files.</p>
