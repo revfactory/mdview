@@ -5,7 +5,7 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import '../../guides/guides.css';
 
 const title = '한글·PDF·Word·PPTX·엑셀 일괄 마크다운 변환 | MDView';
-const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX를 섞어 최대 10개까지 마크다운으로 변환하세요. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
+const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX를 섞어 최대 10개까지 마크다운으로 변환하세요. 작성해 둔 마크다운 메모도 함께 묶을 수 있습니다. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
 const alternates = localizedAlternates('mixedToMarkdown', 'ko');
 const url = alternates.canonical;
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ export default function MixedMarkdownBatchPage() {
           <p className="guide-eyebrow">설치·가입·업로드 없이 · 서로 다른 형식을 섞어 최대 10개</p>
           <h1>한글·PDF·Word·PowerPoint·엑셀을 한 번에 마크다운으로 변환</h1>
           <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), PowerPoint(.pptx), 엑셀(.xlsx)을 함께 고르면 파일마다 .md를 만듭니다.
-            ZIP으로 받거나, 변환을 완료한 파일만 하나의 .md로 묶거나 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
+            작성해 둔 마크다운도 함께 골라 ZIP 또는 하나의 .md로 받거나, 변환을 완료한 파일은 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
         </header>
         <LocalDocumentBatchConverter direction="mixed-markdown" />
         <section className="guide-section mt-9">
@@ -47,6 +47,7 @@ export default function MixedMarkdownBatchPage() {
           <p>PowerPoint는 파일당 최대 100장의 보이는 슬라이드에서 제목·본문·기본 표를 읽습니다.
             발표자 노트, 숨긴 슬라이드, 이미지 속 글자는 읽지 않으며, 병합 표와 알려진 시각 요소 누락은 일부 추출로 표시합니다.
             .ppt와 .pptm은 지원하지 않습니다.</p>
+          <p>작성해 둔 마크다운은 파일당 1 MiB까지 UTF-8 .md·.markdown을 지원합니다. 개별 파일에는 원본 내용을 그대로 두고, 묶음에서는 서식이 서로 섞이지 않도록 일반 텍스트로 담습니다.</p>
           <p>엑셀은 파일당 8 MiB, 표시된 워크시트 12개, 변환 결과 1 MiB까지 처리합니다.
             시트 순서를 지키고 첫 행을 표의 제목 행으로 씁니다. 값이 한 행뿐이면 제목을 만들어 값을 보존합니다.
             숨긴 시트와 빈 시트는 건너뛰며, 숨긴 행·열이 있는 워크시트가 있으면 해당 파일을 변환하지 않습니다.

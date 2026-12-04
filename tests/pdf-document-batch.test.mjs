@@ -135,6 +135,7 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './pdf-document-batch': { convertPdfDocumentBatch },
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
   './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
+  './mixed-markdown-source': load('mixed-markdown-source'),
 });
 const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
 
@@ -294,4 +295,49 @@ test('mixed Excel cancellation stops the queue without opening a later document'
     readXlsx: async () => { controller.abort(); throw Error('discard'); },
     readPdf: async () => assert.fail('later input must not start'),
   }), { name: 'AbortError' });
+});
+
+
+test('existing UTF-8 Markdown remains byte-exact in individual results and ZIP, with shared collision naming', async () => {
+  const bytes = new TextEncoder().encode('\ufeff# 한국어 00123\r\n\r\n```md\r\n~~~\r\n[one]: https://example.invalid/');
+  const original = new File([bytes], 'Notes.MARKDOWN');
+  const items = await convertMixedMarkdownBatch([original, file('notes.pdf')], {
+    signal: new AbortController().signal,
+    readMarkdown: f => f.arrayBuffer(),
+    readPdf: async () => data('PDF control'),
+  });
+  assert.deepEqual(items.map(x=>x.output?.name), ['Notes.md','notes (2).md']);
+  assert.deepEqual(items[0].output.bytes, bytes);
+  const archive = await local.zipHwpWordBatch(items, new AbortController().signal);
+  const zip = await require('jszip').loadAsync(await archive.arrayBuffer());
+  assert.deepEqual(await zip.file('Notes.md').async('uint8array'), bytes);
+  const bundle = load('local-markdown-bundle', { './source-bundle-text': load('source-bundle-text') });
+  const combined = bundle.makeLocalMarkdownBundle(items, true, 'en');
+  assert.equal(combined.kind, 'ready');
+  assert.ok(combined.text.includes(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes)));
+  const { Marked } = await import('marked');
+  const tokens = new Marked().lexer(combined.text);
+  assert.deepEqual(tokens.filter(x=>x.type==='code').map(x=>x.text.split('\n')[0]), ['Original file: Notes.MARKDOWN','Original file: notes.pdf']);
+  assert.equal(Object.keys(tokens.links).length,0);
+});
+
+test('existing Markdown read is bounded and rejects non-UTF-8, binary controls and blank input without stopping the queue', async () => {
+  const inputs = [
+    new File([new Uint8Array([0xff,0xfe,0x65,0x00])], 'utf16.md'),
+    new File(['binary\0'], 'nul.md'),
+    new File(['\ufeff \r\n\t'], 'blank.md'),
+    file('oversized.md', 1024 * 1024 + 1),
+    new File(['OK'], 'later.MD'),
+  ];
+  let reads=0;
+  const signal = new AbortController().signal;
+  const items = await convertMixedMarkdownBatch(inputs, {
+    signal, readMarkdown(f) { reads++; return f.arrayBuffer(); },
+  });
+  assert.deepEqual(items.map(x=>x.error??x.output.name), ['unreadable','unreadable','empty','size','later.md']);
+  assert.equal(reads,4);
+  const controller = new AbortController();
+  await assert.rejects(convertMixedMarkdownBatch([inputs[4], inputs[4]], {
+    signal: controller.signal, async readMarkdown(f) { controller.abort(); return f.arrayBuffer(); },
+  }), {name:'AbortError'});
 });

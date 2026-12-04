@@ -1,0 +1,21 @@
+export const MIXED_MARKDOWN_SOURCE_MAX = 1024 * 1024;
+const EXTENSION = /\.(?:md|markdown)$/i;
+
+export function isMixedMarkdownSource(name: string): boolean {
+  return EXTENSION.test(name);
+}
+
+/** Never normalize or re-encode the original bytes. Only validate plain UTF-8 text. */
+export function inspectMixedMarkdownSource(bytes: Uint8Array): 'ready' | 'empty' | 'unreadable' {
+  try {
+    const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+    // Permit tabs and either newline style, but not NUL and other binary control bytes.
+    for (let i = 0; i < text.length; i++) {
+      const code = text.charCodeAt(i);
+      if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) return 'unreadable';
+    }
+    return text.trim() ? 'ready' : 'empty';
+  } catch {
+    return 'unreadable';
+  }
+}
