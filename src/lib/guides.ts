@@ -83,6 +83,14 @@ export const guides: Guide[] = [
         '고쳐 쓰기: 묶음 1개를 문서 목록에 추가하거나 완료 파일을 각각 추가합니다. 묶음이 1 MiB보다 크면 저장 버튼 대신 복사나 다운로드를 이용하세요.',
         '받아서 보관하기: ZIP에는 옮길 수 있던 개별 결과가 들어갑니다. 일부 추출 파일은 이름에 -partial이 붙고, 읽지 못한 파일 자체가 ZIP에 들어가지는 않습니다.',
       ] },
+      { id: 'hancom-to-notebook', title: '한글(HWP·HWPX) 자료를 Gemini Notebook에 넣기', paragraphs: [
+        'Gemini Notebook(옛 NotebookLM)의 데스크톱 지원 목록에는 HWP·HWPX가 없지만, 마크다운(.md)은 지원됩니다. PDF나 DOCX처럼 바로 지원하는 파일은 원본을 추가하고, 한글 파일만 MDView에서 변환하세요.',
+        '변환 목록에서 한글 파일의 결과를 하나씩 .md로 내려받으세요. 표와 숫자를 원본과 비교하고, 일부 추출 또는 실패 표시를 확인하세요. Gemini Notebook에 각각 추가하면 소스를 따로 선택할 수 있습니다. 여러 문서를 한 .md로 묶으면 소스 하나로 추가됩니다.',
+        'MDView에서 변환하는 동안 문서는 서버로 전송되지 않습니다. Gemini Notebook에 소스를 추가하는 것은 별도 업로드입니다. 올려도 되는 자료만 추가하세요.',
+      ], links: [
+        { href: '/tools/mixed-batch-to-markdown', label: '한글 파일을 각각 마크다운으로 변환', sameTab: true },
+        { href: 'https://support.google.com/gemininotebook/answer/16215270?co=GENIE.Platform%3DDESKTOP&hl=ko', label: 'Google의 데스크톱 소스 형식과 추가 방법' },
+      ] },
       { id: 'check-omissions', title: '변환되지 않은 내용은 원본에서 확인', bullets: [
         '한글·Word: 본문과 일부 표를 옮깁니다. 그림·복잡한 표·각주·원본 쪽 배치가 그대로 남는 도구는 아닙니다.',
         'PDF: 파일당 최대 200페이지의 선택 가능한 글자를 처리합니다. 스캔 이미지에는 글자 인식 도구가 필요하며, PDF 결과의 글자 인식 안내는 기존 변환 결과를 남긴 채 새 탭에서 열립니다.',
