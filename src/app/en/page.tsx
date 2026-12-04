@@ -5,7 +5,7 @@ import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
-const description = 'Convert PDF, Word, Excel, and meeting files to Markdown, or turn Markdown into Word or PDF. Try sample files without uploading documents or creating an account.';
+const description = 'Convert PDF, Word, Excel, and meeting files to Markdown, or turn Markdown into Excel, Word or PDF. Try sample files without uploading documents or creating an account.';
 const alternates = { canonical: localizedAlternates('home', 'en').canonical };
 
 export const metadata: Metadata = {
@@ -31,8 +31,9 @@ const tools = [
   },
   {
     id: 'from-markdown',
-    title: 'Turn Markdown into Word or PDF',
+    title: 'Turn Markdown into Excel, Word or PDF',
     items: [
+      [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file and download an editable .docx.'],
       [localePaths.markdownToPdf.en, 'Markdown to PDF', 'Preview formatted Markdown and save as PDF from your browser’s print dialog.'],
     ],
@@ -57,7 +58,7 @@ export default function EnglishHome() {
         <p className="guide-lead">Choose what you want to make. Your files stay in your browser, and there’s no account or installation required.</p>
         <nav aria-label="Jump to a conversion type" className="flex flex-wrap gap-2">
           <a href="#to-markdown" className="guide-button guide-button-primary">Get Markdown</a>
-          <a href="#from-markdown" className="guide-button guide-button-secondary">Make Word or PDF</a>
+          <a href="#from-markdown" className="guide-button guide-button-secondary">Make Excel, Word or PDF</a>
           <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open Hancom in Word</a>
         </nav>
       </header>

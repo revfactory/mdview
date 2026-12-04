@@ -108,3 +108,19 @@ test('a malformed later table fails the whole export and workbook limits remain 
   assert.equal((await markdownTablesToXlsx(max)).sheets.length, 2);
   await assert.rejects(markdownTablesToXlsx(big(500) + '\n\n' + big(499)), {code: 'cellCount'});
 });
+
+test('English workbook names change without coercing cell data or affecting Korean defaults', async () => {
+  const input = '| Code | Expression |\n| --- | --- |\n| 00123 | =2+2 |\n\n| Date |\n| --- |\n| 12/04 |';
+  const english = await markdownTablesToXlsx(input, 'en');
+  const korean = await markdownTablesToXlsx(input);
+  assert.deepEqual(english.sheets.map(s => s.name), ['Table 1', 'Table 2']);
+  assert.deepEqual(korean.sheets.map(s => s.name), ['표 1', '표 2']);
+  assert.deepEqual(english.sheets.map(s => s.rows), korean.sheets.map(s => s.rows));
+  const zip = await JSZip.loadAsync(english.bytes, { checkCRC32: true });
+  const book = await zip.file('xl/workbook.xml').async('string');
+  assert.match(book, /name="Table 1"[\s\S]*name="Table 2"/);
+  const first = await zip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(first, /t="inlineStr"[^>]*><is><t xml:space="preserve">00123/);
+  assert.match(first, /t="inlineStr"[^>]*><is><t xml:space="preserve">=2\+2/);
+  assert.doesNotMatch(first, /<f[> ]/);
+});

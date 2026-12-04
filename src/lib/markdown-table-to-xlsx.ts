@@ -166,7 +166,7 @@ export async function markdownTableToXlsx(input: string) {
   return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }]), rows, columns };
 }
 
-export async function markdownTablesToXlsx(input: string) {
+export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 'ko') {
   const tables = findTables(input);
   if (tables.length > MAX_SHEETS) throw new TableExportError('tableCount');
   let count = 0;
@@ -182,7 +182,7 @@ export async function markdownTablesToXlsx(input: string) {
     const columns = rows[0].length;
     count += rows.length * columns;
     if (count > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
-    return { name: tables.length === 1 ? 'Markdown' : '표 ' + (index + 1), rows, columns };
+    return { name: tables.length === 1 ? 'Markdown' : (locale === 'en' ? 'Table ' : '표 ') + (index + 1), rows, columns };
   });
   return { bytes: await writeWorkbook(sheets), sheets };
 }
