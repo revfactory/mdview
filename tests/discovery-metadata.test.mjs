@@ -72,7 +72,7 @@ const xlsx = load('../src/app/(ko)/tools/xlsx-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
 });
 const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx', {
-  ...guideImports, './converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
 });
 const quickPdf = load('../src/app/(ko)/tools/pdf-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
@@ -135,6 +135,9 @@ const enScannedPdf = load('../src/app/en/tools/scanned-pdf-to-markdown/page.tsx'
   ...englishPageImports, '@/app/(ko)/tools/scanned-pdf-to-markdown/converter': { ScanConverter: 'section' },
 });
 const enCsv = load('../src/app/en/tools/csv-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' } });
+const enMarkdownXlsx = load('../src/app/en/tools/markdown-table-to-xlsx/page.tsx', {
+  ...englishPageImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' },
+});
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
@@ -150,6 +153,7 @@ const pages = [
   { path: '/en/tools/pdf-to-markdown', metadata: enPdfMarkdown.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
+  { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/guides', metadata: index.metadata },
@@ -451,4 +455,13 @@ test('scanned PDF tools expose reciprocal canonical locales and run the shared c
   assert.equal(enScannedPdf.metadata.alternates.canonical, en);
   for (const page of [scanPdf, enScannedPdf]) assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
   assert.ok([...elements(enScannedPdf.default())].some(node => node.props.locale === 'en'));
+});
+
+test('Markdown tables to Excel pairs only the equivalent Korean and English routes', () => {
+  const ko = absolute('/tools/markdown-table-to-xlsx');
+  const en = absolute('/en/tools/markdown-table-to-xlsx');
+  assert.deepEqual({ ...markdownXlsx.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  assert.deepEqual({ ...enMarkdownXlsx.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  assert.equal(markdownXlsx.metadata.alternates.canonical, ko);
+  assert.equal(enMarkdownXlsx.metadata.alternates.canonical, en);
 });

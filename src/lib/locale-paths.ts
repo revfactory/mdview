@@ -5,6 +5,7 @@ export const SITE_ORIGIN = 'https://www.mdview.kr';
 export const localePaths = {
   home: { ko: '/', en: '/en' },
   csvToMarkdown: { ko: '/tools/csv-to-markdown', en: '/en/tools/csv-to-markdown' },
+  markdownTableToXlsx: { ko: '/tools/markdown-table-to-xlsx', en: '/en/tools/markdown-table-to-xlsx' },
   xlsxToMarkdown: { ko: '/tools/xlsx-to-markdown', en: '/en/tools/xlsx-to-markdown' },
   hancomBatchToMarkdown: { ko: '/tools/hwp-batch', en: '/en/tools/hwp-batch-to-markdown' },
   hancomBatchToWord: { ko: '/tools/hwp-batch-to-docx', en: '/en/tools/hwp-batch-to-docx' },
