@@ -124,6 +124,9 @@ const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', eng
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
+const enScannedPdf = load('../src/app/en/tools/scanned-pdf-to-markdown/page.tsx', {
+  ...englishPageImports, '@/app/(ko)/tools/scanned-pdf-to-markdown/converter': { ScanConverter: 'section' },
+});
 const enCsv = load('../src/app/en/tools/csv-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' } });
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
@@ -167,6 +170,7 @@ const pages = [
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
   { path: '/tools/image-to-text', metadata: imageOcr.metadata },
   { path: '/tools/scanned-pdf-to-markdown', metadata: scanPdf.metadata },
+  { path: '/en/tools/scanned-pdf-to-markdown', metadata: enScannedPdf.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),
   }))),
@@ -424,4 +428,13 @@ test('manual tool-link copy exposes only the matching public canonical URL', () 
     assert.match(html, /role="status"/);
     assert.doesNotMatch(html, /<a |<form /);
   }
+});
+
+test('scanned PDF tools expose reciprocal canonical locales and run the shared converter in English', () => {
+  const ko = absolute('/tools/scanned-pdf-to-markdown');
+  const en = absolute('/en/tools/scanned-pdf-to-markdown');
+  assert.equal(scanPdf.metadata.alternates.canonical, ko);
+  assert.equal(enScannedPdf.metadata.alternates.canonical, en);
+  for (const page of [scanPdf, enScannedPdf]) assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  assert.ok([...elements(enScannedPdf.default())].some(node => node.props.locale === 'en'));
 });

@@ -111,3 +111,12 @@ test('OCR combined output requires ordered adjacent complete ranges and counts s
   assert.equal(api.combinedScanRange([part(1,1,max-2)], part(2,2,1)).end, 2);
   assert.equal(api.combinedScanRange([part(1,1,max-1)], part(2,2,1)), null);
 });
+
+test('English scan output localizes labels but preserves the original text and page number', () => {
+  const md = api.scanMarkdown([
+    { number: 2, state: 'original-fallback', text: '한글 00123' },
+    { number: 3, state: 'empty' },
+  ], 'en');
+  assert.equal(md, '## Page 2 (OCR incomplete · selectable PDF text only)\n\n    한글 00123\n\n## Page 3 (No text recognized)\n');
+  assert.equal(api.scanRangeLabel({ start: 2, end: 3 }, 'en'), 'pages 2–3');
+});
