@@ -90,6 +90,32 @@ function findTables(input: string): Tokens.Table[] {
   return tables;
 }
 
+// Help recover Markdown copied as one explicit outer Markdown code block.
+// Do not treat untagged fences, other languages, or fenced examples in a
+// longer document as input. Keep the interior unchanged except line endings.
+export function recoverMarkdownTableFence(input: string): string | undefined {
+  if (markdownExceedsXlsxInputLimit(input)) return;
+  const lines = input.replace(/^\uFEFF/, '').split(/\r\n?|\n/);
+  const blank = (line: string) => /^[\t ]*$/.test(line);
+  const start = lines.findIndex(line => !blank(line));
+  if (start < 0) return;
+  const opening = /^ {0,3}(`{3,}|~{3,})[\t ]*(?:md|markdown)[\t ]*$/i.exec(lines[start]);
+  if (!opening) return;
+  const fence = opening[1];
+  for (let i = start + 1; i < lines.length; i++) {
+    const close = /^ {0,3}(`{3,}|~{3,})[\t ]*$/.exec(lines[i]);
+    if (!close || close[1][0] !== fence[0] || close[1].length < fence.length) continue;
+    if (!lines.slice(i + 1).every(blank)) return;
+    const interior = lines.slice(start + 1, i).join('\n');
+    try {
+      findTables(interior);
+      return interior;
+    } catch {
+      return;
+    }
+  }
+}
+
 function tableRows(table: Tokens.Table): string[][] {
   const width = table.header.length;
   if (!width || width > MAX_COLUMNS) throw new TableExportError('limit');

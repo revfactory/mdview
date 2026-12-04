@@ -12,7 +12,7 @@ const source = readFileSync(new URL('../src/lib/markdown-table-to-xlsx.ts', impo
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))
   .replaceAll("'./markdown-xlsx-limits'", JSON.stringify(limitsUrl));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx, recoverMarkdownTableFence } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('finds one GFM table in a UTF-8 Markdown document and reads display text', () => {
   const input = [
@@ -123,4 +123,30 @@ test('English workbook names change without coercing cell data or affecting Kore
   assert.match(first, /t="inlineStr"[^>]*><is><t xml:space="preserve">00123/);
   assert.match(first, /t="inlineStr"[^>]*><is><t xml:space="preserve">=2\+2/);
   assert.doesNotMatch(first, /<f[> ]/);
+});
+
+test('offers recovery for one explicit Markdown fence without silently converting it', async () => {
+  const qt = String.fromCharCode(96);
+  const table = '| Code | Date |\n| --- | --- |\n| 00123 | 12/04 |';
+  const inner = '# Notes\n\n' + table + '\n\n' + qt.repeat(3) + 'text\n' + table + '\n' + qt.repeat(3);
+  const wrapped = '\uFEFF\r\n' + qt.repeat(4) + 'Markdown\r\n' + inner.replaceAll('\n', '\r\n') + '\r\n' + qt.repeat(5) + '\r\n';
+  await assert.rejects(markdownTablesToXlsx(wrapped, 'en'), { code: 'table' });
+  assert.equal(recoverMarkdownTableFence(wrapped), inner);
+  assert.equal(recoverMarkdownTableFence('~~~md\n' + table + '\n~~~'), table);
+  const output = await markdownTablesToXlsx(recoverMarkdownTableFence(wrapped), 'en');
+  assert.deepEqual(output.sheets.map(x => x.rows), [[['Code', 'Date'], ['00123', '12/04']]]);
+});
+
+test('never unwraps prose, unrelated or unclosed code blocks, or oversized input', () => {
+  const table = '| Code |\n| --- |\n| 00123 |';
+  const wrapper = '~~~markdown\n' + table + '\n~~~';
+  const invalid = [
+    'intro\n\n' + wrapper, wrapper + '\n\nend', wrapper + '\n\n' + wrapper,
+    '~~~python\n' + table + '\n~~~', '~~~\n' + table + '\n~~~',
+    '~~~markdown title\n' + table + '\n~~~', '~~~markdown\n' + table,
+    '~~~markdown\n' + table + '\n~~', '~~~markdown\nordinary text\n~~~',
+    '    ~~~markdown\n' + table + '\n    ~~~',
+    '~~~md\n' + '한'.repeat(90_000) + '\n~~~',
+  ];
+  for (const v of invalid) assert.equal(recoverMarkdownTableFence(v), undefined, v.slice(0, 90));
 });
