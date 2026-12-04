@@ -131,6 +131,9 @@ const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', eng
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'section' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
+const enImageOcr = load('../src/app/en/tools/image-to-text/page.tsx', {
+  ...englishPageImports, '@/app/(ko)/tools/image-to-text/converter': { ImageTextConverter: 'section' },
+});
 const enScannedPdf = load('../src/app/en/tools/scanned-pdf-to-markdown/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/scanned-pdf-to-markdown/converter': { ScanConverter: 'section' },
 });
@@ -182,6 +185,7 @@ const pages = [
   { path: '/tools/pdf-to-markdown', metadata: quickPdf.metadata },
   { path: '/tools/image-to-text', metadata: imageOcr.metadata },
   { path: '/tools/scanned-pdf-to-markdown', metadata: scanPdf.metadata },
+  { path: '/en/tools/image-to-text', metadata: enImageOcr.metadata },
   { path: '/en/tools/scanned-pdf-to-markdown', metadata: enScannedPdf.metadata },
   ...await Promise.all(guideModule.guides.map(async guide => ({
     path: `/guides/${guide.slug}`, metadata: await detail.generateMetadata(params(guide.slug)),
@@ -464,4 +468,14 @@ test('Markdown tables to Excel pairs only the equivalent Korean and English rout
   assert.deepEqual({ ...enMarkdownXlsx.metadata.alternates.languages }, { ko, en, 'x-default': ko });
   assert.equal(markdownXlsx.metadata.alternates.canonical, ko);
   assert.equal(enMarkdownXlsx.metadata.alternates.canonical, en);
+});
+
+test('image OCR pairs only the equivalent localized tool pages', () => {
+  const ko = absolute('/tools/image-to-text');
+  const en = absolute('/en/tools/image-to-text');
+  assert.equal(imageOcr.metadata.alternates.canonical, ko);
+  assert.equal(enImageOcr.metadata.alternates.canonical, en);
+  for (const page of [imageOcr, enImageOcr]) assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  assert.ok([...elements(enImageOcr.default())].some(node => node.props.locale === 'en'));
+  assert.ok([...elements(enScannedPdf.default())].some(node => node.props.href === '/en/tools/image-to-text'));
 });
