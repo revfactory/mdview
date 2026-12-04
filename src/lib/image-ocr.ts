@@ -2,16 +2,20 @@ import { imageOcrType, ImageInputError, IMAGE_OCR_MAX_BYTES, IMAGE_OCR_MAX_PIXEL
 import { ocrClient, ScanWorkerError } from './local-ocr-worker';
 import { scanRasterScale } from './pdf-scan-output';
 
-export function describeImageOcrError(error: unknown) {
-  if (error instanceof ImageInputError) return error.message;
-  if (error instanceof ScanWorkerError) return '인식 도구를 실행하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
-  return '이미지를 읽지 못했습니다. 원본이 열리는지 확인하거나 더 작은 PNG 또는 JPG로 저장해 다시 시도해 주세요.';
+export function describeImageOcrError(error: unknown, locale: 'ko' | 'en' = 'ko') {
+  if (error instanceof ImageInputError) return error.localized(locale);
+  if (error instanceof ScanWorkerError) return locale === 'en'
+    ? 'Could not start OCR. Check your internet connection and try again.'
+    : '인식 도구를 실행하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+  return locale === 'en'
+    ? 'Could not read the image. Make sure the original opens, or try a smaller PNG or JPG.'
+    : '이미지를 읽지 못했습니다. 원본이 열리는지 확인하거나 더 작은 PNG 또는 JPG로 저장해 다시 시도해 주세요.';
 }
 
 export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, signal: AbortSignal, onRecognize: () => void) {
   signal.throwIfAborted();
-  if (!file.size || file.size > IMAGE_OCR_MAX_BYTES) throw new ImageInputError('12 MB 이하의 PNG 또는 JPG를 선택하세요.');
-  if (![0, 90, 180, 270].includes(rotation)) throw new ImageInputError('지원하는 회전 각도를 선택하세요.');
+  if (!file.size || file.size > IMAGE_OCR_MAX_BYTES) throw new ImageInputError('size');
+  if (![0, 90, 180, 270].includes(rotation)) throw new ImageInputError('rotation');
   const bytes = await file.arrayBuffer();
   signal.throwIfAborted();
   const type = imageOcrType(bytes);
@@ -24,7 +28,7 @@ export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, s
     const { width, height } = image;
     const scale = scanRasterScale(width, height);
     if (!scale || width > IMAGE_OCR_MAX_SIDE || height > IMAGE_OCR_MAX_SIDE || width * height > IMAGE_OCR_MAX_PIXELS) {
-      throw new ImageInputError('이미지 크기가 너무 큽니다. 더 작은 파일을 선택하세요.');
+      throw new ImageInputError('decodedBounds');
     }
     const w = Math.floor(width * scale), h = Math.floor(height * scale);
     const swap = rotation === 90 || rotation === 270;

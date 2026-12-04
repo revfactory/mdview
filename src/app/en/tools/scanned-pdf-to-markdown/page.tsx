@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ScanConverter } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -26,6 +27,7 @@ export default function EnglishScannedPdfPage() {
       <section className="guide-section">
         <h2>Compare the result against the original</h2>
         <p>OCR can miss faint text, handwriting, tables, or the order of multiple columns. Review important numbers and wording. Results contain page-by-page text, not the original layout.</p>
+        <p>Have a PNG or JPG instead? <Link href={localePaths.imageToText.en} className="guide-editor-link">Extract text from a screenshot or photo</Link>.</p>
       </section>
     </EnglishToolShell>
   );

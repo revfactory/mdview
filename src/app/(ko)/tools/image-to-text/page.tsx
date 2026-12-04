@@ -1,16 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ImageTextConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '이미지 글자 추출 · 한글 OCR (PNG, JPG) | MDView';
 const description = '사진과 스크린샷 속 한글과 영어를 텍스트로 복사하거나 마크다운으로 받으세요. 가입이나 이미지 업로드 없이 브라우저에서 처리합니다.';
-const url = `${GUIDE_SITE_URL}/tools/image-to-text`;
+const alternates = localizedAlternates('imageToText', 'ko');
 
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,7 +20,10 @@ export default function ImageTextPage() {
     <header className="guide-header">
       <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
         <Link href="/" className="guide-brand">MDView</Link>
-        <Link href="/guides" className="guide-editor-link">변환 도구</Link>
+        <div className="flex flex-wrap items-center gap-3">
+          <Link href={localePaths.imageToText.en} hrefLang="en" lang="en" className="guide-editor-link">English</Link>
+          <Link href="/guides" className="guide-editor-link">변환 도구</Link>
+        </div>
       </nav>
     </header>
     <main id="image-content" className="guide-container guide-main">

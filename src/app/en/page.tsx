@@ -20,6 +20,7 @@ const tools = [
     title: 'Get Markdown from your files',
     items: [
       [localePaths.pdfToMarkdown.en, 'PDF to Markdown', 'Choose all or selected pages from a text PDF.'],
+      [localePaths.imageToText.en, 'Screenshot or photo to text', 'Paste a PNG or JPG, copy recognized text, or download Markdown.'],
       [localePaths.scannedPdfToMarkdown.en, 'Scanned PDF OCR to Markdown', 'Recognize text from scanned pages without uploading the PDF.'],
       [localePaths.wordToMarkdown.en, 'Word to Markdown', 'Extract text and simple tables from a .docx file, or try a sample.'],
       [localePaths.xlsxToMarkdown.en, 'Excel to Markdown', 'Convert one worksheet or bundle several visible sheets.'],

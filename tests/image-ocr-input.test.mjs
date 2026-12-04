@@ -13,7 +13,7 @@ function load(path, deps = {}) {
   vm.runInNewContext(outputText, { exports, require: key => deps[key] });
   return exports;
 }
-const { imageOcrType, imageOcrName, transferImage } = load('../src/lib/image-ocr-input.ts', {
+const { imageOcrType, imageOcrName, transferImage, ImageInputError } = load('../src/lib/image-ocr-input.ts', {
   './embedded-raster': load('../src/lib/embedded-raster.ts'),
 });
 function png(w, h) {
@@ -58,4 +58,16 @@ test('paste and drop accept one local PNG/JPG and never inspect text or URLs', (
   assert.equal(transferImage({ files: [] }), undefined);
   assert.equal(transferImage({ files: [png, jpg] }), undefined);
   assert.equal(transferImage({ files: [{ type: 'image/svg+xml', name: 'vector.png' }] }), undefined);
+});
+
+test('image input error kinds keep Korean defaults and provide English recovery', () => {
+  const labels = { size: /12 MiB/, rotation: /rotation/, bounds: /16 megapixels/, type: /valid PNG or JPG/, decodedBounds: /smaller file/ };
+  for (const [code, hint] of Object.entries(labels)) {
+    const error = new ImageInputError(code);
+    assert.match(error.localized('en'), hint);
+    assert.equal(error.localized('ko'), error.message);
+    assert.match(error.message, /[가-힣]/);
+  }
+  assert.throws(() => imageOcrType(png(8193, 1)), error => error instanceof ImageInputError && error.code === 'bounds');
+  assert.throws(() => imageOcrType(new ArrayBuffer(0)), error => error instanceof ImageInputError && error.code === 'type');
 });
