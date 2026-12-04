@@ -11,7 +11,7 @@ function load(name, rewrite = source => source) {
   return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
 }
 const inputUrl = load('docx-input');
-const { checkDocxInput, DOCX_MAX_INPUT, docxFilename } = await import(inputUrl);
+const { checkDocxInput, DOCX_MAX_INPUT, docxFilename, docxMarkdownFence } = await import(inputUrl);
 const { markdownToDocx } = await import(load('markdown-to-docx', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))
   .replace("'./hwp-docx-table-grid'", JSON.stringify(load('hwp-docx-table-grid')))
@@ -126,4 +126,32 @@ test('HWP-only table mode emits one readable anchor and native horizontal and ve
   assert.equal(plain.hasFallback, true, 'generic Markdown export remains unchanged');
   const nested = '<table><tr><td>' + raw + '</td></tr></table>';
   await assert.rejects(markdownToDocx(nested, { hwpTables: true }), /unsupported HWP table/);
+});
+
+test('recognizes only a complete explicitly tagged Markdown fence without changing the interior', () => {
+  const body = '# Editable heading\r\n\r\n  ` `\r\n\r\n  ';
+  assert.equal(docxMarkdownFence('\uFEFF\r\n~~~ MARKDOWN\r\n' + body + '\r\n~~~~\r\n'), body + '\r\n');
+  assert.equal(docxMarkdownFence('````md\n# Title\n```text\n00123\n```\n````'), '# Title\n```text\n00123\n```\n');
+  for (const text of [
+    '\n'.repeat(50_000), '\r\n'.repeat(50_000) + 'ordinary text',
+    '```\n# Title\n```', '```js\n# Title\n```', '```md\n# Title',
+    '```md\n# Title\n~~~', '```md\n\t\n```', 'Intro\n```md\n# Title\n```',
+    '```md\n# Title\n```\nOutro\n```',
+    '```md\n' + 'A'.repeat(DOCX_MAX_INPUT) + '\n```',
+  ]) assert.equal(docxMarkdownFence(text), undefined);
+});
+
+test('a copied Markdown fence can produce structured Word content or stay literal', async () => {
+  const input = '```markdown\n# Meeting notes\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |\n```';
+  const body = async (source) => {
+    const { bytes } = await markdownToDocx(source, { proofingLocale: 'en' });
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    return zip.file('word/document.xml').async('string');
+  };
+  const literal = await body(input);
+  assert.match(literal, /<w:pStyle w:val="MDViewCode"\/>/);
+  assert.doesNotMatch(literal, /<w:tbl>|Heading1/);
+  const formatted = await body(docxMarkdownFence(input));
+  assert.match(formatted, /Heading1.*Meeting notes/);
+  assert.match(formatted, /<w:tbl>.*00123/);
 });

@@ -10,6 +10,29 @@ export function checkDocxInput(input: string) {
   }
 }
 
+// A complete, explicitly tagged Markdown block may be copied from a chat.
+// Never infer from untagged blocks or mixed documents; keep the inner bytes.
+export function docxMarkdownFence(input: string): string | undefined {
+  if (input.length > DOCX_MAX_INPUT) return;
+  const text = input.replace(/^\uFEFF/, '');
+  let fence: string | undefined;
+  let start = 0;
+  for (const line of text.matchAll(/([^\r\n]*)(\r\n|[\r\n]|$)/g)) {
+    if (fence === undefined) {
+      if (/^[ \t]*$/.test(line[1])) continue;
+      fence = /^ {0,3}(`{3,}|~{3,})[ \t]*(?:md|markdown)[ \t]*$/i.exec(line[1])?.[1];
+      if (!fence || !line[2]) return;
+      start = line.index + line[0].length;
+      continue;
+    }
+    const close = /^ {0,3}(`{3,}|~{3,})[ \t]*$/.exec(line[1])?.[1];
+    if (!close || close[0] !== fence[0] || close.length < fence.length) continue;
+    if (!/^[ \t\r\n]*$/.test(text.slice(line.index + line[0].length))) return;
+    const inner = text.slice(start, line.index);
+    return inner.trim() ? inner : undefined;
+  }
+}
+
 export function docxFilename(name?: string) {
   const clean = (name ?? '').replace(DOCX_FILE_PATTERN, '').normalize('NFC')
     .replace(/[\p{C}<>:"/\\|?*]/gu, '_').trim().replace(/^[. ]+|[. ]+$/g, '');
