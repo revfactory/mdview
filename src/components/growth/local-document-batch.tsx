@@ -230,6 +230,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const recoveryLabel = ui(hwpWordEn ? 'Recovery Markdown' : 'Partial Markdown', markdown ? '일부 추출 마크다운' : '복구 마크다운');
   const [dragging, setDragging] = useState(false);
   const dropZone = useRef<HTMLDivElement | null>(null);
+  const appendInput = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<File[]>([]);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
@@ -290,10 +291,10 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
     setEditorError('');
   }
 
-  function choose(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>, append = false) {
     const next = Array.from(event.currentTarget.files ?? []);
     event.currentTarget.value = '';
-    selectFiles(next);
+    selectFiles(next, append);
   }
 
   function dragOver(event: DragEvent<HTMLDivElement>) {
@@ -319,14 +320,15 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
     selectFiles(result.files);
   }
 
-  function selectFiles(next: File[]) {
+  function selectFiles(next: File[], append = false) {
     if (!next.length || job.current || editorJob.current) return;
     if (hwpWord && next.every(file => /\.zip$/i.test(file.name))) {
       setError(`${extractArchive} ${ui('Your selection is unchanged.', '기존 선택은 유지했습니다.')}`);
       return;
     }
+    const selection = append ? [...files, ...next] : next;
     try {
-      validateHwpBatch(next);
+      validateHwpBatch(selection);
     } catch (problem) {
       setError(problem instanceof HwpBatchLimitError && problem.code === 'count'
         ? ui('Choose at most 10 files. Your selection is unchanged.', '한 번에 최대 10개까지 선택할 수 있습니다. 기존 선택은 유지했습니다.')
@@ -338,8 +340,10 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       return;
     }
     clearOutput();
-    setFiles(next);
-    setNotice(ui(`Files selected: ${next.length}.`, `${next.length}개 파일을 선택했습니다.`));
+    setFiles(selection);
+    setNotice(append
+      ? ui(`Added ${next.length} files. Selected: ${selection.length}. Convert to get new results.`, `${next.length}개를 추가해 총 ${selection.length}개를 선택했습니다. 새 결과를 받으려면 다시 변환하세요.`)
+      : ui(`Files selected: ${selection.length}.`, `${selection.length}개 파일을 선택했습니다.`));
     setError('');
   }
 
@@ -491,9 +495,21 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
         </p>}
         <input id={profile.id} type="file" multiple
           accept={profile.accept} disabled={busy || editorSaving}
-          onChange={choose} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
+          onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        {mixedMarkdown && files.length > 0 && <div className="mt-3 grid gap-2">
+          <input ref={appendInput} type="file" multiple hidden accept={profile.accept}
+            disabled={busy || editorSaving} onChange={event => choose(event, true)} />
+          <button type="button" aria-describedby="mixed-batch-append-help"
+            disabled={busy || editorSaving} onClick={() => appendInput.current?.click()}
+            className="guide-button guide-button-secondary justify-self-start disabled:opacity-50">
+            {ui('Add more files', '파일 더 추가')}
+          </button>
+          <p id="mixed-batch-append-help" className="text-sm">
+            {ui('Use this to add files from another folder without changing the existing selection. Download any results you want to keep before adding files.', '다른 폴더의 파일도 기존 선택에 더할 수 있습니다. 이미 변환한 결과가 필요하면 파일을 추가하기 전에 다운로드하세요.')}
+          </p>
+        </div>}
         {hwpWord && <p id={archiveHelpId} className="mt-2 text-sm">
           {ui('Did Hancom Docs download your files as a ZIP? ', '한컴 저장소(한컴독스·한컴오피스 클라우드)에서 받은 파일이 ZIP인가요? ')}
           {extractArchive}{' '}
