@@ -121,6 +121,7 @@ const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', e
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
   '@/components/growth/tool-favorites': { ToolFavoriteButton: 'button', ToolFavoritesPanel: 'aside', ToolFavoritesProvider: 'div' },
+  '@/components/growth/english-tool-search': { EnglishToolSearch: 'div' },
 });
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
@@ -428,6 +429,8 @@ test('English home groups every English converter by intended output and links d
   assert.deepEqual(toolPaths.sort(), expectedPaths.sort());
   const favoriteRoutes = sections.flatMap(node => [...elements(node)].filter(n => n.type === 'button').map(n => n.props.route));
   assert.deepEqual(favoriteRoutes.sort(), expectedPaths.sort());
+  const finder = content.find(node => node.props.entries?.[0]?.description);
+  assert.deepEqual(Array.from(finder.props.entries, entry => entry.route).sort(), expectedPaths.sort());
 
   for (const section of sections) {
     assert.equal(section.props.tabIndex, -1);

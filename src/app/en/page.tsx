@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { EnglishToolSearch } from '@/components/growth/english-tool-search';
+import type { EnglishToolSearchEntry } from '@/lib/english-tool-search';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -48,7 +50,8 @@ const tools = [
   },
 ] as const;
 
-const favoritesCatalog = tools.flatMap<{ route: string; title: string }>(group => group.items.map(([route, title]) => ({ route, title })));
+const searchCatalog = tools.flatMap<EnglishToolSearchEntry>(group => group.items.map(([route, title, description]) => ({ route, title, description })));
+const favoritesCatalog = searchCatalog.map(({ route, title }) => ({ route, title }));
 
 export default function EnglishHome() {
   return (
@@ -63,6 +66,7 @@ export default function EnglishHome() {
           <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open Hancom in Word</a>
         </nav>
       </header>
+      <EnglishToolSearch entries={searchCatalog} />
       <aside aria-labelledby="english-try-a-sample" className="guide-section guide-note grid gap-2">
         <h2 id="english-try-a-sample" className="!mb-0">Try it without a file</h2>
         <p>See how MDView turns a sample Hancom file and a text PDF into one Markdown document.</p>
