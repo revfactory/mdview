@@ -3,9 +3,16 @@
 import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { analytics } from '@/lib/analytics';
-import { outcomeFormats, searchConversionTools, sourceFormats, TOOL_SEARCH_MAX_LENGTH } from '@/lib/conversion-catalog';
+import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
+import { conversionTools, outcomeFormats, searchConversionTools, sourceFormats, TOOL_SEARCH_MAX_LENGTH } from '@/lib/conversion-catalog';
+
+const favoritesCatalog = conversionTools.map(({ route, title }) => ({ route, title }));
 
 export function ToolFinder() {
+  return <ToolFavoritesProvider locale="ko" entries={favoritesCatalog}><ToolFinderContent /></ToolFavoritesProvider>;
+}
+
+function ToolFinderContent() {
   const [source, setSource] = useState('');
   const [outcome, setOutcome] = useState('');
   const [query, setQuery] = useState('');
@@ -22,6 +29,7 @@ export function ToolFinder() {
   return (
     <section aria-labelledby="tool-list-title">
       <h2 id="tool-list-title" className="guide-index-heading">변환 도구 찾기</h2>
+      <ToolFavoritesPanel />
       <div className="guide-section grid gap-2">
         <div className="grid min-w-0 gap-1">
           <label className="font-semibold" htmlFor="tool-search">변환 작업 검색</label>
@@ -58,7 +66,7 @@ export function ToolFinder() {
       </div>
       <ul id="tool-results" className="guide-grid mt-4 list-none p-0">
         {tools.map(tool => (
-          <li key={tool.route} className="min-w-0">
+          <li key={tool.route} className="grid min-w-0 gap-2 [grid-template-rows:1fr_auto]">
             <Link href={tool.route} prefetch={false} className="guide-card h-full"
               onNavigate={() => analytics.toolCatalogChoose(tool.route)}>
               <span className="guide-card-number">결과 / {tool.target}</span>
@@ -66,6 +74,7 @@ export function ToolFinder() {
               <p>{tool.description}</p>
               <span className="guide-card-action">{tool.route.startsWith('/guides/') ? '사용법 보기' : '변환 도구 열기'} <span aria-hidden="true">↗</span></span>
             </Link>
+            <ToolFavoriteButton route={tool.route} />
           </li>
         ))}
       </ul>

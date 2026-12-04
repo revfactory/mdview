@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
@@ -45,6 +46,8 @@ const tools = [
   },
 ] as const;
 
+const favoritesCatalog = tools.flatMap<{ route: string; title: string }>(group => group.items.map(([route, title]) => ({ route, title })));
+
 export default function EnglishHome() {
   return (
     <EnglishToolShell koHref={localePaths.home.ko}>
@@ -63,21 +66,25 @@ export default function EnglishHome() {
         <p>See how MDView turns a sample Hancom file and a text PDF into one Markdown document.</p>
         <a href={localePaths.mixedToMarkdown.en + '#mixed-batch-example'} className="guide-button guide-button-secondary w-fit">Open the sample converter</a>
       </aside>
-      {tools.map(({ id, title, items }) => (
-        <section key={id} id={id} tabIndex={-1} aria-labelledby={id + '-title'} className="guide-section">
-          <h2 id={id + '-title'}>{title}</h2>
-          <ul className="grid gap-3 sm:grid-cols-2">
-            {items.map(([href, name, detail]) => (
-              <li key={href} className="min-w-0">
-                <Link href={href} className="guide-card h-full !p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
-                  <h3>{name}</h3>
-                  <p className="!m-0">{detail}</p>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+      <ToolFavoritesProvider locale="en" entries={favoritesCatalog}>
+        <ToolFavoritesPanel />
+        {tools.map(({ id, title, items }) => (
+          <section key={id} id={id} tabIndex={-1} aria-labelledby={id + '-title'} className="guide-section">
+            <h2 id={id + '-title'}>{title}</h2>
+            <ul className="grid gap-3 sm:grid-cols-2">
+              {items.map(([href, name, detail]) => (
+                <li key={href} className="grid min-w-0 gap-2 [grid-template-rows:1fr_auto]">
+                  <Link href={href} className="guide-card h-full !p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
+                    <h3>{name}</h3>
+                    <p className="!m-0">{detail}</p>
+                  </Link>
+                  <ToolFavoriteButton route={href} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </ToolFavoritesProvider>
       <p>The <Link href={localePaths.home.ko} hrefLang="ko" className="guide-editor-link">main editor</Link> and other tools are currently in Korean.</p>
     </EnglishToolShell>
   );

@@ -117,7 +117,10 @@ const englishPageImports = { ...guideImports, '@/components/growth/local-documen
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 englishPageImports['@/components/growth/docx-import-converter'] = { DocxImportConverter: 'section' };
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
-const enHome = load('../src/app/en/page.tsx', englishPageImports);
+const enHome = load('../src/app/en/page.tsx', {
+  ...englishPageImports,
+  '@/components/growth/tool-favorites': { ToolFavoriteButton: 'button', ToolFavoritesPanel: 'aside', ToolFavoritesProvider: 'div' },
+});
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
 const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.tsx', {
@@ -414,6 +417,9 @@ test('English home groups every English converter by intended output and links d
   const expectedPaths = Object.values(localeModule.localePaths).map(value => value.en).filter(path => path.startsWith('/en/tools/'));
   const toolPaths = sections.flatMap(node => [...elements(node)].map(n => n.props.href).filter(Boolean));
   assert.deepEqual(toolPaths.sort(), expectedPaths.sort());
+  const favoriteRoutes = sections.flatMap(node => [...elements(node)].filter(n => n.type === 'button').map(n => n.props.route));
+  assert.deepEqual(favoriteRoutes.sort(), expectedPaths.sort());
+
   for (const section of sections) {
     assert.equal(section.props.tabIndex, -1);
     assert.ok(content.some(node => node.type === 'a' && node.props.href === '#' + section.props.id));
