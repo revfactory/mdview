@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
-import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename } from '@/lib/docx-input';
+import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence } from '@/lib/docx-input';
 
 const field = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
 type Ready = { url: string; name: string; hasFallback: boolean; isExample: boolean };
@@ -14,6 +14,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const [input, setInput] = useState('');
   const [fileName, setFileName] = useState<string>();
   const [busy, setBusy] = useState<'reading' | 'converting'>();
+  const [fenceInner, setFenceInner] = useState<string>();
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState<Ready>();
@@ -32,6 +33,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     worker.current?.terminate();
     worker.current = null;
     setBusy(undefined);
+    setFenceInner(undefined);
     setError('');
     setNotice('');
     return id;
@@ -77,7 +79,18 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
 
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!busy) startConversion(input, fileName, false);
+    if (busy || fenceInner !== undefined) return;
+    try {
+      checkDocxInput(input);
+      const inner = docxMarkdownFence(input);
+      if (inner !== undefined) {
+        restartOperation();
+        clearResult();
+        setFenceInner(inner);
+        return;
+      }
+    } catch { /* Report the existing localized size error in startConversion. */ }
+    startConversion(input, fileName, false);
   }
 
   function startConversion(source: string, sourceName: string | undefined, isExample: boolean) {
@@ -155,7 +168,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         <p id="docx-help" className="mt-2 text-sm">{copy.help}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !input.trim()}>
+        <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
           {copy.convert}
         </button>
         {busy && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
@@ -165,6 +178,13 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         {ready && !ready.isExample && <a className="guide-button guide-button-secondary" href={ready.url} download={ready.name}>{copy.download}</a>}
       </div>
       <p className="text-sm" role="status">{busy === 'reading' ? copy.reading : busy === 'converting' ? copy.converting : notice}</p>
+      {fenceInner !== undefined && <div className="guide-note grid gap-2" aria-labelledby="docx-fence-choice">
+        <p id="docx-fence-choice" role="status">{copy.fenceChoice}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" className="guide-button guide-button-primary" onClick={() => startConversion(fenceInner, fileName, false)}>{copy.fenceFormat}</button>
+          <button type="button" className="guide-button guide-button-secondary" onClick={() => startConversion(input, fileName, false)}>{copy.fenceKeep}</button>
+        </div>
+      </div>}
       {error && <p className="rounded-lg border border-red-500/50 px-3 py-2 text-sm" role="alert">{error}</p>}
       {ready?.hasFallback && <p className="guide-note text-sm">{copy.fallback}</p>}
     </form>
