@@ -1,0 +1,2 @@
+# PDF fixtures are binary; their cross-reference records contain fixed whitespace.
+public/examples/*.pdf binary

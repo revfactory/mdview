@@ -1,11 +1,12 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { PdfRangeExample } from '@/components/growth/pdf-range-example';
 import { PdfDirectConverter } from '@/components/growth/pdf-direct-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'PDF to Markdown Converter | MDView';
-const description = 'Convert a text PDF or selected pages to Markdown. Copy the result or download a .md file. No sign-up, installation, or file upload.';
+const description = 'Convert a text PDF or selected pages to Markdown. Copy the result or download a .md file. Try a selected-page sample without a file. No sign-up or upload.';
 const alternates = localizedAlternates('pdfToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -21,6 +22,7 @@ export default function EnglishPdfMarkdownPage() {
         <h1>Convert PDF to Markdown</h1>
         <p className="guide-lead">Extract text from a PDF and copy it as Markdown or download a .md file. Your file and result aren’t uploaded or added to your saved documents.</p>
       </header>
+      <PdfRangeExample />
       <PdfDirectConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>Convert only the pages you need</h2>

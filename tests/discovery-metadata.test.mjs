@@ -123,7 +123,7 @@ const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishP
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
-const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
+const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'section' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
 const enScannedPdf = load('../src/app/en/tools/scanned-pdf-to-markdown/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/scanned-pdf-to-markdown/converter': { ScanConverter: 'section' },
 });
