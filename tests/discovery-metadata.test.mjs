@@ -131,7 +131,7 @@ const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.ts
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
-const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' } });
+const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'section' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
 const enImageOcr = load('../src/app/en/tools/image-to-text/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/image-to-text/converter': { ImageTextConverter: 'section' },
@@ -391,6 +391,8 @@ test('only equivalent localized converters advertise reciprocal language variant
   for (const page of [pptx, enPptxMarkdown]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pptx-to-markdown`, en: `${site}/en/tools/pptx-to-markdown`, 'x-default': `${site}/tools/pptx-to-markdown`,
   });
+  assert.match(renderToStaticMarkup(enPdfWord.default()), /<aside format="docx"><\/aside>/);
+  assert.doesNotMatch(renderToStaticMarkup(pdfWord.default()), /<aside format="docx">/);
   for (const page of [pdfWord, enPdfWord]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pdf-to-docx`, en: `${site}/en/tools/pdf-to-docx`, 'x-default': `${site}/tools/pdf-to-docx`,
   });
