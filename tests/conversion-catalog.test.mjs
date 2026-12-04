@@ -83,6 +83,7 @@ test('plain-language extraction search offers the matching PDF or image tool and
   }
   assert.deepEqual(routes('스캔 PDF에서 글자 추출'), ['/tools/scanned-pdf-to-markdown']);
   assert.deepEqual(routes('텍스트 PDF 글자 추출'), ['/tools/pdf-to-markdown']);
+  assert.match(searchConversionTools('PDF에서 글자 추출')[0].title, /^텍스트 PDF/);
   assert.deepEqual(routes('사진에서 글자 추출'), ['/tools/image-to-text']);
   assert.deepEqual(routes('PDF에서 글자 추출', 'scan', 'text'), ['/tools/scanned-pdf-to-markdown']);
   assert.deepEqual(routes('PDF에서 글자 추출', 'image', 'text'), []);
