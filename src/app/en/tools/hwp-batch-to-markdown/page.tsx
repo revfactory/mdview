@@ -25,6 +25,7 @@ export default function EnglishHancomBatchMarkdown() {
       <HwpBatchConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>Which download should I use?</h2>
+        <p>To check text before sharing, open a preview. You can copy the whole Markdown result, not just the part shown in the preview. Results over 2 MiB are available as downloads.</p>
         <p>Choose the ZIP for separate .md files you can edit, search, or add as individual sources in a notebook. Choose the single .md bundle to read or compare files together; it labels the original filename above each text block.</p>
         <p>The converter extracts body text and supported tables, not pictures or the original page layout. Review complex tables and other formatting against the originals before using the results. Files and results stay in this tab unless you download them; the converter does not add documents to the editor.</p>
         <p>If your files came from Hancom cloud storage in a ZIP, unzip them on your device first and choose the individual .hwp or .hwpx files.</p>

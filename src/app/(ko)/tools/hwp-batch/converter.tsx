@@ -1,9 +1,10 @@
 'use client';
 
 import { analytics } from '@/lib/analytics';
+import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
-import { useEffect, useRef, useState, type DragEvent } from 'react';
+import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
   HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { HWP_SOURCE_BUNDLE_MAX_BYTES, makeHwpSourceBundle } from '@/lib/hwp-batch-source-bundle';
@@ -23,7 +24,13 @@ const messagesEn: typeof messages = {
   'output-limit': 'The batch exceeded the Markdown output limit.',
   unreadable: 'Could not read this file. Check that it opens and is not password protected.',
 };
-type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[]; omittedPictures?: true };
+type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; reviewBlob?: Blob; error?: keyof typeof messages; warnings?: string[]; omittedPictures?: true };
+type SourceBundle = { url: string; blob: Blob };
+type Review = { url: string; state: 'loading' | 'error' } | { url: string; state: 'ready'; markdown: string };
+const PREVIEW_CHARS = 12_000;
+// Reuse the existing bounded source bundle limit for clipboard/manual review.
+// Bigger individual results are downloadable without reading them into the UI.
+const REVIEW_MAX_BYTES = HWP_SOURCE_BUNDLE_MAX_BYTES;
 const toMB = (bytes: number) => bytes / (1024 * 1024);
 const isHwp = (file: File) => /\.(?:hwp|hwpx)$/i.test(file.name);
 function isFileDrag(data: DataTransfer) {
@@ -44,7 +51,10 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   const [status, setStatus] = useState('');
   const [results, setResults] = useState<ResultSummary[]>([]);
   const [archive, setArchive] = useState<string>();
-  const [bundle, setBundle] = useState<string>();
+  const [bundle, setBundle] = useState<SourceBundle>();
+  const [review, setReview] = useState<Review>();
+  const reviewId = useId();
+  const reviewRequest = useRef<object | null>(null);
   const [bundleTooLarge, setBundleTooLarge] = useState(false);
   const job = useRef<AbortController | null>(null);
   const rowDownloads = useRef<(() => void) | null>(null);
@@ -54,14 +64,20 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     rowDownloads.current = null;
   }
 
+  function closeReview() {
+    reviewRequest.current = null;
+    setReview(undefined);
+  }
+
   useEffect(() => () => {
+    reviewRequest.current = null;
     const pending = job.current;
     job.current = null;
     pending?.abort();
     clearRowDownloads();
   }, []);
   useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
-  useEffect(() => () => { if (bundle) URL.revokeObjectURL(bundle); }, [bundle]);
+  useEffect(() => () => { if (bundle) URL.revokeObjectURL(bundle.url); }, [bundle]);
 
   useEffect(() => {
     function resetDrag() {
@@ -107,6 +123,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     clearRowDownloads();
     setArchive(undefined);
     setBundle(undefined);
+    closeReview();
     setBundleTooLarge(false);
     setResults([]);
     setError('');
@@ -143,6 +160,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     clearRowDownloads();
     setArchive(undefined);
     setBundle(undefined);
+    closeReview();
     setBundleTooLarge(false);
     setError('');
     setStatus(ui('파일을 읽고 있습니다.', 'Reading your files…'));
@@ -163,11 +181,16 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       }
       controller.signal.throwIfAborted();
       if (job.current !== controller) return;
-      const { urls, release } = createBatchDownloadUrls(outputs, item =>
-        new Blob([item.markdown], { type: 'text/markdown;charset=utf-8' }));
+      const reviewBlobs = new Map<string, Blob>();
+      const { urls, release } = createBatchDownloadUrls(outputs, item => {
+        const blob = new Blob([item.markdown], { type: 'text/markdown;charset=utf-8' });
+        if (blob.size <= REVIEW_MAX_BYTES) reviewBlobs.set(item.outputName, blob);
+        return blob;
+      });
       rowDownloads.current = release;
       setResults(items.map(({ fileName, outputName, warnings, omittedPictures, error }) => ({
         fileName, outputName, warnings, omittedPictures, error, downloadUrl: outputName === undefined ? undefined : urls.get(outputName),
+        reviewBlob: outputName === undefined ? undefined : reviewBlobs.get(outputName),
       })));
       let archiveUrl: string | undefined;
       if (zip) {
@@ -183,7 +206,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         const combined = makeHwpSourceBundle(items, locale);
         if (combined.kind === 'ready') {
           const file = new Blob(combined.parts, { type: 'text/markdown;charset=utf-8' });
-          setBundle(URL.createObjectURL(file));
+          setBundle({ url: URL.createObjectURL(file), blob: file });
         } else if (combined.kind === 'size') setBundleTooLarge(true);
       } catch { /* Do not disturb ZIP or per-file links. */ }
       setStatus(ui(`${outputs.length}개 변환 완료, ${items.length - outputs.length}개 실패`, `Results: ${outputs.length}. Failed: ${items.length - outputs.length}.`));
@@ -200,6 +223,53 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         setRunning(false);
       }
     }
+  }
+
+  async function openReview(url: string, blob: Blob) {
+    if (job.current || blob.size > REVIEW_MAX_BYTES) return;
+    if (review?.url === url) {
+      closeReview();
+      return;
+    }
+    const request = {};
+    reviewRequest.current = request;
+    setReview({ url, state: 'loading' });
+    try {
+      const bytes = await blob.arrayBuffer();
+      if (reviewRequest.current !== request) return;
+      // Decode the same Blob the download uses, preserving a leading UTF-8 BOM.
+      const markdown = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      setReview({ url, state: 'ready', markdown });
+    } catch {
+      if (reviewRequest.current === request) setReview({ url, state: 'error' });
+    }
+  }
+
+  function renderReview(url: string, blob: Blob, key: string, name: string) {
+    const active = review?.url === url ? review : undefined;
+    const id = reviewId + '-' + key;
+    return (
+      <div className="mt-2 min-w-0">
+        <button type="button" className="guide-button guide-button-secondary" aria-expanded={!!active}
+          aria-controls={active ? id : undefined} aria-label={ui(`미리보기·복사: ${name}`, `Preview or copy: ${name}`)}
+          onClick={() => void openReview(url, blob)}>{ui('미리보기·복사', 'Preview or copy')}</button>
+        {active && <div id={id} className="mt-2 grid min-w-0 gap-2">
+          {active.state === 'loading' && <p role="status">{ui('결과를 여는 중입니다.', 'Opening the result…')}</p>}
+          {active.state === 'error' && <p role="alert">{ui('미리보기를 열지 못했습니다. 대신 .md 파일을 받으세요.', 'Could not open the preview. Download the .md file instead.')}</p>}
+          {active.state === 'ready' && <>
+            <p className="break-all font-semibold"><bdi>{name}</bdi></p>
+            <pre role="region" aria-label={ui('마크다운 미리보기', 'Markdown preview')} tabIndex={0}
+              className="max-h-56 overflow-auto whitespace-pre-wrap break-words rounded-lg border border-[var(--color-border)] p-3 text-sm">
+              {active.markdown.length > PREVIEW_CHARS ? active.markdown.slice(0, PREVIEW_CHARS).replace(/[\uD800-\uDBFF]$/, '') : active.markdown}
+            </pre>
+            {active.markdown.length > PREVIEW_CHARS && <p className="text-sm">{ui('미리보기는 처음 약 12,000자만 표시합니다. 복사와 다운로드에는 전체 결과가 들어 있습니다.',
+              'The preview shows about the first 12,000 characters. Copy and download include the full result.')}</p>}
+            <CopyMarkdownResult key={url} markdown={active.markdown} locale={locale}
+              label={ui('마크다운 전체 복사', 'Copy full Markdown')} />
+          </>}
+        </div>}
+      </div>
+    );
   }
 
   return (
@@ -245,12 +315,13 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
           onClick={() => void convert()}>{ui('마크다운으로 변환', 'Convert to Markdown')}</button>
         {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>{ui('취소', 'Cancel')}</button>}
         {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">{ui('변환 결과 ZIP 다운로드', 'Download results ZIP')}</a>}
-        {bundle && <a className="guide-button guide-button-secondary" href={bundle} download="MDView-Sources.md"
+        {bundle && <a className="guide-button guide-button-secondary" href={bundle.url} download="MDView-Sources.md"
           aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>{ui('본문 묶음 .md 다운로드', 'Download one Markdown source bundle')}</a>}
       </div>
       {results.some(result => result.omittedPictures) && <p className="guide-note">{ui('그림이 있는 파일은 본문만 다운로드됩니다. 아래 파일 목록에서 확인하세요.', 'Pictures are not included. Check the marked files below.')}</p>}
       {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">{ui('변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.',
         'Each result is a separate text block labeled with its original filename, in selection order. Download individual .md files to edit table formatting.')}</p>}
+      {bundle && renderReview(bundle.url, bundle.blob, 'bundle', 'MDView-Sources.md')}
       {bundleTooLarge && <p className="mt-2 text-sm">{ui(`본문 묶음은 ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)}MB까지입니다. ZIP 또는 개별 파일은 받을 수 있습니다.`,
         `The source bundle exceeds ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)} MiB. Use the ZIP or individual downloads instead.`)}</p>}
       {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label={ui('변환 진행률', 'Conversion progress')} />}
@@ -265,6 +336,12 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
             <a className="guide-button guide-button-secondary" href={result.downloadUrl} download={result.outputName}
               aria-label={ui(`${result.outputName} 다운로드`, `Download ${result.outputName}`)}>{ui('이 파일 다운로드', 'Download this file')}</a>
           </div>}
+          {result.downloadUrl && result.outputName && result.reviewBlob &&
+            renderReview(result.downloadUrl, result.reviewBlob, String(index), result.outputName)}
+          {result.downloadUrl && !result.reviewBlob && <p className="mt-1 text-sm">
+            {ui('미리보기 한도(2 MiB)를 넘었습니다. 전체 결과는 .md 파일에서 확인하세요.',
+              'This result exceeds the 2 MiB preview limit. Download the .md file to read the full result.')}
+          </p>}
           {result.warnings && result.warnings.length > 0 && (en
             ? <p>Some content may not have been extracted. Review the Markdown against the original before reusing it.</p>
             : <details><summary>경고 보기</summary><ul className="ml-5 list-disc">
