@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
-import { PptxImportConverter } from './converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { PptxImportConverter } from '@/components/growth/pptx-import-converter';
 import '../../guides/guides.css';
 
 const title = '파워포인트 슬라이드 글자·표를 마크다운으로 변환 (.pptx → .md) | MDView';
 const description = '설치나 업로드 없이 파워포인트 .pptx의 제목, 본문 텍스트, 병합 없는 표를 슬라이드 순서대로 마크다운으로 저장하세요.';
-const url = GUIDE_SITE_URL + '/tools/pptx-to-markdown';
+const alternates = localizedAlternates('pptxToMarkdown', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,7 +20,10 @@ export default function PptxToMarkdownPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
-          <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link href="/guides" className="guide-editor-link">다른 변환 도구 ↗</Link>
+            <Link href={localePaths.pptxToMarkdown.en} hrefLang="en" lang="en" className="guide-editor-link">English</Link>
+          </div>
         </nav>
       </header>
       <main id="pptx-main" className="guide-container guide-main">

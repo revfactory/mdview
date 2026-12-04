@@ -72,7 +72,7 @@ function paragraphs(body: Element, ns: Convention) {
 }
 
 /** Accept direct DrawingML grids only. Never infer a shifted cell layout from a merged grid. */
-function readTable(table: Element, ns: Convention, signal?: AbortSignal): string | undefined {
+function readTable(table: Element, ns: Convention, signal: AbortSignal | undefined, locale: 'ko' | 'en'): string | undefined {
   const grids = children(table, ns.a, 'tblGrid');
   const props = children(table, ns.a, 'tblPr');
   if (grids.length !== 1 || props.length > 1) return;
@@ -98,12 +98,12 @@ function readTable(table: Element, ns: Convention, signal?: AbortSignal): string
   if (!values.some(row => row.some(Boolean))) return;
   const firstRow = props[0] ? attr(props[0], 'firstRow').trim() : '';
   const useFirstRow = ['1', 'true'].includes(firstRow) && values.length > 1 && values[0].some(Boolean);
-  const header = useFirstRow ? values[0] : Array.from({ length: width }, (_, i) => '열 ' + (i + 1));
+  const header = useFirstRow ? values[0] : Array.from({ length: width }, (_, i) => (locale === 'en' ? 'Column ' : '열 ') + (i + 1));
   const line = (row: string[]) => '| ' + row.join(' | ') + ' |';
   return [line(header), line(Array.from({ length: width }, () => '---')), ...values.slice(Number(useFirstRow)).map(line)].join('\n');
 }
 
-function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
+function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefined, locale: 'ko' | 'en') {
   let title = '';
   let tables = 0, skippedTables = 0, omittedVisuals = 0;
   const blocks: string[] = [];
@@ -132,7 +132,7 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
         const data = graphics.length === 1 ? children(graphics[0], ns.a, 'graphicData') : [];
         const candidates = data.length === 1 ? children(data[0], ns.a, 'tbl') : [];
         if (candidates.length === 1 && attr(data[0], 'uri') === ns.a.replace(/\/main$/, '/table')) {
-          const output = readTable(candidates[0], ns, signal);
+          const output = readTable(candidates[0], ns, signal, locale);
           if (output) { blocks.push(output); tables++; }
           else skippedTables++;
         } else if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTables++;
@@ -155,7 +155,7 @@ function readSlide(tree: Element, ns: Convention, signal?: AbortSignal) {
   return { title, blocks, tables, skippedTables, omittedVisuals };
 }
 
-export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
+export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko') {
   if (!/\.pptx$/i.test(file.name)) fail('PPTX_TYPE');
   if (!file.size || file.size > PPTX_MAX_BYTES) fail('PPTX_LIMIT');
   signal?.throwIfAborted();
@@ -213,13 +213,13 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal) {
     if (!explicitBoolean(slide, 'show', true)) { hidden++; continue; }
     const common = one(slide, ns.p, 'cSld')!;
     const shapes = one(common, ns.p, 'spTree')!;
-    const extracted = readSlide(shapes, ns, signal);
+    const extracted = readSlide(shapes, ns, signal, locale);
     tables += extracted.tables;
     skippedTables += extracted.skippedTables;
     omittedVisuals += extracted.omittedVisuals;
     if (children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length)) omittedVisuals++;
     if (!extracted.title && !extracted.blocks.length) { withoutText++; continue; }
-    const heading = '## 슬라이드 ' + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
+    const heading = (locale === 'en' ? '## Slide ' : '## 슬라이드 ') + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
     const section = [heading, ...extracted.blocks].join('\n\n') + '\n';
     bytes += encoder.encode(section).byteLength + Number(sections.length > 0);
     if (bytes > maxMarkdown) fail('PPTX_LIMIT');

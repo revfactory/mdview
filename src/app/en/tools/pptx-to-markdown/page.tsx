@@ -1,0 +1,33 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { PptxImportConverter } from '@/components/growth/pptx-import-converter';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+
+const title = 'PowerPoint to Markdown Converter (.pptx to .md) | MDView';
+const description = 'Extract visible slide text and simple tables from PowerPoint. Copy or download Markdown in your browser, without uploading or creating an account.';
+const alternates = localizedAlternates('pptxToMarkdown', 'en');
+export const metadata: Metadata = {
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'en_US', siteName: 'MDView', images: ['/logo.png'] },
+  twitter: { card: 'summary', title, description, images: ['/logo.png'] },
+};
+
+export default function EnglishPptxToMarkdown() {
+  return (
+    <EnglishToolShell koHref={localePaths.pptxToMarkdown.ko}>
+      <header className="guide-hero guide-article-hero">
+        <p className="guide-eyebrow">Runs in your browser · No uploads</p>
+        <h1>Convert PowerPoint to Markdown</h1>
+        <p className="guide-lead">Open a PowerPoint .pptx file and extract slide titles, visible text, and simple tables. Preview, copy, or download a single Markdown file. No account or installation required.</p>
+      </header>
+      <PptxImportConverter locale="en" />
+      <section className="guide-section mt-9">
+        <h2>What gets converted?</h2>
+        <p>Slide numbers follow the original file. Text boxes follow their order in the file, not their position on the slide. Layout, styling, link destinations, charts, images, speaker notes, and items marked hidden are not carried over.</p>
+        <p>Tables without merged cells keep row and column order. When the deck does not mark a usable header, the converter adds column labels and keeps the original first row as data. Empty tables and tables over 100 rows, 20 columns, or 1,000 cells are skipped.</p>
+        <p>Have several slide decks or other documents to combine? Use the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
+      </section>
+    </EnglishToolShell>
+  );
+}

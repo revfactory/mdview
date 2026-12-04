@@ -64,7 +64,7 @@ const src = readFileSync(new URL('../src/lib/pptx-to-markdown.ts', import.meta.u
 const js = ts.transpileModule(src, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
 const { pptxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const f = new File(['stub'], 'synthetic.pptx');
-async function convert(archive, signal) {
+async function convert(archive, signal, locale) {
   partsByPath = archive;
   globalThis.__testPptxArchive = (_, allow) => ({
     hasPart: item => Object.hasOwn(partsByPath, item),
@@ -78,7 +78,7 @@ async function convert(archive, signal) {
   globalThis.DOMParser = class {
     parseFromString(key) { return { documentElement:partsByPath[key], doctype:null, getElementsByTagNameNS:()=>[] }; }
   };
-  try { return await pptxToMarkdown(f, signal); }
+  try { return await pptxToMarkdown(f, signal, locale); }
   finally { globalThis.DOMParser=oldParser; delete globalThis.__testPptxArchive; }
 }
 
@@ -171,4 +171,17 @@ test('counts unsupported visible slide visuals without reading image payloads or
   assert.equal(out.hidden,1);
   assert.match(out.markdown,/읽히는 제목/);
   assert.doesNotMatch(out.markdown,/example\.invalid|picture/);
+});
+
+test('English localizes generated headings without translating slide text or cell data', async () => {
+  const out = await convert(parts([
+    slide([shape('원래 제목', {title:true}), table([['00123', ''], ['', '끝']])]),
+    slide([shape('HIDDEN')], {show:'0'}),
+    slide([shape('Next')]),
+  ]), undefined, 'en');
+  assert.equal(out.hidden, 1);
+  assert.match(out.markdown, /^## Slide 1 · 원래 제목\n\n\| Column 1 \| Column 2 \|/);
+  assert.match(out.markdown, /\| 00123 \|  \|\n\|  \| 끝 \|/);
+  assert.match(out.markdown, /## Slide 3\n\nNext/);
+  assert.doesNotMatch(out.markdown, /HIDDEN|슬라이드|열 1/);
 });

@@ -22,6 +22,7 @@ const tools = [
       [localePaths.wordToMarkdown.en, 'Word to Markdown', 'Extract text and simple tables from a .docx file.'],
       [localePaths.xlsxToMarkdown.en, 'Excel to Markdown', 'Convert one worksheet or bundle several visible sheets.'],
       [localePaths.csvToMarkdown.en, 'CSV or copied cells to Markdown', 'Open a CSV or TSV, or paste a range from a spreadsheet.'],
+      [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text and simple tables from a .pptx file.'],
       [localePaths.mixedToMarkdown.en, 'Mixed files to Markdown', 'Combine up to ten Hancom, PDF, Word, PowerPoint, or Excel files.'],
     ],
   },
