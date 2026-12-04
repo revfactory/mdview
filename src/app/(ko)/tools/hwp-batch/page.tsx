@@ -1,13 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpBatchConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '한글 HWP·HWPX 여러 파일을 마크다운으로 일괄 변환 | MDView';
 const description = '설치나 회원가입 없이 브라우저에서 한글 HWP·HWPX 파일을 최대 10개까지 변환하고 .md 파일을 하나씩, ZIP으로, 또는 출처가 나뉜 본문 묶음으로 받으세요.';
-const url = 'https://www.mdview.kr/tools/hwp-batch';
+const alternates = localizedAlternates('hancomBatchToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -20,6 +22,7 @@ export default function HwpBatchPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link href="/" className="guide-brand">MDView</Link>
           <Link href="/guides/hwp-to-markdown" className="guide-editor-link">한 파일만 편집하기 ↗</Link>
+          <a href={localePaths.hancomBatchToMarkdown.en} hrefLang="en" lang="en" className="guide-editor-link">English</a>
         </nav>
       </header>
       <main id="batch-content" className="guide-container guide-main">

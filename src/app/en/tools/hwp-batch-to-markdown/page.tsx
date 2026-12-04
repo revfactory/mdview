@@ -1,0 +1,35 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { HwpBatchConverter } from '@/app/(ko)/tools/hwp-batch/converter';
+import { EnglishToolShell } from '@/components/growth/english-tool-shell';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+
+const title = 'Batch Convert HWP and HWPX to Markdown | MDView';
+const description = 'Convert up to 10 Hancom HWP or HWPX files to Markdown in your browser. Download individual .md files, a ZIP, or one source bundle. No file uploads.';
+const alternates = localizedAlternates('hancomBatchToMarkdown', 'en');
+
+export const metadata: Metadata = {
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'en_US', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary', title, description, images: ['/banner.png'] },
+};
+
+export default function EnglishHancomBatchMarkdown() {
+  return (
+    <EnglishToolShell koHref={localePaths.hancomBatchToMarkdown.ko}>
+      <header className="guide-hero guide-article-hero">
+        <p className="guide-eyebrow">No account, installation, or file upload</p>
+        <h1>Batch convert HWP and HWPX to Markdown</h1>
+        <p className="guide-lead">Choose up to 10 Hancom Hangul files and download the results one by one or as a ZIP. If at least two files convert, you can also download one Markdown document with the sources labeled separately.</p>
+      </header>
+      <HwpBatchConverter locale="en" />
+      <section className="guide-section mt-9">
+        <h2>Which download should I use?</h2>
+        <p>Choose the ZIP for separate .md files you can edit, search, or add as individual sources in a notebook. Choose the single .md bundle to read or compare files together; it labels the original filename above each text block.</p>
+        <p>The converter extracts body text and supported tables, not pictures or the original page layout. Review complex tables and other formatting against the originals before using the results. Files and results stay in this tab unless you download them; the converter does not add documents to the editor.</p>
+        <p>If your files came from Hancom cloud storage in a ZIP, unzip them on your device first and choose the individual .hwp or .hwpx files.</p>
+        <p>Have PDFs or Office files too? <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">Convert mixed file types</Link>. Need editable Word files? <Link href={localePaths.hancomBatchToWord.en} className="guide-editor-link">Convert HWP or HWPX to Word</Link>.</p>
+      </section>
+    </EnglishToolShell>
+  );
+}

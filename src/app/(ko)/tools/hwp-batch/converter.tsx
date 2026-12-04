@@ -1,6 +1,7 @@
 'use client';
 
 import { analytics } from '@/lib/analytics';
+import type { ToolLocale } from '@/lib/locale-paths';
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { useEffect, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
@@ -15,6 +16,13 @@ const messages = {
   'output-limit': '전체 마크다운 출력 용량을 초과했습니다.',
   unreadable: '변환하지 못했습니다. 파일이 정상적으로 열리는지와 암호 설정을 확인하세요.',
 };
+const messagesEn: typeof messages = {
+  format: 'Not an HWP or HWPX file.',
+  size: 'The file is empty or exceeds 20 MiB.',
+  empty: 'No body text could be extracted.',
+  'output-limit': 'The batch exceeded the Markdown output limit.',
+  unreadable: 'Could not read this file. Check that it opens and is not password protected.',
+};
 type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; error?: keyof typeof messages; warnings?: string[]; omittedPictures?: true };
 const toMB = (bytes: number) => bytes / (1024 * 1024);
 const isHwp = (file: File) => /\.(?:hwp|hwpx)$/i.test(file.name);
@@ -22,7 +30,9 @@ function isFileDrag(data: DataTransfer) {
   return Array.from(data.types).includes('Files') || Array.from(data.items).some(item => item.kind === 'file') || data.files.length > 0;
 }
 
-export function HwpBatchConverter() {
+export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
+  const en = locale === 'en';
+  const ui = (ko: string, english: string) => en ? english : ko;
   const [files, setFiles] = useState<File[]>([]);
   const [dragging, setDragging] = useState(false);
   const [selectionError, setSelectionError] = useState('');
@@ -83,13 +93,14 @@ export function HwpBatchConverter() {
       validateHwpBatch(list);
     } catch (err) {
       if (err instanceof HwpBatchLimitError) {
-        setSelectionError(err.code === 'count' ? `파일은 ${HWP_BATCH_MAX_FILES}개까지 고를 수 있습니다.`
-          : `한 번에 선택한 파일의 합계는 ${toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`);
+        setSelectionError(err.code === 'count'
+          ? ui(`파일은 ${HWP_BATCH_MAX_FILES}개까지 고를 수 있습니다.`, `Choose up to ${HWP_BATCH_MAX_FILES} files.`)
+          : ui(`한 번에 선택한 파일의 합계는 ${toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`, `Choose files totaling no more than ${toMB(HWP_BATCH_MAX_INPUT_BYTES)} MiB.`));
       }
       return;
     }
     if (!list.some(isHwp)) {
-      setSelectionError('HWP 또는 HWPX 파일을 하나 이상 선택해 주세요.');
+      setSelectionError(ui('HWP 또는 HWPX 파일을 하나 이상 선택해 주세요.', 'Choose at least one HWP or HWPX file.'));
       return;
     }
     setSelectionError('');
@@ -112,11 +123,11 @@ export function HwpBatchConverter() {
     if (job.current) return;
     const { files: dropped, items } = event.dataTransfer;
     if (Array.from(items).some(item => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)) {
-      setSelectionError('폴더 대신 폴더 안의 HWP·HWPX 파일을 선택해 주세요.');
+      setSelectionError(ui('폴더 대신 폴더 안의 HWP·HWPX 파일을 선택해 주세요.', 'Choose the HWP or HWPX files inside the folder, not the folder itself.'));
       return;
     }
     if (!dropped.length) {
-      setSelectionError('파일을 가져오지 못했습니다. 파일 선택 버튼을 이용해 주세요.');
+      setSelectionError(ui('파일을 가져오지 못했습니다. 파일 선택 버튼을 이용해 주세요.', 'Could not read the dropped files. Use the file picker instead.'));
       return;
     }
     select(Array.from(dropped));
@@ -134,20 +145,20 @@ export function HwpBatchConverter() {
     setBundle(undefined);
     setBundleTooLarge(false);
     setError('');
-    setStatus('파일을 읽고 있습니다.');
+    setStatus(ui('파일을 읽고 있습니다.', 'Reading your files…'));
     setDone(0);
     try {
       const items = await convertHwpBatch(files, { parse: parseBatchHwpFile, signal: controller.signal,
         onProgress: (finished, total) => {
           if (job.current !== controller || controller.signal.aborted) return;
           setDone(finished);
-          setStatus(`${total}개 중 ${finished}개 처리`);
+          setStatus(ui(`${total}개 중 ${finished}개 처리`, `Processed ${finished} of ${total} files.`));
         },
       });
       const outputs = items.filter(item => item.outputName !== undefined);
       let zip: Blob | undefined;
       if (outputs.length) {
-        setStatus('ZIP 파일을 만드는 중입니다.');
+        setStatus(ui('ZIP 파일을 만드는 중입니다.', 'Preparing the ZIP…'));
         try { zip = await createHwpBatchZip(items); } catch { /* Publish the individual files even if packaging fails. */ }
       }
       controller.signal.throwIfAborted();
@@ -166,21 +177,21 @@ export function HwpBatchConverter() {
         setArchive(archiveUrl);
         analytics.hwpBatchZipReady();
       } else if (outputs.length) {
-        setError('ZIP을 만들지 못했습니다. 변환된 파일을 아래에서 하나씩 받을 수 있습니다.');
+        setError(ui('ZIP을 만들지 못했습니다. 변환된 파일을 아래에서 하나씩 받을 수 있습니다.', 'Could not create the ZIP. Download individual results below.'));
       }
       try {
-        const combined = makeHwpSourceBundle(items);
+        const combined = makeHwpSourceBundle(items, locale);
         if (combined.kind === 'ready') {
           const file = new Blob(combined.parts, { type: 'text/markdown;charset=utf-8' });
           setBundle(URL.createObjectURL(file));
         } else if (combined.kind === 'size') setBundleTooLarge(true);
       } catch { /* Do not disturb ZIP or per-file links. */ }
-      setStatus(`${outputs.length}개 변환 완료, ${items.length - outputs.length}개 실패`);
+      setStatus(ui(`${outputs.length}개 변환 완료, ${items.length - outputs.length}개 실패`, `Results: ${outputs.length}. Failed: ${items.length - outputs.length}.`));
     } catch {
       if (job.current !== controller) return;
-      if (controller.signal.aborted) setStatus('변환을 취소했습니다. 선택한 파일은 그대로입니다.');
+      if (controller.signal.aborted) setStatus(ui('변환을 취소했습니다. 선택한 파일은 그대로입니다.', 'Cancelled. Your file selection is unchanged.'));
       else {
-        setError('변환 결과를 준비하지 못했습니다. 파일 수를 줄여 다시 시도해 주세요.');
+        setError(ui('변환 결과를 준비하지 못했습니다. 파일 수를 줄여 다시 시도해 주세요.', 'Could not prepare the results. Try again with fewer files.'));
         setStatus('');
       }
     } finally {
@@ -193,8 +204,9 @@ export function HwpBatchConverter() {
 
   return (
     <section className="guide-note" aria-labelledby="batch-title">
-      <h2 id="batch-title">여러 한글 파일 변환하기</h2>
-      <p id="batch-limits">최대 {HWP_BATCH_MAX_FILES}개 · 파일당 {toMB(HWP_BATCH_MAX_FILE_BYTES)}MB · 전체 {toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB</p>
+      <h2 id="batch-title">{ui('여러 한글 파일 변환하기', 'Convert Hancom files')}</h2>
+      <p id="batch-limits">{ui(`최대 ${HWP_BATCH_MAX_FILES}개 · 파일당 ${toMB(HWP_BATCH_MAX_FILE_BYTES)}MB · 전체 ${toMB(HWP_BATCH_MAX_INPUT_BYTES)}MB`,
+        `Up to ${HWP_BATCH_MAX_FILES} files, ${toMB(HWP_BATCH_MAX_FILE_BYTES)} MiB per file, and ${toMB(HWP_BATCH_MAX_INPUT_BYTES)} MiB total.`)}</p>
       <div ref={dropZone} data-dragging={dragging && !running} onDrop={handleDrop}
         className="guide-batch-drop mt-4 rounded-lg border-2 border-dashed border-[var(--color-border)] p-3"
         onDragEnter={event => {
@@ -213,8 +225,8 @@ export function HwpBatchConverter() {
           dragDepth.current = Math.max(0, dragDepth.current - 1);
           if (!dragDepth.current) setDragging(false);
         }}>
-        <label className="block text-sm font-bold" htmlFor="hwp-batch-files">HWP·HWPX 파일 선택</label>
-        <p id="hwp-batch-drop-help" className="mt-1">파일을 이곳으로 끌어놓거나 선택하세요. 새로 선택하면 기존 파일 목록과 결과를 바꿉니다.</p>
+        <label className="block text-sm font-bold" htmlFor="hwp-batch-files">{ui('HWP·HWPX 파일 선택', 'Choose HWP or HWPX files')}</label>
+        <p id="hwp-batch-drop-help" className="mt-1">{ui('파일을 이곳으로 끌어놓거나 선택하세요. 새로 선택하면 기존 파일 목록과 결과를 바꿉니다.', 'Drop files here or choose them from your device. A new selection replaces previous files and results.')}</p>
         <input id="hwp-batch-files" type="file" multiple accept=".hwp,.hwpx" aria-describedby="batch-limits hwp-batch-drop-help"
           className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
           disabled={running} onChange={event => {
@@ -224,36 +236,41 @@ export function HwpBatchConverter() {
           }} />
       </div>
       {selectionError && <p role="alert" className="mt-3 font-bold">{selectionError}</p>}
-      {files.length > 0 && <ul aria-label="선택한 파일" className="my-3 list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
+      {files.length > 0 && <ul aria-label={ui('선택한 파일', 'Selected files')} className="my-3 list-disc space-y-1 pl-5 text-sm [overflow-wrap:anywhere]">
         {files.map((file, index) => <li key={index}>{file.name}</li>)}
       </ul>}
       {error && <p role="alert" className="mt-3 font-bold">{error}</p>}
       <div className="guide-actions mt-4">
         <button type="button" className="guide-button disabled:opacity-50" disabled={running || !files.length}
-          onClick={() => void convert()}>마크다운으로 변환</button>
-        {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>취소</button>}
-        {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">변환 결과 ZIP 다운로드</a>}
+          onClick={() => void convert()}>{ui('마크다운으로 변환', 'Convert to Markdown')}</button>
+        {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>{ui('취소', 'Cancel')}</button>}
+        {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">{ui('변환 결과 ZIP 다운로드', 'Download results ZIP')}</a>}
         {bundle && <a className="guide-button guide-button-secondary" href={bundle} download="MDView-Sources.md"
-          aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>본문 묶음 .md 다운로드</a>}
+          aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>{ui('본문 묶음 .md 다운로드', 'Download one Markdown source bundle')}</a>}
       </div>
-      {results.some(result => result.omittedPictures) && <p className="guide-note">그림이 있는 파일은 본문만 다운로드됩니다. 아래 파일 목록에서 확인하세요.</p>}
-      {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.</p>}
-      {bundleTooLarge && <p className="mt-2 text-sm">본문 묶음은 {toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)}MB까지입니다. ZIP 또는 개별 파일은 받을 수 있습니다.</p>}
-      {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label="변환 진행률" />}
+      {results.some(result => result.omittedPictures) && <p className="guide-note">{ui('그림이 있는 파일은 본문만 다운로드됩니다. 아래 파일 목록에서 확인하세요.', 'Pictures are not included. Check the marked files below.')}</p>}
+      {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">{ui('변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.',
+        'Each result is a separate text block labeled with its original filename, in selection order. Download individual .md files to edit table formatting.')}</p>}
+      {bundleTooLarge && <p className="mt-2 text-sm">{ui(`본문 묶음은 ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)}MB까지입니다. ZIP 또는 개별 파일은 받을 수 있습니다.`,
+        `The source bundle exceeds ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)} MiB. Use the ZIP or individual downloads instead.`)}</p>}
+      {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label={ui('변환 진행률', 'Conversion progress')} />}
       <p role="status" className="mt-3">{status}</p>
-      {results.length > 0 && <ul aria-label="파일별 변환 결과" className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
+      {results.length > 0 && <ul aria-label={ui('파일별 변환 결과', 'Per-file results')} className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
         {results.map((result, index) => <li key={index}>
           <strong>{result.fileName}</strong>{' · '}
-          {result.error ? messages[result.error] : <>완료: {result.outputName}{result.warnings?.length ? ` (경고 ${result.warnings.length}건)` : ''}</>}
-          {result.omittedPictures && <p className="mt-1 font-semibold">그림 제외: 본문만 변환했습니다. 그림은 원본에서 확인하세요.</p>}
+          {result.error ? (en ? messagesEn : messages)[result.error] : <>{ui('완료: ', 'Ready: ')}{result.outputName}
+            {result.warnings?.length ? ui(` (경고 ${result.warnings.length}건)`, ` (warnings: ${result.warnings.length})`) : ''}</>}
+          {result.omittedPictures && <p className="mt-1 font-semibold">{ui('그림 제외: 본문만 변환했습니다. 그림은 원본에서 확인하세요.', 'Pictures were omitted. Refer to the original for pictures.')}</p>}
           {result.downloadUrl && <div className="mt-1">
             <a className="guide-button guide-button-secondary" href={result.downloadUrl} download={result.outputName}
-              aria-label={`${result.outputName} 다운로드`}>이 파일 다운로드</a>
+              aria-label={ui(`${result.outputName} 다운로드`, `Download ${result.outputName}`)}>{ui('이 파일 다운로드', 'Download this file')}</a>
           </div>}
-          {result.warnings && result.warnings.length > 0 && <details><summary>경고 보기</summary><ul className="ml-5 list-disc">
+          {result.warnings && result.warnings.length > 0 && (en
+            ? <p>Some content may not have been extracted. Review the Markdown against the original before reusing it.</p>
+            : <details><summary>경고 보기</summary><ul className="ml-5 list-disc">
             {result.warnings.slice(0, 8).map((warning, i) => <li key={i}>{warning}</li>)}
             {result.warnings.length > 8 && <li>나머지 경고는 개별 파일을 열어 확인하세요.</li>}
-          </ul></details>}
+          </ul></details>)}
         </li>)}
       </ul>}
     </section>

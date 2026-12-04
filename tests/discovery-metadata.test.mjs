@@ -33,7 +33,7 @@ const detail = load('../src/app/(ko)/guides/[slug]/page.tsx', {
 });
 const index = load('../src/app/(ko)/guides/page.tsx', guideImports);
 const batch = load('../src/app/(ko)/tools/hwp-batch/page.tsx', {
-  'next/link': 'a', './converter': { HwpBatchConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, './converter': { HwpBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
 const reverseBatch = load('../src/app/(ko)/tools/markdown-to-hwpx-batch/page.tsx', {
   'next/link': 'a', './converter': { HwpxBatchConverter: 'section' }, '../../guides/guides.css': {},
@@ -120,6 +120,9 @@ const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', e
 const enHome = load('../src/app/en/page.tsx', englishPageImports);
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
+const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.tsx', {
+  ...englishPageImports, '@/app/(ko)/tools/hwp-batch/converter': { HwpBatchConverter: 'section' },
+});
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
@@ -137,6 +140,7 @@ const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
   { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
+  { path: '/en/tools/hwp-batch-to-markdown', metadata: enHancomMarkdown.metadata },
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
   { path: '/en/tools/pptx-to-markdown', metadata: enPptxMarkdown.metadata },
   { path: '/en/tools/pdf-to-markdown', metadata: enPdfMarkdown.metadata },
@@ -386,6 +390,9 @@ test('only equivalent localized converters advertise reciprocal language variant
   });
   for (const page of [hwpWordBatch, enHancom]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/hwp-batch-to-docx`, en: `${site}/en/tools/hwp-batch-to-docx`, 'x-default': `${site}/tools/hwp-batch-to-docx`,
+  });
+  for (const page of [batch, enHancomMarkdown]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/hwp-batch`, en: `${site}/en/tools/hwp-batch-to-markdown`, 'x-default': `${site}/tools/hwp-batch`,
   });
   assert.equal(enHome.metadata.alternates.languages, undefined);
   assert.equal(root.metadata.alternates.languages, undefined);
