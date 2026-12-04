@@ -1,3 +1,4 @@
+import { inspectMixedMarkdownSource, isMixedMarkdownSource, MIXED_MARKDOWN_SOURCE_MAX } from './mixed-markdown-source';
 import { DOCX_MAX_BYTES } from './docx-package';
 import { XLSX_FILE_LIMIT } from './xlsx-to-markdown';
 import type { workbookToMarkdown } from './xlsx-workbook-markdown';
@@ -13,6 +14,7 @@ type Input = Pick<File, 'name' | 'size'>;
 type HancomText = { content: string; warnings: string[]; hasNestedTables: boolean; omittedPictures?: true };
 type MarkdownItem = LocalDocumentBatchItem<'markdown'>;
 type Options<F extends Input> = {
+  readMarkdown?: (file: F) => Promise<ArrayBuffer>;
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
   readPptx: (file: F, signal: AbortSignal) => ReturnType<typeof pptxToMarkdown>;
@@ -24,7 +26,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress }: Options<F>,
+  files: readonly F[], { readMarkdown, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -32,6 +34,24 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   const names = new Set<string>();
   let remaining = HWP_WORD_BATCH_OUTPUT_MAX;
   const encoder = new TextEncoder();
+
+  async function existingMarkdown(file: F): Promise<MarkdownItem> {
+    if (!file.size || file.size > MIXED_MARKDOWN_SOURCE_MAX) return { file: file.name, error: 'size' };
+    if (file.size > remaining) return { file: file.name, error: 'output-limit' };
+    if (!readMarkdown) return { file: file.name, error: 'unreadable' };
+    try {
+      const buffer = await readMarkdown(file);
+      signal.throwIfAborted();
+      if (buffer.byteLength !== file.size) return { file: file.name, error: 'unreadable' };
+      const bytes = new Uint8Array(buffer);
+      const check = inspectMixedMarkdownSource(bytes);
+      if (check !== 'ready') return { file: file.name, error: check };
+      return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning: false } };
+    } catch {
+      signal.throwIfAborted();
+      return { file: file.name, error: 'unreadable' };
+    }
+  }
 
   async function hancom(file: F): Promise<MarkdownItem> {
     const fail = (error: 'size' | 'unreadable' | 'empty' | 'output-limit'): MarkdownItem => ({ file: file.name, error });
@@ -114,11 +134,11 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   onProgress?.(0, files.length);
   for (const file of files) {
     signal.throwIfAborted();
-    const format = /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
+    const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
       : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
-      const [row] = format === 'pdf'
+      const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal })
         : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file) : await hancom(file)];
@@ -127,7 +147,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       else if (row.output.bytes.byteLength > remaining) rows.push({ file: file.name, error: 'output-limit' });
       else {
         remaining -= row.output.bytes.byteLength;
-        const kind = `${format}-to-${row.output.warning ? 'partial-md' : 'md'}` as const;
+        const kind = format === 'md' ? 'md-to-md' : `${format}-to-${row.output.warning ? 'partial-md' : 'md'}` as const;
         rows.push({ ...row, output: { ...row.output, name: reservePortableBatchName(file.name, names, kind) } });
       }
     }

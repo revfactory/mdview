@@ -35,8 +35,8 @@ export function reserveBatchOutputName(fileName: string, used: Set<string>, reve
   return reservePortableBatchName(fileName, used, reverse ? 'md-to-hwpx' : 'hwp-to-md');
 }
 
-export function reservePortableBatchName(fileName: string, used: Set<string>, kind: 'hwp-to-md' | 'hwp-to-partial-md' | 'md-to-hwpx' | 'hwp-to-docx' | 'docx-to-hwpx' | 'docx-to-md' | 'docx-to-partial-md' | 'pdf-to-hwpx' | 'pdf-to-docx' | 'pdf-to-md' | 'pdf-to-partial-md' | 'pptx-to-md' | 'pptx-to-partial-md' | 'xlsx-to-md' | 'xlsx-to-partial-md'): string {
-  const sanitized = fileName.normalize('NFC').replace(kind === 'md-to-hwpx' ? /\.(?:md|markdown)$/i : kind.startsWith('docx-') ? /\.docx$/i : kind.startsWith('pdf-') ? /\.pdf$/i : kind.startsWith('pptx-') ? /\.pptx$/i : kind.startsWith('xlsx-') ? /\.xlsx$/i : HWP_EXTENSION, '')
+export function reservePortableBatchName(fileName: string, used: Set<string>, kind: 'hwp-to-md' | 'hwp-to-partial-md' | 'md-to-hwpx' | 'md-to-md' | 'hwp-to-docx' | 'docx-to-hwpx' | 'docx-to-md' | 'docx-to-partial-md' | 'pdf-to-hwpx' | 'pdf-to-docx' | 'pdf-to-md' | 'pdf-to-partial-md' | 'pptx-to-md' | 'pptx-to-partial-md' | 'xlsx-to-md' | 'xlsx-to-partial-md'): string {
+  const sanitized = fileName.normalize('NFC').replace((kind === 'md-to-hwpx' || kind === 'md-to-md') ? /\.(?:md|markdown)$/i : kind.startsWith('docx-') ? /\.docx$/i : kind.startsWith('pdf-') ? /\.pdf$/i : kind.startsWith('pptx-') ? /\.pptx$/i : kind.startsWith('xlsx-') ? /\.xlsx$/i : HWP_EXTENSION, '')
     // Remove control characters, bidi controls, and invalid Windows filename characters.
     .replace(/[\u0000-\u001f\u007f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
     .replace(/^[.\s]+|[.\s]+$/g, '');
