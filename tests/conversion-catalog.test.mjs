@@ -66,3 +66,26 @@ test('task search finds aliases and preserves no-query filtering without guessin
   assert.deepEqual(searchConversionTools('   ', 'pdf', 'docx'), findConversionTools('pdf', 'docx'));
   assert.deepEqual(searchConversionTools('unsupported arbitrary query'), []);
 });
+
+
+test('copyable text filter includes direct PDF extraction and OCR, not ZIP or Word outputs', () => {
+  const routes = (from, to) => findConversionTools(from, to).map(x => x.route);
+  assert.deepEqual(routes('', 'text'), [
+    '/tools/pdf-to-markdown', '/tools/scanned-pdf-to-markdown', '/tools/image-to-text',
+  ]);
+  assert.deepEqual(routes('pdf', 'text'), ['/tools/pdf-to-markdown']);
+});
+
+test('plain-language extraction search offers the matching PDF or image tool and respects filters', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(x => x.route);
+  for (const query of ['PDF에서 글자 추출', 'ＰＤＦ 글자 추출', 'PDF에서 텍스트를 복사하기']) {
+    assert.deepEqual(routes(query), ['/tools/pdf-to-markdown', '/tools/scanned-pdf-to-markdown']);
+  }
+  assert.deepEqual(routes('스캔 PDF에서 글자 추출'), ['/tools/scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('텍스트 PDF 글자 추출'), ['/tools/pdf-to-markdown']);
+  assert.deepEqual(routes('사진에서 글자 추출'), ['/tools/image-to-text']);
+  assert.deepEqual(routes('PDF에서 글자 추출', 'scan', 'text'), ['/tools/scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('PDF에서 글자 추출', 'image', 'text'), []);
+  assert.deepEqual(routes('PDF에서 글자 추출', '', 'xlsx'), []);
+  assert.deepEqual(routes('Word에서 글자 추출'), []);
+});
