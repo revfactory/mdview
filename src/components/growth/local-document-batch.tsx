@@ -605,9 +605,15 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
-            {!en && mixedMarkdown && /\.pdf$/i.test(row.file) && ('error' in row ? row.error === 'no-text' : row.warning) && (
-              <p className="text-sm">글자가 선택되지 않는 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
-                className="guide-editor-link" target="_blank" rel="noopener noreferrer">스캔 PDF 글자 인식 (새 탭)</Link>에서 원본 PDF를 다시 선택해 처리할 수 있습니다.</p>
+            {mixedMarkdown && /\.pdf$/i.test(row.file) && (!('error' in row) || row.error === 'no-text') && (
+              <p className="text-sm">
+                {ui('If a scanned page is missing text or only its header or page number was extracted, open the ',
+                  '스캔 페이지의 본문이 빠지고 머리말이나 페이지 번호만 남았다면 ')}
+                <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
+                  className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (Korean interface, new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
+                {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR (“텍스트가 있어도 페이지 전체 OCR”) for the affected pages. This result stays here.',
+                  '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}
+              </p>
             )}
             {mixedMarkdown && /\.xlsx$/i.test(row.file) && ('error' in row || row.warning) && (
               <p className="text-sm">{ui('To try worksheets one at a time, use the ', '워크시트별로 확인하려면 ')}<Link href={en ? localePaths.xlsxToMarkdown.en : localePaths.xlsxToMarkdown.ko} prefetch={false}
