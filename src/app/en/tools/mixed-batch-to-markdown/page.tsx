@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -23,6 +24,7 @@ export default function EnglishMixedMarkdownPage() {
       </header>
       <LocalDocumentBatchConverter direction="mixed-markdown" locale="en" />
       <section className="guide-section mt-9">
+        <p>Only Hancom files? <Link href={localePaths.hancomBatchToMarkdown.en} className="guide-editor-link">Batch convert HWP or HWPX to Markdown</Link>.</p>
         <h2>Check what was extracted before sharing</h2>
         <p>Results are text and supported tables, not a replica of the original layout. Partial results and failures are marked per file, and left out of the combined Markdown. The ZIP can contain partial results.</p>
         <ul className="list-disc space-y-2 pl-5">

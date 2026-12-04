@@ -40,3 +40,15 @@ test('does not offer a bundle for one success; enforces actual UTF-8 limit inclu
   exact[0].markdown += '한';
   assert.deepEqual(makeHwpSourceBundle(exact), { kind: 'size' });
 });
+
+test('English HWP bundle labels original filenames without modifying Markdown payloads', () => {
+  const a = '# HWP body\r\n\r\nFile 00123\r\n';
+  const b = '## 한글 문서\n\n~~~\nText';
+  const body = makeHwpSourceBundle([good('a.hwp', a), { fileName: 'bad.hwp', error: 'unreadable' }, good('b.hwpx', b)], 'en').parts.join('');
+  assert.match(body, /^# Hancom Markdown source bundle\n\nIncluded: 2 · Excluded: 1\n/);
+  assert.match(body, /## Document 1\n[\s\S]*Original file: a\.hwp/);
+  assert.match(body, /## Document 3\n[\s\S]*Original file: b\.hwpx/);
+  assert.ok(body.includes(a));
+  assert.ok(body.includes(b));
+  assert.doesNotMatch(body, /bad\.hwp/);
+});
