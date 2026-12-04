@@ -1,6 +1,6 @@
 import type { HwpWordWorkerResult } from './hwp-word-result';
 
-export function buildHwpWord(markdown: string, signal: AbortSignal): Promise<HwpWordWorkerResult> {
+export function buildHwpWord(markdown: string, signal: AbortSignal, locale: 'ko' | 'en' = 'ko'): Promise<HwpWordWorkerResult> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(new URL('../workers/hwp-to-docx.worker.ts', import.meta.url));
@@ -20,6 +20,6 @@ export function buildHwpWord(markdown: string, signal: AbortSignal): Promise<Hwp
     worker.onmessage = ({ data }: MessageEvent<HwpWordWorkerResult>) => finish(() => resolve(data));
     worker.onerror = fail;
     worker.onmessageerror = fail;
-    try { worker.postMessage(markdown); } catch { fail(); }
+    try { worker.postMessage(locale === 'en' ? { source: markdown, locale } : markdown); } catch { fail(); }
   });
 }

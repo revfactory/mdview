@@ -43,8 +43,9 @@ const tools = [
   },
   {
     id: 'hancom-to-word',
-    title: 'Open Hancom documents in Word',
+    title: 'Open PDF or Hancom documents in Word',
     items: [
+      [localePaths.pdfToWord.en, 'PDF to Word', 'Convert selected pages of a text PDF to an editable .docx.'],
       [localePaths.hancomBatchToWord.en, 'HWP or HWPX to Word', 'Convert up to ten Hancom files to editable .docx files.'],
     ],
   },
@@ -63,7 +64,7 @@ export default function EnglishHome() {
         <nav aria-label="Jump to a conversion type" className="flex flex-wrap gap-2">
           <a href="#to-markdown" className="guide-button guide-button-primary">Get Markdown</a>
           <a href="#from-markdown" className="guide-button guide-button-secondary">Make Excel, Word or PDF</a>
-          <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open Hancom in Word</a>
+          <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom in Word</a>
         </nav>
       </header>
       <EnglishToolSearch entries={searchCatalog} />

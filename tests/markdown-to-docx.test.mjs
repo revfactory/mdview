@@ -155,3 +155,30 @@ test('a copied Markdown fence can produce structured Word content or stay litera
   assert.match(formatted, /Heading1.*Meeting notes/);
   assert.match(formatted, /<w:tbl>.*00123/);
 });
+
+test('the Word browser worker keeps its legacy Korean input and accepts explicit English proofing', async () => {
+  const workerSource = readFileSync(new URL('../src/workers/hwp-to-docx.worker.ts', import.meta.url), 'utf8');
+  const js = ts.transpileModule(workerSource, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+  } }).outputText;
+  const responses = [];
+  const worker = { postMessage: data => responses.push(data) };
+  const modules = {
+    '../lib/docx-input': await import(inputUrl),
+    '../lib/hwp-word-input': { HwpWordInputError: class extends Error {}, prepareHwpWordSource: markdown => ({ markdown }) },
+    '../lib/hwp-docx-table-grid': { UnsupportedHwpWordTable: class extends Error {} },
+    '../lib/markdown-to-docx': { markdownToDocx },
+  };
+  vm.runInNewContext(js, { exports: {}, self: worker, require: name => modules[name] });
+  const envelope = { isTrusted: true, origin: '', source: null };
+  for (const data of [null, { source: 'Test', locale: 'ja' }, { source: 1, locale: 'en' }]) await worker.onmessage({ ...envelope, data });
+  await worker.onmessage({ ...envelope, isTrusted: false, data: { source: 'Test', locale: 'en' } });
+  assert.deepEqual(responses, []);
+  await worker.onmessage({ ...envelope, data: '# Text' });
+  await worker.onmessage({ ...envelope, data: { source: '# Text', locale: 'en' } });
+  for (const [i, locale] of ['ko-KR', 'en-US'].entries()) {
+    assert.equal(responses[i].kind, 'ready');
+    const zip = await JSZip.loadAsync(responses[i].bytes, { checkCRC32: true });
+    assert.match(await zip.file('word/styles.xml').async('string'), new RegExp('w:lang w:val="' + locale + '"'));
+  }
+});
