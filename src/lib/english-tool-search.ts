@@ -1,0 +1,65 @@
+import { localePaths } from './locale-paths';
+
+export const ENGLISH_TOOL_SEARCH_LIMIT = 120;
+type EnglishToolRoute = Exclude<(typeof localePaths)[keyof typeof localePaths]['en'], '/en'>;
+export type EnglishToolSearchEntry = { route: EnglishToolRoute; title: string; description: string };
+type Terms = { from: string; to: string; task?: string };
+
+const markdown = 'markdown md';
+const word = 'word docx';
+const hancom = 'hancom hangul hwp hwpx';
+const excel = 'excel xlsx workbook spreadsheet';
+const text = 'text copy plain';
+const terms: Record<EnglishToolRoute, Terms> = {
+  [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
+  [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
+  [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg', to: markdown + ' ' + text, task: 'ocr extract recognize picture' },
+  [localePaths.wordToMarkdown.en]: { from: word, to: markdown, task: 'extract paragraph headings tables' },
+  [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
+  [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
+  [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation', to: markdown, task: 'extract slide tables presentation' },
+  [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
+  [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
+  [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
+  [localePaths.markdownToWord.en]: { from: markdown, to: word, task: 'export editable' },
+  [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
+  [localePaths.hancomBatchToWord.en]: { from: hancom, to: word, task: 'batch zip editable korean' },
+};
+const stop = new Set(['a', 'an', 'the', 'to', 'into', 'as', 'from', 'in', 'for', 'of', 'with', 'my', 'how', 'do', 'i', 'can', 'please', 'convert', 'converter', 'conversion', 'change', 'make', 'file', 'files', 'document', 'documents', 'download', 'get']);
+function words(value: string) {
+  return value.normalize('NFKC').toLowerCase().replace(/(?:->|=>|→|⇒)/g, ' to ').match(/[a-z0-9]+/g) ?? [];
+}
+const meaningful = (tokens: string[]) => tokens.filter(token => !stop.has(token));
+const hasAll = (values: string[], keyword: string) => {
+  const allowed = new Set(words(keyword));
+  return values.every(token => allowed.has(token));
+};
+
+function directed(tokens: string[]) {
+  for (let i = tokens.length - 1; i >= 0; i--) {
+    const delimiter = tokens[i];
+    if (delimiter !== 'to' && delimiter !== 'as' && delimiter !== 'into') continue;
+    const from = meaningful(tokens.slice(0, i));
+    const to = meaningful(tokens.slice(i + 1));
+    if (from.length && to.length) return { from, to };
+  }
+  // “Extract text from a scanned PDF” reverses the written order.
+  const fromIndex = tokens.lastIndexOf('from');
+  if (fromIndex >= 0) {
+    const from = meaningful(tokens.slice(fromIndex + 1));
+    const to = meaningful(tokens.slice(0, fromIndex)).filter(t => t !== 'extract');
+    if (from.length && to.length) return { from, to };
+  }
+}
+
+export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
+  const tokens = words(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
+  const query = meaningful(tokens);
+  if (!query.length) return [];
+  const direction = directed(tokens);
+  return entries.filter(entry => {
+    const vocabulary = terms[entry.route];
+    if (direction) return hasAll(direction.from, vocabulary.from) && hasAll(direction.to, vocabulary.to);
+    return hasAll(query, [entry.title, entry.description, vocabulary.from, vocabulary.to, vocabulary.task ?? ''].join(' '));
+  });
+}
