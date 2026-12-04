@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
+import { DelimitedTableExample } from './delimited-table-example';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
@@ -171,6 +172,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   return (
     <section className="guide-section grid gap-4" aria-labelledby="table-converter-title">
       <h2 id="table-converter-title">{english ? 'Paste cells or choose a file' : '셀을 붙여넣거나 파일 선택'}</h2>
+      <DelimitedTableExample locale={locale} />
       <form className="grid gap-4" onSubmit={convert} aria-describedby="table-converter-limits">
         <fieldset disabled={opening} className="grid min-w-0 gap-4">
           <div>
