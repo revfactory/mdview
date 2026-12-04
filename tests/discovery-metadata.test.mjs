@@ -420,7 +420,7 @@ test('manual tool-link copy exposes only the matching public canonical URL', () 
   for (const [locale, path] of [['ko', '/tools/mixed-batch-to-markdown'], ['en', '/en/tools/mixed-batch-to-markdown']]) {
     const html = renderToStaticMarkup(CopyMixedToolLink({ locale }));
     assert.ok(html.includes('value="https://www.mdview.kr' + path + '"'));
-    assert.match(html, /readonly/);
+    assert.match(html, /readonly/i);
     assert.match(html, /role="status"/);
     assert.doesNotMatch(html, /<a |<form /);
   }
