@@ -4,11 +4,13 @@ import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'r
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
-import { decodeImportedText } from '@/lib/text-import-encoding';
+import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter } from '@/lib/delimited-to-markdown';
 
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
+const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
+type LegacyFile = { bytes: ArrayBuffer; format: TableDelimiter; previewEncoding?: DelimitedLegacyEncoding };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
 function errorMessage(error: unknown, english: boolean) {
@@ -43,7 +45,8 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const [format, setFormat] = useState<TableDelimiter | 'auto'>('auto');
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
-  const [pendingKorean, setPendingKorean] = useState<{ bytes: ArrayBuffer; format: TableDelimiter }>();
+  const [legacyFile, setLegacyFile] = useState<LegacyFile>();
+  const awaitingEncoding = !!legacyFile && !legacyFile.previewEncoding;
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [result, setResult] = useState<Result>();
@@ -56,11 +59,11 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
   }, []);
 
-  function restart() {
+  function restart(keepLegacyFile = false) {
     generation.current++;
     clearOpenError();
     setReading(false);
-    setPendingKorean(undefined);
+    if (!keepLegacyFile) setLegacyFile(undefined);
     setError('');
     setStatus('');
     setStale(true);
@@ -87,8 +90,8 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       const fileFormat = /\.csv$/i.test(file.name) ? 'csv' : 'tsv';
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'needs-encoding') {
-        setPendingKorean({ bytes, format: fileFormat });
-        setError(english ? 'Could not read as UTF-8. If saved on Korean Windows, try CP949.' : 'UTF-8로 읽을 수 없습니다. 한글 Windows에서 저장한 파일이라면 CP949로 다시 읽어 보세요.');
+        setLegacyFile({ bytes, format: fileFormat });
+        setError(english ? 'Could not read as UTF-8. Choose the encoding used when saving the file, re-export it as UTF-8, or paste the cells from your spreadsheet.' : 'UTF-8로 읽을 수 없습니다. 파일을 저장한 인코딩을 선택하거나 UTF-8로 다시 저장해 주세요. 스프레드시트에서 셀을 복사해 붙여넣어도 됩니다.');
       } else if (decoded.kind === 'decoded') {
         applyFileText(decoded.text, fileFormat);
       } else {
@@ -104,7 +107,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   function applyFileText(value: string, fileFormat: TableDelimiter) {
     if (new TextEncoder().encode(value).byteLength > TABLE_MAX_BYTES) {
       setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
-      return;
+      return false;
     }
     setInput(value);
     const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
@@ -112,20 +115,29 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     setStatus(detected === 'semicolon'
       ? english ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.' : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
       : english ? 'File loaded. Check the delimiter and header options before converting.' : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    return true;
   }
 
-  function retryKorean() {
-    if (!pendingKorean || locked.current) return;
-    const { bytes, format: fileFormat } = pendingKorean;
-    restart();
-    const decoded = decodeImportedText(bytes, true);
-    if (decoded.kind === 'decoded') applyFileText(decoded.text, fileFormat);
-    else setError(english ? 'Could not read as CP949. Save as UTF-8 and retry. Your previous input was kept.' : 'CP949로도 읽을 수 없습니다. UTF-8로 다시 저장해 주세요. 기존 입력은 그대로 두었습니다.');
+  function retryEncoding(encoding: DelimitedLegacyEncoding) {
+    if (!legacyFile || locked.current) return;
+    restart(true);
+    const { bytes, format: fileFormat } = legacyFile;
+    const decoded = decodeLegacyDelimitedText(bytes, encoding);
+    if (decoded.kind === 'decoded' && applyFileText(decoded.text, fileFormat)) {
+      setLegacyFile({ bytes, format: fileFormat, previewEncoding: encoding });
+      return;
+    }
+    setLegacyFile({ bytes, format: fileFormat });
+    if (decoded.kind !== 'decoded') {
+      setError(english
+        ? 'Could not read as ' + legacyLabels[encoding] + '. Your previous input was kept.'
+        : legacyLabels[encoding] + '로 읽을 수 없습니다. 기존 입력은 그대로 두었습니다.');
+    }
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (reading || pendingKorean || locked.current) return;
+    if (reading || awaitingEncoding || locked.current) return;
     generation.current++;
     clearOpenError();
     setError('');
@@ -191,22 +203,28 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
             <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
               className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           </div>
-          {pendingKorean && <div className="flex flex-wrap gap-3">
-            <button type="button" className="guide-button guide-button-secondary" onClick={retryKorean}>{english ? 'Retry with Korean Windows encoding (CP949)' : '한글 Windows 인코딩(CP949)으로 다시 읽기'}</button>
-            <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) restart(); }}>{english ? 'Cancel opening file' : '파일 읽기 취소'}</button>
+          {legacyFile && <div className="grid gap-2">
+            <div className="flex flex-wrap gap-3">
+              <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('euc-kr')}>{english ? 'Retry with Korean Windows encoding (CP949)' : '한글 Windows 인코딩(CP949)으로 다시 읽기'}</button>
+              <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('shift_jis')}>{english ? 'Retry with Japanese encoding (Shift_JIS / Windows-31J)' : '일본어 인코딩(Shift_JIS / Windows-31J)으로 다시 읽기'}</button>
+              <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) { setLegacyFile(undefined); setError(''); } }}>{legacyFile.previewEncoding ? english ? 'Keep current text' : '현재 텍스트 유지' : english ? 'Cancel opening file' : '파일 읽기 취소'}</button>
+            </div>
+            {legacyFile.previewEncoding && <p role="status" className="text-sm">{english
+              ? 'Read as ' + legacyLabels[legacyFile.previewEncoding] + '. Check the text above before converting. You can still choose another encoding.'
+              : legacyLabels[legacyFile.previewEncoding] + '로 읽었습니다. 위 텍스트를 확인한 후 변환하세요. 다른 인코딩으로 다시 읽을 수도 있습니다.'}</p>}
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">{english ? 'Delimiter' : '구분 기호'}
-              <select value={format} onChange={event => { if (locked.current) return; restart(); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' || value === 'tsv' ? value : 'auto'); }}
+              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' || value === 'tsv' ? value : 'auto'); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
                 <option value="auto">{english ? 'Auto-detect' : '자동 감지'}</option><option value="tsv">{english ? 'Tabs (TSV)' : '탭 (TSV)'}</option><option value="csv">{english ? 'Commas (CSV)' : '쉼표 (CSV)'}</option><option value="semicolon">{english ? 'Semicolons (;)' : '세미콜론 (;)'}</option>
               </select>
             </label>
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
-              onChange={event => { if (locked.current) return; restart(); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
+              onChange={event => { if (locked.current) return; restart(true); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
           </div>
-          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8, UTF-16 with BOM, or CP949 (retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns' : 'UTF-8 · BOM이 있는 UTF-16 · CP949(다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열'}</p>
-          <button type="submit" disabled={reading || !!pendingKorean} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
+          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949 and Shift_JIS (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열'}</p>
+          <button type="submit" disabled={reading || awaitingEncoding} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
         </fieldset>
       </form>
       <p role="status">{reading ? english ? 'Reading file…' : '파일을 읽는 중입니다.' : status}</p>

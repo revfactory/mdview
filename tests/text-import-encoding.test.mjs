@@ -31,3 +31,19 @@ test('rejects NUL and unsupported UTF-32 BOMs without preview', () => {
     assert.equal(decode(hex, true).kind, 'unsupported', hex);
   }
 });
+
+
+test('Japanese and Korean legacy decoders are explicit and can produce different valid text', () => {
+  const bytes = Uint8Array.from(Buffer.from('4c6162656c2c436f64650d0ab1b22c30303132330d0a', 'hex')).buffer;
+  assert.equal(exports.decodeImportedText(bytes).kind, 'needs-encoding');
+  assert.equal(exports.decodeLegacyDelimitedText(bytes, 'shift_jis').text, 'Label,Code\r\nｱｲ,00123\r\n');
+  assert.equal(exports.decodeLegacyDelimitedText(bytes, 'euc-kr').text, 'Label,Code\r\n굉,00123\r\n');
+});
+
+test('legacy choice rejects malformed bytes and does not override a Unicode BOM', () => {
+  const retry = (hex) => exports.decodeLegacyDelimitedText(Uint8Array.from(Buffer.from(hex, 'hex')).buffer, 'shift_jis');
+  for (const hex of ['82', 'efbbbfb1b2', 'fffe41', '410042', 'fffe000041000000']) {
+    assert.equal(retry(hex).kind, 'unsupported', hex);
+  }
+  assert.equal(retry('fffe00ac').text, '가');
+});
