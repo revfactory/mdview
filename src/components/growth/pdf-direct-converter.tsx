@@ -21,7 +21,9 @@ function ScanRecoveryLink({ english }: { english: boolean }) {
     </p>
   );
   return <p className="text-sm">
-    스캔한 페이지라면 <Link href="/tools/scanned-pdf-to-markdown" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">스캔 PDF 글자 인식(OCR)</Link>을 시도해 보세요. 파일을 다시 선택하고 연속된 페이지를 최대 5페이지까지 지정할 수 있습니다.
+    페이지 번호나 머리말만 남고 본문이 빠졌나요?{' '}
+    <Link href="/tools/scanned-pdf-to-markdown" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">스캔 PDF 글자 인식(OCR)</Link>에서 원본을 다시 선택하고,
+    연속된 최대 5페이지를 지정한 뒤 ‘텍스트가 있어도 페이지 전체 OCR’을 켜세요.
   </p>;
 }
 
@@ -175,7 +177,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy the new result.')}</p>}
         <p className="break-all text-sm">{result.name}</p>
         {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
-        {!stale && !stage && !error && (english || result.coverage) && <ScanRecoveryLink english={english} />}
+        {!stale && !stage && !error && <ScanRecoveryLink english={english} />}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}
