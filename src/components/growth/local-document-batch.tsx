@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { CopyMarkdownResult } from './copy-markdown-result';
+import { CopyMixedToolLink } from './copy-mixed-tool-link';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { localePaths, type ToolLocale } from '@/lib/locale-paths';
@@ -598,6 +599,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
             )}
           </li>)}
         </ol>
+        {mixedMarkdown && output.nativeCount > 0 && <CopyMixedToolLink locale={locale} />}
       </section>}
     </form>
   );

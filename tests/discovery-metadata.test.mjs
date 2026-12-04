@@ -411,3 +411,17 @@ test('English home groups every English converter by intended output and links d
   assert.ok(content.some(node => node.type === 'a' && node.props.href === sampleLink));
   assert.match(read('../src/components/growth/local-document-batch.tsx'), /id="mixed-batch-example" tabIndex=\{-1\}/);
 });
+
+test('manual tool-link copy exposes only the matching public canonical URL', () => {
+  const { CopyMixedToolLink } = load('../src/components/growth/copy-mixed-tool-link.tsx', {
+    '@/lib/locale-paths': localeModule,
+    react: { useId: () => 'copy-tool-link', useState: () => ['manual', () => {}] },
+  });
+  for (const [locale, path] of [['ko', '/tools/mixed-batch-to-markdown'], ['en', '/en/tools/mixed-batch-to-markdown']]) {
+    const html = renderToStaticMarkup(CopyMixedToolLink({ locale }));
+    assert.ok(html.includes('value="https://www.mdview.kr' + path + '"'));
+    assert.match(html, /readonly/i);
+    assert.match(html, /role="status"/);
+    assert.doesNotMatch(html, /<a |<form /);
+  }
+});
