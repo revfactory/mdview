@@ -65,3 +65,20 @@ test('English bundle only localizes its wrapper, preserving all source bytes and
   assert.match(out.text, /## Document 1[\s\S]*Original file: Original\.hwpx[\s\S]*## Document 2[\s\S]*Original file: Second\.pdf/);
   assert.doesNotMatch(out.text, /partial\.pdf|Should not be included/);
 });
+
+test('Word clipboard text has the same bounded bytes as download and remains available without a ZIP', async () => {
+  const inputs = [good('첫 Word.docx', '# 제목\n00123'), good('Second.docx', '# Memo\n00456'),
+    good('Partial.docx', 'excluded content', true), { file: 'Broken.docx', error: 'unreadable' }];
+  const zippedIndependent = makeLocalMarkdownBundle(inputs, true, 'ko');
+  assert.equal(zippedIndependent.kind, 'ready');
+  assert.deepEqual(Buffer.from(zippedIndependent.text), Buffer.from(await zippedIndependent.blob.arrayBuffer()));
+  assert.match(zippedIndependent.text, /원본 파일: 첫 Word\.docx[\s\S]*00123[\s\S]*원본 파일: Second\.docx[\s\S]*00456/);
+  assert.doesNotMatch(zippedIndependent.text, /excluded content|Partial\.docx|Broken\.docx/);
+  const remaining = LOCAL_MARKDOWN_BUNDLE_MAX_BYTES - zippedIndependent.blob.size;
+  inputs[0] = good('첫 Word.docx', '# 제목\n00123' + 'x'.repeat(remaining));
+  const bounded = makeLocalMarkdownBundle(inputs, true, 'ko');
+  assert.equal(bounded.kind, 'ready');
+  assert.equal(Buffer.byteLength(bounded.text), LOCAL_MARKDOWN_BUNDLE_MAX_BYTES);
+  inputs[0] = good('첫 Word.docx', '# 제목\n00123' + 'x'.repeat(remaining + 1));
+  assert.deepEqual(makeLocalMarkdownBundle(inputs, true, 'ko'), { kind: 'size' });
+});

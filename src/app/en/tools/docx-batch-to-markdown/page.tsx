@@ -20,7 +20,7 @@ export default function EnglishWordMarkdownBatchPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">No uploads, account, or installation</p>
         <h1>Convert multiple Word files to Markdown</h1>
-        <p className="guide-lead">Turn up to ten .docx files into individual .md downloads or one ZIP. You can also bundle results without detected omissions into one Markdown file with the original filenames.</p>
+        <p className="guide-lead">Turn up to ten .docx files into individual .md downloads or one ZIP. You can also copy or download one Markdown bundle containing the original filenames. Results with detected omissions are excluded from the bundle.</p>
       </header>
       <LocalDocumentBatchConverter direction="docx-markdown" locale="en" />
       <section className="guide-section mt-9">
