@@ -53,6 +53,12 @@
 }
 .md-print-paper th { background: #e8edf4; font-weight: 700; }
 
+.md-view-shell .md-print-paper [id^="md-view-heading-"] { scroll-margin-block-start: 1rem; }
+.md-view-shell .md-print-paper [id^="md-view-heading-"]:focus-visible {
+  outline: 2px solid #334b83;
+  outline-offset: .2rem;
+}
+
 @media print {
   .md-print-shell .md-print-screen { display: none !important; }
   .md-print-shell, .md-print-shell .guide-main, .md-print-shell .md-print-result {

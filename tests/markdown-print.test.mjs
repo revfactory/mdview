@@ -71,3 +71,28 @@ test('explicit tagged wrapper removal formats headings and tables without reinte
     assert.equal(docxMarkdownFence(notWhole), undefined);
   }
 });
+
+const { buildViewerOutline, VIEWER_OUTLINE_MAX } = load('markdown-viewer-outline');
+
+test('viewer outline follows preview order, including inline and duplicate headings, without putting text in IDs', () => {
+  const parsed = prepareMarkdownPrint('# **Planning**\n\n> ## Nested \x60code\x60\n\n## Planning\n\n\x60\x60\x60md\n# Fake heading\n\x60\x60\x60');
+  const { entries, ids, limited } = buildViewerOutline(parsed.nodes);
+  assert.equal(JSON.stringify(entries), JSON.stringify([
+    { id: 'md-view-heading-1', label: 'Planning', level: 1 },
+    { id: 'md-view-heading-2', label: 'Nested code', level: 2 },
+    { id: 'md-view-heading-3', label: 'Planning', level: 2 },
+  ]));
+  assert.equal(ids.get(parsed.nodes[2]), 'md-view-heading-3');
+  assert.equal(limited, false);
+});
+
+test('viewer outline caps navigation rather than truncating the document preview', () => {
+  const parsed = prepareMarkdownPrint(Array.from({ length: VIEWER_OUTLINE_MAX + 1 }, (_, i) =>
+    '### ' + (i === 0 ? '😀'.repeat(140) : 'Section ' + (i + 1))).join('\n\n'));
+  const { entries, ids, limited } = buildViewerOutline(parsed.nodes);
+  assert.equal(limited, true);
+  assert.equal(entries.length, VIEWER_OUTLINE_MAX);
+  assert.equal(ids.has(parsed.nodes.at(-1)), false);
+  assert.equal(parsed.nodes.at(-1).children[0], 'Section 81');
+  assert.match(entries[0].label, /^(?:😀)+…$/u);
+});
