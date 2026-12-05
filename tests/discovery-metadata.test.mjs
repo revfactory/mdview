@@ -529,3 +529,14 @@ test('viewer language pair uses the read-only variant and a distinct canonical f
   }
   assert.notEqual(enPdf.metadata.alternates.canonical, enViewer.metadata.alternates.canonical);
 });
+
+test('catalog language switches point to the other catalog, not the editor or a different task', () => {
+  const ko = [...elements(tools.default())];
+  const english = ko.find(node => node.type === 'a' && node.props.hrefLang === 'en');
+  assert.equal(english?.props.href, '/en');
+  assert.equal(english.props.lang, 'en');
+  assert.equal(enHome.default().props.koHref, '/tools');
+  assert.equal(enDocx.default().props.koHref, '/tools/markdown-to-docx');
+  assert.equal(enHome.metadata.alternates.canonical, 'https://www.mdview.kr/en');
+  assert.equal(tools.metadata.alternates.canonical, 'https://www.mdview.kr/tools');
+});

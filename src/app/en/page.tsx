@@ -4,7 +4,7 @@ import { EnglishToolSearch } from '@/components/growth/english-tool-search';
 import type { EnglishToolSearchEntry } from '@/lib/english-tool-search';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
-import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { localePaths, localizedAlternates, toolCatalogPaths } from '@/lib/locale-paths';
 
 const title = 'MDView English | Private Markdown conversion';
 const description = 'Convert PDF, Word, Excel, and meeting files to Markdown, or turn Markdown into Excel, Word or PDF. Try sample files without uploading documents or creating an account.';
@@ -59,7 +59,7 @@ const favoritesCatalog = searchCatalog.map(({ route, title }) => ({ route, title
 
 export default function EnglishHome() {
   return (
-    <EnglishToolShell koHref={localePaths.home.ko}>
+    <EnglishToolShell koHref={toolCatalogPaths.ko}>
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">MDView in English</p>
         <h1>Convert Markdown and office files without uploading them</h1>
