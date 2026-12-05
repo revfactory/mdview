@@ -35,9 +35,15 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [scanOpen, setScanOpen] = useState(false);
   const scanPanel = useRef<HTMLElement>(null);
   const scanButton = useRef<HTMLButtonElement>(null);
+  const keyboardOpenedScan = useRef(false);
+
+  function goToScanPanel() {
+    scanPanel.current?.scrollIntoView({ block: 'start' });
+    if (keyboardOpenedScan.current) scanPanel.current?.focus({ preventScroll: true });
+  }
 
   useEffect(() => {
-    if (scanOpen) scanPanel.current?.focus();
+    if (scanOpen) goToScanPanel();
   }, [scanOpen]);
 
   function offerScan(file: File, range?: PdfDirectRange) {
@@ -120,8 +126,9 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     <p className="text-sm">{t('페이지 번호나 머리말만 남고 본문이 빠졌나요? 글자가 이미지라면 페이지 전체 OCR을 시도하세요.',
       'Missing the scanned body text or seeing only page numbers? Try full-page OCR.')}</p>
     {scanSource && <button ref={scanButton} type="button" disabled={opening} aria-expanded={scanOpen} aria-controls="pdf-inline-scan"
-      className="guide-button guide-button-secondary w-fit disabled:opacity-50" onClick={() => {
-        if (scanOpen) scanPanel.current?.focus();
+      className="guide-button guide-button-secondary w-fit disabled:opacity-50" onClick={event => {
+        keyboardOpenedScan.current = event.detail === 0;
+        if (scanOpen) goToScanPanel();
         else setScanOpen(true);
       }}>{t('같은 PDF로 글자 인식 설정', 'Set up OCR for this PDF')}</button>}
     <Link href={localePaths.scannedPdfToMarkdown[locale]} target="_blank" rel="noopener noreferrer" className="guide-editor-link w-fit">
@@ -222,9 +229,10 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <div className="guide-note grid gap-2">
           <p>{t('파일을 다시 고를 필요가 없습니다. 페이지를 확인하고 인식을 시작하세요. 앞서 변환한 결과는 그대로 둡니다.',
             'No need to select the file again. Check the pages and start recognition. Your earlier conversion stays unchanged.')}</p>
-          <button type="button" className="guide-button guide-button-secondary w-fit" onClick={() => {
+          <button type="button" className="guide-button guide-button-secondary w-fit" onClick={event => {
             setScanOpen(false);
-            scanButton.current?.focus();
+            scanButton.current?.scrollIntoView({ block: 'nearest' });
+            if (event.detail === 0) scanButton.current?.focus({ preventScroll: true });
           }}>{t('글자 인식 닫고 OCR 결과 지우기', 'Close OCR and clear its result')}</button>
         </div>
         <ScanConverter locale={locale} handoff={scanSource} />
