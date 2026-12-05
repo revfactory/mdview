@@ -450,6 +450,8 @@ test('English home groups every English converter by intended output and links d
   assert.deepEqual(sections.map(node => node.props.id), ['to-markdown', 'from-markdown', 'hancom-to-word']);
   const expectedPaths = Object.values(localeModule.localePaths).map(value => value.en).filter(path => path.startsWith('/en/tools/'));
   const toolPaths = sections.flatMap(node => [...elements(node)].map(n => n.props.href).filter(Boolean));
+  const editorLink = content.find(node => node.props.href === localeModule.localePaths.home.ko && node.props.hrefLang === 'ko');
+  assert.equal(editorLink.props.prefetch, false);
   assert.deepEqual(toolPaths.sort(), expectedPaths.sort());
   const favoriteRoutes = sections.flatMap(node => [...elements(node)].filter(n => n.type === 'button').map(n => n.props.route));
   assert.deepEqual(favoriteRoutes.sort(), expectedPaths.sort());
