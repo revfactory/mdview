@@ -30,7 +30,7 @@ export default function DocxMarkdownBatchPage() {
           <p className="guide-eyebrow">설치·가입·업로드 없이 · 한 번에 최대 10개</p>
           <h1>여러 Word 문서를 마크다운으로 한 번에 변환</h1>
           <p className="guide-lead">회의록이나 보고서 등 Word 파일(.docx) 여러 개에서 본문, 제목과 단순 표를 읽어 파일별 .md로 저장합니다.
-            결과를 ZIP 하나로 받거나 필요한 파일만 내려받을 수 있습니다.</p>
+            ZIP이나 개별 파일로 받거나, 누락이 감지되지 않은 결과를 마크다운 묶음으로 복사할 수 있습니다.</p>
         </header>
         <p className="guide-section">한글·PDF·PowerPoint가 섞여 있나요? <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">다른 형식과 함께 변환</Link></p>
         <LocalDocumentBatchConverter direction="docx-markdown" />

@@ -445,7 +445,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       let bundleTooLarge = false;
       if (markdown && nativeCount > 1) {
         try {
-          const result = makeLocalMarkdownBundle(items, mixedMarkdown, en ? 'en' : 'ko');
+          // Word and mixed batches offer explicit clipboard copy of the same bounded bundle.
+          const result = makeLocalMarkdownBundle(items, mixedMarkdown || docxMarkdown, en ? 'en' : 'ko');
           if (result.kind === 'ready') {
             bundle = makeUrl(result.blob);
             bundleText = result.text;
