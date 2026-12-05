@@ -76,3 +76,14 @@ test('Word Markdown batch observes cancellation before advancing or returning an
   }), { name: 'AbortError' });
   assert.equal(opened, 1);
 });
+
+test('English Word batch translates extraction notes without changing output names, flags, or bytes', async () => {
+  const files = [file('plain.docx'), file('partial.docx')];
+  const options = { signal: signal(), read: async f => result(f.name === 'plain.docx' ? ['format'] : ['table', 'objects', 'revision'], true) };
+  const [ko, en] = await Promise.all([convert(files, options), convert(files, { ...options, locale: 'en' })]);
+  const payload = items => items.map(({ output: { name, warning, bytes } }) => ({ name, warning, bytes }));
+  assert.deepEqual(payload(en), payload(ko));
+  assert.match(en[0].output.advisory, /link destinations.*Column labels/);
+  assert.match(en[1].output.coverage, /table structure.*images or footnotes.*Tracked changes/);
+  assert.match(ko[1].output.coverage, /표의 구조.*변경 내용/);
+});

@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
 
 const title = '여러 Word(.docx)를 마크다운(.md)으로 일괄 변환 | MDView';
 const description = 'Word 문서(.docx) 최대 10개에서 본문과 단순 표를 읽어 각각 .md 또는 ZIP으로 받으세요. 설치·가입·업로드 없이 브라우저에서 변환합니다.';
-const url = `${GUIDE_SITE_URL}/tools/docx-batch-to-markdown`;
+const alternates = localizedAlternates('wordBatchToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -21,6 +22,7 @@ export default function DocxMarkdownBatchPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
           <Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+          <a className="guide-editor-link" href={localePaths.wordBatchToMarkdown.en} hrefLang="en" lang="en">English</a>
         </nav>
       </header>
       <main id="docx-markdown-batch-content" className="guide-container guide-main">
