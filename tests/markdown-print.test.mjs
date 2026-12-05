@@ -54,3 +54,20 @@ test('leaves long ordinary documents complete, including the final paragraph', (
   assert.equal(result.nodes.length, 500);
   assert.equal(flatten(result.nodes).at(-1), '문단 499 마지막 내용');
 });
+
+test('explicit tagged wrapper removal formats headings and tables without reinterpreting nested code', () => {
+  const { docxMarkdownFence } = load('docx-input');
+  const body = '# Planning\n\n| Code | Qty |\n| --- | --- |\n| 00123 | 5 |\n\n' + '```text\nOne literal line\n```\n';
+  const input = '````MaRkDoWn\n' + body + '````\n';
+  const inner = docxMarkdownFence(input);
+  assert.equal(inner, body);
+  const formatted = flatten(prepareMarkdownPrint(inner).nodes);
+  assert(formatted.includes('h1') && formatted.includes('table') && formatted.includes('00123'));
+  assert(formatted.includes('pre') && formatted.includes('One literal line'));
+  const literal = flatten(prepareMarkdownPrint(input).nodes);
+  assert(!literal.includes('h1') && !literal.includes('table'));
+  assert(literal.some(x => typeof x === 'string' && x.includes('# Planning') && x.includes('| 00123 | 5 |')));
+  for (const notWhole of [input + 'More', input.replace('MaRkDoWn', 'text'), input.replace('MaRkDoWn', '')]) {
+    assert.equal(docxMarkdownFence(notWhole), undefined);
+  }
+});
