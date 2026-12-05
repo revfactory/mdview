@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
@@ -80,10 +80,22 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     setError('');
     return ++generation.current;
   }
-  async function read(event: ChangeEvent<HTMLInputElement>) {
+  function chooseFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (file) void readFile(file);
+  }
+  function dropFile(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    const files = event.dataTransfer.files;
+    if (files.length !== 1 || !files[0]) {
+      setError(english ? 'Drop one Markdown file at a time.' : '마크다운 파일은 한 번에 하나만 놓아 주세요.');
+      return;
+    }
+    void readFile(files[0]);
+  }
+  async function readFile(file: File) {
     const id = reset(viewer);
     if (!PRINT_FILE_PATTERN.test(file.name) || file.size > PRINT_INPUT_MAX) {
       setError(fileError);
@@ -165,9 +177,19 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       <section className="guide-section md-print-screen" aria-labelledby="md-print-input-heading">
         <h2 id="md-print-input-heading">{english ? 'Markdown input' : '마크다운 입력'}</h2>
         <form onSubmit={prepare} className="grid gap-3">
-          <label className="grid gap-1">{english ? 'Choose a Markdown file' : '마크다운 파일 선택'}
-            <input className={control} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={read} />
-          </label>
+          <div className={viewer ? 'grid gap-2 rounded-lg border border-dashed border-[var(--color-border)] p-3' : undefined}
+            onDragOver={viewer ? event => {
+              if (!event.dataTransfer.types.includes('Files')) return;
+              event.preventDefault();
+              event.dataTransfer.dropEffect = 'copy';
+            } : undefined}
+            onDrop={viewer ? dropFile : undefined}>
+            <label className="grid gap-1">{english ? 'Choose a Markdown file' : '마크다운 파일 선택'}
+              <input className={control} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={chooseFile}
+                aria-describedby={viewer ? 'md-view-drop-hint' : undefined} />
+            </label>
+            {viewer && <p id="md-view-drop-hint" className="text-sm">{english ? 'Or drop one Markdown file here to preview it.' : '또는 여기에 마크다운 파일 하나를 놓아 미리 볼 수 있습니다.'}</p>}
+          </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
             <textarea className={control + ' min-h-40 resize-y font-mono'} value={input}
               onChange={event => { reset(); setInput(event.currentTarget.value); }}
