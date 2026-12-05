@@ -401,7 +401,10 @@ test('only equivalent localized converters advertise reciprocal language variant
   for (const page of [pdfMarkdownBatch, enPdfMarkdownBatch]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pdf-batch-to-markdown`, en: `${site}/en/tools/pdf-batch-to-markdown`, 'x-default': `${site}/tools/pdf-batch-to-markdown`,
   });
-  assert.match(renderToStaticMarkup(enPdfMarkdownBatch.default()), /<section direction="pdf-markdown" locale="en">/);
+  const englishBatch = renderToStaticMarkup(enPdfMarkdownBatch.default());
+  assert.match(englishBatch, /<section direction="pdf-markdown" locale="en">/);
+  assert.match(englishBatch, /results not flagged as partial/);
+  assert.doesNotMatch(englishBatch, /fully extracted results/);
   for (const page of [quickPdf, enPdfMarkdown]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pdf-to-markdown`, en: `${site}/en/tools/pdf-to-markdown`, 'x-default': `${site}/tools/pdf-to-markdown`,
   });
