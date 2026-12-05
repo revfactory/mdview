@@ -6,20 +6,26 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/components/features/import-export/hwp-import.tsx', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+const dropSource = readFileSync(new URL('../src/lib/local-file-drop.ts', import.meta.url), 'utf8');
+const dropJs = ts.transpileModule(dropSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
+const dropExports = {};
+vm.runInNewContext(dropJs, { exports: dropExports });
+
 function render(isImporting, error = null) {
   let resets = 0, closed = 0, picks = 0;
-  const imported = [];
-  const react = { useState: initial => [initial, () => {}], useRef: current => ({ current: current === null ? { click: () => picks++ } : current }), useCallback: fn => fn, useEffect: () => {}, useLayoutEffect: () => {}, useId: () => "warning-id" };
+  const imported = [], stateWrites = [];
+  const react = { useState: initial => [initial, value => stateWrites.push(value)], useRef: current => ({ current: current === null ? { click: () => picks++ } : current }), useCallback: fn => fn, useEffect: () => {}, useLayoutEffect: () => {}, useId: () => "warning-id" };
   const jsx = (type, props) => ({ type, props });
   const exports = {};
   vm.runInNewContext(js, { exports, require(name) {
+    if (name === '@/lib/local-file-drop') return dropExports;
     if (name === 'react') return react;
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === '@/hooks/use-hwp') return { useHwpImport: () => ({ isImporting, error, reset: () => resets++, importFile: async file => { imported.push(file); throw new Error('synthetic failed file'); } }) };
     return {};
   } });
   const root = exports.HwpImport({ open: true, onClose: () => closed++, onImportComplete() {} });
-  return { root, imported, counts: () => ({ resets, closed }), picks: () => picks };
+  return { root, imported, stateWrites, counts: () => ({ resets, closed }), picks: () => picks };
 }
 function findInput(node) {
   if (!node || typeof node !== 'object') return;
@@ -76,4 +82,26 @@ for (const error of [null, '합성 변환 실패']) {
 }
 test('processing HWP dialog exposes no active drop-zone picker', () => {
   assert.equal(findPicker(render(true).root), undefined);
+});
+
+test('the single-file HWP picker rejects a batch rather than choosing an arbitrary first file', () => {
+  const h = render(false);
+  const picker = findPicker(h.root);
+  const file = { name: 'first.hwpx' };
+  const send = (files, items = []) => picker.props.onDrop({
+    preventDefault() {},
+    dataTransfer: { files, items, types: ['Files'] },
+  });
+  send([file, { name: 'second.hwp' }]);
+  assert.equal(h.imported.length, 0);
+  assert.equal(h.counts().resets, 0);
+  assert.ok(h.stateWrites.includes('multiple'));
+  send([file], [{ kind: 'file', webkitGetAsEntry: () => ({ isDirectory: true }) }]);
+  assert.equal(h.imported.length, 0);
+  assert.ok(h.stateWrites.includes('directory'));
+  send([{ name: 'other.pdf' }]);
+  assert.equal(h.imported.length, 0);
+  assert.ok(h.stateWrites.includes('format'));
+  send([file]);
+  assert.deepEqual(h.imported, [file]);
 });

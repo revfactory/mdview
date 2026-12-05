@@ -5,6 +5,7 @@ import { Upload, FileText, AlertTriangle, CheckCircle, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { useHwpImport } from '@/hooks/use-hwp';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
 interface HwpImportProps {
   open: boolean;
@@ -17,6 +18,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [result, setResult] = useState<{ content: string; warnings: string[] } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [dropError, setDropError] = useState<'directory' | 'multiple' | 'format' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
@@ -52,12 +54,14 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
     setSelectedFile(null);
     setResult(null);
     setIsDragOver(false);
+    setDropError(null);
     reset();
     onClose();
   }, [reset, onClose]);
 
   const processFile = useCallback(
     async (file: File) => {
+      setDropError(null);
       setSelectedFile(file);
       setResult(null);
       reset();
@@ -86,14 +90,30 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
     (e: React.DragEvent) => {
       e.preventDefault();
       setIsDragOver(false);
-      const file = e.dataTransfer.files[0];
-      if (file) processFile(file);
+      const dropped = readLocalFileDrop(e.dataTransfer);
+      if (dropped.kind === 'directory') {
+        setDropError('directory');
+        return;
+      }
+      if (dropped.kind !== 'files') return;
+      if (dropped.files.length !== 1) {
+        setDropError('multiple');
+        return;
+      }
+      const [file] = dropped.files;
+      if (!/\.(hwp|hwpx)$/i.test(file.name)) {
+        setDropError('format');
+        return;
+      }
+      void processFile(file);
     },
     [processFile]
   );
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
+    if (!hasLocalFiles(e.dataTransfer)) return;
     e.preventDefault();
+    e.dataTransfer.dropEffect = 'copy';
     setIsDragOver(true);
   }, []);
 
@@ -210,6 +230,16 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
             )}
           </div>
         )}
+
+        {dropError && <div className="flex flex-col gap-1 text-sm">
+          <p role="alert" className="text-[var(--color-danger)]">
+            {dropError === 'multiple' ? '이 화면에서는 한글 파일 하나만 열 수 있습니다. 아직 가져온 파일은 없습니다.'
+              : dropError === 'directory' ? '폴더 대신 .hwp 또는 .hwpx 파일을 선택하세요.'
+              : '.hwp 또는 .hwpx 파일을 선택하세요.'}
+          </p>
+          {dropError === 'multiple' && <a href="/tools/hwp-batch" target="_blank" rel="noopener noreferrer"
+            className="w-fit py-2 text-[var(--color-accent)] underline underline-offset-4">한글 파일 여러 개 일괄 변환 (새 탭)</a>}
+        </div>}
 
         {/* Progress bar - shown during import */}
         {isImporting && selectedFile && (
