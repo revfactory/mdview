@@ -50,3 +50,21 @@ test('OCR inputs stay distinct and plain task searches use curated aliases', () 
   assert.deepEqual(routes('unknown-private-notes'), []);
   assert.deepEqual(routes(' '.repeat(ENGLISH_TOOL_SEARCH_LIMIT) + 'hwp'), []);
 });
+
+test('familiar web and privacy qualifiers do not break the requested direction', () => {
+  assert.deepEqual(routes('Convert Markdown to an editable Word document online'), ['markdown-to-docx']);
+  assert.deepEqual(routes('convert a .docx file to Markdown without uploading it').sort(),
+    ['docx-batch-to-markdown', 'docx-to-markdown']);
+  assert.deepEqual(routes('Excel into Markdown in my browser without uploading my files'), ['xlsx-to-markdown']);
+  assert.deepEqual(routes('extract text from a scanned PDF online'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('PDF to Word ONLINE'), ['pdf-to-docx']);
+  assert.deepEqual(routes('open Markdown file in a browser'), ['markdown-viewer']);
+});
+
+test('qualifiers do not broaden unsupported formats or constraints', () => {
+  assert.deepEqual(routes('legacy .doc to Markdown online'), []);
+  assert.deepEqual(routes('DOCX to PDF without uploading'), []);
+  assert.deepEqual(routes('PDF to Markdown without OCR'), []);
+  assert.deepEqual(routes('Word to Markdown without losing images online'), []);
+  assert.deepEqual(routes('online without uploading it'), []);
+});

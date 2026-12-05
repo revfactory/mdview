@@ -24,7 +24,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
   [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
-  [localePaths.markdownToWord.en]: { from: markdown, to: word, task: 'export editable' },
+  [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
   [localePaths.markdownViewer.en]: { from: markdown, to: 'preview view read viewer', task: 'open file online local read only' },
   [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
   [localePaths.hancomBatchToWord.en]: { from: hancom, to: word, task: 'batch zip editable korean' },
@@ -32,6 +32,14 @@ const terms: Record<EnglishToolRoute, Terms> = {
 const stop = new Set(['a', 'an', 'the', 'to', 'into', 'as', 'from', 'in', 'for', 'of', 'with', 'my', 'how', 'do', 'i', 'can', 'please', 'convert', 'converter', 'conversion', 'change', 'make', 'file', 'files', 'document', 'documents', 'download', 'get']);
 function words(value: string) {
   return value.normalize('NFKC').toLowerCase().replace(/(?:->|=>|→|⇒)/g, ' to ').match(/[a-z0-9]+/g) ?? [];
+}
+// All listed tools run in the browser without uploading input. Strip only
+// those trailing qualifiers, not arbitrary "without …" requirements or formats.
+const trailingContext = /(?:^| )(?:online|in (?:a |the |my |your )?browser|without upload(?:ing)?(?: (?:it|them|(?:(?:a|any|my|your|the) )?(?:files?|documents?)))?)$/;
+function taskWords(value: string) {
+  let task = words(value).join(' ');
+  while (trailingContext.test(task)) task = task.replace(trailingContext, '');
+  return task ? task.split(' ') : [];
 }
 const meaningful = (tokens: string[]) => tokens.filter(token => !stop.has(token));
 const hasAll = (values: string[], keyword: string) => {
@@ -57,7 +65,7 @@ function directed(tokens: string[]) {
 }
 
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
-  const tokens = words(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
+  const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   const direction = directed(tokens);
