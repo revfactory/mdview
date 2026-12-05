@@ -1,11 +1,16 @@
-const assets = [
+const koreanAssets = [
   { url: '/examples/mdview-meeting-sample.hwpx', name: '예제-한글.hwpx', size: 3641, type: 'application/hwp+zip' },
   { url: '/examples/pdf-to-markdown-sample.pdf', name: '예제-PDF.pdf', size: 2635, type: 'application/pdf' },
+] as const;
+const englishAssets = [
+  { url: '/examples/mdview-atlas-meeting-en.hwpx', name: 'sample-hancom.hwpx', size: 3586, type: 'application/hwp+zip' },
+  { url: '/examples/pdf-selected-pages-sample.pdf', name: 'sample-text.pdf', size: 2204, type: 'application/pdf' },
 ] as const;
 
 /** Only fetch these two public synthetic assets, and only after an explicit click. */
 export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typeof fetch = fetch, locale: 'ko' | 'en' = 'ko'): Promise<File[]> {
   const files: File[] = [];
+  const assets = locale === 'en' ? englishAssets : koreanAssets;
   for (const asset of assets) {
     signal.throwIfAborted();
     const response = await request(asset.url, {
@@ -32,7 +37,7 @@ export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typ
       reader.releaseLock();
     }
     if (offset !== asset.size) throw new Error('Unexpected example file size');
-    files.push(new File([bytes], (locale === 'en' ? ('sample' + (asset.name.endsWith('.hwpx') ? '-hancom.hwpx' : '-text.pdf')) : asset.name), { type: asset.type }));
+    files.push(new File([bytes], asset.name, { type: asset.type }));
   }
   return files;
 }
