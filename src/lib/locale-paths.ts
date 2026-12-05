@@ -2,6 +2,9 @@ export type ToolLocale = 'ko' | 'en';
 
 export const SITE_ORIGIN = 'https://www.mdview.kr';
 
+// Same navigation purpose, not a promise of identical catalog coverage.
+export const toolCatalogPaths = { ko: '/tools', en: '/en' } as const;
+
 export const localePaths = {
   home: { ko: '/', en: '/en' },
   csvToMarkdown: { ko: '/tools/csv-to-markdown', en: '/en/tools/csv-to-markdown' },
