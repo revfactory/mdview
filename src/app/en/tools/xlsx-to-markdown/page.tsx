@@ -25,7 +25,7 @@ export default function EnglishExcelToMarkdown() {
       <section className="guide-section mt-9">
         <h2>What gets converted?</h2>
         <p>Visible worksheets are listed in workbook order. Within each worksheet, the converter keeps blank cells inside the used range. Hidden sheets are excluded, and a worksheet with hidden rows or columns is not converted.</p>
-        <p>Formula results are read from the workbook, not recalculated. Cell styling, charts, and display formats are not copied. Text codes such as 00123 keep their leading zeros when they are stored as text.</p>
+        <p>Formula results are read from the workbook, not recalculated. Text codes retain their leading zeros. For numbers displayed with a simple format like 00000, turn on “Keep leading zeros in number codes.” Other display formats, cell styling, and charts are not copied.</p>
         <p>Working with a specific range or need to keep the values as they appear on screen? <Link href={localePaths.csvToMarkdown.en} className="guide-editor-link">Paste copied cells instead</Link> and check the result before copying it.</p>
         <p>Need a workbook from Markdown tables? <Link href={localePaths.markdownTableToXlsx.en} className="guide-editor-link">Convert Markdown tables to Excel</Link>.</p>
       </section>
