@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useCallback, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Toolbar } from '@/components/layout/toolbar';
@@ -377,7 +377,16 @@ export default function Home() {
   const [chunkConflicts, setChunkConflicts] = useState<Record<string, string>>({});
   const [pageRecoveries, setPageRecoveries] = useState<Record<string, PageRecovery>>({});
   const pageRecovery = activeDocumentId ? pageRecoveries[activeDocumentId] : undefined;
-  const onPageRecovery = useCallback((id: string, issue: PageRecovery | null) => {
+  const resumedPageById = useRef(new Map<string, number>());
+  const pageResume = useMemo(() => ({
+    get: (id: string) => resumedPageById.current.get(id),
+    used: (id: string, index: number) => {
+      if (resumedPageById.current.get(id) === index) resumedPageById.current.delete(id);
+    },
+  }), []);
+  const onPageRecovery = useCallback((id: string, issue: PageRecovery | null, resumedIndex?: number) => {
+    if (issue || resumedIndex === undefined) resumedPageById.current.delete(id);
+    else resumedPageById.current.set(id, resumedIndex);
     setPageRecoveries(previous => {
       if (issue) return { ...previous, [id]: issue };
       if (!(id in previous)) return previous;
@@ -797,6 +806,7 @@ export default function Home() {
                       totalChunks={chunkCount}
                       saveControls={pageSaveControls}
                       onPageRecovery={onPageRecovery}
+                      pageResume={pageResume}
                       onEditorReady={handleEditorReady}
                     />
                   ) : (
@@ -856,6 +866,7 @@ export default function Home() {
                       totalChunks={chunkCount}
                       saveControls={pageSaveControls}
                       onPageRecovery={onPageRecovery}
+                      pageResume={pageResume}
                       onEditorReady={handleEditorReady}
                     />
                   ) : (
