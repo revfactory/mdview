@@ -91,6 +91,10 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown }: Welco
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+        <Link href="/tools/pdf-to-markdown" prefetch={false}
+          className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
+          PDF → 마크다운
+        </Link>
         <Link href="/tools/mixed-batch-to-markdown" prefetch={false}
           className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           <span><span className="whitespace-nowrap">한글·PDF·Word</span>{' '}<span className="whitespace-nowrap">일괄 변환</span></span>
@@ -113,7 +117,6 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown }: Welco
       <Link href="/tools/hwp-batch" className="mt-4 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">한글 파일 여러 개 일괄 변환</Link>
       <Link href="/tools/docx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">Word 문서를 마크다운으로 열기</Link>
       <Link href="/tools/markdown-to-docx" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">마크다운을 편집 가능한 Word로 변환</Link>
-      <Link href="/tools/pdf-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">PDF를 마크다운으로 바로 변환</Link>
       <Link href="/tools/xlsx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">엑셀 .xlsx에서 시트 변환</Link>
       <Link href="/tools/csv-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">CSV·엑셀 표를 마크다운으로 변환</Link>
       <button className="mt-4 w-fit cursor-pointer text-sm text-[var(--color-accent)] underline underline-offset-4" onClick={() => onStart('sample')}>파일 없이 샘플 문서로 체험하기</button>

@@ -32,9 +32,13 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   const page = render();
   const links = [...page.querySelectorAll('nav[aria-label="문서 변환 바로가기"] a')];
   assert.deepEqual(links.map(el => [el.getAttribute('href'), el.textContent.trim()]), [
+    ['/tools/pdf-to-markdown', 'PDF → 마크다운'],
     ['/tools/mixed-batch-to-markdown', '한글·PDF·Word 일괄 변환'],
     ['/tools', '문서 변환 도구'],
   ]);
+  assert.equal(page.querySelectorAll('a[href="/tools/pdf-to-markdown"]').length, 1);
+  const paste = page.querySelector('details#qa-paste');
+  assert.ok(links[0].compareDocumentPosition(paste) & 4); // The first conversion action precedes the paste form.
   assert.equal(page.querySelectorAll('a[href="/tools/mixed-batch-to-markdown"]').length, 1);
   assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 4).map(el => el.textContent),
     ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기']);
