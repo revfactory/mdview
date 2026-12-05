@@ -17,16 +17,16 @@ function heading(name: string, locale: 'ko' | 'en') {
   return '## ' + plain.replace(/[!-/:-@\[-`{-~]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko') {
+export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false) {
   if (book.sheets.length > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
   const encoder = new TextEncoder();
   const sections: string[] = [];
   const shapes: { bytes: number; rows: number; columns: number }[] = [];
   let bytes = 0, empty = 0, missingFormulas = 0, normalizedWhitespaceCells = 0, singleRow = 0;
-  let merged = false, omittedVisuals = 0;
+  let merged = false, omittedVisuals = 0, zeroPadded = 0;
   for (const [index, { name }] of book.sheets.entries()) {
     signal?.throwIfAborted();
-    const data = await book.load(index, signal).catch((error: unknown) => {
+    const data = await book.load(index, signal, keepZeroPadding).catch((error: unknown) => {
       signal?.throwIfAborted();
       if (error instanceof Error && error.message === 'XLSX_EMPTY') return undefined;
       throw new XlsxSheetConversionError(index + 1, error);
@@ -57,7 +57,8 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     normalizedWhitespaceCells += table.normalizedWhitespaceCells;
     merged ||= data.merged;
     if (data.omittedVisuals) omittedVisuals++;
+    zeroPadded += data.zeroPadded ?? 0;
   }
   if (!sections.length) throw new Error('XLSX_EMPTY');
-  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, omittedVisuals, syntheticHeaders: !firstRowHeader };
+  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, omittedVisuals, syntheticHeaders: !firstRowHeader, ...(keepZeroPadding ? { zeroPadded } : {}) };
 }

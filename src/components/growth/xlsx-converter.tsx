@@ -13,12 +13,16 @@ import { markdownXlsxLimitReport, type MarkdownXlsxLimitReport } from '@/lib/mar
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
+type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy): string {
-  if (err instanceof XlsxSheetConversionError) return copy.sheetError(err.position, errorText(err.cause, copy));
+  if (err instanceof XlsxSheetConversionError) {
+    if (err.cause instanceof Error && err.cause.message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
+    return copy.sheetError(err.position, errorText(err.cause, copy));
+  }
   const message = err instanceof Error ? err.message : '';
   if (message === 'XLSX_WORKBOOK_LIMIT') return copy.workbookLimit;
+  if (message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
   if (message === 'XLSX_TYPE') return copy.typeError;
   if (message === 'XLSX_LIMIT' || err instanceof DelimitedTableError && err.code === 'size') return copy.sizeError;
   if (message === 'XLSX_HIDDEN_ALIAS') return copy.aliasError;
@@ -42,6 +46,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [sheet, setSheet] = useState(0);
   const [allSheets, setAllSheets] = useState(false);
   const [header, setHeader] = useState(true);
+  const [keepZeroPadding, setKeepZeroPadding] = useState(false);
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
@@ -87,6 +92,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setSource({ book, name: file.name });
       setSheet(0);
       setAllSheets(false);
+      setKeepZeroPadding(false);
       setStale(true);
       setStatus(copy.opened);
     } catch (err) {
@@ -100,11 +106,11 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     try {
       let result: Omit<Output, 'url'>;
       if (allSheets) {
-        const converted = await workbookToMarkdown(workbook, header, controller.signal, locale);
+        const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding);
         const name = copy.workbookTitle;
         result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow } };
       } else {
-        const data = await workbook.load(sheet, controller.signal);
+        const data = await workbook.load(sheet, controller.signal, keepZeroPadding);
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || copy.tableTitle;
@@ -160,6 +166,12 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           <input type="checkbox" checked={header} disabled={busy || opening}
             onChange={event => { if (locked.current) return; clearOpenError(); setHeader(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.header}
         </label>
+        <label className="flex items-center gap-2 py-2">
+          <input id="xlsx-keep-zeros" type="checkbox" checked={keepZeroPadding} disabled={busy || opening}
+            aria-describedby="xlsx-keep-zeros-help"
+            onChange={event => { if (locked.current) return; clearOpenError(); setKeepZeroPadding(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepZeros}
+        </label>
+        <p id="xlsx-keep-zeros-help" className="text-sm">{copy.zerosHelp}</p>
         <button type="submit" disabled={busy || opening} className="guide-button guide-button-primary disabled:opacity-50">{allSheets ? copy.runAll : copy.run}</button>
       </form>}
       {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
@@ -182,8 +194,9 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.normalizedWhitespaceCells > 0 && copy.whitespace}
           {!!output.omittedVisuals && copy.visuals}
         </p>}
-        {english ? <p className="text-sm">Excel display formatting is not carried over. Dates, percentages, or zero-padded numbers may look different. For the values as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
-        <p className="text-sm">엑셀의 표시 형식은 적용하지 않습니다. 날짜·백분율·앞자리 0이 있는 코드가 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
+        {output.zeroPadded !== undefined && <p className="text-sm" data-xlsx-zero-count>{copy.zeroResult(output.zeroPadded)}</p>}
+        {english ? <p className="text-sm">Other Excel display formats may look different. For dates, percentages, or complex number formats as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
+        <p className="text-sm">날짜·백분율·복잡한 숫자 서식은 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
         {!stale && <CopyMarkdownResult key={output.url} locale={locale} markdown={output.markdown} disabled={opening || busy}
           onCopied={() => analytics.officeMarkdownCopied('xlsx')} />}
         <div>

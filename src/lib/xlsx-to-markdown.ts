@@ -13,6 +13,7 @@ const rootPart = '_rels/.rels';
 const workbookPart = 'xl/workbook.xml';
 const workbookRels = 'xl/_rels/workbook.xml.rels';
 const stringsPart = 'xl/sharedStrings.xml';
+const stylesPart = 'xl/styles.xml';
 const sheetPart = /^xl\/worksheets\/sheet[1-9]\d{0,5}\.xml$/;
 const contentNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const packageNs = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -23,6 +24,7 @@ const namespaces = [
 const xlsxType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml';
 const worksheetType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml';
 const stringsType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml';
+const stylesType = 'application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml';
 
 function fail(code = 'XLSX_INVALID'): never { throw new Error(code); }
 
@@ -67,7 +69,7 @@ function stringText(e: Element, ns: string) {
 }
 
 type Sheet = { name: string; part: string };
-type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean; omittedVisuals?: true };
+type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean; omittedVisuals?: true; zeroPadded?: number };
 function columnName(column: number) {
   let name = '';
   for (; column > 0; column = Math.floor((column - 1) / 26)) {
@@ -75,7 +77,7 @@ function columnName(column: number) {
   }
   return name;
 }
-export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal) => Promise<SheetTable> };
+export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean) => Promise<SheetTable> };
 
 export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
   if (!/\.xlsx$/i.test(file.name)) fail('XLSX_TYPE');
@@ -88,7 +90,7 @@ export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<Xl
 export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal): Promise<XlsxWorkbook> {
   if (buffer.byteLength > XLSX_FILE_LIMIT) fail('XLSX_LIMIT');
   const archive = openBoundedOfficeArchive(buffer, name =>
-    [typesPart, rootPart, workbookPart, workbookRels, stringsPart].includes(name) || sheetPart.test(name));
+    [typesPart, rootPart, workbookPart, workbookRels, stringsPart, stylesPart].includes(name) || sheetPart.test(name));
   if (archive.hasPart('xl/vbaproject.bin')) fail('XLSX_TYPE');
   const read = async (part: string, size: number, markup: number, abort = signal) => {
     return parse(await archive.readXml(part, size, abort), markup);
@@ -161,12 +163,45 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
     return strings;
   }
 
+  let cachedWidths: readonly number[] | undefined;
+  async function readZeroWidths(abort?: AbortSignal) {
+    if (cachedWidths) return cachedWidths;
+    const refs = [...relations.values()].filter(e => relationshipType(e) === n!.rel + '/styles');
+    if (!refs.length && !archive.hasPart(stylesPart) && !overrides.has('/' + stylesPart)) return cachedWidths = [];
+    if (refs.length !== 1 || !internal(refs[0]) ||
+      !['styles.xml', '/' + stylesPart].includes(attr(refs[0], 'Target')) ||
+      overrides.get('/' + stylesPart) !== stylesType) fail();
+    const ns = n!.sheet;
+    const styleSheet = await read(stylesPart, metaLimit, 8000, abort);
+    abort?.throwIfAborted();
+    if (!is(styleSheet, ns, 'styleSheet')) fail();
+    const numFmts = one(styleSheet, ns, 'numFmts', false);
+    const customWidths = new Map<string, number>();
+    for (const format of numFmts ? children(numFmts, ns, 'numFmt') : []) {
+      const id = attr(format, 'numFmtId');
+      // IDs below 164 can denote built-in number formats. Never reinterpret them.
+      if (!/^[1-9]\d{2,8}$/.test(id) || Number(id) < 164) continue;
+      if (customWidths.has(id)) fail();
+      const pattern = attr(format, 'formatCode');
+      customWidths.set(id, pattern.length >= 2 && pattern.length <= 16 && !/[^0]/.test(pattern) ? pattern.length : 0);
+    }
+    const cellFormats = one(styleSheet, ns, 'cellXfs', false);
+    cachedWidths = cellFormats ? children(cellFormats, ns, 'xf').map(format =>
+      ['', '1', 'true'].includes(attr(format, 'applyNumberFormat')) ? customWidths.get(attr(format, 'numFmtId')) ?? 0 : 0) : [];
+    return cachedWidths;
+  }
+
   return {
     sheets: sheets.map(({ name }) => ({ name })),
-    async load(index, abort) {
+    async load(index, abort, keepZeroPadding = false) {
       const sheet = sheets[index];
       if (!sheet || !Number.isInteger(index)) fail();
       const ns = n.sheet;
+      const widths = keepZeroPadding ? await readZeroWidths(abort).catch(() => {
+        abort?.throwIfAborted();
+        return fail('XLSX_ZERO_STYLE');
+      }) : [];
+      let zeroPadded = 0;
       const worksheet = await read(sheet.part, sheetLimit, worksheetMarkupLimit, abort);
       if (!is(worksheet, ns, 'worksheet')) fail();
       const sheetData = one(worksheet, ns, 'sheetData')!;
@@ -206,6 +241,15 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
             if (!['0', '1'].includes(text)) fail();
             text = text === '1' ? 'TRUE' : 'FALSE';
           } else if (!['', 'n', 'inlineStr', 's', 'str', 'b', 'd', 'e'].includes(cellType)) fail();
+          if (widths.length && !formula && (cellType === '' || cellType === 'n') &&
+            /^(0|[1-9]\d{0,14})(?![\s\S])/.test(text)) {
+            const style = attr(cell, 's');
+            const width = /^(0|[1-9]\d{0,3})(?![\s\S])/.test(style) ? widths[Number(style)] : 0;
+            if (width && width > text.length) {
+              text = text.padStart(width, '0');
+              zeroPadded++;
+            }
+          }
           if (!text && !formula) continue; // Explicit empty cells do not extend the used range.
           if (rowNumber > 1048576 || colNumber > 16384) fail();
           if (text.length > 16000 ||
@@ -232,7 +276,8 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const range = columnName(firstCol) + firstRow + ':' + columnName(lastCol) + lastRow;
       const omittedVisuals = ['drawing', 'legacyDrawing', 'legacyDrawingHF', 'picture'].some(name => children(worksheet, ns, name).length > 0);
       return { csv, range, rows: lastRow - firstRow + 1, columns: lastCol - firstCol + 1, missingFormulas,
-        merged: !!one(worksheet, ns, 'mergeCells', false), ...(omittedVisuals ? { omittedVisuals: true } : {}) };
+        merged: !!one(worksheet, ns, 'mergeCells', false), ...(omittedVisuals ? { omittedVisuals: true } : {}),
+        ...(keepZeroPadding ? { zeroPadded } : {}) };
     },
   };
 }

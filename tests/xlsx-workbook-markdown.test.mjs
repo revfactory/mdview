@@ -109,3 +109,21 @@ test('English workbook mode localizes synthetic headings without translating cel
   assert.match(ko.markdown, /\| 열 1 \|/);
   assert.doesNotMatch(en.markdown, /\| 열 1 \|/);
 });
+
+test('the leading-zero option is opt-in for each sheet and reports only changed cells', async () => {
+  const book = fixture([sheet('A', 'code\n1'), sheet('B', 'code\n2')]);
+  const seen = [];
+  book.load = async (index, signal, keepZeroPadding) => {
+    seen.push([index, signal, keepZeroPadding]);
+    return keepZeroPadding ? sheet(book.sheets[index].name, 'code\n000' + (index + 1), { zeroPadded: 1 })
+      : sheet(book.sheets[index].name, 'code\n' + (index + 1));
+  };
+  const signal = new AbortController().signal;
+  const raw = await workbookToMarkdown(book, true, signal, 'en');
+  const padded = await workbookToMarkdown(book, true, signal, 'en', true);
+  assert.doesNotMatch(raw.markdown, /000[12]/);
+  assert.equal(raw.zeroPadded, undefined);
+  assert.match(padded.markdown, /0001[\s\S]*0002/);
+  assert.equal(padded.zeroPadded, 2);
+  assert.deepEqual(seen, [[0, signal, false], [1, signal, false], [0, signal, true], [1, signal, true]]);
+});
