@@ -128,3 +128,25 @@ test('pasted tables require manual selection when two separators make a valid ta
   assert.equal(detectPastedDelimiter('column\tvalue\nragged', true), 'tsv');
   assert.throws(() => delimitedToMarkdown('column\tvalue\nragged', 'tsv', true), { code: 'shape' });
 });
+
+test('explicit plain-text lines make one column without guessing punctuation or losing blank rows', () => {
+  const plain = '\uFEFFCode\r\n00123\r\n\r\n"4, 5; 6"\r\nA|B\r\n';
+  const r = delimitedToMarkdown(plain, 'lines', true, { headerLanguage: 'en' });
+  assert.equal(r.markdown, '| Code |\n| --- |\n| 00123 |\n|  |\n| "4, 5; 6" |\n| A&#124;B |\n');
+  assert.match(marked.parse(r.markdown, { gfm: true }), /<table>/);
+  assert.equal(r.syntheticHeaders, false);
+  assert.equal(delimitedToMarkdown('00123\r乙', 'lines', false, { headerLanguage: 'en' }).markdown,
+    '| Column 1 |\n| --- |\n| 00123 |\n| 乙 |\n');
+  assert.equal(delimitedToMarkdown('00123', 'lines', false).markdown, '| 열 1 |\n| --- |\n| 00123 |\n');
+  assert.throws(() => delimitedToMarkdown('00123', 'lines', true), {code:'records'});
+  assert.throws(() => delimitedToMarkdown('Code\n00123', 'csv', true), {code:'columns'});
+});
+
+test('plain-text mode preserves the table converter size and row fences', () => {
+  const list = 'a\n'.repeat(501);
+  assert.equal(delimitedToMarkdown(list, 'lines', true).markdown.split('\n').length, 503);
+  assert.throws(() => delimitedToMarkdown(list+'a\n', 'lines', true), {code:'records'});
+  assert.throws(() => delimitedToMarkdown('a'.repeat(TABLE_MAX_BYTES + 1), 'lines', false), {code:'size'});
+  assert.throws(() => delimitedToMarkdown('a\0\nb', 'lines', false), {code:'control'});
+  assert.throws(() => delimitedToMarkdown('\n\r\n', 'lines', false), {code:'empty'});
+});
