@@ -314,3 +314,24 @@ test('late chunk write failure rolls back both new documents and their chunks, t
   await saveMarkdownBatch(files);
   assert.equal(await db.documents.count(), 3);
 }));
+
+test('long paste is paginated and reconstructed exactly; an unsplittable page or oversized input writes nothing', () => withImport(async ({
+  db, createImportedDocument, getAllChunksMarkdown,
+}) => {
+  await db.documents.add({ id: 'prior', content: 'unchanged' });
+  assert.ok(source.length > 300_000 && source.length < 1_000_000);
+  const pasted = await createImportedDocument(source, 'Pasted', { source: 'paste' });
+  assert.ok(pasted.chunkCount > 2);
+  assert.equal(await getAllChunksMarkdown(pasted.id), source);
+  const before = await db.documents.toArray();
+  const pages = await db.chunks.toArray();
+  assert.ok(pages.every(page => page.markdown.length <= 300_000));
+  const oversizedBlock = '\x60\x60\x60text\n' + 'x'.repeat(310_000) + '\n\x60\x60\x60';
+  await assert.rejects(createImportedDocument(oversizedBlock, 'Reject', { source: 'paste' }), { name: 'PastedMarkdownLimitError', reason: 'page' });
+  await assert.rejects(createImportedDocument('x'.repeat(1_000_001), 'Reject', { source: 'paste' }), { name: 'PastedMarkdownLimitError', reason: 'length' });
+  assert.deepEqual(await db.documents.toArray(), before);
+  assert.deepEqual(await db.chunks.toArray(), pages);
+  // Existing file-import behavior is intentionally not tightened.
+  const file = await createImportedDocument(oversizedBlock, 'From file');
+  assert.equal(await getAllChunksMarkdown(file.id), oversizedBlock);
+}));

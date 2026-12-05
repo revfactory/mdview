@@ -545,8 +545,8 @@ export default function Home() {
   }, []);
 
   const openImportedDocument = useCallback(
-    async (importedContent: string, title: string, folderId?: string | null) => {
-      const { id, chunkCount: importedChunks } = await createImportedDocument(importedContent, title, { folderId });
+    async (importedContent: string, title: string, options?: Parameters<typeof createImportedDocument>[2]) => {
+      const { id, chunkCount: importedChunks } = await createImportedDocument(importedContent, title, options);
       actions.setActiveDocument(id);
       if (importedChunks !== null) {
         import('@/stores/toast-store').then(({ useToastStore }) => {
@@ -589,7 +589,7 @@ export default function Home() {
   }, [mdImportSource]);
 
   const handlePasteMarkdown = useCallback(async (markdown: string, source: EntrySource = 'home') => {
-    await openImportedDocument(markdown, '붙여넣은 문서');
+    await openImportedDocument(markdown, '붙여넣은 문서', { source: 'paste' });
     useUIStore.getState().actions.setViewMode('wysiwyg');
     analytics.pasteMarkdown(source);
   }, [openImportedDocument]);
@@ -618,7 +618,7 @@ export default function Home() {
   const handlePdfConvert = useCallback(
     async (result: PdfMarkdownResult) => {
       const source = activeDocumentId ? pdfSourceByDocument.current.get(activeDocumentId) : undefined;
-      const { id, chunkCount } = await openImportedDocument(result.markdown, activePdfTitle || '제목 없음', activePdfFolderId);
+      const { id, chunkCount } = await openImportedDocument(result.markdown, activePdfTitle || '제목 없음', { folderId: activePdfFolderId });
       const message = pdfCoverageNotice(result);
       setPdfNotice(message ? { id, message } : null);
       analytics.convertPdf(source);

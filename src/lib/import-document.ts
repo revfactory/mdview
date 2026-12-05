@@ -3,6 +3,14 @@ import { createDocument } from '@/db/documents';
 
 /** 이보다 긴 마크다운은 TipTap 한 화면에 올리지 않고 페이지 단위로 나눠 저장한다. */
 export const IMPORT_CHUNK_THRESHOLD = 300_000;
+export const PASTED_MARKDOWN_MAX_LENGTH = 1_000_000;
+
+export class PastedMarkdownLimitError extends Error {
+  constructor(readonly reason: 'length' | 'page') {
+    super(reason === 'length' ? 'Pasted Markdown is too long' : 'A pasted Markdown page is too long');
+    this.name = 'PastedMarkdownLimitError';
+  }
+}
 
 export interface ImportedDocument {
   id: string;
@@ -14,12 +22,20 @@ export interface ImportedDocument {
 export async function createImportedDocument(
   content: string,
   title: string,
-  { folderId = null }: { folderId?: string | null } = {},
+  { folderId = null, source }: { folderId?: string | null; source?: 'paste' } = {},
 ): Promise<ImportedDocument> {
+  if (source === 'paste' && content.length > PASTED_MARKDOWN_MAX_LENGTH) {
+    throw new PastedMarkdownLimitError('length');
+  }
   if (content.length > IMPORT_CHUNK_THRESHOLD) {
     const { chunkDocument } = await import('@/lib/chunk-document');
     const { saveChunks } = await import('@/db/chunks');
     const chunks = chunkDocument(content);
+    // Preserve whole tables and fenced blocks. Do not mount a page larger than
+    // the previous paste limit just because no safe split point was available.
+    if (source === 'paste' && chunks.some(chunk => chunk.markdown.length > IMPORT_CHUNK_THRESHOLD)) {
+      throw new PastedMarkdownLimitError('page');
+    }
     // Publish the document only after all of its saved pages have committed.
     return db.transaction('rw', db.documents, db.chunks, async () => {
       const id = await createDocument({
