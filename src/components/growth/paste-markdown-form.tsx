@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useRef, useState, type FormEvent, type ClipboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
-import { IMPORT_CHUNK_THRESHOLD } from '@/lib/import-document';
+import { IMPORT_CHUNK_THRESHOLD, PASTED_MARKDOWN_MAX_LENGTH, PastedMarkdownLimitError } from '@/lib/import-document';
 import { clipboardTableToMarkdown, isLiteralMarkdownTable } from '@/lib/clipboard-table';
 
 interface PasteMarkdownFormProps {
@@ -18,9 +18,10 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   const [markdown, setMarkdown] = useState('');
   const [tableAlternative, setTableAlternative] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'length' | 'page' | 'storage' | null>(null);
+  const [pasteRejected, setPasteRejected] = useState(false);
   const pending = useRef(false);
-  const tooLong = markdown.length > IMPORT_CHUNK_THRESHOLD;
+  const tooLong = markdown.length > PASTED_MARKDOWN_MAX_LENGTH;
   const blocked = tooLong || !markdown.trim();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
@@ -29,11 +30,12 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
 
     pending.current = true;
     setSaving(true);
-    setError(false);
+    setError(null);
+    setPasteRejected(false);
     try {
       await onCreate(markdown);
-    } catch {
-      setError(true);
+    } catch (problem) {
+      setError(problem instanceof PastedMarkdownLimitError ? problem.reason : 'storage');
     } finally {
       pending.current = false;
       setSaving(false);
@@ -42,17 +44,23 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (pending.current) return;
+    const field = event.currentTarget;
+    const plain = event.clipboardData.getData('text/plain');
+    const normalized = plain.includes('\r') ? plain.replace(/\r\n?/g, '\n') : plain;
+    if (field.value.length - (field.selectionEnd - field.selectionStart) + normalized.length > PASTED_MARKDOWN_MAX_LENGTH) {
+      event.preventDefault();
+      setPasteRejected(true);
+      return;
+    }
+    setPasteRejected(false);
     pendingTable.current = null;
     setTableAlternative(null);
-    const field = event.currentTarget;
     // Never replace or reinterpret one snippet pasted into a larger draft.
     if (field.selectionStart !== 0 || field.selectionEnd !== field.value.length) return;
-    const plain = event.clipboardData.getData('text/plain');
     if (plain.length > IMPORT_CHUNK_THRESHOLD || isLiteralMarkdownTable(plain)) return;
     try {
       const alternative = clipboardTableToMarkdown(event.clipboardData.getData('text/html'), field.ownerDocument);
       if (!alternative || alternative.length > IMPORT_CHUNK_THRESHOLD) return;
-      const normalized = plain.replace(/\r\n?/g, '\n');
       if (!normalized) {
         // With HTML-only clipboard data, leave any selected draft intact.
         event.preventDefault();
@@ -89,7 +97,8 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
           setMarkdown(value);
           setTableAlternative((event.nativeEvent as InputEvent).inputType === 'insertFromPaste'
             && rich?.plain === value ? rich.markdown : null);
-          setError(false);
+          setError(null);
+          setPasteRejected(false);
         }}
         onPaste={handlePaste}
       />
@@ -98,12 +107,14 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
       </p>
       {tableAlternative && (
         <Button type="button" variant="secondary" className="w-fit" disabled={saving}
-          onClick={() => { setMarkdown(tableAlternative); setTableAlternative(null); setError(false); fieldRef.current?.focus(); }}>
+          onClick={() => { setMarkdown(tableAlternative); setTableAlternative(null); setError(null); setPasteRejected(false); fieldRef.current?.focus(); }}>
           복사한 표 살리기
         </Button>
       )}
-      {tooLong && <p role="alert" className="text-sm text-[var(--color-danger)]">붙여넣을 수 있는 길이를 넘었습니다. .md 파일로 저장한 뒤 마크다운 열기를 사용하세요.</p>}
-      {error && <p role="alert" className="text-sm text-[var(--color-danger)]">문서를 저장하지 못했습니다. 입력한 내용은 그대로입니다. 다시 시도해 주세요.</p>}
+      {!tooLong && markdown.length > IMPORT_CHUNK_THRESHOLD && <p className="text-sm">긴 글은 페이지를 나누어 새 문서로 저장합니다.</p>}
+      {(tooLong || pasteRejected || error === 'length') && <p role="alert" className="text-sm text-[var(--color-danger)]">붙여넣기 길이 한도를 넘었습니다. 기존 입력은 그대로입니다. 글을 나누거나 .md 파일로 열어 주세요.</p>}
+      {error === 'page' && <p role="alert" className="text-sm text-[var(--color-danger)]">한 페이지로 열기에는 너무 긴 구간이 있습니다. 문단이나 코드 블록을 나눠 주세요. 입력한 내용은 그대로입니다.</p>}
+      {error === 'storage' && <p role="alert" className="text-sm text-[var(--color-danger)]">문서를 저장하지 못했습니다. 입력한 내용은 그대로입니다. 다시 시도해 주세요.</p>}
       <Button type="submit" className="w-fit" loading={saving} disabled={blocked}>
         {saving ? '저장 중…' : '편집 시작'}
       </Button>
