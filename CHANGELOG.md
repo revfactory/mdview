@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.189] - 2026-12-06
+
+### Fixed
+
+- 영문 변환 도구 검색에서 `online`, `in my browser`, `without uploading`을 붙여도 변환 방향과 파일 형식에 맞는 도구를 찾습니다.
+
 ## [0.3.188] - 2026-12-06
 
 ### Changed
