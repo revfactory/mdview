@@ -39,6 +39,16 @@ export function directPdfOutputName(input: string, range?: PdfDirectRange, local
   return `${safe || 'MDView'}${range ? `-p${range.start}${range.start === range.end ? '' : `-${range.end}`}` : ''}.md`;
 }
 
+/** Check metadata before changing the current selection on a drop; conversion still verifies PDF bytes. */
+export function directPdfMetaError(file: { name: string; size: number; type?: string }, locale: 'ko' | 'en' = 'ko'): string | null {
+  const t = (ko: string, en: string) => locale === 'en' ? en : ko;
+  if (file.size > PDF_DIRECT_MAX_BYTES) {
+    return t(`바로 변환은 ${formatFileSize(PDF_DIRECT_MAX_BYTES)} 이하의 PDF만 지원합니다.`, `This converter supports PDFs up to ${formatFileSize(PDF_DIRECT_MAX_BYTES)}.`);
+  }
+  const meta = validatePdfFileMeta(file);
+  return meta && t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.');
+}
+
 export async function convertDirectPdf(file: File, { signal, onProgress, range, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();
@@ -49,11 +59,8 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
   if (total !== undefined && total > PDF_DIRECT_MAX_PAGES) {
     throw new InputError(t(`한 번에 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 선택할 수 있습니다.`, `Choose no more than ${PDF_DIRECT_MAX_PAGES} pages at a time.`));
   }
-  const meta = validatePdfFileMeta(file);
-  if (file.size > PDF_DIRECT_MAX_BYTES) {
-    throw new InputError(t(`바로 변환은 ${formatFileSize(PDF_DIRECT_MAX_BYTES)} 이하의 PDF만 지원합니다.`, `This converter supports PDFs up to ${formatFileSize(PDF_DIRECT_MAX_BYTES)}.`));
-  }
-  if (meta) throw new InputError(t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.'));
+  const meta = directPdfMetaError(file, locale);
+  if (meta) throw new InputError(meta);
   const header = new Uint8Array(await file.slice(0, PDF_HEADER_SEARCH_BYTES).arrayBuffer());
   signal.throwIfAborted();
   if (!hasPdfHeader(header)) throw new InputError(t('PDF 원본이 아닙니다. 확장자만 바꾼 파일은 변환할 수 없습니다.', 'This file is not a PDF. Renaming a file to .pdf does not convert it.'));

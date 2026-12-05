@@ -144,3 +144,12 @@ test('English input and extraction failures retain the same range boundaries', a
   assert.match(pdfCoverageNotice(output, 'en'), /on page 2\./);
   assert.match(pdfCoverageNotice({ noTextPageCount: 4, firstNoTextPages: [2, 4] }, 'en'), /on pages 2, 4 and 2 more/);
 });
+
+test('checks dropped-file metadata in both locales before replacing selection', () => {
+  const { directPdfMetaError, PDF_DIRECT_MAX_BYTES } = setup();
+  assert.equal(directPdfMetaError({ name: 'Report.PDF', size: PDF_DIRECT_MAX_BYTES }), null);
+  assert.equal(directPdfMetaError({ name: 'report', type: 'application/pdf', size: 5 }, 'en'), null);
+  assert.match(directPdfMetaError({ name: 'table.xlsx', size: 100 }, 'en'), /Choose a PDF file/);
+  assert.match(directPdfMetaError({ name: 'empty.pdf', size: 0 }), /빈 파일/);
+  assert.match(directPdfMetaError({ name: 'large.pdf', size: PDF_DIRECT_MAX_BYTES + 1 }, 'en'), /25.0 MB/);
+});

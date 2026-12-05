@@ -5,12 +5,13 @@ import dynamic from 'next/dynamic';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
 import { ocrHandoffRange } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
-import { convertDirectPdf, describeDirectPdfFailure, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
+import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
 type Result = { name: string; url: string; markdown: string; coverage?: string };
 type Stage = { name: string; completed: number; total?: number };
@@ -28,6 +29,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [message, setMessage] = useState('');
   const [error, setError] = useState<PdfDirectFailure>();
   const [selected, setSelected] = useState<File>();
+  const [dropError, setDropError] = useState('');
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
@@ -60,10 +62,15 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     objectUrl.current = null;
   }, []);
 
-  async function select(event: ChangeEvent<HTMLInputElement>) {
+  function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current || scanOpen) return;
+    if (file) selectFile(file);
+  }
+
+  function selectFile(file: File) {
+    if (locked.current || scanOpen) return;
+    setDropError('');
     setScanSource(undefined);
     setSelected(file);
     setStale(true);
@@ -73,11 +80,30 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       setMessage('');
       return;
     }
-    await convert(file);
+    void convert(file);
+  }
+
+  function dropFile(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (locked.current || scanOpen || current.current) return;
+    const drop = readLocalFileDrop(event.dataTransfer);
+    if (drop.kind !== 'files' || drop.files.length !== 1) {
+      setDropError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF file, not a folder or multiple files.'));
+      return;
+    }
+    const file = drop.files[0];
+    const issue = directPdfMetaError(file, locale);
+    if (issue) {
+      setDropError(issue);
+      return;
+    }
+    selectFile(file);
   }
 
   async function convert(file: File, range?: PdfDirectRange) {
     if (locked.current || scanOpen) return;
+    setDropError('');
     setScanSource(undefined);
     clearOpenError();
     current.current?.abort();
@@ -141,11 +167,21 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     <section className="guide-section grid gap-4" aria-labelledby="pdf-select-label">
       <div>
         <h2 id="pdf-select-label">{t('PDF 파일 선택', 'Choose a PDF')}</h2>
-        <label className="sr-only" htmlFor="pdf-direct-file">{t('변환할 PDF 파일', 'PDF file to convert')}</label>
-        <input id="pdf-direct-file" type="file" accept=".pdf,application/pdf" onChange={select} disabled={scanOpen || opening || (chooseRange && !!stage)}
-          aria-describedby="pdf-direct-limits"
-          className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id="pdf-direct-limits" className="mt-2 text-sm">{t('PDF 한 개 · 최대 25 MB · 한 번에 200페이지까지 변환', 'One PDF · up to 25 MB · convert up to 200 pages at a time')}</p>
+        <div data-pdf-direct-drop className="rounded-lg border border-dashed border-[var(--color-border)] p-3"
+          onDragOver={event => {
+            if (!hasLocalFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = scanOpen || locked.current || current.current ? 'none' : 'copy';
+          }}
+          onDrop={dropFile}>
+          <label className="sr-only" htmlFor="pdf-direct-file">{t('변환할 PDF 파일', 'PDF file to convert')}</label>
+          <input id="pdf-direct-file" type="file" accept=".pdf,application/pdf" onChange={select} disabled={scanOpen || opening || (chooseRange && !!stage)}
+            aria-describedby="pdf-direct-limits pdf-direct-drop-hint"
+            className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+          <p id="pdf-direct-limits" className="mt-2 text-sm">{t('PDF 한 개 · 최대 25 MB · 한 번에 200페이지까지 변환', 'One PDF · up to 25 MB · convert up to 200 pages at a time')}</p>
+          <p id="pdf-direct-drop-hint" className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 끌어놓으세요.', 'Or drop one PDF file here.')}</p>
+          {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError} {t('이전 선택과 결과는 그대로입니다.', 'Your previous selection and result were kept.')}</p>}
+        </div>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {
