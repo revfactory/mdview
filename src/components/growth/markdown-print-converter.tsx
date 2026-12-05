@@ -1,23 +1,28 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
+import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
-function elements(nodes: PrintNode[], english: boolean): ReactNode {
+function elements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof buildViewerOutline>['ids']): ReactNode {
   return nodes.map((node, i) => {
     if (typeof node === 'string') return <Fragment key={i}>{node}</Fragment>;
-    const children = elements(node.children, english);
+    const children = elements(node.children, english, ids);
     // Keep the view's own explicit allowlist, independent of the Worker's parser.
     switch (node.tag) {
-      case 'h1': return <h1 key={i}>{children}</h1>;
-      case 'h2': return <h2 key={i}>{children}</h2>;
-      case 'h3': return <h3 key={i}>{children}</h3>;
-      case 'h4': return <h4 key={i}>{children}</h4>;
-      case 'h5': return <h5 key={i}>{children}</h5>;
-      case 'h6': return <h6 key={i}>{children}</h6>;
+      case 'h1':
+      case 'h2':
+      case 'h3':
+      case 'h4':
+      case 'h5':
+      case 'h6': {
+        const Heading = node.tag;
+        const id = ids?.get(node);
+        return <Heading key={i} id={id} tabIndex={id ? -1 : undefined}>{children}</Heading>;
+      }
       case 'p': return <p key={i}>{children}</p>;
       case 'strong': return <strong key={i}>{children}</strong>;
       case 'em': return <em key={i}>{children}</em>;
@@ -45,8 +50,8 @@ function elements(nodes: PrintNode[], english: boolean): ReactNode {
 type Status = 'reading' | 'preparing';
 
 const viewerExample = {
-  en: '# Meeting notes\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
-  ko: '# 회의 요약\n\n- 초안 검토\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |',
+  en: '# Meeting notes\n\n## Next steps\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
+  ko: '# 회의 요약\n\n## 다음 할 일\n\n- 초안 검토\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |',
 };
 
 export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { locale?: 'ko' | 'en'; mode?: 'print' | 'view' }) {
@@ -57,6 +62,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     : 'UTF-8로 저장한 256 KB 이하의 .md, .markdown, .txt 파일을 선택해 주세요. 기존 입력은 그대로 두었습니다.';
   const [input, setInput] = useState('');
   const [ready, setReady] = useState<PrintDocument>();
+  const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
   const [fenceInner, setFenceInner] = useState<string>();
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
@@ -235,7 +241,22 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               catch { setError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.'); }
             }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>}
           </div>
-          <article className="md-print-paper">{elements(ready.nodes, english)}</article>
+          {outline && outline.entries.length > 1 && <details className="md-view-outline md-print-screen mt-3">
+            <summary className="cursor-pointer py-2 font-semibold">{english ? 'On this page' : '문서 목차'}</summary>
+            <nav aria-label={english ? 'Document headings' : '문서 제목 목록'}>
+              <ol className="grid gap-1">
+                {outline.entries.map(({ id, label, level }) => <li key={id} style={{ paddingInlineStart: Math.min(level - 1, 3) * 0.75 + 'rem' }}>
+                  <button type="button" className="guide-editor-link min-h-11 text-start [overflow-wrap:anywhere]" onClick={() => {
+                    const target = document.getElementById(id);
+                    target?.focus({ preventScroll: true });
+                    target?.scrollIntoView({ block: 'start', behavior: 'instant' });
+                  }}>{label}</button>
+                </li>)}
+              </ol>
+              {outline.limited && <p className="mt-2 text-sm">{english ? 'Only the first 80 headings are listed. The full preview is below.' : '처음 80개 제목을 목차에 표시합니다. 본문 전체는 아래에서 볼 수 있습니다.'}</p>}
+            </nav>
+          </details>}
+          <article className="md-print-paper">{elements(ready.nodes, english, outline?.ids)}</article>
         </section>
       )}
     </>
