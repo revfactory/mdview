@@ -35,11 +35,12 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [scanOpen, setScanOpen] = useState(false);
   const scanPanel = useRef<HTMLElement>(null);
   const scanButton = useRef<HTMLButtonElement>(null);
+  const closeScanButton = useRef<HTMLButtonElement>(null);
   const keyboardOpenedScan = useRef(false);
 
   function goToScanPanel() {
     scanPanel.current?.scrollIntoView({ block: 'start' });
-    if (keyboardOpenedScan.current) scanPanel.current?.focus({ preventScroll: true });
+    if (keyboardOpenedScan.current) closeScanButton.current?.focus({ preventScroll: true });
   }
 
   useEffect(() => {
@@ -225,11 +226,11 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <textarea id="pdf-direct-result" value={result.markdown} readOnly
           className="min-h-40 w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 font-mono text-sm" />
       </section>}
-      {scanOpen && scanSource && <section id="pdf-inline-scan" ref={scanPanel} tabIndex={-1} aria-label={t('스캔 PDF 글자 인식', 'Scanned PDF text recognition')} className="grid gap-3">
+      {scanOpen && scanSource && <section id="pdf-inline-scan" ref={scanPanel} aria-label={t('스캔 PDF 글자 인식', 'Scanned PDF text recognition')} className="grid gap-3">
         <div className="guide-note grid gap-2">
           <p>{t('파일을 다시 고를 필요가 없습니다. 페이지를 확인하고 인식을 시작하세요. 앞서 변환한 결과는 그대로 둡니다.',
             'No need to select the file again. Check the pages and start recognition. Your earlier conversion stays unchanged.')}</p>
-          <button type="button" className="guide-button guide-button-secondary w-fit" onClick={event => {
+          <button ref={closeScanButton} type="button" className="guide-button guide-button-secondary w-fit" onClick={event => {
             setScanOpen(false);
             scanButton.current?.scrollIntoView({ block: 'nearest' });
             if (event.detail === 0) scanButton.current?.focus({ preventScroll: true });
