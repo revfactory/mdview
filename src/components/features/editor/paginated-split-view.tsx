@@ -20,6 +20,7 @@ export function PaginatedSplitView({
   onEditorReady,
   saveControls,
   onPageRecovery,
+  pageResume,
 }: PaginatedSplitViewProps) {
   const [dividerX, setDividerX] = useState(50);
 
@@ -36,7 +37,7 @@ export function PaginatedSplitView({
     loadFailed,
     retryPageLoad,
     stageSourceEdit,
-  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery });
+  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery, pageResume });
 
   const handleEditorReady = useCallback(
     (editor: TipTapEditor | null) => {

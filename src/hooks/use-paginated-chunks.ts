@@ -24,7 +24,11 @@ export interface PaginatedSaveControls {
 }
 export interface PaginatedSaveCallbacks {
   saveControls: { current: PaginatedSaveControls | null };
-  onPageRecovery: (documentId: string, recovery: PageRecovery | null) => void;
+  onPageRecovery: (documentId: string, recovery: PageRecovery | null, resumedIndex?: number) => void;
+  pageResume?: {
+    get: (documentId: string) => number | undefined;
+    used: (documentId: string, index: number) => void;
+  };
 }
 type Draft = { markdown: string } | { html: string };
 type Page = {
@@ -43,7 +47,7 @@ const setSaveStatus = (id: string, status: 'saving' | 'saved' | 'error') => {
   if (activeDocumentId === id) actions.setSaveStatus(status);
 };
 
-export function usePaginatedChunks(documentId: string, totalChunks: number, { saveControls, onPageRecovery }: PaginatedSaveCallbacks) {
+export function usePaginatedChunks(documentId: string, totalChunks: number, { saveControls, onPageRecovery, pageResume }: PaginatedSaveCallbacks) {
   const [currentPage, setCurrentPage] = useState(0);
   const [chunkHtml, setChunkHtml] = useState('');
   const [chunkMarkdown, setChunkMarkdown] = useState('');
@@ -65,6 +69,7 @@ export function usePaginatedChunks(documentId: string, totalChunks: number, { sa
     if (page.saving?.draft === draft) return page.saving.task;
     if (page.failed === draft && !retry) return Promise.resolve(false);
     const id = page.saved.docId;
+    const resumeAfterRetry = retry && page.failed === draft;
     setSaveStatus(id, 'saving');
     const task = enqueuePageSave(id, '', '', async () => {
       if (page.conflict) return;
@@ -105,7 +110,7 @@ export function usePaginatedChunks(documentId: string, totalChunks: number, { sa
           if ('markdown' in draft) setChunkHtml(page.saved.htmlContent);
         }
         setSaveStatus(id, 'saved');
-        onPageRecovery(id, null);
+        onPageRecovery(id, null, resumeAfterRetry ? page.saved.chunkIndex : undefined);
       }
     }).then(() => !page.conflict, () => false);
     const saving = { draft, task };
@@ -144,9 +149,16 @@ export function usePaginatedChunks(documentId: string, totalChunks: number, { sa
     void (async () => {
       try {
         await awaitPageSaves(documentId);
-        const { saved, html } = await loadChunk(0);
+        const resumed = pageResume?.get(documentId);
+        const { saved, html } = await loadChunk(resumed ?? 0).catch(error => {
+          // Another tab may have repaginated after the retry completed.
+          if (resumed && error instanceof Error && error.message === 'Saved page not found') return loadChunk(0);
+          throw error;
+        });
         if (cancelled) return;
+        if (resumed !== undefined) pageResume?.used(documentId, resumed);
         active.current = { saved };
+        setCurrentPage(saved.chunkIndex);
         setChunkHtml(html);
         setChunkMarkdown(saved.markdown);
       } catch {
@@ -156,7 +168,7 @@ export function usePaginatedChunks(documentId: string, totalChunks: number, { sa
       }
     })();
     return () => { cancelled = true; };
-  }, [documentId, loadChunk, retryLoad]);
+  }, [documentId, loadChunk, pageResume, retryLoad]);
 
   const handlePageChange = useCallback(async (next: number) => {
     const page = active.current;

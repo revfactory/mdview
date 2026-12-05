@@ -20,6 +20,7 @@ export function PaginatedEditor({
   onEditorReady,
   saveControls,
   onPageRecovery,
+  pageResume,
 }: PaginatedEditorProps) {
   const isMobile = useUIStore((s) => s.isMobile);
   const {
@@ -32,7 +33,7 @@ export function PaginatedEditor({
     handlePageChange,
     loadFailed,
     retryPageLoad,
-  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery });
+  } = usePaginatedChunks(documentId, totalChunks, { saveControls, onPageRecovery, pageResume });
 
   const handleEditorReady = useCallback(
     (editor: TipTapEditor | null) => {

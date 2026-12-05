@@ -16,9 +16,10 @@ const queueSource = ts.transpileModule(
 const queue = {};
 vm.runInNewContext(queueSource, { exports: queue, require: () => ({ updateContent() {} }) });
 
-async function fixture() {
+async function fixture({ resume, missingPage } = {}) {
   const reads = [];
   const writes = [];
+  const consumed = [];
   const exports = {};
   const modules = {
     react: {
@@ -31,6 +32,7 @@ async function fixture() {
     '@/db/chunks': {
       getChunk: async (...args) => {
         reads.push(args);
+        if (args[1] === missingPage) return undefined;
         return { id: 100 + args[1], docId: args[0], chunkIndex: args[1], markdown: '# 다음 페이지\r\n', htmlContent: '<h1>다음 페이지</h1>' };
       },
       savePageVersion: async (expected, markdown, htmlContent) => {
@@ -46,10 +48,14 @@ async function fixture() {
     },
   };
   vm.runInNewContext(hook, { exports, setTimeout, clearTimeout, require: name => modules[name] });
-  const result = exports.usePaginatedChunks('synthetic', 3, { saveControls: { current: null }, onPageRecovery() {} });
+  const result = exports.usePaginatedChunks('synthetic', 3, {
+    saveControls: { current: null }, onPageRecovery() {},
+    pageResume: { get: () => resume, used: (...args) => consumed.push(args) },
+  });
   await new Promise(resolve => setImmediate(resolve));
-  assert.deepEqual(reads.splice(0), [['synthetic', 0]]);
-  return { ...result, reads, writes };
+  const initialReads = reads.splice(0);
+  if (resume === undefined) assert.deepEqual(initialReads, [['synthetic', 0]]);
+  return { ...result, reads, writes, initialReads, consumed };
 }
 
 test('read-only page navigation does not serialize or write the departed chunk', async () => {
@@ -77,5 +83,19 @@ test('dirty state from another editor instance never causes the active page to b
   h.markVisualEdit({ getHTML: () => '<p>another page</p>' });
   h.editorRef.current = { getHTML: () => '<p>read-only page</p>' };
   await h.handlePageChange(1);
+  assert.deepEqual(h.writes, []);
+});
+
+test('restoring after a failed-page retry opens the saved page and consumes the marker without another write', async () => {
+  const h = await fixture({ resume: 1 });
+  assert.deepEqual(h.initialReads, [['synthetic', 1]]);
+  assert.deepEqual(h.consumed, [['synthetic', 1]]);
+  assert.deepEqual(h.writes, []);
+});
+
+test('a recovered page that no longer exists falls back to page one after read-only checks', async () => {
+  const h = await fixture({ resume: 2, missingPage: 2 });
+  assert.deepEqual(h.initialReads, [['synthetic', 2], ['synthetic', 0]]);
+  assert.deepEqual(h.consumed, [['synthetic', 2]]);
   assert.deepEqual(h.writes, []);
 });
