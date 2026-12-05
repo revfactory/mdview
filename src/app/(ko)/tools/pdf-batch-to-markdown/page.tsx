@@ -1,14 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
 
 const title = '여러 PDF를 마크다운(.md)으로 일괄 변환 | MDView';
 const description = '글자를 선택할 수 있는 PDF를 최대 10개 골라 각각 .md로 변환하고 ZIP으로 받으세요. 브라우저에서 처리하며 PDF 파일을 서버에 올리지 않습니다.';
-const url = `${GUIDE_SITE_URL}/tools/pdf-batch-to-markdown`;
+const alternates = localizedAlternates('pdfBatchToMarkdown', 'ko');
+const url = alternates.canonical;
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
+  title, description, alternates,
   openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
@@ -21,6 +22,7 @@ export default function PdfMarkdownBatchPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
           <Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+          <a className="guide-editor-link" href={localePaths.pdfBatchToMarkdown.en} hrefLang="en" lang="en">English</a>
         </nav>
       </header>
       <main id="pdf-markdown-batch-content" className="guide-container guide-main">

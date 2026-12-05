@@ -22,6 +22,7 @@ const tools = [
     title: 'Get Markdown from your files',
     items: [
       [localePaths.pdfToMarkdown.en, 'PDF to Markdown', 'Choose all or selected pages from a text PDF.'],
+      [localePaths.pdfBatchToMarkdown.en, 'Batch PDF to Markdown', 'Convert up to ten text PDFs and download their Markdown files in one ZIP.'],
       [localePaths.imageToText.en, 'Screenshot or photo to text', 'Paste a PNG or JPG, copy recognized text, or download Markdown.'],
       [localePaths.scannedPdfToMarkdown.en, 'Scanned PDF OCR to Markdown', 'Recognize text from scanned pages without uploading the PDF.'],
       [localePaths.wordToMarkdown.en, 'Word to Markdown', 'Extract text and simple tables from a .docx file, or try a sample.'],

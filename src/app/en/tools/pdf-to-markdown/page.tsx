@@ -30,7 +30,7 @@ export default function EnglishPdfMarkdownPage() {
         <h2>What gets converted?</h2>
         <p>The converter extracts existing text, estimates headings and lists, and can preserve simple tables with explicit cell structure. It does not read text inside images or preserve complex layouts.</p>
         <p>Need an editable .docx instead of .md? <Link href={localePaths.pdfToWord.en} className="guide-editor-link">Convert PDF to Word</Link>.</p>
-        <p>If you have PDFs and other office documents to combine, try the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
+        <p>Have several PDFs? <Link href={localePaths.pdfBatchToMarkdown.en} className="guide-editor-link">Batch convert PDFs to Markdown</Link>. If you also have other office documents, try the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
       </section>
     </EnglishToolShell>
   );

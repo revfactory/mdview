@@ -10,13 +10,14 @@ type Format = 'hwpx' | 'docx' | 'markdown';
 type Options<F extends Input, T extends Format> = {
   read: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   signal: AbortSignal;
+  locale?: 'ko' | 'en';
   onProgress?: (complete: number, total: number) => void;
 } & (T extends 'markdown'
   ? { write?: never }
   : { write: (markdown: string, signal: AbortSignal) => Promise<HwpWordWorkerResult> });
 
 export async function convertPdfDocumentBatch<F extends Input, T extends Format>(
-  files: readonly F[], format: T, { read, write, signal, onProgress }: Options<F, T>,
+  files: readonly F[], format: T, { read, write, signal, locale = 'ko', onProgress }: Options<F, T>,
 ): Promise<LocalDocumentBatchItem<T>[]> {
   type Item = LocalDocumentBatchItem<T>;
   signal.throwIfAborted();
@@ -45,7 +46,7 @@ export async function convertPdfDocumentBatch<F extends Input, T extends Format>
           describeDirectPdfFailure(reason).kind === 'no-text' ? 'no-text' : 'unreadable');
       }
       if (!parsed.markdown.trim()) return fail('no-text');
-      const coverage = pdfCoverageNotice(parsed);
+      const coverage = pdfCoverageNotice(parsed, locale);
       const partial = !!coverage;
       let built: HwpWordWorkerResult = { kind: 'failed' };
       if (format !== 'markdown' && !partial && write) {

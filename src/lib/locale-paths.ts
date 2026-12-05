@@ -15,6 +15,7 @@ export const localePaths = {
   imageToText: { ko: '/tools/image-to-text', en: '/en/tools/image-to-text' },
   scannedPdfToMarkdown: { ko: '/tools/scanned-pdf-to-markdown', en: '/en/tools/scanned-pdf-to-markdown' },
   pdfToWord: { ko: '/tools/pdf-to-docx', en: '/en/tools/pdf-to-docx' },
+  pdfBatchToMarkdown: { ko: '/tools/pdf-batch-to-markdown', en: '/en/tools/pdf-batch-to-markdown' },
   pdfToMarkdown: { ko: '/tools/pdf-to-markdown', en: '/en/tools/pdf-to-markdown' },
   markdownToPdf: { ko: '/tools/markdown-to-pdf', en: '/en/tools/markdown-to-pdf' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },

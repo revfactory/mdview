@@ -12,6 +12,7 @@ const excel = 'excel xlsx workbook spreadsheet';
 const text = 'text copy plain';
 const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfToWord.en]: { from: 'pdf selectable text', to: word + ' editable', task: 'extract selected pages range' },
+  [localePaths.pdfBatchToMarkdown.en]: { from: 'pdf pdfs text selectable batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
   [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg', to: markdown + ' ' + text, task: 'ocr extract recognize picture' },
