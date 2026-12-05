@@ -25,6 +25,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word, task: 'export editable' },
+  [localePaths.markdownViewer.en]: { from: markdown, to: 'preview view read viewer', task: 'open file online local read only' },
   [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
   [localePaths.hancomBatchToWord.en]: { from: hancom, to: word, task: 'batch zip editable korean' },
 };

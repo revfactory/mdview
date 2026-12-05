@@ -44,8 +44,15 @@ function elements(nodes: PrintNode[], english: boolean): ReactNode {
 
 type Status = 'reading' | 'preparing';
 
-export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
+const viewerExample = {
+  en: '# Meeting notes\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
+  ko: '# 회의 요약\n\n- 초안 검토\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |',
+};
+
+export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { locale?: 'ko' | 'en'; mode?: 'print' | 'view' }) {
   const english = locale === 'en';
+  const viewer = mode === 'view';
+  const previewHeading = viewer ? (english ? 'Markdown preview' : '마크다운 미리보기') : (english ? 'Print preview' : '인쇄 미리보기');
   const fileError = english ? 'Choose a UTF-8 .md, .markdown, or .txt file up to 256 KB. Your previous input was kept.'
     : 'UTF-8로 저장한 256 KB 이하의 .md, .markdown, .txt 파일을 선택해 주세요. 기존 입력은 그대로 두었습니다.';
   const [input, setInput] = useState('');
@@ -65,10 +72,10 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
   }
   useEffect(() => () => { generation.current++; stop(); }, []);
 
-  function reset() {
+  function reset(keepReady = false) {
     stop();
     setStatus(undefined);
-    setReady(undefined);
+    if (!keepReady) setReady(undefined);
     setFenceInner(undefined);
     setError('');
     return ++generation.current;
@@ -77,7 +84,7 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file) return;
-    const id = reset();
+    const id = reset(viewer);
     if (!PRINT_FILE_PATTERN.test(file.name) || file.size > PRINT_INPUT_MAX) {
       setError(fileError);
       return;
@@ -88,6 +95,7 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
       if (id !== generation.current) return;
       if (!text.trim()) { setError(english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.'); return; }
       setInput(text);
+      if (viewer) prepareText(text);
     } catch {
       if (id === generation.current) setError(fileError);
     } finally {
@@ -97,23 +105,27 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (status || fenceInner !== undefined) return;
-    if (!input.trim()) {
+    prepareText(input);
+  }
+
+  function prepareText(text: string) {
+    if (!text.trim()) {
       reset();
       setError(english ? 'Enter Markdown to preview.' : '변환할 마크다운을 입력해 주세요.');
       return;
     }
-    if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) {
+    if (text.length > PRINT_INPUT_MAX || new TextEncoder().encode(text).length > PRINT_INPUT_MAX) {
       reset();
       setError(english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.');
       return;
     }
-    const inner = taggedMarkdownFence(input);
+    const inner = taggedMarkdownFence(text);
     if (inner !== undefined) {
       reset();
       setFenceInner(inner);
       return;
     }
-    preview(input);
+    preview(text);
   }
   function preview(text: string) {
     const id = reset();
@@ -129,17 +141,17 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
         if (id !== generation.current || !event.isTrusted || event.origin !== '' || event.source !== null) return;
         const { data } = event;
         if ('error' in data) {
-          fail(data.error === 'empty' ? (english ? 'There is no printable content.' : '인쇄할 내용을 찾지 못했습니다.') : data.error === 'limit'
+          fail(data.error === 'empty' ? (viewer ? (english ? 'There is nothing to preview.' : '미리 볼 내용을 찾지 못했습니다.') : (english ? 'There is no printable content.' : '인쇄할 내용을 찾지 못했습니다.')) : data.error === 'limit'
             ? (english ? 'A table or list is too large or complex. Split the document and try again.' : '표나 목록이 너무 크거나 복잡합니다. 문서를 나누어 다시 시도해 주세요.')
-            : (english ? 'Could not prepare the document. Your previous input was kept.' : '인쇄용 문서를 만들지 못했습니다. 기존 입력은 그대로 두었습니다.'));
+            : (english ? 'Could not prepare the document. Your previous input was kept.' : viewer ? '미리보기를 만들지 못했습니다. 기존 입력은 그대로 두었습니다.' : '인쇄용 문서를 만들지 못했습니다. 기존 입력은 그대로 두었습니다.'));
           return;
         }
         stop();
         setStatus(undefined);
         setReady(data);
-        analytics.markdownPrintReady();
+        if (!viewer) analytics.markdownPrintReady();
       };
-      job.onerror = () => fail(english ? 'This browser could not prepare the print preview.' : '이 브라우저에서 인쇄용 문서를 준비하지 못했습니다.');
+      job.onerror = () => fail(viewer ? (english ? 'This browser could not prepare the preview.' : '이 브라우저에서 미리보기를 만들지 못했습니다.') : (english ? 'This browser could not prepare the print preview.' : '이 브라우저에서 인쇄용 문서를 준비하지 못했습니다.'));
       job.onmessageerror = () => fail(english ? 'Could not read the preview.' : '문서 결과를 읽지 못했습니다.');
       timer.current = setTimeout(() => fail(english ? 'The preview took too long. Split the document and try again.' : '문서를 읽는 데 너무 오래 걸립니다. 문서를 나누어 다시 시도해 주세요.'), 12_000);
       setStatus('preparing');
@@ -163,8 +175,14 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
           </label>
           <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Your input is not stored or uploaded.' : 'UTF-8 기준 최대 256 KB. 입력은 브라우저에 저장하거나 서버로 보내지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
-            <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={fenceInner !== undefined || undefined}>{english ? 'Create print preview' : '인쇄 미리보기 만들기'}</button>
-            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(); }}>{english ? 'Cancel' : '취소'}</button>}
+            <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={fenceInner !== undefined || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
+            {viewer && !input.trim() && !status && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
+              const sample = viewerExample[locale];
+              setInput(sample);
+              prepareText(sample);
+            }}>{english ? 'Try an example' : '예제로 미리보기'}</button>}
+            {viewer && ready && <a className="guide-editor-link self-center" href="#markdown-rendered-preview">{english ? 'Jump to preview' : '미리보기로 이동'}</a>}
+            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer && status === 'reading'); }}>{english ? 'Cancel' : '취소'}</button>}
           </div>
           {fenceInner !== undefined && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-fence-choice">
             <p id="md-print-fence-choice" role="status">{english
@@ -180,20 +198,20 @@ export function MarkdownPrintConverter({ locale = 'ko' }: { locale?: 'ko' | 'en'
             </div>
           </div>}
           <p role="status" className="text-sm">{status === 'reading' ? (english ? 'Reading file…' : '파일을 읽는 중…') : status === 'preparing'
-            ? (english ? 'Preparing preview…' : '미리보기를 준비하는 중…') : ready ? (english ? 'Print preview is ready.' : '인쇄 미리보기가 준비되었습니다.') : ''}</p>
+            ? (english ? 'Preparing preview…' : '미리보기를 준비하는 중…') : ready ? (viewer ? (english ? 'Markdown preview is ready.' : '마크다운 미리보기가 준비되었습니다.') : (english ? 'Print preview is ready.' : '인쇄 미리보기가 준비되었습니다.')) : ''}</p>
           {error && <p role="alert">{error}</p>}
         </form>
       </section>
       {ready && (
-        <section className="guide-section md-print-result" aria-label={english ? "Print preview" : "인쇄 미리보기"}>
+        <section id={viewer ? 'markdown-rendered-preview' : undefined} tabIndex={viewer ? -1 : undefined} className="guide-section md-print-result" aria-label={previewHeading}>
           <div className="md-print-screen">
-            <h2>{english ? 'Print preview' : '인쇄 미리보기'}</h2>
-            <p>{english ? 'Choose Save as PDF in the print dialog. The button does not download a file automatically.' : '인쇄 창의 대상을 ‘PDF로 저장’으로 바꿔 주세요. 버튼을 눌러도 파일이 자동으로 내려받아지지 않습니다.'}</p>
+            <h2>{previewHeading}</h2>
+            {!viewer && <p>{english ? 'Choose Save as PDF in the print dialog. The button does not download a file automatically.' : '인쇄 창의 대상을 ‘PDF로 저장’으로 바꿔 주세요. 버튼을 눌러도 파일이 자동으로 내려받아지지 않습니다.'}</p>}
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
-            <button className="guide-button guide-button-primary" type="button" onClick={() => {
+            {!viewer && <button className="guide-button guide-button-primary" type="button" onClick={() => {
               try { window.print(); analytics.markdownPrintClick(); }
               catch { setError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.'); }
-            }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
+            }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>}
           </div>
           <article className="md-print-paper">{elements(ready.nodes, english)}</article>
         </section>

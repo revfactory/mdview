@@ -36,8 +36,9 @@ const tools = [
   },
   {
     id: 'from-markdown',
-    title: 'Turn Markdown into Excel, Word or PDF',
+    title: 'Read or export Markdown',
     items: [
+      [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown and preview it without saving or uploading.'],
       [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file and download an editable .docx.'],
       [localePaths.markdownToPdf.en, 'Markdown to PDF', 'Preview formatted Markdown and save as PDF from your browser’s print dialog.'],
