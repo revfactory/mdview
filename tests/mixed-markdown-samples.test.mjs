@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
+import JSZip from 'jszip';
 
 const source = readFileSync(new URL('../src/lib/mixed-markdown-samples.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
@@ -43,13 +44,28 @@ test('sample request cancellation never advances to the second example',async()=
   assert.equal(count,1);
 });
 
-test('localized demo names do not change the downloaded fixture bytes', async () => {
+test('English mixed demo fetches English content from its fixed fixtures, not renamed Korean files', async () => {
+  const englishPaths = ['/examples/mdview-atlas-meeting-en.hwpx', '/examples/pdf-selected-pages-sample.pdf'];
+  const englishInputs = englishPaths.map(path => readFileSync(new URL('../public' + path, import.meta.url)));
   const seen = [];
-  const files = await loadMixedMarkdownSamples(new AbortController().signal, async path => {
+  const files = await loadMixedMarkdownSamples(new AbortController().signal, async (path, opts) => {
     seen.push(path);
-    return new Response(inputs[seen.length - 1]);
+    assert.equal(opts.mode, 'same-origin');
+    assert.equal(opts.credentials, 'omit');
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.body, undefined);
+    return new Response(englishInputs[seen.length - 1]);
   }, 'en');
-  assert.deepEqual(seen, paths);
+  assert.deepEqual(seen, englishPaths);
   assert.deepEqual(files.map(file => file.name), ['sample-hancom.hwpx', 'sample-text.pdf']);
-  for (let i = 0; i < files.length; i++) assert.deepEqual(Buffer.from(await files[i].arrayBuffer()), inputs[i]);
+  for (let i = 0; i < files.length; i++) {
+    assert.deepEqual(Buffer.from(await files[i].arrayBuffer()), englishInputs[i]);
+    assert.notDeepEqual(englishInputs[i], inputs[i]);
+  }
+  const zip = await JSZip.loadAsync(englishInputs[0]);
+  const source = await zip.file('Contents/section0.xml').async('string');
+  assert.match(source, /Project Atlas: weekly notes/);
+  assert.match(source, /Prepare the draft/);
+  assert.match(source, /Friday/);
+  assert.doesNotMatch(source, /주간 회의록/);
 });
