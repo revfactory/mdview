@@ -4,6 +4,7 @@ export const TABLE_MAX_COLUMNS = 50;
 const maxMarkdownChars = 2 * 1024 * 1024;
 
 export type TableDelimiter = 'csv' | 'tsv' | 'semicolon';
+export type TableInputFormat = TableDelimiter | 'lines';
 type TableErrorCode = 'empty' | 'size' | 'columns' | 'records' | 'shape' | 'quote' | 'control';
 
 export class DelimitedTableError extends Error {
@@ -21,13 +22,21 @@ export interface DelimitedMarkdownResult {
 
 // Single pass; quoted fields can contain delimiters and line breaks. No formula,
 // URL or markup interpretation occurs at the input boundary.
-function parseRecords(raw: string, format: TableDelimiter): string[][] {
+function parseRecords(raw: string, format: TableInputFormat): string[][] {
   if (raw.length > TABLE_MAX_BYTES || new TextEncoder().encode(raw).length > TABLE_MAX_BYTES) {
     throw new DelimitedTableError('size');
   }
   const input = raw.startsWith('\uFEFF') ? raw.slice(1) : raw;
   if (!input.trim()) throw new DelimitedTableError('empty');
   if (/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/.test(input)) throw new DelimitedTableError('control');
+  if (format === 'lines') {
+    // Explicitly selected plain text: quotes, commas and semicolons are
+    // literal cell data. Keep empty records except the terminal split sentinel.
+    const lines = input.split(/\r\n|[\r\n]/, TABLE_MAX_RECORDS + 2);
+    if (/[\r\n]$/.test(input)) lines.pop();
+    if (lines.length > TABLE_MAX_RECORDS) throw new DelimitedTableError('records');
+    return lines.map(line => [line]);
+  }
   const delimiter = format === 'tsv' ? '\t' : format === 'semicolon' ? ';' : ',';
   const records: string[][] = [];
   let row: string[] = [];
@@ -124,12 +133,12 @@ export function detectPastedDelimiter(raw: string, firstRowHeader: boolean): Pas
 }
 
 export function delimitedToMarkdown(
-  raw: string, format: TableDelimiter, firstRowHeader: boolean,
+  raw: string, format: TableInputFormat, firstRowHeader: boolean,
   { allowSingleColumn = false, headerLanguage = 'ko' }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en' } = {},
 ): DelimitedMarkdownResult {
   const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
-  if (width < (allowSingleColumn ? 1 : 2)) throw new DelimitedTableError('columns', 1);
+  if (width < (allowSingleColumn || format === 'lines' ? 1 : 2)) throw new DelimitedTableError('columns', 1);
   if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');
 
   const syntheticHeaders = !firstRowHeader;
