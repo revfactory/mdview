@@ -8,6 +8,8 @@ import domino from '@mixmark-io/domino';
 import ts from 'typescript';
 const require = createRequire(import.meta.url);
 const js = ts.transpileModule(readFileSync(new URL('../src/components/features/import-export/hwp-import.tsx', import.meta.url), 'utf8'), { compilerOptions: {module:ts.ModuleKind.CommonJS, target:ts.ScriptTarget.ES2022, jsx:ts.JsxEmit.ReactJSX, esModuleInterop:true} }).outputText;
+const dropContext = {exports:{}};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../src/lib/local-file-drop.ts', import.meta.url), 'utf8'), { compilerOptions: {module:ts.ModuleKind.CommonJS} }).outputText, dropContext);
 async function mounted(run) {
   const window = domino.createWindow('<html><body><div id="root"></div></body></html>');
   const previous = new Map(['window','document','IS_REACT_ACT_ENVIRONMENT'].map(k=>[k,Object.getOwnPropertyDescriptor(globalThis,k)]));
@@ -16,6 +18,7 @@ async function mounted(run) {
   const context = {exports:{},require: name => {
     if(name==='@/components/ui/modal') return {Modal: ({children})=>React.createElement('div',{role:'dialog'},children)};
     if(name==='@/components/ui/button') return {Button: ({children,...props})=>React.createElement('button',props,children)};
+    if(name==='@/lib/local-file-drop') return dropContext.exports;
     if(name==='@/hooks/use-hwp') return {useHwpImport:()=>({error,isImporting:busy,reset(){},importFile:async()=>{}})};
     return require(name);
   }};
