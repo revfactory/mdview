@@ -7,15 +7,17 @@ type Input = Pick<File, 'name' | 'size'>;
 type Options<F extends Input> = {
   read: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
   signal: AbortSignal;
+  locale?: 'ko' | 'en';
   onProgress?: (complete: number, total: number) => void;
 };
 
 /** Sequential browser extraction: failures are local to one file; abort discards the batch. */
 export async function convertDocxMarkdownBatch<F extends Input>(
-  files: readonly F[], { read, signal, onProgress }: Options<F>,
+  files: readonly F[], { read, signal, onProgress, locale = 'ko' }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
+  const en = locale === 'en';
   const items: LocalDocumentBatchItem<'markdown'>[] = [];
   const names = new Set<string>();
   const encoder = new TextEncoder();
@@ -40,13 +42,13 @@ export async function convertDocxMarkdownBatch<F extends Input>(
     if (bytes.length > remaining) return fail('output-limit');
 
     const coverage = [
-      result.omitted.includes('table') ? '복잡한 표의 구조를 옮기지 못했습니다.' : '',
-      result.omitted.includes('objects') ? '이미지·각주 등 일부 본문 요소를 옮기지 못했습니다.' : '',
-      result.omitted.includes('revision') ? '추적된 변경 내용을 옮기지 못했습니다.' : '',
+      result.omitted.includes('table') ? (en ? 'Complex table structure could not be preserved.' : '복잡한 표의 구조를 옮기지 못했습니다.') : '',
+      result.omitted.includes('objects') ? (en ? 'Some content such as images or footnotes could not be extracted.' : '이미지·각주 등 일부 본문 요소를 옮기지 못했습니다.') : '',
+      result.omitted.includes('revision') ? (en ? 'Tracked changes could not be extracted.' : '추적된 변경 내용을 옮기지 못했습니다.') : '',
     ].filter(Boolean).join(' ');
     const advisory = [
-      result.omitted.includes('format') ? '일부 서식 또는 링크 주소를 생략했습니다.' : '',
-      result.addedTableHeaders ? '머리글이 없는 표에 열 이름을 추가했습니다.' : '',
+      result.omitted.includes('format') ? (en ? 'Some formatting or link destinations were omitted.' : '일부 서식 또는 링크 주소를 생략했습니다.') : '',
+      result.addedTableHeaders ? (en ? 'Column labels were added to tables without a header.' : '머리글이 없는 표에 열 이름을 추가했습니다.') : '',
     ].filter(Boolean).join(' ');
     const warning = Boolean(coverage);
     const name = reservePortableBatchName(file.name, names, warning ? 'docx-to-partial-md' : 'docx-to-md');

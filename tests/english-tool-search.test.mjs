@@ -25,7 +25,8 @@ test('directional worksheet, Word and PDF queries do not match the reversed task
   assert.deepEqual(routes('PDF to markdown').sort(), ['pdf-batch-to-markdown', 'pdf-to-markdown', 'scanned-pdf-to-markdown']);
   assert.deepEqual(routes('markdown tables into xlsx'), ['markdown-table-to-xlsx']);
   assert.deepEqual(routes('xlsx => markdown'), ['xlsx-to-markdown']);
-  assert.deepEqual(routes('docx -> md'), ['docx-to-markdown']);
+  assert.deepEqual(routes('docx -> md').sort(), ['docx-batch-to-markdown', 'docx-to-markdown']);
+  assert.deepEqual(routes('multiple docx to markdown zip'), ['docx-batch-to-markdown']);
   assert.deepEqual(routes('word from markdown'), ['markdown-to-docx']);
   assert.deepEqual(routes('hwp to docx'), ['hwp-batch-to-docx']);
   assert.deepEqual(routes('batch PDF to Markdown'), ['pdf-batch-to-markdown']);

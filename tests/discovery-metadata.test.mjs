@@ -117,6 +117,7 @@ const englishPageImports = { ...guideImports, '@/components/growth/local-documen
   '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' } };
 englishPageImports['@/components/growth/docx-import-converter'] = { DocxImportConverter: 'section' };
 englishPageImports['@/components/growth/docx-example'] = { DocxExample: 'section' };
+const enWordMarkdownBatch = load('../src/app/en/tools/docx-batch-to-markdown/page.tsx', englishPageImports);
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
@@ -157,6 +158,7 @@ const pages = [
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
   { path: '/en/tools/pptx-to-markdown', metadata: enPptxMarkdown.metadata },
   { path: '/en/tools/pdf-to-markdown', metadata: enPdfMarkdown.metadata },
+  { path: '/en/tools/docx-batch-to-markdown', metadata: enWordMarkdownBatch.metadata },
   { path: '/en/tools/pdf-batch-to-markdown', metadata: enPdfMarkdownBatch.metadata },
   { path: '/en/tools/pdf-to-docx', metadata: enPdfWord.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
@@ -497,4 +499,14 @@ test('image OCR pairs only the equivalent localized tool pages', () => {
   for (const page of [imageOcr, enImageOcr]) assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
   assert.ok([...elements(enImageOcr.default())].some(node => node.props.locale === 'en'));
   assert.ok([...elements(enScannedPdf.default())].some(node => node.props.href === '/en/tools/image-to-text'));
+});
+
+test('batch Word language variants have matching alternates and a native English conversion route', () => {
+  const english = enWordMarkdownBatch;
+  const pair = localeModule.localePaths.wordBatchToMarkdown;
+  assert.equal(english.metadata.alternates.canonical, absolute(pair.en));
+  assert.equal(docxMarkdownBatch.metadata.alternates.canonical, absolute(pair.ko));
+  assert.deepEqual(JSON.parse(JSON.stringify(english.metadata.alternates.languages)), JSON.parse(JSON.stringify(docxMarkdownBatch.metadata.alternates.languages)));
+  assert.ok([...elements(english.default())].some(node => node.props.direction === 'docx-markdown' && node.props.locale === 'en'));
+  assert.ok([...elements(docxMarkdownBatch.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
 });
