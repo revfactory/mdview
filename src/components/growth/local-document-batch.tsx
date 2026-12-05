@@ -251,6 +251,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [output, setOutput] = useState<Output>();
+  const pdfBatchScanNote = pdfMarkdown && output && output.nativeCount > 0
+    ? profile.id + '-scan-note' : undefined;
   const [editorSavingTarget, setEditorSavingTarget] = useState<EditorTarget | null>(null);
   const editorSaving = editorSavingTarget !== null;
   const [editorSaved, setEditorSaved] = useState<Partial<Record<EditorTarget, true>>>({});
@@ -560,7 +562,17 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <section aria-label={ui('Per-file results', '파일별 일괄 변환 결과')} className="grid min-w-0 gap-3">
         {output.sample && <p className="guide-note">{ui('These are sample results. Selecting your own files clears the example. Nothing was saved to the editor.', '예제 변환 결과입니다. 내 파일을 선택하면 예제 결과를 지우고 새 변환을 시작할 수 있습니다. 예제는 문서 목록에 저장하지 않습니다.')}</p>}
-        {output.archive && <a href={output.archive} className="guide-button guide-button-primary justify-self-start"
+        {pdfBatchScanNote && <p id={pdfBatchScanNote} className="guide-note text-sm">
+          {ui('A scanned page can have a selectable header or number even when its body is an image. Compare the extracted text with the original before using it. For missing text, open ',
+            '스캔 페이지에서 머리말이나 쪽 번호만 추출되고 본문이 빠질 수 있습니다. 결과를 쓰기 전에 원본과 비교하세요. 빠진 글자는 ')}
+          <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false}
+            className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
+          {ui('. To combine reviewed OCR Markdown with other files, use the ', '에서 확인할 수 있습니다. 검토한 OCR 마크다운을 다른 파일과 합치려면 ')}
+          <Link href={localePaths.mixedToMarkdown[locale]} prefetch={false}
+            className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('mixed-file converter (new tab)', '혼합 파일 변환 (새 탭)')}</Link>
+          {ui('.', '을 이용하세요.')}
+        </p>}
+        {output.archive && <a href={output.archive} aria-describedby={pdfBatchScanNote} className="guide-button guide-button-primary justify-self-start"
           download={output.sample ? 'MDView-Example-Markdown.zip' : output.nativeCount ? profile.zip : partialZip}
           onClick={() => {
             if (output.sample || !output.hasConversion || archiveClicked.current) return;
@@ -568,7 +580,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
             profile.clicked();
           }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui(hwpWordEn ? 'Download recovery ZIP' : 'Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
         {output.bundle && <div className="grid gap-2">
-          <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={profile.id + '-bundle-note'}
+          <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={[profile.id + '-bundle-note', pdfBatchScanNote].filter(Boolean).join(' ')}
             className="guide-button guide-button-secondary justify-self-start">{ui('Download one Markdown bundle (.md)', '변환 결과를 .md 파일 하나로 받기')}</a>
           <p id={profile.id + '-bundle-note'} className="text-sm">
             {ui(`Includes the original names and Markdown of ${output.nativeCount} files in selection order. Results with detected omissions and failed files are excluded.`, `${output.nativeCount}개 파일의 원본 이름과 마크다운을 선택한 순서대로 담습니다. 누락이 감지되거나 변환에 실패한 파일은 제외합니다.`)}

@@ -20,7 +20,7 @@ export default function EnglishPdfMarkdownBatchPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">No uploads, account, or installation</p>
         <h1>Convert multiple PDFs to Markdown</h1>
-        <p className="guide-lead">Choose up to ten PDFs with selectable text. Download one .md file per PDF, a ZIP, or combine fully extracted results into one Markdown file.</p>
+        <p className="guide-lead">Choose up to ten PDFs with selectable text. Download one .md file per PDF, a ZIP, or combine results not flagged as partial into one Markdown file.</p>
       </header>
       <LocalDocumentBatchConverter direction="pdf-markdown" locale="en" />
       <section className="guide-section mt-9">
