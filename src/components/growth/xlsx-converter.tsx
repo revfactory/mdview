@@ -37,7 +37,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('xlsx');
   const job = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
-  const [workbook, setWorkbook] = useState<XlsxWorkbook>();
+  const [source, setSource] = useState<{ book: XlsxWorkbook; name: string }>();
+  const workbook = source?.book;
   const [sheet, setSheet] = useState(0);
   const [allSheets, setAllSheets] = useState(false);
   const [header, setHeader] = useState(true);
@@ -53,14 +54,14 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (url.current) URL.revokeObjectURL(url.current);
   }, []);
 
-  function restart() {
+  function restart({ markStale = true } = {}) {
     job.current?.abort();
     const controller = new AbortController();
     job.current = controller;
     clearOpenError();
     setError('');
     setStatus('');
-    setStale(true);
+    if (markStale) setStale(true);
     setBusy(true);
     return controller;
   }
@@ -76,18 +77,20 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (!file || locked.current) return;
-    const controller = restart();
-    setWorkbook(undefined);
-    setSheet(0);
-    setAllSheets(false);
+    // A replacement only becomes active after the workbook opens. Keep the
+    // previous file, sheet options and result if the new file fails or is cancelled.
+    const controller = restart({ markStale: false });
     try {
       const { openXlsxFile } = await import('@/lib/xlsx-to-markdown');
       const book = await openXlsxFile(file, controller.signal);
       if (job.current !== controller) return;
-      setWorkbook(book);
+      setSource({ book, name: file.name });
+      setSheet(0);
+      setAllSheets(false);
+      setStale(true);
       setStatus(copy.opened);
     } catch (err) {
-      if (job.current === controller) setError(errorText(err, copy));
+      if (job.current === controller) setError(errorText(err, copy) + (workbook ? ' ' + copy.keptWorkbook : ''));
     } finally { finish(controller); }
   }
 
@@ -133,6 +136,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base"
           aria-describedby="xlsx-limits" onChange={choose} disabled={opening} />
         <p id="xlsx-limits" className="mt-2 text-sm">{copy.limits}</p>
+        {source && <p className="mt-2 break-all text-sm" data-xlsx-source>{copy.activeWorkbook(source.name)}</p>}
       </div>
       <XlsxConverterExample locale={locale} />
       {workbook && <form className="grid justify-items-start gap-3" onSubmit={event => { event.preventDefault(); void convert(); }}>
@@ -180,7 +184,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         </p>}
         {english ? <p className="text-sm">Excel display formatting is not carried over. Dates, percentages, or zero-padded numbers may look different. For the values as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
         <p className="text-sm">엑셀의 표시 형식은 적용하지 않습니다. 날짜·백분율·앞자리 0이 있는 코드가 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
-        {!stale && <CopyMarkdownResult key={output.url} locale={locale} markdown={output.markdown} disabled={opening}
+        {!stale && <CopyMarkdownResult key={output.url} locale={locale} markdown={output.markdown} disabled={opening || busy}
           onCopied={() => analytics.officeMarkdownCopied('xlsx')} />}
         <div>
           <label htmlFor="xlsx-result" className="block font-semibold">{copy.preview}</label>
