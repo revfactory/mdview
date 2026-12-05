@@ -1,6 +1,9 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
+import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
+import { ocrHandoffRange } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
@@ -11,21 +14,7 @@ import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 
 type Result = { name: string; url: string; markdown: string; coverage?: string };
 type Stage = { name: string; completed: number; total?: number };
-
-function ScanRecoveryLink({ english }: { english: boolean }) {
-  if (english) return (
-    <p className="text-sm">
-      Missing text from a scan, or only seeing page numbers or headers? Open the{' '}
-      <Link href={localePaths.scannedPdfToMarkdown.en} target="_blank" rel="noopener noreferrer" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">English scanned PDF OCR tool (new tab)</Link>.
-      Select the original PDF again, choose up to five consecutive pages, and turn on full-page OCR.
-    </p>
-  );
-  return <p className="text-sm">
-    페이지 번호나 머리말만 남고 본문이 빠졌나요?{' '}
-    <Link href="/tools/scanned-pdf-to-markdown" className="font-semibold text-[var(--color-accent)] underline underline-offset-4">스캔 PDF 글자 인식(OCR)</Link>에서 원본을 다시 선택하고,
-    연속된 최대 5페이지를 지정한 뒤 ‘텍스트가 있어도 페이지 전체 OCR’을 켜세요.
-  </p>;
-}
+const ScanConverter = dynamic(() => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter));
 
 export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
@@ -42,6 +31,27 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
+  const [scanSource, setScanSource] = useState<ScanHandoff>();
+  const [scanOpen, setScanOpen] = useState(false);
+  const scanPanel = useRef<HTMLElement>(null);
+  const scanButton = useRef<HTMLButtonElement>(null);
+  const closeScanButton = useRef<HTMLButtonElement>(null);
+  const keyboardOpenedScan = useRef(false);
+
+  function goToScanPanel() {
+    scanPanel.current?.scrollIntoView({ block: 'start' });
+    if (keyboardOpenedScan.current) closeScanButton.current?.focus({ preventScroll: true });
+  }
+
+  useEffect(() => {
+    if (scanOpen) goToScanPanel();
+  }, [scanOpen]);
+
+  function offerScan(file: File, range?: PdfDirectRange) {
+    const bounded = ocrHandoffRange(range);
+    if (bounded) setScanSource({ file, range: bounded });
+  }
+
 
   useEffect(() => () => {
     current.current?.abort();
@@ -53,7 +63,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   async function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current) return;
+    if (!file || locked.current || scanOpen) return;
+    setScanSource(undefined);
     setSelected(file);
     setStale(true);
     clearOpenError();
@@ -66,7 +77,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   }
 
   async function convert(file: File, range?: PdfDirectRange) {
-    if (locked.current) return;
+    if (locked.current || scanOpen) return;
+    setScanSource(undefined);
     clearOpenError();
     current.current?.abort();
     const controller = new AbortController();
@@ -95,9 +107,14 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale) });
       setStale(false);
       setMessage(t('마크다운 파일을 받을 수 있습니다.', 'Your Markdown file is ready.'));
+      offerScan(file, range);
       analytics.pdfMarkdownReady(data.noTextPageCount > 0);
     } catch (problem) {
-      if (live()) setError(describeDirectPdfFailure(problem, locale));
+      if (live()) {
+        const failure = describeDirectPdfFailure(problem, locale);
+        if (failure.kind === 'no-text') offerScan(file, range);
+        setError(failure);
+      }
     } finally {
       if (current.current === controller) {
         current.current = null;
@@ -106,18 +123,33 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     }
   }
 
+  const recovery = <div className="grid gap-2">
+    <p className="text-sm">{t('페이지 번호나 머리말만 남고 본문이 빠졌나요? 글자가 이미지라면 페이지 전체 OCR을 시도하세요.',
+      'Missing the scanned body text or seeing only page numbers? Try full-page OCR.')}</p>
+    {scanSource && <button ref={scanButton} type="button" disabled={opening} aria-expanded={scanOpen} aria-controls="pdf-inline-scan"
+      className="guide-button guide-button-secondary w-fit disabled:opacity-50" onClick={event => {
+        keyboardOpenedScan.current = event.detail === 0;
+        if (scanOpen) goToScanPanel();
+        else setScanOpen(true);
+      }}>{t('같은 PDF로 글자 인식 설정', 'Set up OCR for this PDF')}</button>}
+    <Link href={localePaths.scannedPdfToMarkdown[locale]} target="_blank" rel="noopener noreferrer" className="guide-editor-link w-fit">
+      {t('별도 스캔 PDF 도구 (새 탭)', 'Open the separate scanned PDF tool (new tab)')}
+    </Link>
+  </div>;
+
   return (
     <section className="guide-section grid gap-4" aria-labelledby="pdf-select-label">
       <div>
         <h2 id="pdf-select-label">{t('PDF 파일 선택', 'Choose a PDF')}</h2>
         <label className="sr-only" htmlFor="pdf-direct-file">{t('변환할 PDF 파일', 'PDF file to convert')}</label>
-        <input id="pdf-direct-file" type="file" accept=".pdf,application/pdf" onChange={select} disabled={opening || (chooseRange && !!stage)}
+        <input id="pdf-direct-file" type="file" accept=".pdf,application/pdf" onChange={select} disabled={scanOpen || opening || (chooseRange && !!stage)}
           aria-describedby="pdf-direct-limits"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id="pdf-direct-limits" className="mt-2 text-sm">{t('PDF 한 개 · 최대 25 MB · 한 번에 200페이지까지 변환', 'One PDF · up to 25 MB · convert up to 200 pages at a time')}</p>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
-          <input type="checkbox" checked={chooseRange} disabled={!!stage || opening}
+          <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {
+              setScanSource(undefined);
               setChooseRange(event.currentTarget.checked);
               setStale(true);
               clearOpenError();
@@ -133,17 +165,17 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
               start: Number(fromPage), end: Number(toPage || fromPage),
             });
           }}>
-            <fieldset disabled={!!stage || opening} className="grid gap-3">
+            <fieldset disabled={scanOpen || !!stage || opening} className="grid gap-3">
               <legend className="text-sm">{t('원본 PDF의 페이지 순서 기준 (첫 장 = 1)', 'Use the original PDF page order (first page = 1)')}</legend>
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-3">
                 <label className="grid min-w-0 gap-1 text-sm">{t('시작 페이지', 'First page')}
                   <input required type="number" min={1} step={1} inputMode="numeric" value={fromPage}
-                    onChange={event => { setFromPage(event.currentTarget.value); setStale(true); clearOpenError(); }}
+                    onChange={event => { setFromPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">{t('끝 페이지 (선택)', 'Last page (optional)')}
                   <input type="number" min={1} step={1} inputMode="numeric" value={toPage}
-                    onChange={event => { setToPage(event.currentTarget.value); setStale(true); clearOpenError(); }}
+                    onChange={event => { setToPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
               </div>
@@ -170,19 +202,19 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         : message}</p>
       {error && <div className="grid gap-2 rounded-lg border border-red-500/50 px-3 py-2">
         <p role="alert" className="text-sm">{error.message}</p>
-        {error.kind === 'no-text' && <ScanRecoveryLink english={english} />}
+        {error.kind === 'no-text' && recovery}
       </div>}
       {result && <section className="guide-note grid min-w-0 gap-3" aria-labelledby="pdf-result-title">
         <h2 id="pdf-result-title">{stale ? t('이전 변환 결과', 'Previous conversion') : t('변환 결과', 'Conversion result')}</h2>
         {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy the new result.')}</p>}
         <p className="break-all text-sm">{result.name}</p>
         {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
-        {!stale && !stage && !error && <ScanRecoveryLink english={english} />}
+        {!stale && !stage && !error && recovery}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}
             className="guide-button guide-button-primary">{stale ? t('이전 .md 다운로드', 'Download previous .md') : t('마크다운 받기 (.md)', 'Download Markdown (.md)')}</a>
-          {!english && <button type="button" disabled={stale || !!stage || opening} aria-describedby="pdf-edit-storage"
+          {!english && <button type="button" disabled={scanOpen || stale || !!stage || opening} aria-describedby="pdf-edit-storage"
             className="guide-button guide-button-secondary disabled:opacity-50"
             onClick={() => { if (!stale && !current.current) void openInEditor(result); }}>
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
@@ -193,6 +225,18 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <label htmlFor="pdf-direct-result" className="text-sm font-semibold">{t('마크다운 미리보기', 'Markdown preview')}</label>
         <textarea id="pdf-direct-result" value={result.markdown} readOnly
           className="min-h-40 w-full resize-y rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 font-mono text-sm" />
+      </section>}
+      {scanOpen && scanSource && <section id="pdf-inline-scan" ref={scanPanel} aria-label={t('스캔 PDF 글자 인식', 'Scanned PDF text recognition')} className="grid gap-3">
+        <div className="guide-note grid gap-2">
+          <p>{t('파일을 다시 고를 필요가 없습니다. 페이지를 확인하고 인식을 시작하세요. 앞서 변환한 결과는 그대로 둡니다.',
+            'No need to select the file again. Check the pages and start recognition. Your earlier conversion stays unchanged.')}</p>
+          <button ref={closeScanButton} type="button" className="guide-button guide-button-secondary w-fit" onClick={event => {
+            setScanOpen(false);
+            scanButton.current?.scrollIntoView({ block: 'nearest' });
+            if (event.detail === 0) scanButton.current?.focus({ preventScroll: true });
+          }}>{t('글자 인식 닫고 OCR 결과 지우기', 'Close OCR and clear its result')}</button>
+        </div>
+        <ScanConverter locale={locale} handoff={scanSource} />
       </section>}
     </section>
   );

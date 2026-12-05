@@ -16,6 +16,17 @@ test('OCR only accepts at most five consecutive original pages and caps source c
   for (const [start, end] of [[0,1], [1,6], [1999,2001], [3,2], [1.1,5], [Infinity,Infinity]]) assert(!api.validScanRange({start,end}));
 });
 
+test('direct PDF OCR handoff keeps the original first page and stays within scan limits', () => {
+  const pair = range => range && [range.start, range.end];
+  assert.deepEqual(pair(api.ocrHandoffRange()), [1,1]);
+  assert.deepEqual(pair(api.ocrHandoffRange({start:2,end:2})), [2,2]);
+  assert.deepEqual(pair(api.ocrHandoffRange({start:25,end:90})), [25,29]);
+  assert.deepEqual(pair(api.ocrHandoffRange({start:1999,end:2003})), [1999,2000]);
+  for (const [start,end] of [[2001,2002],[0,5],[1,Infinity],[1,NaN],[2.2,9],[8,2]]) {
+    assert.equal(api.ocrHandoffRange({start,end}),null);
+  }
+});
+
 test('next OCR range is consecutive, clipped to the real PDF count, and never extends a finished or invalid range', () => {
   const pair = range => range && [range.start, range.end];
   assert.deepEqual(pair(api.nextScanRange({start:1,end:5},7)), [6,7]);

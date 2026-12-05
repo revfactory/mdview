@@ -10,6 +10,14 @@ export type ScanPage =
   | { number: number; state: 'original' | 'recognized' | 'low-confidence' | 'original-fallback'; text: string }
   | { number: number; state: 'empty' | 'failed' };
 
+export function ocrHandoffRange(range?: ScanRange): ScanRange | null {
+  const start = range?.start ?? 1;
+  if (range && !Number.isSafeInteger(range.end)) return null;
+  const end = Math.min(range?.end ?? start, start + SCAN_MAX_PAGES - 1, SCAN_MAX_SOURCE_PAGES);
+  const bounded = { start, end };
+  return validScanRange(bounded) ? bounded : null;
+}
+
 export function validScanRange({ start, end }: ScanRange) {
   return Number.isSafeInteger(start) && Number.isSafeInteger(end)
     && start >= 1 && start <= end && end <= SCAN_MAX_SOURCE_PAGES && end - start < SCAN_MAX_PAGES;
