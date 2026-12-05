@@ -22,6 +22,8 @@ const routes = query => Array.from(searchEnglishTools(entries, query), e => e.ro
 
 test('directional worksheet, Word and PDF queries do not match the reversed task', () => {
   assert.deepEqual(routes('How to convert ＭＡＲＫＤＯＷＮ → ＰＤＦ'), ['markdown-to-pdf']);
+  assert.deepEqual(routes('view markdown'), ['markdown-viewer']);
+  assert.deepEqual(routes('md to preview'), ['markdown-viewer']);
   assert.deepEqual(routes('PDF to markdown').sort(), ['pdf-batch-to-markdown', 'pdf-to-markdown', 'scanned-pdf-to-markdown']);
   assert.deepEqual(routes('markdown tables into xlsx'), ['markdown-table-to-xlsx']);
   assert.deepEqual(routes('xlsx => markdown'), ['xlsx-to-markdown']);

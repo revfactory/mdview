@@ -104,6 +104,9 @@ const scanPdf = load('../src/app/(ko)/tools/scanned-pdf-to-markdown/page.tsx', {
 const markdownPrint = load('../src/app/(ko)/tools/markdown-to-pdf/page.tsx', {
   ...guideImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../guides/guides.css': {}, './print.css': {},
 });
+const markdownViewer = load('../src/app/(ko)/tools/markdown-viewer/page.tsx', {
+  ...guideImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../guides/guides.css': {}, '../markdown-to-pdf/print.css': {},
+});
 const root = load('../src/app/(ko)/layout.tsx', {
   'next/script': 'script',
   sonner: { Toaster: 'aside' },
@@ -130,6 +133,7 @@ const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.ts
   ...englishPageImports, '@/app/(ko)/tools/hwp-batch/converter': { HwpBatchConverter: 'section' },
 });
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
+const enViewer = load('../src/app/en/tools/markdown-viewer/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
 const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.tsx', englishPageImports);
@@ -161,6 +165,7 @@ const pages = [
   { path: '/en/tools/docx-batch-to-markdown', metadata: enWordMarkdownBatch.metadata },
   { path: '/en/tools/pdf-batch-to-markdown', metadata: enPdfMarkdownBatch.metadata },
   { path: '/en/tools/pdf-to-docx', metadata: enPdfWord.metadata },
+  { path: '/en/tools/markdown-viewer', metadata: enViewer.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
   { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
@@ -175,6 +180,7 @@ const pages = [
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
   { path: '/tools/docx-batch-to-hwpx', metadata: wordHwpxBatch.metadata },
+  { path: '/tools/markdown-viewer', metadata: markdownViewer.metadata },
   { path: '/tools/markdown-to-pdf', metadata: markdownPrint.metadata },
   { path: '/tools/pptx-to-markdown', metadata: pptx.metadata },
   { path: '/tools/xlsx-to-markdown', metadata: xlsx.metadata },
@@ -509,4 +515,15 @@ test('batch Word language variants have matching alternates and a native English
   assert.deepEqual(JSON.parse(JSON.stringify(english.metadata.alternates.languages)), JSON.parse(JSON.stringify(docxMarkdownBatch.metadata.alternates.languages)));
   assert.ok([...elements(english.default())].some(node => node.props.direction === 'docx-markdown' && node.props.locale === 'en'));
   assert.ok([...elements(docxMarkdownBatch.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+});
+
+test('viewer language pair uses the read-only variant and a distinct canonical from print', () => {
+  const pair = localeModule.localePaths.markdownViewer;
+  for (const [locale, route] of [['ko', markdownViewer], ['en', enViewer]]) {
+    assert.equal(route.metadata.alternates.canonical, absolute(pair[locale]));
+    assert.equal(route.metadata.alternates.languages.ko, absolute(pair.ko));
+    assert.equal(route.metadata.alternates.languages.en, absolute(pair.en));
+    assert.ok([...elements(route.default())].some(node => node.props.mode === 'view'));
+  }
+  assert.notEqual(enPdf.metadata.alternates.canonical, enViewer.metadata.alternates.canonical);
 });

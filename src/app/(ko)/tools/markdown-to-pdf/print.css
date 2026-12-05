@@ -1,4 +1,4 @@
-.md-print-shell .md-print-paper {
+.md-print-shell .md-print-paper, .md-view-shell .md-print-paper {
   color: #18202b;
   background: #fff;
   border: 1px solid #cbd5e1;

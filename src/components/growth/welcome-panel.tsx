@@ -18,6 +18,7 @@ function isFileDrag(event: DragEvent) {
   return Array.from(event.dataTransfer.types).includes('Files') || event.dataTransfer.files.length > 0;
 }
 const guides = [
+  { href: '/tools/markdown-viewer', title: '마크다운 파일 미리보기', description: '편집기에 저장하지 않고 제목·표·코드 확인하기' },
   { href: '/guides/hwp-to-markdown', title: 'HWP·HWPX → 마크다운', description: '한글 파일을 열고, 편집 가능한 문서로 정리하기' },
   { href: '/guides/hwp-to-pdf', title: '한글 HWP·HWPX → PDF', description: '한글 문서를 수정한 뒤 브라우저에서 PDF로 저장하기' },
   { href: '/guides/markdown-to-hwpx', title: '마크다운 → 한글 HWPX', description: '작성한 글을 한글에서 열 수 있는 파일로 내보내기' },

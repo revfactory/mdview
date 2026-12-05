@@ -18,6 +18,7 @@ export const localePaths = {
   pdfToWord: { ko: '/tools/pdf-to-docx', en: '/en/tools/pdf-to-docx' },
   pdfBatchToMarkdown: { ko: '/tools/pdf-batch-to-markdown', en: '/en/tools/pdf-batch-to-markdown' },
   pdfToMarkdown: { ko: '/tools/pdf-to-markdown', en: '/en/tools/pdf-to-markdown' },
+  markdownViewer: { ko: '/tools/markdown-viewer', en: '/en/tools/markdown-viewer' },
   markdownToPdf: { ko: '/tools/markdown-to-pdf', en: '/en/tools/markdown-to-pdf' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
 } as const;
