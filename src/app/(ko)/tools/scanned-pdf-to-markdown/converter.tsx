@@ -31,14 +31,16 @@ type Source = { kind: 'example' } |
   { kind: 'retry'; file: File; previous: Result; numbers: number[] };
 type Run = { controller: AbortController; timer: number };
 
-export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
+export type ScanHandoff = { file: File; range: ScanRange };
+
+export function ScanConverter({ locale = 'ko', handoff }: { locale?: ToolLocale; handoff?: ScanHandoff }) {
   const en = locale === 'en';
   const ui = (ko: string, english: string) => en ? english : ko;
-  const [file, setFile] = useState<File>();
-  const [start, setStart] = useState('1');
-  const [end, setEnd] = useState('');
+  const [file, setFile] = useState<File | undefined>(handoff?.file);
+  const [start, setStart] = useState(handoff ? String(handoff.range.start) : '1');
+  const [end, setEnd] = useState(handoff ? String(handoff.range.end) : '');
   const [rotation, setRotation] = useState<ScanRotation>(0);
-  const [mode, setMode] = useState<ScanMode>('auto');
+  const [mode, setMode] = useState<ScanMode>(handoff ? 'all-image' : 'auto');
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -234,8 +236,9 @@ export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   return (
     <>
       <section className="guide-section" aria-labelledby="scan-input-heading">
-        <h2 id="scan-input-heading">{ui("스캔 PDF 선택", "Choose a scanned PDF")}</h2>
-        <div className="guide-note mb-6" aria-labelledby="scan-example-heading">
+        <h2 id="scan-input-heading">{handoff ? ui("선택한 PDF 글자 인식", "Recognize text in your selected PDF") : ui("스캔 PDF 선택", "Choose a scanned PDF")}</h2>
+        {handoff && <p className="mb-4 break-all">{ui(`선택한 파일: ${handoff.file.name}`, `Selected file: ${handoff.file.name}`)}</p>}
+        {!handoff && <div className="guide-note mb-6" aria-labelledby="scan-example-heading">
           <h3 id="scan-example-heading">{ui("내 PDF 없이 먼저 써보기", "Try it without a file")}</h3>
           <p>{ui("한 장짜리 가상 회의록의 한글과 영어를 실제로 인식합니다.", "Recognize Korean and English text in a one-page sample meeting note.")}</p>
           {result && !result.isExample ? (
@@ -251,10 +254,10 @@ export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
                 onClick={() => void runScan({ kind: 'example' })}>{ui("예제 스캔 PDF 변환해 보기", "Try the sample scanned PDF")}</button>
             </>
           )}
-        </div>
+        </div>}
         <form className="grid gap-4" onSubmit={submit}>
           <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
-            <label className="grid gap-1">{ui("PDF 파일", "PDF file")}
+            {!handoff && <label className="grid gap-1">{ui("PDF 파일", "PDF file")}
               <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
                 stop();
                 setStage('');
@@ -264,7 +267,7 @@ export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
                 setError('');
                 setNotice('');
               }} />
-            </label>
+            </label>}
             <div className="grid min-w-0 grid-cols-2 gap-3">
               <label className="grid gap-1">{ui("시작 페이지", "Start page")}
                 <input className={field} type="number" min={1} max={2000} step={1} inputMode="numeric" required value={start} onChange={event => setStart(event.currentTarget.value)} />
@@ -314,7 +317,7 @@ export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage} />
           </div>
-          {!en && documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
+          {!handoff && !en && documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} />}
           {(history.ranges.length > 0 || history.trimmed) && !result.isExample && <div className="guide-note mb-3">
             <p>{ui("이 탭에서 같은 PDF를 이어서 인식한 최근 범위입니다. 새 파일이나 다른 범위를 시작하기 전에 필요한 결과를 받으세요.", "These are recent ranges from the same PDF in this tab. Download anything you need before starting another file or range.")}</p>
             {history.trimmed && <p className="text-sm">{ui("보관 한도에 도달해 일부 이전 범위는 이 목록에 없습니다.", "Some earlier ranges are no longer listed because the history limit was reached.")}</p>}
@@ -346,10 +349,10 @@ export function ScanConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
           </label>
         </section>
       )}
-      <section className="guide-section">
+      {!handoff && <section className="guide-section">
         <h2>{ui("글자를 선택할 수 있는 PDF인가요?", "Can you select the text in your PDF?")}</h2>
         <p><Link href={localePaths.pdfToMarkdown[locale]} className="guide-editor-link">{ui("일반 PDF → 마크다운", "Text PDF to Markdown")}</Link>{ui("에서 더 많은 페이지와 단순한 표를 한 번에 변환할 수 있습니다.", " can handle more pages and simple tables in one conversion.")}</p>
-      </section>
+      </section>}
     </>
   );
 }
