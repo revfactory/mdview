@@ -146,26 +146,18 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
 
   return (
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={copy.form}>
-      {!input && <div className="guide-note grid gap-2" aria-labelledby="docx-example-heading">
-        <h2 id="docx-example-heading">{copy.exampleHeading}</h2>
-        <p>{copy.exampleHelp}</p>
-        <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!busy}
-          onClick={() => startConversion(copy.example, copy.exampleFilename, true)}>{copy.exampleButton}</button>
-        {ready?.isExample && <a className="guide-button guide-button-secondary w-fit" href={ready.url} download={ready.name}>
-          {copy.exampleDownload}
-        </a>}
-      </div>}
-      <div>
-        <label htmlFor="docx-source" className="mb-2 block text-sm font-semibold">{copy.input}</label>
-        <textarea id="docx-source" className={field + ' min-h-56 resize-y font-mono'} value={input}
-          spellCheck={false} aria-describedby="docx-help"
-          placeholder={copy.placeholder}
-          onChange={(event) => { restartOperation(); clearResult(); setInput(event.target.value); }} />
-      </div>
       <div>
         <label htmlFor="docx-file" className="mb-2 block text-sm font-semibold">{copy.choose}</label>
         <input className={field + ' min-w-0'} id="docx-file" type="file" accept=".md,.markdown,.txt" aria-describedby="docx-help" onChange={selectFile} />
+        {fileName && <p className="mt-2 break-all text-sm">{copy.sourceFile}: <bdi>{fileName}</bdi></p>}
         <p id="docx-help" className="mt-2 text-sm">{copy.help}</p>
+      </div>
+      <div>
+        <label htmlFor="docx-source" className="mb-2 block text-sm font-semibold">{copy.input}</label>
+        <textarea id="docx-source" className={field + ' min-h-32 resize-y sm:min-h-56 font-mono'} value={input}
+          spellCheck={false} aria-describedby="docx-help"
+          placeholder={copy.placeholder}
+          onChange={(event) => { restartOperation(); clearResult(); setInput(event.target.value); }} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
@@ -187,6 +179,15 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       </div>}
       {error && <p className="rounded-lg border border-red-500/50 px-3 py-2 text-sm" role="alert">{error}</p>}
       {ready?.hasFallback && <p className="guide-note text-sm">{copy.fallback}</p>}
+      {!input && <div className="guide-note grid gap-2" aria-labelledby="docx-example-heading">
+        <h2 id="docx-example-heading">{copy.exampleHeading}</h2>
+        <p>{copy.exampleHelp}</p>
+        <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!busy}
+          onClick={() => startConversion(copy.example, copy.exampleFilename, true)}>{copy.exampleButton}</button>
+        {ready?.isExample && <a className="guide-button guide-button-secondary w-fit" href={ready.url} download={ready.name}>
+          {copy.exampleDownload}
+        </a>}
+      </div>}
     </form>
   );
 }
