@@ -95,7 +95,7 @@ export default function EnglishHome() {
           </section>
         ))}
       </ToolFavoritesProvider>
-      <p>The <Link href={localePaths.home.ko} hrefLang="ko" className="guide-editor-link">main editor</Link> and other tools are currently in Korean.</p>
+      <p>The <Link href={localePaths.home.ko} hrefLang="ko" prefetch={false} className="guide-editor-link">main editor</Link> and other tools are currently in Korean.</p>
     </EnglishToolShell>
   );
 }
