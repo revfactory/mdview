@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.197] - 2026-12-06
+
+### Fixed
+- Start pasted Markdown with a fresh Word filename after clearing the editor; keep the source filename while editing an open file.
+
 ## [0.3.196] - 2026-12-06
 
 ### Added

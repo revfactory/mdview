@@ -46,3 +46,54 @@ for (const locale of ['ko', 'en']) {
     assert.ok(convert.disabled);
   });
 }
+
+test('clearing an opened Markdown file removes its name from later pasted text', async () => {
+  // Render the actual component callbacks with deterministic hook state.
+  const state = [];
+  const refs = [];
+  let stateIndex, refIndex;
+  const { DocxConverter: Converter } = load('../src/components/growth/docx-converter.tsx', {
+    react: {
+      useState(initial) {
+        const i = stateIndex++;
+        if (!(i in state)) state[i] = initial;
+        return [state[i], value => { state[i] = value; }];
+      },
+      useRef(initial) {
+        const i = refIndex++;
+        return refs[i] ??= { current: initial };
+      },
+      useEffect() {},
+    },
+    '@/lib/analytics': { analytics: {} },
+    '@/lib/docx-converter-messages': load('../src/lib/docx-converter-messages.ts'),
+    '@/lib/docx-input': load('../src/lib/docx-input.ts'),
+  });
+  function render() {
+    stateIndex = refIndex = 0;
+    return Converter({ locale: 'en' });
+  }
+  function find(node, type) {
+    if (!node) return;
+    if (node.type === type) return node;
+    for (const child of React.Children.toArray(node.props?.children)) {
+      const element = find(child, type);
+      if (element) return element;
+    }
+  }
+  const source = () => find(render(), 'textarea');
+  const name = () => find(render(), 'bdi')?.props.children;
+  const edit = value => source().props.onChange({ currentTarget: { value } });
+  const currentTarget = { files: [new File(['# April'], 'april.md')], value: 'april.md' };
+  find(render(), 'input').props.onChange({ currentTarget });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(source().props.value, '# April');
+  assert.equal(name(), 'april.md');
+  edit('# April revised');
+  assert.equal(name(), 'april.md');
+  edit('  ');
+  assert.equal(name(), undefined);
+  edit('# December');
+  assert.equal(source().props.value, '# December');
+  assert.equal(name(), undefined);
+});
