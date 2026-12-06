@@ -178,7 +178,13 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         <textarea id="docx-source" className={field + ' min-h-32 resize-y sm:min-h-56 font-mono'} value={input}
           spellCheck={false} aria-describedby="docx-help"
           placeholder={copy.placeholder}
-          onChange={(event) => { restartOperation(); clearResult(); setInput(event.target.value); }} />
+          onChange={(event) => {
+            const next = event.currentTarget.value;
+            restartOperation();
+            clearResult();
+            if (!next.trim()) setFileName(undefined);
+            setInput(next);
+          }} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
