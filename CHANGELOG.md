@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.203] - 2026-12-06
+
+### Added
+- Give the English tools their own web app manifest so supported browser installs return to the English catalog, with shortcuts to PDF to Markdown and Hancom to Word. The existing Korean app is unchanged.
+
 ## [0.3.202] - 2026-12-06
 
 ### Added

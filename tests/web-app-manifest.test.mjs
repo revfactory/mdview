@@ -35,3 +35,24 @@ test('the existing app launch stays at home and shortcuts target static same-ori
     assert.ok(read('../src/app/(ko)' + url + '/page.tsx').length > 0);
   }
 });
+
+test('the English app opens the English catalog without changing the existing app identity', () => {
+  const en = JSON.parse(read('../public/manifest-en.webmanifest'));
+  assert.equal(en.lang, 'en');
+  assert.equal(en.id, '/en');
+  assert.notEqual(en.id, manifest.id ?? manifest.start_url);
+  assert.equal(en.start_url, '/en');
+  assert.equal(en.scope, '/en');
+  assert.equal(en.display, 'standalone');
+  assert.deepEqual(en.icons, manifest.icons);
+  assert.match(read('../src/app/en/layout.tsx').toString(), /manifest: '\/manifest-en\.webmanifest'/);
+  assert.match(read('../src/app/(ko)/layout.tsx').toString(), /rel="manifest" href="\/manifest\.json"/);
+  assert.deepEqual(en.shortcuts.map(shortcut => shortcut.url), [
+    '/en/tools/pdf-to-markdown', '/en/tools/hwp-batch-to-docx',
+  ]);
+  for (const { name, url } of en.shortcuts) {
+    assert.ok(name.trim());
+    assert.ok(url.startsWith(en.scope + '/'));
+    assert.ok(read('../src/app' + url + '/page.tsx').length > 0);
+  }
+});
