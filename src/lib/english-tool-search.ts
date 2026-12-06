@@ -4,6 +4,7 @@ export const ENGLISH_TOOL_SEARCH_LIMIT = 120;
 type EnglishToolRoute = Exclude<(typeof localePaths)[keyof typeof localePaths]['en'], '/en'>;
 export type EnglishToolSearchEntry = { route: EnglishToolRoute; title: string; description: string };
 type Terms = { from: string; to: string; task?: string };
+type Direction = { from: string[]; to: string[] };
 
 const markdown = 'markdown md';
 const word = 'word docx';
@@ -47,7 +48,7 @@ const hasAll = (values: string[], keyword: string) => {
   return values.every(token => allowed.has(token));
 };
 
-function directed(tokens: string[]) {
+function directed(tokens: string[]): Direction | undefined {
   for (let i = tokens.length - 1; i >= 0; i--) {
     const delimiter = tokens[i];
     if (delimiter !== 'to' && delimiter !== 'as' && delimiter !== 'into') continue;
@@ -64,11 +65,25 @@ function directed(tokens: string[]) {
   }
 }
 
+// The workbook tool opens XLSX files. Cells from Google Sheets or an explicit
+// Excel range instead use the existing local paste flow, not a cloud import.
+function isSpreadsheetPaste({ from, to }: Direction) {
+  const target = to.includes('markdown') || to.includes('md');
+  const googleSheets = from.includes('google') && from.includes('sheets');
+  const excelRange = from.includes('excel')
+    && from.some(token => /^(?:paste|pasted|copy|copied|cell|cells|range)$/.test(token));
+  return target && hasAll(to, markdown + ' table') && (googleSheets || excelRange)
+    && hasAll(from, 'excel google sheets paste pasted copy copied cell cells range');
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   const direction = directed(tokens);
+  if (direction && isSpreadsheetPaste(direction)) {
+    return entries.filter(entry => entry.route === localePaths.csvToMarkdown.en);
+  }
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
     if (direction) {
