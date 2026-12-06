@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { releaseNotes } from '../scripts/release-notes.mjs';
 
 test('release notes include only the selected version', () => {
@@ -27,4 +28,10 @@ test('release notes require content, not only headings, comments or dividers', (
 test('release notes accept leap dates, CRLF and substantive prose without rewriting notes', () => {
   const source = '## [1.0.0] - 2028-02-29\r\n\r\n### Fixed\r\n한글 변경 내용을 기록합니다.';
   assert.equal(releaseNotes('1.0.0', source), source + '\n');
+});
+
+test('the current package version has valid dated notes in the repository', () => {
+  const version = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
+  const changelog = readFileSync(new URL('../CHANGELOG.md', import.meta.url), 'utf8');
+  assert.ok(releaseNotes(version, changelog).startsWith(`## [${version}] - `));
 });
