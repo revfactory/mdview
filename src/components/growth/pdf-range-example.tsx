@@ -71,7 +71,7 @@ export function PdfRangeExample({ format = 'markdown' }: { format?: 'markdown' |
   }
 
   return <div id={word ? 'pdf-word-example' : undefined} className="guide-note grid min-w-0 gap-2">
-    <p id={id + '-help'} className="text-sm">{word ? 'Try converting just page 2 of a two-page sample to Word. No file needed. It won’t change your file, page range, or result below.' : 'Try just page 2 of a two-page sample. It won’t change your file, page range, or result below.'}</p>
+    <p id={id + '-help'} className="text-sm">{word ? 'Try converting just page 2 of a two-page sample to Word. No file needed. It won’t change your file, page range, or result.' : 'Try just page 2 of a two-page sample. It won’t change your file, page range, or result.'}</p>
     <div className="flex flex-wrap gap-2">
       <button ref={trigger} type="button" onClick={() => void run()}
         aria-describedby={id + '-help'} aria-controls={id + '-result'} aria-expanded={!!result}
@@ -81,7 +81,7 @@ export function PdfRangeExample({ format = 'markdown' }: { format?: 'markdown' |
       </button>}
     </div>
     <p role="status" className="text-sm empty:sr-only">{status === 'busy' ? 'Converting sample page 2…' : result ? 'Only page 2 was converted.' : ''}</p>
-    {status === 'error' && <p role="alert" className="text-sm">Could not convert the sample. Try again or choose your own PDF below.</p>}
+    {status === 'error' && <p role="alert" className="text-sm">Could not convert the sample. Try again or choose your own PDF.</p>}
     <div id={id + '-result'} hidden={!result}>
       {result?.format === 'markdown' && <div className="grid min-w-0 gap-3">
         <label htmlFor={id + '-preview'} className="grid gap-1 text-sm font-semibold">Sample Markdown

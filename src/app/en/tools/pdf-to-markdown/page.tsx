@@ -22,8 +22,8 @@ export default function EnglishPdfMarkdownPage() {
         <h1>Convert PDF to Markdown</h1>
         <p className="guide-lead">Extract text from a PDF and copy it as Markdown or download a .md file. Your file and result aren’t uploaded or added to your saved documents.</p>
       </header>
-      <PdfRangeExample />
       <PdfDirectConverter locale="en" />
+      <PdfRangeExample />
       <section className="guide-section mt-9">
         <h2>Convert only the pages you need</h2>
         <p>Turn on “Choose a page range” and enter the first and last pages in the order they appear in the file. You can convert up to 200 pages at a time from a PDF up to 25 MB and 2,000 pages.</p>
