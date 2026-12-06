@@ -75,7 +75,7 @@ const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx
   ...guideImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
 });
 const quickPdf = load('../src/app/(ko)/tools/pdf-to-markdown/page.tsx', {
-  ...guideImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' }, '../../guides/guides.css': {},
 });
 const pdfWord = load('../src/app/(ko)/tools/pdf-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
@@ -138,7 +138,7 @@ const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishP
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
 const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.tsx', englishPageImports);
 const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
-const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'section' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: () => null } });
+const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' } });
 const enImageOcr = load('../src/app/en/tools/image-to-text/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/image-to-text/converter': { ImageTextConverter: 'section' },
 });
@@ -539,4 +539,12 @@ test('catalog language switches point to the other catalog, not the editor or a 
   assert.equal(enDocx.default().props.koHref, '/tools/markdown-to-docx');
   assert.equal(enHome.metadata.alternates.canonical, 'https://www.mdview.kr/en');
   assert.equal(tools.metadata.alternates.canonical, 'https://www.mdview.kr/tools');
+});
+
+
+test('PDF to Markdown puts the real converter before the sample and alternate workflows', () => {
+  const korean = renderToStaticMarkup(quickPdf.default());
+  const english = renderToStaticMarkup(enPdfMarkdown.default());
+  assert.match(korean, /<form><\/form>[\s\S]*href="\/tools\/scanned-pdf-to-markdown"[\s\S]*href="\/tools\/pdf-to-docx"[\s\S]*href="\/tools\/pdf-batch-to-markdown"/);
+  assert.match(english, /<form locale="en"><\/form>[\s\S]*<aside><\/aside>/);
 });
