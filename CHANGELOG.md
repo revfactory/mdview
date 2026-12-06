@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.200] - 2026-12-06
+
+### Fixed
+- Detect a fresh delimiter when pasted spreadsheet cells replace a loaded table, without overriding a manual delimiter or a partial edit.
+
 ## [0.3.199] - 2026-12-06
 
 ### Fixed
