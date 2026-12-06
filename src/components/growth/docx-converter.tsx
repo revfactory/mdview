@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence } from '@/lib/docx-input';
@@ -45,10 +45,24 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     setReady(undefined);
   }
 
-  async function selectFile(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  function selectFile(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file) void readFile(file);
+  }
+
+  function dropFile(event: DragEvent<HTMLDivElement>) {
+    if (!event.dataTransfer.types.includes('Files')) return;
+    event.preventDefault();
+    const files = event.dataTransfer.files;
+    if (files.length !== 1 || !files[0]) {
+      setError(copy.oneFile);
+      return;
+    }
+    void readFile(files[0]);
+  }
+
+  async function readFile(file: File) {
     const id = restartOperation();
     if (!DOCX_FILE_PATTERN.test(file.name)) {
       setError(copy.fileFormat);
@@ -146,11 +160,18 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
 
   return (
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={copy.form}>
-      <div>
+      <div className="rounded-lg border border-dashed border-[var(--color-border)] p-3" data-docx-file-drop
+        onDragOver={event => {
+          if (!event.dataTransfer.types.includes('Files')) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }}
+        onDrop={dropFile}>
         <label htmlFor="docx-file" className="mb-2 block text-sm font-semibold">{copy.choose}</label>
-        <input className={field + ' min-w-0'} id="docx-file" type="file" accept=".md,.markdown,.txt" aria-describedby="docx-help" onChange={selectFile} />
+        <input className={field + ' min-w-0'} id="docx-file" type="file" accept=".md,.markdown,.txt" aria-describedby="docx-help docx-drop-help" onChange={selectFile} />
         {fileName && <p className="mt-2 break-all text-sm">{copy.sourceFile}: <bdi>{fileName}</bdi></p>}
         <p id="docx-help" className="mt-2 text-sm">{copy.help}</p>
+        <p id="docx-drop-help" className="mt-1 text-sm">{copy.drop}</p>
       </div>
       <div>
         <label htmlFor="docx-source" className="mb-2 block text-sm font-semibold">{copy.input}</label>
