@@ -6,7 +6,7 @@ import JSZip from 'jszip';
 
 const source = readFileSync(new URL('../src/lib/mixed-markdown-samples.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { loadMixedMarkdownSamples } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { loadMixedMarkdownSamples, loadHancomWordSample } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const paths = ['/examples/mdview-meeting-sample.hwpx','/examples/pdf-to-markdown-sample.pdf'];
 const inputs = paths.map(p=>readFileSync(new URL('../public'+p,import.meta.url)));
 
@@ -68,4 +68,27 @@ test('English mixed demo fetches English content from its fixed fixtures, not re
   assert.match(source, /Prepare the draft/);
   assert.match(source, /Friday/);
   assert.doesNotMatch(source, /주간 회의록/);
+});
+
+
+test('Hancom Word example fetches only the fixed HWPX, with the same bounds and privacy guards', async () => {
+  const path = '/examples/mdview-atlas-meeting-en.hwpx';
+  const original = readFileSync(new URL('../public' + path, import.meta.url));
+  const calls = [];
+  const signal = new AbortController().signal;
+  const result = await loadHancomWordSample(signal, async (asset, opts) => {
+    calls.push(asset);
+    assert.equal(opts.signal, signal);
+    assert.equal(opts.mode, 'same-origin');
+    assert.equal(opts.credentials, 'omit');
+    assert.equal(opts.redirect, 'error');
+    assert.equal(opts.referrerPolicy, 'no-referrer');
+    assert.equal(opts.body, undefined);
+    return new Response(original);
+  });
+  assert.deepEqual(calls, [path]);
+  assert.equal(result.length, 1);
+  assert.equal(result[0].name, 'sample-hancom.hwpx');
+  assert.deepEqual(Buffer.from(await result[0].arrayBuffer()), original);
+  await assert.rejects(loadHancomWordSample(signal, async () => new Response(new Uint8Array(original.length + 1))), /Unexpected example file size/);
 });

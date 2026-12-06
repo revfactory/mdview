@@ -464,7 +464,9 @@ test('English home groups every English converter by intended output and links d
   }
   const sampleLink = localeModule.localePaths.mixedToMarkdown.en + '#mixed-batch-example';
   assert.ok(content.some(node => node.type === 'a' && node.props.href === sampleLink));
-  assert.match(read('../src/components/growth/local-document-batch.tsx'), /id="mixed-batch-example" tabIndex=\{-1\}/);
+  const converter = read('../src/components/growth/local-document-batch.tsx');
+  assert.match(converter, /const exampleId = hwpWordEn \? 'hancom-word-example' : 'mixed-batch-example'/);
+  assert.match(converter, /id=\{exampleId\} tabIndex=\{-1\}/);
 });
 
 test('manual tool-link copy exposes only the matching public canonical URL', () => {

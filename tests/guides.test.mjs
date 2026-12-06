@@ -34,7 +34,8 @@ test('the mixed meeting guide links to exactly the public example entry and its 
   assert.equal(sample.links[0].href, '/tools/mixed-batch-to-markdown#mixed-batch-example');
   assert.equal(sample.links[0].sameTab, true);
   const converter = readFileSync(new URL('../src/components/growth/local-document-batch.tsx', import.meta.url), 'utf8');
-  assert.match(converter, /id="mixed-batch-example"/);
+  assert.match(converter, /const exampleId = hwpWordEn \? 'hancom-word-example' : 'mixed-batch-example'/);
+  assert.match(converter, /id=\{exampleId\} tabIndex=\{-1\}/);
   assert.equal(guidePasteHref(guide), undefined);
   assert.equal(guideMarkdownImportHref(guide), undefined);
 });
