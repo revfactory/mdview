@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { localePaths } from '@/lib/locale-paths';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
@@ -106,10 +107,11 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
         }}>{t('변환 취소', 'Cancel conversion')}</button>}
       {error && <div className="guide-note">
         <p role="alert">{errorText(error, english)}</p>
-        {error === 'PPTX_EMPTY' && english && <p>For text inside images, save a slide as a PNG or JPG and use the{' '}
-          <Link href="/tools/image-to-text" hrefLang="ko" className="guide-editor-link">image OCR tool (Korean interface)</Link>.</p>}
-        {error === 'PPTX_EMPTY' && !english && <p>이미지로 된 글자라면 슬라이드를 PNG 또는 JPG로 저장한 뒤{' '}
-          <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출</Link>을 이용하세요.</p>}
+        {error === 'PPTX_EMPTY' && <p>
+          {t('이미지로 된 글자라면 슬라이드를 PNG·JPG로 저장하거나 캡처한 뒤 ', 'If your slides contain text in images, save a slide as PNG or JPG or take a screenshot, then use ')}
+          <Link href={localePaths.imageToText[locale]} className="guide-editor-link">{t('이미지 글자 추출', 'image OCR')}</Link>
+          {t('을 이용하세요.', '.')}
+        </p>}
       </div>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>

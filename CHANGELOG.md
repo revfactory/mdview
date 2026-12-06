@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.201] - 2026-12-06
+
+### Fixed
+- Keep the PowerPoint image-text recovery path in the selected language when linking to local image OCR.
+
 ## [0.3.200] - 2026-12-06
 
 ### Fixed
