@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.202] - 2026-12-06
+
+### Added
+- Try the English Hancom-to-Word tool with a public HWPX example and download the editable Word result without choosing a personal file. Example runs are excluded from conversion and download metrics.
+
 ## [0.3.201] - 2026-12-06
 
 ### Fixed

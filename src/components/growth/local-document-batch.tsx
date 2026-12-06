@@ -262,6 +262,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [output, setOutput] = useState<Output>();
+  const exampleId = hwpWordEn ? 'hancom-word-example' : 'mixed-batch-example';
   const pdfBatchScanNote = pdfMarkdown && output && output.nativeCount > 0
     ? profile.id + '-scan-note' : undefined;
   const [editorSavingTarget, setEditorSavingTarget] = useState<EditorTarget | null>(null);
@@ -380,7 +381,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   }
 
   async function convertSelection(sample: boolean) {
-    if (job.current || editorJob.current || (sample ? !mixedMarkdown || files.length > 0 : !files.length)) return;
+    if (job.current || editorJob.current || (sample ? (!mixedMarkdown && !hwpWordEn) || files.length > 0 : !files.length)) return;
     const controller = new AbortController();
     job.current = controller;
     const signal = controller.signal;
@@ -393,16 +394,16 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
     clearOutput();
     setBusy(true);
     setStopRequested(false);
-    setNotice(sample ? ui('Loading two public example files…', '공개 한글·PDF 예제를 불러오는 중입니다.') : ui('Reading your files…', `${profile.input} 파일을 읽는 중입니다.`));
+    setNotice(sample ? ui(hwpWordEn ? 'Loading the public HWPX example…' : 'Loading two public example files…', '공개 한글·PDF 예제를 불러오는 중입니다.') : ui('Reading your files…', `${profile.input} 파일을 읽는 중입니다.`));
     setError('');
     try {
       let inputs = files;
       if (sample) {
-        const { loadMixedMarkdownSamples } = await import('@/lib/mixed-markdown-samples');
+        const { loadMixedMarkdownSamples, loadHancomWordSample } = await import('@/lib/mixed-markdown-samples');
         signal.throwIfAborted();
-        inputs = await loadMixedMarkdownSamples(signal, fetch, en ? 'en' : 'ko');
+        inputs = hwpWordEn ? await loadHancomWordSample(signal) : await loadMixedMarkdownSamples(signal, fetch, en ? 'en' : 'ko');
         if (!current()) return;
-        setNotice(ui('Converting the Hancom and PDF examples…', '한글·PDF 예제를 변환하는 중입니다.'));
+        setNotice(ui(hwpWordEn ? 'Converting the HWPX example to Word…' : 'Converting the Hancom and PDF examples…', '한글·PDF 예제를 변환하는 중입니다.'));
       }
       const items = await runFiles(direction, inputs, signal,
         (done, total) => { if (current()) setNotice(ui(`Processed ${done} of ${total} files.`, `${total}개 중 ${done}개를 처리했습니다.`)); }, en ? 'en' : 'ko');
@@ -563,12 +564,12 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               : ui('Example cancelled. Retry or choose your own files.', '예제 변환을 취소했습니다. 다시 시도하거나 내 파일을 선택할 수 있습니다.'));
           }}>{ui('Cancel', '취소')}</button>}
       </div>
-      {mixedMarkdown && !files.length && <div id="mixed-batch-example" tabIndex={-1} className="grid gap-2">
-        <button type="button" aria-describedby="mixed-batch-example-help" onClick={() => void convertSelection(true)}
+      {(mixedMarkdown || hwpWordEn) && !files.length && <div id={exampleId} tabIndex={-1} className="grid gap-2">
+        <button type="button" aria-describedby={exampleId + '-help'} onClick={() => void convertSelection(true)}
           className="guide-button guide-button-secondary justify-self-start disabled:opacity-50" disabled={busy || editorSaving}>
-          {ui('Try with sample files', '예제로 변환해 보기')}
+          {ui(hwpWordEn ? 'Try a sample HWPX file' : 'Try with sample files', '예제로 변환해 보기')}
         </button>
-        <p id="mixed-batch-example-help" className="text-sm">{ui('Test the converter with two public Hancom and PDF files.', '내 파일을 고르기 전에 공개 한글·PDF 예제 두 개로 시험해 볼 수 있습니다.')}</p>
+        <p id={exampleId + '-help'} className="text-sm">{ui(hwpWordEn ? 'Convert a public HWPX document to editable Word without choosing one of your own files.' : 'Test the converter with two public Hancom and PDF files.', '내 파일을 고르기 전에 공개 한글·PDF 예제 두 개로 시험해 볼 수 있습니다.')}</p>
       </div>}
       <p role="status">{notice}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
@@ -585,7 +586,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
           {ui('.', '을 이용하세요.')}
         </p>}
         {output.archive && <a href={output.archive} aria-describedby={pdfBatchScanNote} className="guide-button guide-button-primary justify-self-start"
-          download={output.sample ? 'MDView-Example-Markdown.zip' : output.nativeCount ? profile.zip : partialZip}
+          download={output.sample ? (hwpWordEn ? 'MDView-Example-Word.zip' : 'MDView-Example-Markdown.zip') : output.nativeCount ? profile.zip : partialZip}
           onClick={() => {
             if (output.sample || !output.hasConversion || archiveClicked.current) return;
             archiveClicked.current = true;

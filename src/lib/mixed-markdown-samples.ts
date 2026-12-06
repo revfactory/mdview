@@ -9,8 +9,20 @@ const englishAssets = [
 
 /** Only fetch these two public synthetic assets, and only after an explicit click. */
 export async function loadMixedMarkdownSamples(signal: AbortSignal, request: typeof fetch = fetch, locale: 'ko' | 'en' = 'ko'): Promise<File[]> {
+  return loadPublicSamples(locale === 'en' ? englishAssets : koreanAssets, signal, request);
+}
+
+/** The Word example needs only the same public English HWPX, not the PDF. */
+export async function loadHancomWordSample(signal: AbortSignal, request: typeof fetch = fetch): Promise<File[]> {
+  return loadPublicSamples([englishAssets[0]], signal, request);
+}
+
+async function loadPublicSamples(
+  assets: readonly { url: string; name: string; size: number; type: string }[],
+  signal: AbortSignal,
+  request: typeof fetch,
+): Promise<File[]> {
   const files: File[] = [];
-  const assets = locale === 'en' ? englishAssets : koreanAssets;
   for (const asset of assets) {
     signal.throwIfAborted();
     const response = await request(asset.url, {
