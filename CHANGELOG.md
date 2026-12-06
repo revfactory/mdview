@@ -9,6 +9,8 @@
 
 ## [Unreleased]
 
+- Route English searches for copied Excel cells or Google Sheets to the local Markdown table paste tool, while keeping whole Excel workbooks on their separate upload-free path.
+
 ## [0.3.198] - 2026-12-06
 
 ### Added

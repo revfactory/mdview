@@ -71,3 +71,18 @@ test('qualifiers do not broaden unsupported formats or constraints', () => {
   assert.deepEqual(routes('Word to Markdown without losing images online'), []);
   assert.deepEqual(routes('online without uploading it'), []);
 });
+
+test('copied spreadsheet ranges lead to the paste tool, not the workbook picker', () => {
+  assert.deepEqual(routes('paste Excel cells to markdown'), ['csv-to-markdown']);
+  assert.deepEqual(routes('Google Sheets to a Markdown table'), ['csv-to-markdown']);
+  assert.deepEqual(routes('Markdown table from a range of Excel cells'), ['csv-to-markdown']);
+  assert.deepEqual(routes('copy a range from Google Sheets into a Markdown table without uploading it'), ['csv-to-markdown']);
+  assert.deepEqual(routes('Excel cells → MD'), ['csv-to-markdown']);
+  assert.deepEqual(routes('Excel to Markdown'), ['xlsx-to-markdown']);
+  assert.deepEqual(routes('Excel worksheet to Markdown'), ['xlsx-to-markdown']);
+  assert.deepEqual(routes('Markdown table to Excel'), ['markdown-table-to-xlsx']);
+  assert.deepEqual(routes('Google Sheets to Markdown with formulas'), []);
+  assert.deepEqual(routes('Google Sheets workbook to Markdown'), []);
+  assert.deepEqual(routes('Google Sheets to Word'), []);
+  assert.deepEqual(routes('paste Word cells to Markdown'), []);
+});
