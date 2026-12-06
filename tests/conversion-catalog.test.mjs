@@ -90,3 +90,24 @@ test('plain-language extraction search offers the matching PDF or image tool and
   assert.deepEqual(routes('PDF에서 글자 추출', '', 'xlsx'), []);
   assert.deepEqual(routes('Word에서 글자 추출'), []);
 });
+
+test('cloud brand names can be a source for downloaded Hancom files, not a destination', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(x => x.route);
+  const word = ['/tools/hwp-to-docx', '/tools/hwp-batch-to-docx'];
+  for (const query of ['한컴독스에서 Word로 변환', '한컴오피스 클라우드에서 Word로 변환',
+    '한컴오피스클라우드 -> ＤＯＣＸ', '한컴오피스 클라우드 → 워드'.normalize('NFD')]) {
+    assert.deepEqual(routes(query), word, query);
+    assert.deepEqual(routes(query, 'hanword', 'docx'), word);
+    assert.deepEqual(routes(query, 'pdf', 'docx'), []);
+    assert.deepEqual(routes(query, '', 'markdown'), []);
+  }
+  for (const query of ['한컴오피스클라우드 → 마크다운', '한컴독스 to MD', '한컴오피스 클라우드에서 Markdown으로 저장']) {
+    assert.deepEqual(routes(query, 'hanword', 'markdown'), ['/tools/hwp-batch'], query);
+  }
+  for (const query of ['한컴독스', '한컴오피스 클라우드', '한컴독스 워드', '한컴독스 → PDF',
+    '한컴독스 → Word 업로드', 'PDF → 한컴독스', 'Word → 한컴오피스 클라우드']) {
+    assert.deepEqual(routes(query), [], query);
+  }
+  assert.deepEqual(routes('한글 → Word'), word);
+  assert.deepEqual(routes('Word → 한글'), ['/tools/docx-to-hwpx', '/tools/docx-batch-to-hwpx']);
+});
