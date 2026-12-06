@@ -11,6 +11,7 @@ export const viewport: Viewport = { width: 'device-width', initialScale: 1, view
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_ORIGIN),
   applicationName: 'MDView',
+  manifest: '/manifest-en.webmanifest',
   icons: { icon: '/favicon.ico', apple: '/apple-touch-icon.png' },
 };
 
