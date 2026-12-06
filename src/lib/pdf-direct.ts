@@ -39,7 +39,7 @@ export function directPdfOutputName(input: string, range?: PdfDirectRange, local
   return `${safe || 'MDView'}${range ? `-p${range.start}${range.start === range.end ? '' : `-${range.end}`}` : ''}.md`;
 }
 
-/** Check metadata before changing the current selection on a drop; conversion still verifies PDF bytes. */
+/** Check metadata before changing the current selection; conversion still verifies PDF bytes. */
 export function directPdfMetaError(file: { name: string; size: number; type?: string }, locale: 'ko' | 'en' = 'ko'): string | null {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   if (file.size > PDF_DIRECT_MAX_BYTES) {
