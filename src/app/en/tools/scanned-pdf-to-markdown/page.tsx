@@ -4,8 +4,8 @@ import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ScanConverter } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
-const title = 'Scanned PDF to Markdown with OCR | MDView';
-const description = 'Extract English and Korean text from scanned PDF pages and copy it or download Markdown. Try a sample, or process your own PDF without uploading it.';
+const title = 'Scanned PDF OCR to Markdown or Word | MDView';
+const description = 'Extract English or Korean text from scanned PDF pages. Download Markdown or editable Word for pages that pass review checks, without uploading your PDF.';
 const alternates = localizedAlternates('scannedPdfToMarkdown', 'en');
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default function EnglishScannedPdfPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">English and Korean OCR · No document uploads</p>
         <h1>Turn scanned PDF pages into Markdown</h1>
-        <p className="guide-lead">Recognize text in a scanned PDF, then copy it or download a Markdown file. Choose up to five consecutive pages at a time from a PDF up to 25 MB and 2,000 pages.</p>
+        <p className="guide-lead">Recognize text in a scanned PDF, then copy it, download Markdown, or save editable Word when no pages are flagged for review. Choose up to five consecutive pages at a time from a PDF up to 25 MB and 2,000 pages.</p>
         <p>The first image scan can take longer while your browser downloads the OCR tools and language data from MDView. Your PDF and output stay in this tab.</p>
       </header>
       <ScanConverter locale="en" />

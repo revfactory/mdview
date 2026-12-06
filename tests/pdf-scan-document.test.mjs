@@ -43,3 +43,15 @@ test('missing or unreviewed OCR pages cannot make a partial office file, and tex
   assert.equal(scanDocumentSource([{...good,text:'한'.repeat(Math.floor(DOCX_MAX_INPUT/3)+1)}]).kind,'limit');
   assert.equal(scanDocumentSource([{...good,text:'x'.repeat(DOCX_MAX_INPUT+1)}]).kind,'limit');
 });
+
+test('English OCR Word has English page markers, language, and literal recognized numbers', async () => {
+  const src=scanDocumentSource([{number:3,state:'recognized',text:'Invoice 00123'}, {number:4,state:'original',text:'<draft>'}], 'en');
+  assert.equal(src.kind,'ready');
+  const out=await markdownToDocx(src.markdown,{hwpTables:true,proofingLocale:'en'});
+  assert.equal(out.hasFallback,false);
+  const z=await JSZip.loadAsync(out.bytes,{checkCRC32:true});
+  const body=await z.file('word/document.xml').async('string');
+  assert.match(body,/Heading1.*Page 3 \(OCR\).*Invoice 00123.*Page 4 \(PDF text\).*&lt;draft&gt;/);
+  assert.match(await z.file('word/styles.xml').async('string'),/w:val="en-US"/);
+  assert.equal(scanDocumentSource([{number:1,state:'original-fallback',text:'only a header'}], 'en').kind,'review');
+});

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.198] - 2026-12-06
+
+### Added
+- English scanned-PDF OCR can export recognized text directly as editable Word for ranges with no pages flagged for review. English tool search supports scanned PDF to Word.
+
 ## [0.3.197] - 2026-12-06
 
 ### Fixed
