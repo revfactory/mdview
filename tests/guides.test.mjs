@@ -78,6 +78,17 @@ test('PDF guide opens the PDF importer with an allowlisted source', () => {
  assert.match(JSON.stringify(guide), /OCR/); assert.match(JSON.stringify(guide), /100MB/);
 });
 
+test('the PDF editing guide explains the reader’s selected-page workflow', () => {
+  const guide = getGuide('pdf-to-markdown');
+  const step = guide.steps.find(({ title }) => title === '읽기 전용 원본에서 변환 시작');
+  const reader = readFileSync(new URL('../src/components/features/pdf/pdf-viewer.tsx', import.meta.url), 'utf8');
+  for (const label of ['범위', '현재 페이지만', '선택 범위 변환']) {
+    assert.ok(step.text.includes(`“${label}”`));
+    assert.ok(reader.includes(`>${label}</button>`) || new RegExp(`>\\s*${label}\\s*</button>`).test(reader));
+  }
+  assert.match(step.text, /한 번에 최대 200페이지.*원본 PDF는 그대로/);
+});
+
 test('the canonical HWP guide exposes HWPX support and opens the same browser importer', () => {
   const guide = getGuide('hwp-to-markdown');
   assert.match(guide.title, /HWP·HWPX/);
