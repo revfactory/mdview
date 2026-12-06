@@ -70,13 +70,13 @@ export default function EnglishHome() {
           <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom in Word</a>
         </nav>
       </header>
-      <EnglishToolSearch entries={searchCatalog} />
-      <aside aria-labelledby="english-try-a-sample" className="guide-section guide-note grid gap-2">
-        <h2 id="english-try-a-sample" className="!mb-0">Try it without a file</h2>
-        <p>See how MDView turns a sample Hancom file and a text PDF into one Markdown document.</p>
-        <a href={localePaths.mixedToMarkdown.en + '#mixed-batch-example'} className="guide-button guide-button-secondary w-fit">Open the sample converter</a>
-      </aside>
       <ToolFavoritesProvider locale="en" entries={favoritesCatalog}>
+        <EnglishToolSearch entries={searchCatalog} />
+        <aside aria-labelledby="english-try-a-sample" className="guide-section guide-note grid gap-2">
+          <h2 id="english-try-a-sample" className="!mb-0">Try it without a file</h2>
+          <p>See how MDView turns a sample Hancom file and a text PDF into one Markdown document.</p>
+          <a href={localePaths.mixedToMarkdown.en + '#mixed-batch-example'} className="guide-button guide-button-secondary w-fit">Open the sample converter</a>
+        </aside>
         <ToolFavoritesPanel />
         {tools.map(({ id, title, items }) => (
           <section key={id} id={id} tabIndex={-1} aria-labelledby={id + '-title'} className="guide-section">
