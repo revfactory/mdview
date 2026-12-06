@@ -43,7 +43,8 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
-  const [format, setFormat] = useState<TableInputFormat | 'auto'>('auto');
+  const [formatSelection, setFormatSelection] = useState<{ value: TableInputFormat | 'auto'; fromFile?: boolean }>({ value: 'auto' });
+  const format = formatSelection.value;
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
   const [legacyFile, setLegacyFile] = useState<LegacyFile>();
@@ -112,7 +113,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     }
     setInput(value);
     const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
-    setFormat(detected);
+    setFormatSelection({ value: detected, fromFile: true });
     setStatus(detected === 'semicolon'
       ? english ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.' : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
       : english ? 'File loaded. Check the delimiter and header options before converting.' : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
@@ -186,6 +187,11 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                 if (total > TABLE_MAX_BYTES) {
                   event.preventDefault();
                   setError(english ? 'The pasted table is too large. Your previous input was kept.' : '붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                  return;
+                }
+                // A full paste starts a new table; an edit or a manual choice does not.
+                if (formatSelection.fromFile && text && field.selectionStart === 0 && field.selectionEnd === field.value.length) {
+                  setFormatSelection({ value: 'auto' });
                 }
               }}
               onChange={(event) => {
@@ -196,6 +202,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                   return;
                 }
                 restart();
+                if (!text && formatSelection.fromFile) setFormatSelection({ value: 'auto' });
                 setInput(text);
               }}
               className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
@@ -217,7 +224,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">{english ? 'Delimiter' : '구분 기호'}
-              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormat(value === 'csv' || value === 'semicolon' || value === 'tsv' || value === 'lines' ? value : 'auto'); }}
+              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormatSelection({ value: value === 'csv' || value === 'semicolon' || value === 'tsv' || value === 'lines' ? value : 'auto' }); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
                 <option value="auto">{english ? 'Auto-detect' : '자동 감지'}</option><option value="tsv">{english ? 'Tabs (TSV)' : '탭 (TSV)'}</option><option value="csv">{english ? 'Commas (CSV)' : '쉼표 (CSV)'}</option><option value="semicolon">{english ? 'Semicolons (;)' : '세미콜론 (;)'}</option>
                 <option value="lines">{english ? 'One value per line' : '줄마다 값 하나'}</option>
