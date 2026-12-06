@@ -71,7 +71,12 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const direction = directed(tokens);
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
-    if (direction) return hasAll(direction.from, vocabulary.from) && hasAll(direction.to, vocabulary.to);
+    if (direction) {
+      const explicitScan = entry.route === localePaths.scannedPdfToMarkdown.en
+        && direction.from.some(token => token === 'scan' || token === 'scanned');
+      const target = explicitScan ? vocabulary.to + ' ' + word + ' editable' : vocabulary.to;
+      return hasAll(direction.from, vocabulary.from) && hasAll(direction.to, target);
+    }
     return hasAll(query, [entry.title, entry.description, vocabulary.from, vocabulary.to, vocabulary.task ?? ''].join(' '));
   });
 }

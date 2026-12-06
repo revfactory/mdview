@@ -3,7 +3,7 @@ import type { ScanPage } from './pdf-scan-output';
 
 type Source = { kind: 'ready'; markdown: string } | { kind: 'review' | 'limit' };
 
-export function scanDocumentSource(pages: readonly ScanPage[]): Source {
+export function scanDocumentSource(pages: readonly ScanPage[], locale: 'ko' | 'en' = 'ko'): Source {
   if (!pages.length) return { kind: 'review' };
   let source = '';
   for (const page of pages) {
@@ -11,7 +11,9 @@ export function scanDocumentSource(pages: readonly ScanPage[]): Source {
     const text = page.text.replace(/\r\n?/g, '\n').replace(/[\u0000\u000b\u000c]/g, '').trim();
     if (!text) return { kind: 'review' };
     if (source.length + text.length > DOCX_MAX_INPUT) return { kind: 'limit' };
-    const heading = `# 원본 ${page.number}페이지 (${page.state === 'original' ? 'PDF 텍스트' : 'OCR'})\n\n`;
+    const label = page.state === 'original' ? locale === 'en' ? 'PDF text' : 'PDF 텍스트' : 'OCR';
+    const marker = locale === 'en' ? `Page ${page.number}` : `원본 ${page.number}페이지`;
+    const heading = `# ${marker} (${label})\n\n`;
     // Entity-encode punctuation before Markdown lexing to keep URLs, images,
     // entities and list markers as literal text in editable document paragraphs.
     const lines = text.split('\n').map(line => line.trim()).filter(Boolean);

@@ -41,6 +41,9 @@ test('directional worksheet, Word and PDF queries do not match the reversed task
 
 test('OCR inputs stay distinct and plain task searches use curated aliases', () => {
   assert.deepEqual(routes('extract text from a scanned PDF'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('scanned PDF to editable Word without uploading it'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('DOCX from scanned PDF'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('scanned PDF to Word without losing images'), []);
   assert.deepEqual(routes('extract plain text from a photo'), ['image-to-text']);
   assert.deepEqual(routes('screenshot OCR'), ['image-to-text']);
   assert.deepEqual(routes('csv'), ['csv-to-markdown']);
