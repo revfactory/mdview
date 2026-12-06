@@ -17,9 +17,11 @@
 
 ## 🖼 Use MDView online
 
-[Open the MDView editor](https://mdview.kr/) without installation or an account. Import HWP/HWPX files, then export Markdown or HWPX.
+[Open MDView’s English tools](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or go straight to [Markdown to Word](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). These converters run in your browser. No installation, account, or document upload is required.
 
-Start at [MDView in English](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or convert [Markdown to Word in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). The main editor and most other tools and guides below are currently in Korean:
+To edit a document or export HWPX, [open the main editor (Korean)](https://mdview.kr/). The main editor imports HWP/HWPX files and exports Markdown or HWPX.
+
+### More conversion tools
 
 - [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
 - [Batch convert Korean HWP/HWPX files to editable Word in English](https://www.mdview.kr/en/tools/hwp-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_batch_word)
