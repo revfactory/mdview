@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.196] - 2026-12-06
+
+### Added
+- Markdown-to-Word accepts one local Markdown file dropped on the file picker in Korean and English. Rejected drops leave the previous input and download available.
+
 ## [0.3.195] - 2026-12-06
 
 ### Added

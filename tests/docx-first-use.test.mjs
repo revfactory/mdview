@@ -36,6 +36,10 @@ for (const locale of ['ko', 'en']) {
     assert.ok(convert.compareDocumentPosition(example) & 4);
     assert.equal(file.type, 'file');
     assert.equal(file.accept, '.md,.markdown,.txt');
+    const drop = page.querySelector('[data-docx-file-drop]');
+    assert.ok(drop.contains(file));
+    assert.ok(drop.querySelector('#docx-drop-help')?.textContent.trim());
+    assert.equal(file.getAttribute('aria-describedby'), 'docx-help docx-drop-help');
     assert.ok(page.querySelector('label[for=docx-file]'));
     assert.ok(page.querySelector('label[for=docx-source]'));
     assert.equal(example.querySelector('button').type, 'button');
