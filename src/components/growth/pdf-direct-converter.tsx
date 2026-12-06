@@ -29,7 +29,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [message, setMessage] = useState('');
   const [error, setError] = useState<PdfDirectFailure>();
   const [selected, setSelected] = useState<File>();
-  const [dropError, setDropError] = useState('');
+  const [selectionError, setSelectionError] = useState('');
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
@@ -70,7 +70,12 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
 
   function selectFile(file: File) {
     if (locked.current || scanOpen) return;
-    setDropError('');
+    const issue = directPdfMetaError(file, locale);
+    if (issue) {
+      setSelectionError(issue);
+      return;
+    }
+    setSelectionError('');
     setScanSource(undefined);
     setSelected(file);
     setStale(true);
@@ -89,21 +94,15 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     if (locked.current || scanOpen || current.current) return;
     const drop = readLocalFileDrop(event.dataTransfer);
     if (drop.kind !== 'files' || drop.files.length !== 1) {
-      setDropError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF file, not a folder or multiple files.'));
+      setSelectionError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF file, not a folder or multiple files.'));
       return;
     }
-    const file = drop.files[0];
-    const issue = directPdfMetaError(file, locale);
-    if (issue) {
-      setDropError(issue);
-      return;
-    }
-    selectFile(file);
+    selectFile(drop.files[0]);
   }
 
   async function convert(file: File, range?: PdfDirectRange) {
     if (locked.current || scanOpen) return;
-    setDropError('');
+    setSelectionError('');
     setScanSource(undefined);
     clearOpenError();
     current.current?.abort();
@@ -180,7 +179,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           <p id="pdf-direct-limits" className="mt-2 text-sm">{t('PDF 한 개 · 최대 25 MB · 한 번에 200페이지까지 변환', 'One PDF · up to 25 MB · convert up to 200 pages at a time')}</p>
           <p id="pdf-direct-drop-hint" className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 끌어놓으세요.', 'Or drop one PDF file here.')}</p>
-          {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError} {t('이전 선택과 결과는 그대로입니다.', 'Your previous selection and result were kept.')}</p>}
+          {selectionError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{selectionError}{(selected || result) && t(' 이전 선택과 결과는 그대로입니다.', ' Your previous selection and result were kept.')}</p>}
         </div>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
