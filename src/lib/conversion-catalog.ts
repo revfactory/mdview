@@ -133,6 +133,14 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
   if (directional.length === 2) {
     const [from, to] = directional.map(searchTokens);
     if (from.length && to.length) {
+      // These are download sources, not formats or cloud integration targets.
+      // Offer only local HWP/HWPX conversion when the output is explicit.
+      if (/^(?:한컴독스|한컴오피스\s*클라우드)$/u.test(directional[0].trim())) {
+        const supportedOutputs = ['docx', 'markdown'] as const;
+        return base.filter(tool => tool.from === 'hanword' &&
+          supportedOutputs.some(type => toolOutcomes(tool).includes(type) &&
+            matchesSide(to, outcomeSearchAliases[type])));
+      }
       const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||
         (tool.from === 'mixed-documents' && from.length > 1 && matchesSide(from, '혼합 회의 자료 여러 형식'));
