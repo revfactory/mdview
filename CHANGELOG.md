@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.218] - 2026-12-08
+
+### Fixed
+- The Korean and English Markdown-to-Word tools now read UTF-16 LE and BE text files with a byte-order mark, including in batch jobs. Invalid files do not replace existing single-file work or block the rest of a batch. Size limits and local-only conversion remain in place.
+
 ## [0.3.217] - 2026-12-07
 
 ### Added

@@ -12,7 +12,7 @@ function moduleUrl(name, deps = {}) {
 }
 const inputUrl = moduleUrl('docx-input');
 const portable = moduleUrl('hwp-batch');
-const localDeps = { './docx-input': inputUrl, './hwp-batch': portable };
+const localDeps = { './docx-input': inputUrl, './hwp-batch': portable, './text-import-encoding': moduleUrl('text-import-encoding') };
 const { convertMarkdownWordBatch, checkMarkdownWordBatch, MARKDOWN_WORD_BATCH_MAX_FILE_BYTES,
   MARKDOWN_WORD_BATCH_MAX_INPUT_BYTES, MARKDOWN_WORD_BATCH_MAX_OUTPUT_BYTES } = await import(moduleUrl('markdown-word-batch', localDeps));
 const { zipHwpWordBatch } = await import(moduleUrl('hwp-word-batch', { ...localDeps, jszip: import.meta.resolve('jszip') }));
@@ -93,5 +93,29 @@ test('real DOCX writer and ZIP preserve separate headings, tables, language, and
     assert.match(body2, /Separate document.*Image label/);
     assert.doesNotMatch(body2, /example\.invalid/);
     assert.match(await second.file('word/styles.xml').async('string'), new RegExp('w:lang w:val="' + proofing + '"'));
+  }
+});
+
+test('BOM-marked Unicode files produce real editable Word; malformed and over-limit files stay separate', async () => {
+  const le = text => Buffer.concat([Buffer.from([0xff, 0xfe]), Buffer.from(text, 'utf16le')]);
+  const be = text => Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(text, 'utf16le').swap16()]);
+  const files = [
+    file('notepad.txt', le('# 회의록\r\n\r\n| ID | 상태 |\r\n| --- | --- |\r\n| 00123 | 완료 |')),
+    file('notes.md', be('# 日本語 😀')),
+    file('NUL.txt', Buffer.from([0x23, 0, 0x41])),
+    file('utf32.txt', Buffer.from([0xff, 0xfe, 0, 0, 0x23, 0, 0, 0])),
+    file('truncated.md', Buffer.from([0xfe, 0xff, 0x00])),
+    file('not-guessing.txt', Buffer.from([0xb0, 0xa1])),
+    file('expands.txt', le('한'.repeat(87382))),
+    file('normal.md', '# UTF-8'),
+  ];
+  const rows = await convertMarkdownWordBatch(files, {
+    signal: signal(), write: source => markdownToDocx(source, { proofingLocale: 'ko' }),
+  });
+  assert.deepEqual(rows.map(row => row.output?.name ?? row.error),
+    ['notepad.docx', 'notes.docx', 'unreadable', 'unreadable', 'unreadable', 'unreadable', 'size', 'normal.docx']);
+  for (const [index, expected] of [[0, /Heading1.*회의록.*<w:tbl>.*00123.*완료/], [1, /Heading1.*日本語 😀/]]) {
+    const zip = await JSZip.loadAsync(rows[index].output.bytes, { checkCRC32: true });
+    assert.match(await zip.file('word/document.xml').async('string'), expected);
   }
 });

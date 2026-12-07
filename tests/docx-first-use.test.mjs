@@ -21,6 +21,7 @@ function load(path, mocks = {}) {
 
 const { DocxConverter } = load('../src/components/growth/docx-converter.tsx', {
   '@/lib/analytics': { analytics: {} },
+  '@/lib/text-import-encoding': load('../src/lib/text-import-encoding.ts'),
   '@/lib/docx-converter-messages': load('../src/lib/docx-converter-messages.ts'),
   '@/lib/docx-input': {},
 });
@@ -47,7 +48,7 @@ for (const locale of ['ko', 'en']) {
   });
 }
 
-test('clearing an opened Markdown file removes its name from later pasted text', async () => {
+test('single-file UTF-16 import and rejected replacements preserve content until it is cleared', async () => {
   // Render the actual component callbacks with deterministic hook state.
   const state = [];
   const refs = [];
@@ -66,6 +67,7 @@ test('clearing an opened Markdown file removes its name from later pasted text',
       useEffect() {},
     },
     '@/lib/analytics': { analytics: {} },
+    '@/lib/text-import-encoding': load('../src/lib/text-import-encoding.ts'),
     '@/lib/docx-converter-messages': load('../src/lib/docx-converter-messages.ts'),
     '@/lib/docx-input': load('../src/lib/docx-input.ts'),
   });
@@ -84,11 +86,21 @@ test('clearing an opened Markdown file removes its name from later pasted text',
   const source = () => find(render(), 'textarea');
   const name = () => find(render(), 'bdi')?.props.children;
   const edit = value => source().props.onChange({ currentTarget: { value } });
-  const currentTarget = { files: [new File(['# April'], 'april.md')], value: 'april.md' };
+  const currentTarget = { files: [new File([Buffer.from([0xff, 0xfe]), Buffer.from('# April', 'utf16le')], 'april.md')], value: 'april.md' };
   find(render(), 'input').props.onChange({ currentTarget });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(source().props.value, '# April');
   assert.equal(name(), 'april.md');
+  for (const [file, error] of [
+    [new File([Uint8Array.of(0x23, 0, 0x41)], 'binary.txt'), /Could not read/],
+    [new File([Buffer.from([0xff, 0xfe]), Buffer.from('한'.repeat(87382), 'utf16le')], 'large.txt'), /exceeds 256 KB/],
+  ]) {
+    find(render(), 'input').props.onChange({ currentTarget: { files: [file], value: file.name } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(source().props.value, '# April');
+    assert.equal(name(), 'april.md');
+    assert.ok(state.some(value => typeof value === 'string' && error.test(value)));
+  }
   edit('# April revised');
   assert.equal(name(), 'april.md');
   edit('  ');

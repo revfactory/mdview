@@ -12,8 +12,8 @@ type Published = { rows: { name: string; warning: boolean; url: string }[]; arch
 
 const errors: Record<Failed['error'], [string, string]> = {
   format: ['Choose a .md, .markdown or .txt file.', '.md, .markdown, .txt 파일을 선택하세요.'],
-  size: ['Larger than 256 KiB.', '파일당 256 KB 한도를 초과했습니다.'],
-  unreadable: ['Could not read as UTF-8.', 'UTF-8 파일로 읽을 수 없습니다.'],
+  size: ['The file or its UTF-8 text exceeds 256 KiB.', '원본 파일 또는 UTF-8로 읽은 텍스트가 256 KB를 초과했습니다.'],
+  unreadable: ['Could not read this file. Save it as UTF-8 and retry.', '파일을 읽을 수 없습니다. UTF-8로 저장하고 다시 시도하세요.'],
   empty: ['No convertible content.', '변환할 본문이 없습니다.'],
   limit: ['Content is too complex. Split the file and try again.', '구조가 복잡합니다. 파일을 나눠 다시 시도하세요.'],
   failed: ['Could not create a Word file.', 'Word 파일을 만들지 못했습니다.'],
@@ -143,8 +143,8 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
           type="file" accept=".md,.markdown,.txt" multiple onChange={choose} disabled={running} aria-describedby="markdown-word-batch-limits" />
       </div>
       <p id="markdown-word-batch-limits" className="text-sm">
-        {t('UTF-8 .md, .markdown or .txt. Up to 256 KiB per file, 1 MiB total input and 16 MiB total output.',
-          'UTF-8 .md·.markdown·.txt. 파일당 256 KB, 전체 입력 1 MB, 전체 결과 16 MB까지 지원합니다.')}
+        {t('Use .md, .markdown or .txt in UTF-8 or UTF-16 with a BOM. Up to 256 KiB per file (original and UTF-8 text), 1 MiB total input and 16 MiB total output.',
+          '.md·.markdown·.txt(UTF-8 또는 BOM이 있는 UTF-16). 파일당 원본과 UTF-8로 읽은 텍스트 각 256 KB, 전체 입력 1 MB, 전체 결과 16 MB까지 지원합니다.')}
       </p>
       {!!files.length && <ol aria-label={t('Selected files', '선택한 파일')} className="list-decimal ps-5 text-sm">
         {files.map((file, index) => <li key={index} className="break-all">{file.name}</li>)}

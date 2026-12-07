@@ -5,7 +5,7 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 
 const title = '여러 마크다운 파일을 Word(.docx)로 일괄 변환 | MDView';
-const description = 'UTF-8 마크다운 파일을 한 번에 최대 10개까지 편집 가능한 Word 문서로 변환하세요. 파일마다 별도의 .docx 또는 ZIP으로 받고, 원본은 서버에 보내지 않습니다.';
+const description = '마크다운 파일을 한 번에 최대 10개까지 편집 가능한 Word 문서로 변환하세요. 파일마다 별도의 .docx 또는 ZIP으로 받고, 원본은 서버에 보내지 않습니다.';
 const alternates = localizedAlternates('markdownBatchToWord', 'ko');
 
 export const metadata: Metadata = {
