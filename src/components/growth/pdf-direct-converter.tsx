@@ -150,7 +150,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
 
   const recovery = <div className="grid gap-2">
     <p className="text-sm">{t('페이지 번호나 머리말만 남고 본문이 빠졌나요? 글자가 이미지라면 페이지 전체 OCR을 시도하세요.',
-      'Missing the scanned body text or seeing only page numbers? Try full-page OCR.')}</p>
+      'Missing the scanned body text or seeing only page numbers? Try full-page OCR. If no pages need review, you can also save the recognized text as an editable Word file.')}</p>
     {scanSource && <button ref={scanButton} type="button" disabled={opening} aria-expanded={scanOpen} aria-controls="pdf-inline-scan"
       className="guide-button guide-button-secondary w-fit disabled:opacity-50" onClick={event => {
         keyboardOpenedScan.current = event.detail === 0;

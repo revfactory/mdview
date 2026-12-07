@@ -1,6 +1,10 @@
 import { DOCX_MAX_INPUT } from './docx-input';
 import type { ScanPage } from './pdf-scan-output';
 
+export function supportsScanOfficeExport(locale: 'ko' | 'en', inline: boolean): boolean {
+  return !inline || locale === 'en';
+}
+
 type Source = { kind: 'ready'; markdown: string } | { kind: 'review' | 'limit' };
 
 export function scanDocumentSource(pages: readonly ScanPage[], locale: 'ko' | 'en' = 'ko'): Source {
