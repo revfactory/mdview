@@ -140,6 +140,15 @@ const enViewer = load('../src/app/en/tools/markdown-viewer/page.tsx', { ...engli
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
 const enPdfWordBatch = load('../src/app/en/tools/pdf-batch-to-docx/page.tsx', englishPageImports);
+const markdownWordBatchImports = {
+  '@/components/growth/markdown-word-batch-converter': { MarkdownWordBatchConverter: 'section' },
+};
+const markdownWordBatch = load('../src/app/(ko)/tools/markdown-batch-to-docx/page.tsx', {
+  ...guideImports, ...markdownWordBatchImports, '../../guides/guides.css': {},
+});
+const enMarkdownWordBatch = load('../src/app/en/tools/markdown-batch-to-docx/page.tsx', {
+  ...englishPageImports, ...markdownWordBatchImports,
+});
 const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.tsx', englishPageImports);
 const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' } });
@@ -177,11 +186,13 @@ const pages = [
   { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
+  { path: '/en/tools/markdown-batch-to-docx', metadata: enMarkdownWordBatch.metadata },
   { path: '/guides', metadata: index.metadata },
   { path: '/tools', metadata: tools.metadata },
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
+  { path: '/tools/markdown-batch-to-docx', metadata: markdownWordBatch.metadata },
   { path: '/tools/hwp-to-docx', metadata: hwpWord.metadata },
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
@@ -499,6 +510,31 @@ test('the real English catalog sends explicit local Markdown reading tasks only 
     'Markdown viewer for PDF', 'preview Markdown with links', 'render Markdown with images',
     'preview to Markdown', 'Markdown viewer to Markdown',
   ]) assert.deepEqual(routes(query), [], query);
+});
+
+test('Markdown Word batch pages pair equivalent locales and remain discoverable through the one-file tool and actual catalog', () => {
+  const { markdownBatchToWord, markdownToWord, wordToMarkdown, wordBatchToMarkdown } = localeModule.localePaths;
+  for (const [page, locale] of [[markdownWordBatch, 'ko'], [enMarkdownWordBatch, 'en']]) {
+    const href = absolute(markdownBatchToWord[locale]);
+    assert.equal(page.metadata.alternates.canonical, href);
+    const { languages } = page.metadata.alternates;
+    assert.equal(languages.ko, absolute(markdownBatchToWord.ko));
+    assert.equal(languages.en, absolute(markdownBatchToWord.en));
+    assert.ok([...elements(page.default())].some(node => node.props.locale === locale));
+  }
+  assert.ok([...elements(docx.default())].some(node => node.props.href === markdownBatchToWord.ko));
+  assert.ok([...elements(enDocx.default())].some(node => node.props.href === markdownBatchToWord.en));
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  const paths = query => Array.from(searchEnglishTools(finder.props.entries, query), entry => entry.route);
+  for (const query of ['batch Markdown to Word', 'multiple .md files to DOCX', 'Markdown into separate Word files without uploading', 'Markdown to DOCX ZIP']) {
+    assert.deepEqual(paths(query), [markdownBatchToWord.en], query);
+  }
+  assert.deepEqual(paths('Markdown to Word'), [markdownToWord.en]);
+  assert.deepEqual(paths('Word to Markdown').sort(), [wordToMarkdown.en, wordBatchToMarkdown.en].sort());
+  for (const query of ['Markdown to ZIP', 'multiple Markdown files into one Word file', 'batch Markdown to TXT']) {
+    assert.ok(!paths(query).includes(markdownBatchToWord.en), query);
+  }
 });
 
 test('manual tool-link copy exposes only the matching public canonical URL', () => {

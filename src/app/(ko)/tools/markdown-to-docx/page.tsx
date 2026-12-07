@@ -40,6 +40,7 @@ export default function DocxPage() {
           <p>제목, 굵게·기울임, 번호·글머리 목록, 기본 표, 인용, 코드 블록을 옮깁니다. 이미지와 링크는 글자로 표시하고, HTML은 실행하지 않습니다.
             수식, 각주, 복잡한 레이아웃은 변환 결과를 직접 확인해 주세요.</p>
           <p>한글 파일이 있다면, 마크다운을 거치지 않고 <Link href="/tools/hwp-to-docx" className="guide-editor-link">HWP·HWPX → Word 변환</Link>을 이용할 수 있습니다.</p>
+          <p>파일이 여러 개라면 <Link href={localePaths.markdownBatchToWord.ko} className="guide-editor-link">마크다운 → Word 일괄 변환</Link>을 이용하세요.</p>
           <p>반대로 Word 문서를 .md로 바꾸려면 <Link href="/tools/docx-to-markdown" className="guide-editor-link">Word → 마크다운 변환</Link>을 이용하세요.</p>
           <p>한컴오피스용 .hwpx가 필요하면 <Link href="/guides/markdown-to-hwpx" className="guide-editor-link">마크다운 → 한글 변환</Link>을 이용하세요.</p>
         </section>

@@ -7,10 +7,12 @@ type Terms = { from: string; to: string; task?: string };
 type Direction = { from: string[]; to: string[] };
 
 const markdown = 'markdown md';
+const markdownFiles = markdown + ' txt';
 const word = 'word docx';
 const hancom = 'hancom hangul hwp hwpx';
 const batchModifiers = ['batch', 'multiple', 'bulk', 'several'];
 const separatePdfWordOutputs = ['individual', 'separate', 'separately'];
+const markdownWordBatchMarkers = [...batchModifiers, ...separatePdfWordOutputs, 'zip'];
 const hancomBatchTargets = [...word.split(' '), 'zip'];
 const batchOrZipMarkers = new Set([...batchModifiers, 'zip']);
 const excel = 'excel xlsx workbook spreadsheet';
@@ -34,6 +36,10 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
+  [localePaths.markdownBatchToWord.en]: {
+    from: [markdownFiles, ...batchModifiers].join(' '),
+    to: [word, 'editable', ...markdownWordBatchMarkers].join(' '),
+  },
   [localePaths.markdownViewer.en]: { from: markdown, to: 'preview view read viewer', task: 'open file online local read only' },
   [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
   [localePaths.hancomToWord.en]: { from: hancom + ' korean one single', to: word + ' editable', task: 'one single' },
@@ -126,6 +132,13 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   }
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
+    if (entry.route === localePaths.markdownBatchToWord.en) {
+      const target = direction?.to ?? query;
+      const input = direction?.from ?? query;
+      if (!target.some(token => token === 'word' || token === 'docx')
+        || !input.some(token => token === 'markdown' || token === 'md' || token === 'txt')
+        || ![...input, ...target].some(token => markdownWordBatchMarkers.includes(token))) return false;
+    }
     if (direction) {
       if (entry.route === localePaths.pdfBatchToWord.en) {
         const wantsSeparateOutputs = direction.to.some(token => separatePdfWordOutputs.includes(token));
