@@ -25,7 +25,7 @@ export default function EnglishMarkdownTableToXlsx() {
       <MarkdownTableToXlsxConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>What goes into the workbook?</h2>
-        <p>Only Markdown tables in the document body, in their original order. HTML tables and tables inside code blocks or quotes are not converted. Links and images keep their visible text or description, not the target.</p>
+        <p>Only Markdown tables in the document body, in their original order. HTML tables and tables inside quotes or code examples are not converted. If the entire input is one block tagged md or markdown, you can explicitly convert the tables inside without editing the original. Links and images keep their visible text or description, not the target.</p>
         <p>Every cell is stored as text, so leading zeros and date strings are preserved rather than turned into numbers or dates. Formula-looking cells stay as text. Fonts, alignment and colors are not copied.</p>
         <p>Going the other way? <Link href={localePaths.xlsxToMarkdown.en} className="guide-editor-link">Convert Excel to Markdown</Link>.</p>
       </section>

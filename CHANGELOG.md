@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.216] - 2026-12-07
+
+### Improved
+- When a pasted or opened Markdown document is wrapped in one Markdown code block, the Korean and English Markdown-to-Excel tools can convert the tables inside with one recovery action. The source text, including the outer fence, stays unchanged.
+
 ## [0.3.215] - 2026-12-07
 
 ### Fixed
