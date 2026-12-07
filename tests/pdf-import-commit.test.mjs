@@ -22,6 +22,7 @@ async function mounted(check) {
   const checkHeader=deferred(), saves=[]; let destroyed=0;
   const {PdfImport}=load('../src/components/features/import-export/pdf-import.tsx',{
     '@/components/ui/modal':load('../src/components/ui/modal.tsx'),
+    '@/components/ui/button':load('../src/components/ui/button.tsx'),
     '@/lib/pdf-file':{validatePdfFileMeta:()=>null,hasPdfHeader:()=>true,pdfTitleFromFileName:()=> 'sample',PDF_HEADER_SEARCH_BYTES:1024,PDF_MAX_FILE_SIZE:2048,formatFileSize:(n)=>String(n)},
     '@/lib/pdfjs':{openPdfDocument:async()=>({promise:Promise.resolve({numPages:1}),destroy(){destroyed++;}}),readPdfExcerpt:async()=> 'synthetic',describePdfError:()=> 'bad PDF'},
   });

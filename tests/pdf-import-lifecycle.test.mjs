@@ -8,7 +8,7 @@ const source = readFileSync(new URL('../src/components/features/import-export/pd
 const js = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const flush = () => new Promise(resolve => setImmediate(resolve));
 const deferred = () => { let resolve; const promise = new Promise(r => { resolve = r; }); return { promise, resolve }; };
-function setup({ opening, excerpt, destroyRejects = false, importError } = {}) {
+function setup({ opening, excerpt, destroyRejects = false, importError, dropped = false } = {}) {
   let unmount, destroyed = 0, opened = 0, imported = 0;
   const stateUpdates = [];
   const loading = deferred();
@@ -21,13 +21,15 @@ function setup({ opening, excerpt, destroyRejects = false, importError } = {}) {
     if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
     if (name === '@/lib/pdf-file') return { validatePdfFileMeta: () => null, hasPdfHeader: () => true, pdfTitleFromFileName: () => 'test', formatFileSize: () => '1 KB' };
     if (name === '@/lib/pdfjs') return { openPdfDocument: async () => { opened++; return opening ? opening.promise : task; }, readPdfExcerpt: async () => excerpt ? excerpt.promise : 'text', describePdfError: () => 'error' };
+    if (name === '@/components/ui/button') return { Button: 'button' };
     return {};
   } });
-  const root = exports.PdfImport({ open: true, onClose() {}, onImportComplete: async () => { imported++; if (importError) throw importError; } });
-  function find(node) { if (!node || typeof node !== 'object') return; if (Array.isArray(node)) return node.map(find).find(Boolean); return node.type === 'input' ? node : find(node.props?.children); }
-  const input = find(root);
   const file = { name: 'test.pdf', size: 10, slice: () => ({ arrayBuffer: async () => new ArrayBuffer(1) }), arrayBuffer: async () => new ArrayBuffer(1) };
-  return { stateUpdates, start: (f = file) => input.props.onChange({ target: { files: [f], value: 'test.pdf' } }), close: root.props.onClose, unmount: () => unmount(), counts: () => ({ destroyed, opened, imported }), loading, task, file };
+  const root = exports.PdfImport({ open: true, initialFile: dropped ? file : undefined, onClose() {}, onImportComplete: async result => { assert.equal(result.file.name, file.name); imported++; if (importError) throw importError; } });
+  function find(node, type) { if (!node || typeof node !== 'object') return; if (Array.isArray(node)) return node.map(child => find(child, type)).find(Boolean); return node.type === type ? node : find(node.props?.children, type); }
+  const input = find(root, 'input');
+  const confirm = find(root, 'button');
+  return { stateUpdates, confirm: confirm?.props.onClick, start: (f = file) => input.props.onChange({ target: { files: [f], value: 'test.pdf' } }), close: root.props.onClose, unmount: () => unmount(), counts: () => ({ destroyed, opened, imported }), loading, task, file };
 }
 
 test('closing a pending PDF load destroys immediately and ignores late completion', async () => {
@@ -69,4 +71,23 @@ test('quota failure prioritizes backup and warns against clearing site data', as
   assert.ok(message.indexOf('백업') < message.indexOf('삭제'));
   assert.equal(h.counts().imported, 1);
   assert.equal(h.counts().destroyed, 1);
+});
+
+test('a landing drop does not read or store any PDF until explicitly confirmed', async () => {
+  const pending = setup({ dropped: true });
+  await flush();
+  assert.deepEqual(pending.counts(), { destroyed: 0, opened: 0, imported: 0 });
+  assert.equal(typeof pending.confirm, 'function');
+  pending.close();
+  await flush();
+  assert.deepEqual(pending.counts(), { destroyed: 0, opened: 0, imported: 0 });
+
+  const accepted = setup({ dropped: true });
+  accepted.confirm();
+  await flush();
+  assert.equal(accepted.counts().opened, 1);
+  assert.equal(accepted.counts().imported, 0);
+  accepted.loading.resolve({ numPages: 2 });
+  await flush();
+  assert.deepEqual(accepted.counts(), { destroyed: 1, opened: 1, imported: 1 });
 });

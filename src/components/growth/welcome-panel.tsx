@@ -6,17 +6,17 @@ import { ArrowRight, FilePlus2, FileText, FolderOpen, FileType2, Image as ImageI
 import { Button } from '@/components/ui/button';
 import { analytics } from '@/lib/analytics';
 import type { EntryAction } from '@/lib/entry-actions';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { PasteMarkdownForm } from './paste-markdown-form';
 
 interface WelcomePanelProps {
   onStart: (action: EntryAction) => void;
   onPasteMarkdown: (markdown: string) => Promise<void>;
   onDropMarkdown: (file: File) => void;
+  onDropPdf: (file: File) => void;
 }
 const homeDropMax = 8 * 1024 * 1024;
-function isFileDrag(event: DragEvent) {
-  return Array.from(event.dataTransfer.types).includes('Files') || event.dataTransfer.files.length > 0;
-}
 const guides = [
   { href: '/tools/markdown-viewer', title: '마크다운 파일 미리보기', description: '편집기에 저장하지 않고 제목·표·코드 확인하기' },
   { href: '/guides/hwp-to-markdown', title: 'HWP·HWPX → 마크다운', description: '한글 파일을 열고, 편집 가능한 문서로 정리하기' },
@@ -31,21 +31,27 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropPdf }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   function handleDrop(event: DragEvent<HTMLDivElement>) {
-    if (!isFileDrag(event)) return;
+    if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
     setDropActive(false);
-    const files = event.dataTransfer.files;
-    if (files.length !== 1) {
+    const drop = readLocalFileDrop(event.dataTransfer);
+    if (drop.kind !== 'files' || drop.files.length !== 1) {
       setDropError('파일을 하나만 놓아 주세요. 여러 마크다운 파일은 ‘마크다운 열기’에서 일괄 가져오기를 선택하세요.');
       return;
     }
-    const file = files[0];
+    const [file] = drop.files;
+    if (isPdfFileName(file.name)) {
+      const error = validatePdfFileMeta(file);
+      setDropError(error ?? '');
+      if (!error) onDropPdf(file);
+      return;
+    }
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
-      setDropError('여기에는 마크다운·텍스트 파일만 놓을 수 있습니다. 한글과 PDF는 위의 열기 버튼을 이용하세요.');
+      setDropError('여기에는 마크다운·텍스트 또는 PDF 파일을 놓을 수 있습니다. 한글은 위의 열기 버튼을 이용하세요.');
       return;
     }
     if (file.size > homeDropMax) {
@@ -75,7 +81,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown }: Welco
           ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/5'
           : 'border-[var(--color-border)]'}`}
         onDragOver={event => {
-          if (!isFileDrag(event)) return;
+          if (!hasLocalFiles(event.dataTransfer)) return;
           event.preventDefault();
           event.dataTransfer.dropEffect = 'copy';
           setDropActive(true);
@@ -87,7 +93,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown }: Welco
         }}
         onDrop={handleDrop}
       >
-        <p className="text-sm text-[var(--color-text-secondary)]">마크다운 파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(.md, .markdown, .txt, .mdx · 8 MiB 이하)</span></p>
+        <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하)</span></p>
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
