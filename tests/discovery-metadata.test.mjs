@@ -480,6 +480,27 @@ test('English home groups every English converter by intended output and links d
   assert.match(converter, /id=\{exampleId\} tabIndex=\{-1\}/);
 });
 
+test('the real English catalog sends explicit local Markdown reading tasks only to the viewer', () => {
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  const routes = query => Array.from(searchEnglishTools(finder.props.entries, query), entry => entry.route);
+  const { markdownViewer, markdownToPdf, markdownToWord, csvToMarkdown, pdfToMarkdown, pdfBatchToMarkdown, scannedPdfToMarkdown } = localeModule.localePaths;
+  for (const query of [
+    'open Markdown file in a browser', 'render Markdown online',
+    'view .md file without storing it', 'preview Markdown without uploading',
+    'Markdown to preview without saving', 'open a Markdown file without saving or uploading',
+  ]) assert.deepEqual(routes(query), [markdownViewer.en], query);
+  assert.deepEqual(routes('Markdown to PDF online'), [markdownToPdf.en]);
+  assert.deepEqual(routes('print Markdown preview'), [markdownToPdf.en]);
+  assert.deepEqual(routes('Markdown to Word'), [markdownToWord.en]);
+  assert.deepEqual(routes('CSV to Markdown'), [csvToMarkdown.en]);
+  assert.deepEqual(routes('PDF to Markdown').sort(), [pdfToMarkdown.en, pdfBatchToMarkdown.en, scannedPdfToMarkdown.en].sort());
+  for (const query of [
+    'Markdown viewer for PDF', 'preview Markdown with links', 'render Markdown with images',
+    'preview to Markdown', 'Markdown viewer to Markdown',
+  ]) assert.deepEqual(routes(query), [], query);
+});
+
 test('manual tool-link copy exposes only the matching public canonical URL', () => {
   const { CopyMixedToolLink } = load('../src/components/growth/copy-mixed-tool-link.tsx', {
     '@/lib/locale-paths': localeModule,

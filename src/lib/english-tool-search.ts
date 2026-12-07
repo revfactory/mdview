@@ -96,11 +96,28 @@ function isHancomToObsidian({ from, to }: Direction) {
     && to.includes('obsidian') && hasAll(to, 'obsidian markdown md note notes vault');
 }
 
+const markdownReadActions = ['open', 'read', 'view', 'preview', 'render', 'viewer'];
+const isMarkdown = (word: string) => word === 'markdown' || word === 'md';
+const isReading = (word: string) => markdownReadActions.includes(word);
+const viewerPrivacy = /(?:^| )without (?:saving|storing)(?: (?:it|them|(?:(?:my|your|the) )?(?:files?|documents?)))?(?: or uploading)?$/;
+
+// Match an explicit viewing task before generic card descriptions can also
+// surface converters for a read-only request.
+function isMarkdownReadOnly(tokens: string[], direction?: Direction) {
+  if (direction && (!direction.from.some(isMarkdown) || !direction.to.some(isReading)
+    || direction.to.some(isMarkdown))) return false;
+  const text = tokens.join(' ').replace(viewerPrivacy, '');
+  const task = meaningful(text ? text.split(' ') : []);
+  return task.some(isMarkdown) && task.some(isReading)
+    && hasAll(task, [markdown, 'local locally only', ...markdownReadActions].join(' '));
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   const direction = directed(tokens);
+  if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (direction && isHancomToObsidian(direction)) {
     return entries.filter(entry => entry.route === localePaths.hancomBatchToMarkdown.en);
   }
