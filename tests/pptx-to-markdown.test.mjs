@@ -61,16 +61,21 @@ const src = readFileSync(new URL('../src/lib/pptx-to-markdown.ts', import.meta.u
   "import { DOCX_MAX_BYTES, openBoundedOfficeArchive } from './docx-package';",
   'const DOCX_MAX_BYTES = 16 * 1024 * 1024; const openBoundedOfficeArchive = (...args) => globalThis.__testPptxArchive(...args);',
 );
-const js = ts.transpileModule(src, {compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
-const { pptxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const rangeSource = readFileSync(new URL('../src/lib/pptx-slide-range.ts', import.meta.url), 'utf8');
+const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(content, {
+  compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
+}).outputText).toString('base64');
+const rangeModule = moduleUrl(rangeSource);
+const { pptxToMarkdown } = await import(moduleUrl(src.replace("'./pptx-slide-range'", JSON.stringify(rangeModule))));
 const f = new File(['stub'], 'synthetic.pptx');
-async function convert(archive, signal, locale) {
+async function convert(archive, signal, locale, range, read = () => {}) {
   partsByPath = archive;
   globalThis.__testPptxArchive = (_, allow) => ({
     hasPart: item => Object.hasOwn(partsByPath, item),
     readXml: async (item, _, abort) => {
       abort?.throwIfAborted();
       assert.ok(allow(item) && partsByPath[item], item);
+      read(item);
       return item;
     },
   });
@@ -78,7 +83,7 @@ async function convert(archive, signal, locale) {
   globalThis.DOMParser = class {
     parseFromString(key) { return { documentElement:partsByPath[key], doctype:null, getElementsByTagNameNS:()=>[] }; }
   };
-  try { return await pptxToMarkdown(f, signal, locale); }
+  try { return await pptxToMarkdown(f, signal, locale, range); }
   finally { globalThis.DOMParser=oldParser; delete globalThis.__testPptxArchive; }
 }
 
@@ -109,7 +114,7 @@ test('rejects external slide relationships, macros, empty decks, and cancellatio
   await assert.rejects(convert({...parts([slide([])]),'ppt/vbaproject.bin':true}), {message:'PPTX_TYPE'});
   await assert.rejects(convert(parts([slide([])])), {message:'PPTX_EMPTY'});
   await assert.rejects(convert(parts([slide([])]),AbortSignal.abort()), {name:'AbortError'});
-  await assert.rejects(convert(parts(Array.from({length:101},()=>slide([])))), {message:'PPTX_LIMIT'});
+  await assert.rejects(convert(parts(Array.from({length:101},()=>slide([])))), {message:'PPTX_RANGE_REQUIRED'});
 });
 
 test('preserves DrawingML row/column order, literals and leading zeros, without requiring a text box', async () => {
@@ -184,4 +189,28 @@ test('English localizes generated headings without translating slide text or cel
   assert.match(out.markdown, /\| 00123 \|  \|\n\|  \| 끝 \|/);
   assert.match(out.markdown, /## Slide 3\n\nNext/);
   assert.doesNotMatch(out.markdown, /HIDDEN|슬라이드|열 1/);
+});
+
+test('selects only the requested original slides in a long deck and keeps hidden exclusions local to that range', async () => {
+  const slides = Array.from({ length: 121 }, (_, i) => slide([shape('Content ' + (i + 1))], i === 100 ? { show: '0' } : {}));
+  const archive = parts(slides);
+  const read = [];
+  await assert.rejects(convert(archive), { message: 'PPTX_RANGE_REQUIRED' });
+  const result = await convert(archive, undefined, 'en', { start: 100, end: 102 }, name => read.push(name));
+  assert.deepEqual(read.filter(n => n.startsWith('ppt/slides/')), [100,101,102].map(n => 'ppt/slides/slide' + n + '.xml'));
+  assert.deepEqual(result.range, { start: 100, end: 102 });
+  assert.equal(result.hidden, 1);
+  assert.deepEqual(result.markdown.split('\n').filter(x => x.startsWith('## ')), ['## Slide 100', '## Slide 102']);
+  assert.doesNotMatch(result.markdown, /Content 99|Content 101|Content 103/);
+  await assert.rejects(convert(archive, undefined, 'en', { start: 1, end: 101 }), { message: 'PPTX_RANGE_INVALID' });
+  await assert.rejects(convert(archive, undefined, 'en', { start: 119, end: 123 }), { message: 'PPTX_RANGE_OUTSIDE' });
+  await assert.rejects(convert(parts(Array.from({length:501}, () => slide([shape('x')]))), undefined, 'en', { start: 1, end: 1 }), { message: 'PPTX_LIMIT' });
+});
+
+test('validates typed range bounds and makes an empty last slide select only one', async () => {
+  const { parsePptxRange } = await import(rangeModule);
+  assert.deepEqual(parsePptxRange(' 102 ', ''), {start:102,end:102});
+  assert.deepEqual(parsePptxRange('401', '500'), {start:401,end:500});
+  for (const [a,b] of [['',''], ['0','2'], ['1.2','3'], ['2','1'], ['400','500'], ['501','501']])
+    assert.throws(() => parsePptxRange(a,b), {message:'PPTX_RANGE_INVALID'});
 });

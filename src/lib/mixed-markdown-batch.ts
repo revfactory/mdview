@@ -86,7 +86,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       signal.throwIfAborted();
       const code = error instanceof Error ? error.message : '';
       return { file: file.name, error: code === 'PPTX_TYPE' ? 'format'
-        : code === 'PPTX_LIMIT' ? 'limit' : code === 'PPTX_EMPTY' || code === 'PPTX_TABLES_UNSUPPORTED' ? 'empty' : 'unreadable' };
+        : code === 'PPTX_LIMIT' || code === 'PPTX_RANGE_REQUIRED' ? 'limit' : code === 'PPTX_EMPTY' || code === 'PPTX_TABLES_UNSUPPORTED' ? 'empty' : 'unreadable' };
     }
     signal.throwIfAborted();
     if (!result.markdown.trim()) return { file: file.name, error: 'empty' };

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.222] - 2026-12-08
+
+### Added
+- Select a PowerPoint slide range in the Korean and English Markdown converters. Read up to 100 requested slides from a supported original of up to 500 slides and 16 MB, preserving original slide numbers and skipping hidden slides. The previous download stays available if a different range fails.
+
 ## [0.3.221] - 2026-12-08
 
 ### Added

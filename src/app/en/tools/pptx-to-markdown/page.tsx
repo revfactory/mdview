@@ -24,6 +24,7 @@ export default function EnglishPptxToMarkdown() {
       <PptxImportConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>What gets converted?</h2>
+        <p>Select a range to extract just part of a long presentation without splitting the file first. Original slide numbers are preserved, and hidden slides within the range are skipped.</p>
         <p>Slide numbers follow the original file. Text boxes follow their order in the file, not their position on the slide. Layout, styling, link destinations, charts, images, speaker notes, and items marked hidden are not carried over.</p>
         <p>Tables without merged cells keep row and column order. When the deck does not mark a usable header, the converter adds column labels and keeps the original first row as data. Empty tables and tables over 100 rows, 20 columns, or 1,000 cells are skipped.</p>
         <p>Have several slide decks or other documents to combine? Use the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
