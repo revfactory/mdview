@@ -27,6 +27,9 @@ export default function EnglishHancomBatchMarkdown() {
         <h2>Which download should I use?</h2>
         <p>To check text before sharing, open a preview. You can copy the whole Markdown result, not just the part shown in the preview. Results over 2 MiB are available as downloads.</p>
         <p>Choose the ZIP for separate .md files you can edit, search, or add as individual sources in a notebook. Choose the single .md bundle to read or compare files together; it labels the original filename above each text block.</p>
+        <h3>Move each document into a separate Obsidian note</h3>
+        <p>Download and unzip the results ZIP, then move the individual .md files into a new folder inside your Obsidian vault. If the ZIP is unavailable, download the .md files one by one. Use separate files, not the source bundle, to keep one note per document.</p>
+        <p>MDView does not access your vault. For the manual move, see <a href="https://obsidian.md/help/import/markdown" className="guide-editor-link">Obsidian’s Markdown import guide</a>.</p>
         <p>The converter extracts body text and supported tables, not pictures or the original page layout. Review complex tables and other formatting against the originals before using the results. Files and results stay in this tab unless you download them; the converter does not add documents to the editor.</p>
         <p>If your files came from Hancom cloud storage in a ZIP, unzip them on your device first and choose the individual .hwp or .hwpx files.</p>
         <p>Have PDFs or Office files too? <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">Convert mixed file types</Link>. Need editable Word files? <Link href={localePaths.hancomBatchToWord.en} className="guide-editor-link">Convert HWP or HWPX to Word</Link>.</p>
