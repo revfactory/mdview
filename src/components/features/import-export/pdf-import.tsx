@@ -3,6 +3,7 @@
 import React, { useState, useCallback, useRef, useEffect, useLayoutEffect } from 'react';
 import { Upload, FileText, X } from 'lucide-react';
 import { Modal } from '@/components/ui/modal';
+import { Button } from '@/components/ui/button';
 import { validatePdfFileMeta, hasPdfHeader, pdfTitleFromFileName, PDF_HEADER_SEARCH_BYTES, PDF_MAX_FILE_SIZE, formatFileSize } from '@/lib/pdf-file';
 
 export interface PdfImportResult {
@@ -14,12 +15,14 @@ export interface PdfImportResult {
 
 interface PdfImportProps {
   open: boolean;
+  initialFile?: File;
   onClose: () => void;
   /** 저장까지 끝나면 resolve. 실패하면 메시지를 대화상자에 보여 준다. */
   onImportComplete: (result: PdfImportResult) => Promise<void>;
 }
 
-export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
+export function PdfImport({ open, initialFile, onClose, onImportComplete }: PdfImportProps) {
+  const [awaitingConfirmation, setAwaitingConfirmation] = useState(!!initialFile);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [isProcessing, setIsProcessing] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
@@ -65,6 +68,7 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
 
   const processFile = useCallback(async (file: File) => {
     if (savingRef.current) return;
+    setAwaitingConfirmation(false);
     const run = ++runRef.current;
     cancelTaskRef.current?.();
     cancelTaskRef.current = null;
@@ -161,12 +165,21 @@ export function PdfImport({ open, onClose, onImportComplete }: PdfImportProps) {
         <p role="status" aria-atomic="true" className="sr-only">
           {isSaving ? 'PDF를 브라우저에 저장하는 중입니다.' : isProcessing ? 'PDF 파일을 확인하는 중입니다.' : ''}
         </p>
+        {!isProcessing && awaitingConfirmation && initialFile && (
+          <div className="grid min-w-0 gap-2 rounded-xl border border-[var(--color-border)] p-4">
+            <p className="break-all text-sm font-semibold"><bdi>{initialFile.name}</bdi></p>
+            <p className="text-sm text-[var(--color-text-muted)]">원본을 이 브라우저에 저장하고 읽기 전용으로 엽니다.</p>
+            <Button className="w-fit" data-modal-initial-focus onClick={() => void processFile(initialFile)}>
+              저장하고 PDF 열기
+            </Button>
+          </div>
+        )}
         {!isProcessing && (
           <div
             ref={pickerRef}
             role="button"
             tabIndex={0}
-            data-modal-initial-focus
+            data-modal-initial-focus={awaitingConfirmation ? undefined : true}
             aria-label="PDF 파일 선택"
             onDrop={handleDrop}
             onDragOver={handleDragOver}

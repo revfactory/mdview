@@ -71,7 +71,7 @@ export default function Home() {
   const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
   const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
-  const [pdfImportSource, setPdfImportSource] = useState<EntrySource | null>(null);
+  const [pdfImport, setPdfImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
   // Match conversions to their PDF in the current tab only. IDs never reach analytics.
   const pdfSourceByDocument = useRef(new Map<string, EntrySource>());
   const [hwpExportOpen, setHwpExportOpen] = useState(false);
@@ -168,7 +168,7 @@ export default function Home() {
       if (action === 'import-hwp') setHwpImportSource(source);
       else if (action === 'import-markdown' || action === 'import-markdown-batch')
         setMdImport({ source, batch: action === 'import-markdown-batch' });
-      else setPdfImportSource(source);
+      else setPdfImport({ source });
     }
     if (action === 'paste-markdown') {
       const ui = useUIStore.getState();
@@ -185,6 +185,13 @@ export default function Home() {
     if (ui.isMobile) ui.actions.closeSidebar();
     analytics.startAction('import-markdown', 'home');
     setMdImport({ source: 'home', batch: false, initialFile });
+  }, []);
+
+  const handleWelcomePdfDrop = useCallback((initialFile: File) => {
+    const ui = useUIStore.getState();
+    if (ui.isMobile) ui.actions.closeSidebar();
+    analytics.startAction('import-pdf', 'home');
+    setPdfImport({ source: 'home', initialFile });
   }, []);
 
   const entryHandled = useRef(false);
@@ -596,7 +603,7 @@ export default function Home() {
 
   const handlePdfImportComplete = useCallback(
     async ({ file, title, pageCount, excerpt }: PdfImportResult) => {
-      const source = pdfImportSource ?? 'direct';
+      const source = pdfImport?.source ?? 'direct';
       const id = await createPdfDocument({ title, file, fileName: file.name, pageCount, excerpt });
       pdfSourceByDocument.current.set(id, source);
       actions.setActiveDocument(id);
@@ -605,7 +612,7 @@ export default function Home() {
         useUIStore.getState().actions.closeSidebar();
       }
     },
-    [actions, pdfImportSource]
+    [actions, pdfImport]
   );
 
   const activePdfTitle = activeDocument?.title ?? '';
@@ -891,7 +898,7 @@ export default function Home() {
                 )
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
-                  onDropMarkdown={handleWelcomeMarkdownDrop} />
+                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropPdf={handleWelcomePdfDrop} />
               )}
             </div>
 
@@ -948,11 +955,12 @@ export default function Home() {
             !!(viewMode !== 'source' && visual?.id === activeDocumentId && visual?.editor &&
               !visual.editor.isDestroyed && visual.editor.view.dom.isConnected && visual.editor.getHTML() !== htmlContent);
         }} />}
-      <PdfImport
-        open={pdfImportSource !== null}
-        onClose={() => setPdfImportSource(null)}
+      {pdfImport && <PdfImport
+        open
+        initialFile={pdfImport.initialFile}
+        onClose={() => setPdfImport(null)}
         onImportComplete={handlePdfImportComplete}
-      />
+      />}
 
       <HwpExport
         open={hwpExportOpen}
