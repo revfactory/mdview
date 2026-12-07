@@ -107,3 +107,16 @@ test('Hancom searches separate one document from explicit batch or ZIP intent', 
   assert.deepEqual(routes('Word to HWPX'), []);
   assert.deepEqual(routes('HWP to Word without losing images'), []);
 });
+
+test('Hancom batch modifiers can follow the format, but cannot replace it', () => {
+  for (const query of [
+    'batch HWPX to Word', 'HWPX to Word batch', 'HWPX to multiple Word files',
+    'HWP to DOCX bulk', 'HWPX to Word batch without uploading', 'HWPX to several Word files',
+  ]) assert.deepEqual(routes(query), ['hwp-batch-to-docx'], query);
+  for (const query of [
+    'HWPX to batch', 'HWPX to batch PDF', 'HWPX to editable batch', 'HWPX to Word and PDF batch',
+    'PDF to Word batch', 'Word to HWPX batch', 'HWP to Word without losing images',
+  ]) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('HWPX to editable Word'), ['hwp-to-docx']);
+  assert.deepEqual(routes('HWPX to DOCX ZIP'), ['hwp-batch-to-docx']);
+});

@@ -9,6 +9,12 @@
 
 ## [Unreleased]
 
+## [0.3.208] - 2026-12-07
+
+### Fixed
+- English searches such as “HWPX to multiple Word files” now find the Hancom-to-Word batch converter without changing the single-file search.
+- Word files from the English Hancom batch converter now default to English spelling checks. The Korean converter keeps Korean spelling checks.
+
 ## [0.3.207] - 2026-12-07
 
 ### Added
