@@ -130,3 +130,19 @@ test('English PDF batch Word search targets multiple PDFs, not single files or s
     assert.ok(!routes(query).includes('pdf-batch-to-docx'), query);
   }
 });
+
+test('PDF batch search recognizes separate Word outputs, without treating source adjectives as batch', () => {
+  for (const query of [
+    'PDF to separate Word files', 'PDFs into individual Word documents', 'PDF to DOCX separately',
+    'batch PDFs to separate DOCX', 'PDFs as separate Word files without uploading',
+    'separate Word files from PDFs',
+  ]) assert.deepEqual(routes(query), ['pdf-batch-to-docx'], query);
+  assert.deepEqual(routes('PDF to Word'), ['pdf-to-docx']);
+  assert.deepEqual(routes('scanned PDF to Word'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('HWPX to multiple Word files'), ['hwp-batch-to-docx']);
+  assert.deepEqual(routes('PDF to ZIP'), ['pdf-batch-to-markdown']);
+  for (const query of [
+    'multiple PDFs into one Word file', 'individual PDF to Word', 'PDF to separate files',
+    'PDF to separate Word and Markdown files', 'OCR PDF to separate Word files',
+  ]) assert.ok(!routes(query).includes('pdf-batch-to-docx'), query);
+});
