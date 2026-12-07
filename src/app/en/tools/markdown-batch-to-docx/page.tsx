@@ -5,7 +5,7 @@ import { MarkdownWordBatchConverter } from '@/components/growth/markdown-word-ba
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Batch Markdown to Word Converter (.md to .docx) | MDView';
-const description = 'Convert up to ten UTF-8 Markdown files into separate editable Word files. Download individual .docx files or a ZIP without uploading your notes.';
+const description = 'Convert up to ten Markdown files into separate editable Word files. Download individual .docx files or a ZIP without uploading your notes.';
 const alternates = localizedAlternates('markdownBatchToWord', 'en');
 
 export const metadata: Metadata = {

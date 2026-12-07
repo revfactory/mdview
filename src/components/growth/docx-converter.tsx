@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { decodeImportedText } from '@/lib/text-import-encoding';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence } from '@/lib/docx-input';
 
@@ -74,8 +75,20 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     }
     setBusy('reading');
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
       if (id !== generation.current) return;
+      const reading = decodeImportedText(bytes);
+      if (reading.kind !== 'decoded') {
+        setError(copy.fileUnreadable);
+        return;
+      }
+      const { text } = reading;
+      try {
+        checkDocxInput(text);
+      } catch {
+        setError(copy.fileLimitKept);
+        return;
+      }
       if (!text.trim()) {
         setError(copy.fileEmpty);
         return;

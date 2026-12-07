@@ -1,4 +1,5 @@
-import { DOCX_FILE_PATTERN, DOCX_MAX_INPUT } from './docx-input';
+import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT } from './docx-input';
+import { decodeImportedText } from './text-import-encoding';
 import { reservePortableBatchName } from './hwp-batch';
 import type { LocalDocumentBatchItem } from './hwp-word-batch';
 
@@ -39,7 +40,6 @@ export async function convertMarkdownWordBatch(
   if (invalid) throw new RangeError(invalid);
   const results: MarkdownWordBatchItem[] = [];
   const used = new Set<string>();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
   let remaining = MARKDOWN_WORD_BATCH_MAX_OUTPUT_BYTES;
 
   async function convert(file: Input): Promise<MarkdownWordBatchItem> {
@@ -53,10 +53,17 @@ export async function convertMarkdownWordBatch(
       const data = await file.arrayBuffer();
       signal.throwIfAborted();
       if (data.byteLength !== file.size) return fail('unreadable');
-      markdown = decoder.decode(data);
+      const reading = decodeImportedText(data);
+      if (reading.kind !== 'decoded') return fail('unreadable');
+      markdown = reading.text;
     } catch {
       signal.throwIfAborted();
       return fail('unreadable');
+    }
+    try {
+      checkDocxInput(markdown);
+    } catch {
+      return fail('size');
     }
     if (!markdown.trim()) return fail('empty');
 
