@@ -16,6 +16,10 @@ const excel = 'excel xlsx workbook spreadsheet';
 const text = 'text copy plain';
 const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfToWord.en]: { from: 'pdf selectable text', to: word + ' editable', task: 'extract selected pages range' },
+  [localePaths.pdfBatchToWord.en]: {
+    from: ['pdf pdfs selectable text', ...batchModifiers].join(' '),
+    to: [word, 'editable zip', ...batchModifiers].join(' '),
+  },
   [localePaths.pdfBatchToMarkdown.en]: { from: 'pdf pdfs text selectable batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
@@ -94,6 +98,9 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
     if (direction) {
+      if (entry.route === localePaths.pdfBatchToWord.en
+        && (![...direction.from, ...direction.to].some(token => hancomBatchMarkers.has(token) || token === 'pdfs')
+          || !direction.to.some(token => token === 'word' || token === 'docx'))) return false;
       if (entry.route === localePaths.hancomBatchToWord.en
         && (![...direction.from, ...direction.to].some(token => hancomBatchMarkers.has(token))
           || !direction.to.some(token => hancomBatchTargets.includes(token)))) return false;

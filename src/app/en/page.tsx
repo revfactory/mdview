@@ -49,6 +49,7 @@ const tools = [
     title: 'Open PDF or Hancom documents in Word',
     items: [
       [localePaths.pdfToWord.en, 'PDF to Word', 'Convert selected pages of a text PDF to an editable .docx.'],
+      [localePaths.pdfBatchToWord.en, 'Batch PDF to Word', 'Convert up to ten PDFs with selectable text to editable .docx files in one ZIP.'],
       [localePaths.hancomToWord.en, 'HWP or HWPX to Word', 'Convert one Hancom file to an editable .docx.'],
       [localePaths.hancomBatchToWord.en, 'Batch HWP or HWPX to Word', 'Convert up to ten Hancom files to editable .docx files.'],
     ],

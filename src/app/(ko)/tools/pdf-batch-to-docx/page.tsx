@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
 
 const title = '여러 PDF를 Word(.docx)로 일괄 변환 | MDView';
 const description = '글자가 선택되는 PDF를 최대 10개까지 편집 가능한 Word(.docx)로 변환하고 ZIP으로 받으세요. 설치나 파일 업로드 없이 브라우저에서 처리합니다.';
-const url = `${GUIDE_SITE_URL}/tools/pdf-batch-to-docx`;
+const alternates = localizedAlternates('pdfBatchToWord', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -21,6 +21,7 @@ export default function PdfWordBatchPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
           <Link className="guide-editor-link" href="/tools">전체 변환 도구</Link>
+          <Link className="guide-editor-link" href={localePaths.pdfBatchToWord.en} hrefLang="en" lang="en">English</Link>
         </nav>
       </header>
       <main id="pdf-word-batch-content" className="guide-container guide-main">

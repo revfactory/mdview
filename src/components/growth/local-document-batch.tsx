@@ -59,6 +59,11 @@ const pdfMarkdownIssuesEn: typeof wordIssues = {
   'no-text': 'No selectable text was found. Use scanned PDF OCR instead.',
 };
 
+const pdfWordIssuesEn: typeof wordIssues = {
+  ...pdfMarkdownIssuesEn,
+  failed: 'Could not produce an editable Word file.',
+};
+
 const docxMarkdownIssuesEn: typeof wordIssues = {
   ...mixedIssuesEn,
   format: 'Choose a Word .docx file. Older .doc files are not supported.',
@@ -207,13 +212,13 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     const [{ convertPdfDocumentBatch }, { convertDirectPdf }, write] = await Promise.all([
       import('@/lib/pdf-document-batch'), import('@/lib/pdf-direct'),
       format === 'docx'
-        ? import('@/lib/hwp-word-browser').then(module => module.buildHwpWord)
+        ? import('@/lib/hwp-word-browser').then(module => (markdown: string, sourceSignal: AbortSignal) => module.buildHwpWord(markdown, sourceSignal, locale))
         : import('@/lib/pdf-hwpx-browser').then(module => module.buildPdfHwpx),
     ]);
     signal.throwIfAborted();
     return convertPdfDocumentBatch(files, format, {
-      read: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
-      write, signal, onProgress,
+      read: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, locale, onProgress() {} }),
+      write, signal, locale, onProgress,
     });
   }
   const [{ convertWordHwpxBatch }, { convertWordToHwpx }] = await Promise.all([
@@ -232,14 +237,18 @@ type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: str
 export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { direction: Direction; locale?: ToolLocale }) {
   const hwpWord = direction === 'hwp-word';
   const hwpWordEn = locale === 'en' && hwpWord;
+  const pdfWordEn = locale === 'en' && direction === 'pdf-word';
+  const wordEn = hwpWordEn || pdfWordEn;
   const pdfMarkdown = direction === 'pdf-markdown';
   const pdfMarkdownEn = locale === 'en' && pdfMarkdown;
   const docxMarkdown = direction === 'docx-markdown';
   const docxMarkdownEn = locale === 'en' && docxMarkdown;
-  const en = hwpWordEn || pdfMarkdownEn || docxMarkdownEn || (locale === 'en' && direction === 'mixed-markdown');
+  const en = wordEn || pdfMarkdownEn || docxMarkdownEn || (locale === 'en' && direction === 'mixed-markdown');
   const ui = (english: string, korean: string) => en ? english : korean;
   const profile = hwpWordEn ? { ...profiles['hwp-word'], input: 'Hancom', form: 'Convert Hancom files to Word',
     issue: hwpWordIssuesEn, recovery: 'Complex tables could not be converted to Word. Extracted text is available as recovery Markdown.',
+  } : pdfWordEn ? { ...profiles['pdf-word'], form: 'Convert multiple PDFs to Word',
+    issue: pdfWordIssuesEn, recovery: 'PDFs that could not be fully read or converted to Word are provided as recovery Markdown. Compare the result with the original.',
   } : pdfMarkdownEn ? { ...profiles['pdf-markdown'], target: 'Markdown', form: 'Convert multiple PDFs to Markdown',
     issue: pdfMarkdownIssuesEn, recovery: 'Partial results omit some pages. Compare them with the original PDFs.',
   } : docxMarkdownEn ? { ...profiles['docx-markdown'], target: 'Markdown', form: 'Convert multiple Word files to Markdown',
@@ -254,7 +263,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const markdown = pdfMarkdown || docxMarkdown || mixedMarkdown;
   const partialZip = mixedMarkdown ? 'MDView-Mixed-Partial-Markdown.zip' : docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
     : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
-  const recoveryLabel = ui(hwpWordEn ? 'Recovery Markdown' : 'Partial Markdown', markdown ? '일부 추출 마크다운' : '복구 마크다운');
+  const recoveryLabel = ui(wordEn ? 'Recovery Markdown' : 'Partial Markdown', markdown ? '일부 추출 마크다운' : '복구 마크다운');
   const [dragging, setDragging] = useState(false);
   const dropZone = useRef<HTMLDivElement | null>(null);
   const appendInput = useRef<HTMLInputElement>(null);
@@ -462,8 +471,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
       }
       setOutput({ rows, archive, bundle, bundleText, bundleTooLarge, nativeCount, hasConversion, recovered, editorFiles: sample ? [] : editorFiles, editorBundle, sample });
       setNotice(nativeCount || recovered
-        ? ui(hwpWordEn ? `Word files: ${nativeCount}. Markdown recoveries: ${recovered}. Failed: ${failed}.` : `Ready: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
-        : ui(hwpWordEn ? `No Word or Markdown files produced. Check the ${failed} failed files below.` : `No Markdown produced. Check the ${failed} failed files below.`, `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`));
+        ? ui(wordEn ? `Word files: ${nativeCount}. Markdown recoveries: ${recovered}. Failed: ${failed}.` : `Ready: ${nativeCount}. Partial: ${recovered}. Failed: ${failed}.`, `${profile.target} ${nativeCount}개 · ${recoveryLabel} ${recovered}개 · 변환 실패 ${failed}개`)
+        : ui(wordEn ? `No Word or Markdown files produced. Check the ${failed} failed files below.` : `No Markdown produced. Check the ${failed} failed files below.`, `${profile.target} 또는 ${recoveryLabel}을 만들지 못했습니다. ${failed}개 파일의 상태를 확인하세요.`));
       if (!sample && archive && hasConversion) profile.ready();
     } catch {
       if (current()) {
@@ -532,7 +541,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : pdfMarkdownEn ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : docxMarkdownEn ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfWordEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : docxMarkdownEn ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
         {mixedMarkdown && files.length > 0 && <div className="mt-3 grid gap-2">
           <input ref={appendInput} type="file" multiple hidden accept={profile.accept}
             disabled={busy || editorSaving} onChange={event => choose(event, true)} />
@@ -557,7 +566,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
       </ul>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{ui(hwpWordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{ui(wordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
         {busy && <button type="button" className="guide-button guide-button-secondary" disabled={stopRequested}
           onClick={() => {
             job.current?.abort();
@@ -593,7 +602,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
             if (output.sample || !output.hasConversion || archiveClicked.current) return;
             archiveClicked.current = true;
             profile.clicked();
-          }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui(hwpWordEn ? 'Download recovery ZIP' : 'Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
+          }}>{output.nativeCount ? ui('Download results ZIP', '변환 결과 ZIP 다운로드') : ui(wordEn ? 'Download recovery ZIP' : 'Download partial results ZIP', recoveryLabel + ' ZIP 다운로드')}</a>}
         {output.bundle && <div className="grid gap-2">
           <a href={output.bundle} download={output.sample ? 'MDView-Example-Bundle.md' : BUNDLE_FILENAME} aria-describedby={[profile.id + '-bundle-note', pdfBatchScanNote].filter(Boolean).join(' ')}
             className="guide-button guide-button-secondary justify-self-start">{ui('Download one Markdown bundle (.md)', '변환 결과를 .md 파일 하나로 받기')}</a>
@@ -634,10 +643,11 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
           {(editorSaved.files || editorSaved.bundle) && <p role="status"><Link href={OPEN_DOCUMENTS_HREF} prefetch={false} className="guide-editor-link">편집기 문서 목록 열기</Link></p>}
           {editorError && <p role="alert" className="guide-note">{editorError}</p>}
         </div>}
+        {pdfWordEn && output.nativeCount > 0 && <p className="text-sm">Even without a warning, a scanned page can have a selectable header or page number and an image-only body. Compare the Word file with the original.</p>}
         {output.recovered > 0 && <p className="guide-note">{profile.recovery}</p>}
         {(direction === 'pdf-hwpx' || direction === 'pdf-word' || pdfMarkdown) && (output.recovered > 0 ||
           output.rows.some(row => 'error' in row && row.error === 'no-text')) && (
-          pdfMarkdownEn ? <p>For pages with missing text, use <Link href={localePaths.scannedPdfToMarkdown.en} prefetch={false}
+          (pdfWordEn || pdfMarkdownEn) ? <p>For pages with missing text, use <Link href={localePaths.scannedPdfToMarkdown.en} prefetch={false}
             className="guide-editor-link" target="_blank" rel="noopener noreferrer">scanned PDF OCR (new tab)</Link> and choose the original PDF again. This batch stays here.</p>
           : <p>이미지 페이지는 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false}
             className="guide-editor-link">스캔 PDF 글자 인식</Link>에서 처리할 수 있습니다.</p>
@@ -653,7 +663,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
               : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
-              {row.warning && <p className="text-sm">{en ? (hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
+              {row.warning && <p className="text-sm">{en ? (hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfWordEn ? 'Some PDF pages had no selectable text or could not be read. Compare the recovered text with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               {mixedMarkdown && isMixedMarkdownSource(row.file) && <p className="text-sm">
                 {ui('Original Markdown included without conversion.', '기존 마크다운의 내용은 변환하지 않고 포함했습니다.')}
               </p>}
