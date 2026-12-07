@@ -146,3 +146,17 @@ test('PDF batch search recognizes separate Word outputs, without treating source
     'PDF to separate Word and Markdown files', 'OCR PDF to separate Word files',
   ]) assert.ok(!routes(query).includes('pdf-batch-to-docx'), query);
 });
+
+test('direct Hancom-to-Obsidian intent finds the separate Markdown downloads', () => {
+  for (const query of [
+    'HWPX to Obsidian notes', 'convert HWP and HWPX files to Obsidian',
+    'Hancom into my Obsidian vault', 'Obsidian notes from HWPX',
+    'batch HWP to Obsidian Markdown without uploading',
+  ]) assert.deepEqual(routes(query), ['hwp-batch-to-markdown'], query);
+  for (const query of [
+    'Obsidian', 'Obsidian to HWPX', 'PDF to Obsidian', 'HWP to Obsidian with pictures',
+    'HWP to Obsidian and Word',
+  ]) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('HWPX to Markdown'), ['hwp-batch-to-markdown']);
+  assert.deepEqual(routes('HWPX to Word'), ['hwp-to-docx']);
+});

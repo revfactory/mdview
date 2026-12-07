@@ -88,11 +88,22 @@ function isSpreadsheetPaste({ from, to }: Direction) {
     && hasAll(from, 'excel google sheets paste pasted copy copied cell cells range');
 }
 
+// Obsidian is a destination for the downloaded Markdown, not another export format.
+function isHancomToObsidian({ from, to }: Direction) {
+  const hancomFormats = hancom.split(' ');
+  return from.some(token => hancomFormats.includes(token))
+    && hasAll(from, [hancom, 'korean and', ...batchModifiers].join(' '))
+    && to.includes('obsidian') && hasAll(to, 'obsidian markdown md note notes vault');
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   const direction = directed(tokens);
+  if (direction && isHancomToObsidian(direction)) {
+    return entries.filter(entry => entry.route === localePaths.hancomBatchToMarkdown.en);
+  }
   if (direction && isSpreadsheetPaste(direction)) {
     return entries.filter(entry => entry.route === localePaths.csvToMarkdown.en);
   }

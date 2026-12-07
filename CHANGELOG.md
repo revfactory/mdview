@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.212] - 2026-12-07
+
+### Added
+- Find the Hancom-to-Markdown batch tool by searching for HWP or HWPX to Obsidian in English. Both languages explain how to move individual Markdown files into a vault as separate notes without giving MDView access to it.
+
 ## [0.3.211] - 2026-12-07
 
 ### Fixed
