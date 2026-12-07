@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.213] - 2026-12-07
+
+### Added
+- Drop a single PowerPoint .pptx directly on the Korean or English PowerPoint-to-Markdown converter. The file picker still works, and dropping the wrong type, a folder, or multiple files keeps the previous result available.
+
 ## [0.3.212] - 2026-12-07
 
 ### Added

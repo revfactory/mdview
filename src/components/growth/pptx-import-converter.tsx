@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { localePaths } from '@/lib/locale-paths';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
@@ -12,6 +13,7 @@ type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: 
 
 function errorText(code: string, english: boolean) {
   if (english) {
+    if (code === 'PPTX_DROP_COUNT') return 'Drop one PowerPoint .pptx file, not a folder or several files.';
     if (code === 'PPTX_TYPE') return 'Choose a PowerPoint .pptx file. .ppt and .pptm are not supported.';
     if (code === 'PPTX_LIMIT') return 'Check the 16 MB and 100-slide limits. If a slide is too complex, split or simplify the presentation and try again.';
     if (code === 'PPTX_EMPTY') return 'No visible slide text or supported tables found. The converter does not read text inside images or hidden slides.';
@@ -19,6 +21,7 @@ function errorText(code: string, english: boolean) {
     if (code === 'DOCX_BROWSER') return 'This browser cannot unpack .pptx files. Try a current browser.';
     return 'Could not read this PowerPoint file. It may be damaged, password-protected, or unsupported.';
   }
+  if (code === 'PPTX_DROP_COUNT') return '폴더나 여러 파일 대신 PowerPoint .pptx 파일 하나만 놓아 주세요.';
   if (code === 'PPTX_TYPE') return 'PowerPoint의 .pptx 파일을 선택하세요. .ppt·.pptm은 지원하지 않습니다.';
   if (code === 'PPTX_LIMIT') return '16 MB·100장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 나눠 저장한 뒤 다시 시도하세요.';
   if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 글자나 표가 없습니다. 이미지에 들어 있는 글자와 숨긴 슬라이드는 읽지 않습니다.';
@@ -33,6 +36,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pptx');
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
@@ -46,10 +50,32 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     objectUrl.current = null;
   }, []);
 
-  async function select(event: ChangeEvent<HTMLInputElement>) {
+  function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current) return;
+    if (file) void convert(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropActive(false);
+    if (current.current || locked.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError('PPTX_DROP_COUNT');
+      return;
+    }
+    void convert(selection.files[0]);
+  }
+
+  async function convert(file: File) {
+    if (locked.current) return;
+    // Reject a wrong file type before marking a previous result stale.
+    if (!/\.pptx$/i.test(file.name)) {
+      if (!current.current) setError('PPTX_TYPE');
+      return;
+    }
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -88,13 +114,26 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="pptx-import-title">
-      <div>
+      <div data-pptx-import-drop aria-busy={busy || opening}
+        className={`rounded-lg border p-3 ${dropActive ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          const blocked = !!current.current || locked.current;
+          event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+          setDropActive(!blocked);
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
+        }}
+        onDrop={drop}>
         <h2 id="pptx-import-title">{t('PowerPoint 파일 선택', 'Choose a PowerPoint file')}</h2>
         <label className="sr-only" htmlFor="pptx-import-file">{t('변환할 PowerPoint 파일', 'PowerPoint file to convert')}</label>
         <input id="pptx-import-file" type="file"
           accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
-          onChange={select} disabled={opening} aria-describedby="pptx-import-limits"
+          onChange={select} disabled={opening} aria-describedby="pptx-import-limits pptx-import-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+        <p id="pptx-import-drop-help" className="mt-2 text-sm">{t('PowerPoint 파일을 이곳에 끌어놓거나 파일 선택 버튼을 이용하세요.', 'Drop a PowerPoint file here or use the file picker.')}</p>
         <p id="pptx-import-limits" className="mt-2 text-sm">{t('.pptx 파일 한 개 · 최대 16 MB·100장 · .ppt·.pptm 미지원', 'One .pptx · up to 16 MB and 100 slides · no .ppt or .pptm')}</p>
       </div>
       <p role="status">{notice}</p>
