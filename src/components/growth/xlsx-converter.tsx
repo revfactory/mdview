@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { xlsxConverterMessages } from '@/lib/xlsx-converter-messages';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { analytics } from '@/lib/analytics';
 import { XlsxConverterExample } from '@/components/growth/xlsx-converter-example';
@@ -13,7 +14,7 @@ import { markdownXlsxLimitReport, type MarkdownXlsxLimitReport } from '@/lib/mar
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
+type Output = DelimitedMarkdownResult & { url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy): string {
   if (err instanceof XlsxSheetConversionError) {
@@ -41,6 +42,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('xlsx');
   const job = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [source, setSource] = useState<{ book: XlsxWorkbook; name: string }>();
   const workbook = source?.book;
   const [sheet, setSheet] = useState(0);
@@ -78,10 +80,35 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     }
   }
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current) return;
+    if (file) void openFile(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    // Do not interrupt an in-flight conversion or an editor write with a drop.
+    if (job.current || locked.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(copy.dropOne + (workbook ? ' ' + copy.keptWorkbook : ''));
+      return;
+    }
+    void openFile(selection.files[0]);
+  }
+
+  async function openFile(file: File) {
+    if (locked.current) return;
+    if (!/\.xlsx$/i.test(file.name) || file.size === 0) {
+      if (!job.current) {
+        const message = /\.xlsx$/i.test(file.name) ? copy.emptyFile : copy.typeError;
+        setError(message + (workbook ? ' ' + copy.keptWorkbook : ''));
+      }
+      return;
+    }
     // A replacement only becomes active after the workbook opens. Keep the
     // previous file, sheet options and result if the new file fails or is cancelled.
     const controller = restart({ markStale: false });
@@ -101,10 +128,11 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
 
   async function convert() {
-    if (!workbook || job.current || locked.current) return;
+    if (!source || job.current || locked.current) return;
+    const { book: workbook, name: sourceName } = source;
     const controller = restart();
     try {
-      let result: Omit<Output, 'url'>;
+      let result: Omit<Output, 'url' | 'sourceName'>;
       if (allSheets) {
         const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding);
         const name = copy.workbookTitle;
@@ -124,7 +152,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
       discardSavedResult();
-      setOutput({ ...result, url: next });
+      setOutput({ ...result, sourceName, url: next });
       setStale(false);
       setStatus(allSheets ? copy.readyWorkbook : copy.ready);
       analytics.xlsxMarkdownReady();
@@ -136,12 +164,25 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="xlsx-converter">
       <h2 id="xlsx-converter">{copy.heading}</h2>
-      <div>
+      <div data-xlsx-drop aria-busy={busy || opening}
+        className={`rounded-lg border p-3 ${dragging ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          const blocked = !!job.current || locked.current;
+          event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+          setDragging(!blocked);
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+        }}
+        onDrop={drop}>
         <label htmlFor="xlsx-file" className="block font-semibold">{copy.file}</label>
         <input id="xlsx-file" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
           className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base"
-          aria-describedby="xlsx-limits" onChange={choose} disabled={opening} />
+          aria-describedby="xlsx-limits xlsx-drop-help" onChange={choose} disabled={opening} />
         <p id="xlsx-limits" className="mt-2 text-sm">{copy.limits}</p>
+        <p id="xlsx-drop-help" className="mt-2 text-sm">{copy.dropHelp}</p>
         {source && <p className="mt-2 break-all text-sm" data-xlsx-source>{copy.activeWorkbook(source.name)}</p>}
       </div>
       <XlsxConverterExample locale={locale} />
@@ -185,6 +226,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <div className="grid min-w-0 gap-3">
         {stale && <p className="guide-note">{copy.previous}</p>}
+        <p className="break-all text-sm" data-xlsx-result-source>{copy.resultWorkbook} <bdi>{output.sourceName}</bdi></p>
         {output.workbook
           ? <p className="break-all font-semibold">{copy.converted(output.workbook.converted)}{output.workbook.empty > 0 && copy.empty(output.workbook.empty)}{output.workbook.singleRow > 0 && copy.single(output.workbook.singleRow)}</p>
           : <p className="break-all font-semibold">{copy.sheetName(output.name)}<span data-xlsx-range>{output.range}</span></p>}

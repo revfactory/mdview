@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.225] - 2026-12-08
+
+### Added
+- Drop one .xlsx workbook into either Excel-to-Markdown converter (Korean or English). Failed or canceled replacement keeps the previous workbook, worksheet selection, and Markdown download. Each result identifies its original workbook even after another one opens.
+
 ## [0.3.224] - 2026-12-08
 
 ### Added
