@@ -4,6 +4,7 @@ import { guides, GUIDE_SITE_URL } from '@/lib/guides';
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
     { url: GUIDE_SITE_URL + localePaths.hancomBatchToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.hancomToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.hancomBatchToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.mixedToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.home.en, changeFrequency: 'monthly', priority: 0.8 },

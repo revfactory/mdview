@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpWordConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '한글 HWP·HWPX를 Word로 변환 (.docx) | MDView';
 const description = '한글 HWP·HWPX 파일의 본문과 기본 표를 편집 가능한 Word 문서로 받으세요. 설치나 가입 없이 브라우저에서 변환하며 파일을 서버로 보내지 않습니다.';
-const url = `${GUIDE_SITE_URL}/tools/hwp-to-docx`;
+const alternates = localizedAlternates('hancomToWord', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,7 +20,10 @@ export default function HwpWordPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
-          <Link className="guide-editor-link" href="/guides">전체 사용법 ↗</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link className="guide-editor-link" href="/guides">전체 사용법 ↗</Link>
+            <Link className="guide-editor-link" href={localePaths.hancomToWord.en} hrefLang="en" lang="en">English</Link>
+          </div>
         </nav>
       </header>
       <main id="hwp-word-content" className="guide-container guide-main">
