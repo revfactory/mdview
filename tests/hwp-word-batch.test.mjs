@@ -90,3 +90,33 @@ test('omitted HWP pictures are disclosed on Word output and Markdown recovery wi
   assert.deepEqual(rows[0].output.bytes, Uint8Array.of(80, 75));
   assert.equal(new TextDecoder().decode(rows[1].output.bytes), '그림 앞\n\n그림 뒤');
 });
+
+test('the Hancom batch entry point passes its page language to the Word writer for each input', async () => {
+  const source = readFileSync(new URL('../src/components/growth/local-document-batch.tsx', import.meta.url), 'utf8');
+  const ast = ts.createSourceFile('batch.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+  const run = ast.statements.find(item => ts.isFunctionDeclaration(item) && item.name?.text === 'runFiles');
+  assert.ok(run);
+  const { outputText } = ts.transpileModule('export ' + run.getText(ast), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  });
+  const locals = {};
+  const calls = [];
+  const imports = {
+    '@/lib/hwp-word-batch': { convertHwpWordBatch },
+    '@/lib/hwp-batch-browser': { parseBatchHwpFile: async input => ({ content: input.name, hasNestedTables: false, warnings: [] }) },
+    '@/lib/hwp-word-browser': { buildHwpWord: async (text, signal, locale) => {
+      assert.equal(signal.aborted, false);
+      calls.push([text, locale]);
+      return { kind: 'ready', bytes: Uint8Array.of(80, 75, 1).buffer, hasFallback: false };
+    } },
+  };
+  new Function('exports', 'require', outputText)(locals, id => {
+    assert.ok(Object.hasOwn(imports, id), id);
+    return imports[id];
+  });
+  for (const locale of ['en', 'ko']) {
+    const rows = await locals.runFiles('hwp-word', [file('a.hwp'), file('b.hwpx')], new AbortController().signal, () => {}, locale);
+    assert.deepEqual(rows.map(row => row.output.name), ['a.docx', 'b.docx']);
+  }
+  assert.deepEqual(calls, [['a.hwp', 'en'], ['b.hwpx', 'en'], ['a.hwp', 'ko'], ['b.hwpx', 'ko']]);
+});

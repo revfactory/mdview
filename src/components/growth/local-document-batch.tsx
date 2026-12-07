@@ -158,7 +158,9 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       import('@/lib/hwp-word-batch'), import('@/lib/hwp-batch-browser'), import('@/lib/hwp-word-browser'),
     ]);
     signal.throwIfAborted();
-    return convertHwpWordBatch(files, { parse: parseBatchHwpFile, write: buildHwpWord, signal, onProgress });
+    return convertHwpWordBatch(files, {
+      parse: parseBatchHwpFile, write: (source, sourceSignal) => buildHwpWord(source, sourceSignal, locale), signal, onProgress,
+    });
   }
   if (direction === 'mixed-markdown') {
     const [{ convertMixedMarkdownBatch }, { convertDirectPdf }, { convertDocxFile }, { parseMixedBatchHwpFile }] = await Promise.all([
