@@ -67,7 +67,8 @@ export default function Home() {
   const focusMode = useUIStore((s) => s.focusMode);
   const isMobile = useUIStore((s) => s.isMobile);
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
-  const [hwpImportSource, setHwpImportSource] = useState<EntrySource | null>(null);
+  const [hwpImport, setHwpImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
+  const hwpImportSource = hwpImport?.source ?? null;
   const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
   const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
@@ -165,7 +166,7 @@ export default function Home() {
       const ui = useUIStore.getState();
       // An open mobile sidebar would cover the file chooser's drop area.
       if (ui.isMobile) ui.actions.closeSidebar();
-      if (action === 'import-hwp') setHwpImportSource(source);
+      if (action === 'import-hwp') setHwpImport({ source });
       else if (action === 'import-markdown' || action === 'import-markdown-batch')
         setMdImport({ source, batch: action === 'import-markdown-batch' });
       else setPdfImport({ source });
@@ -179,6 +180,13 @@ export default function Home() {
       void handleCreateDocument(action === 'new' ? 'blank' : 'sample', true);
     }
   }, [handleCreateDocument]);
+
+  const handleWelcomeHwpDrop = useCallback((initialFile: File) => {
+    const ui = useUIStore.getState();
+    if (ui.isMobile) ui.actions.closeSidebar();
+    analytics.startAction('import-hwp', 'home');
+    setHwpImport({ source: 'home', initialFile });
+  }, []);
 
   const handleWelcomeMarkdownDrop = useCallback((initialFile: File) => {
     const ui = useUIStore.getState();
@@ -898,7 +906,7 @@ export default function Home() {
                 )
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
-                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropPdf={handleWelcomePdfDrop} />
+                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropPdf={handleWelcomePdfDrop} onDropHwp={handleWelcomeHwpDrop} />
               )}
             </div>
 
@@ -921,7 +929,8 @@ export default function Home() {
 
       <HwpImport
         open={hwpImportSource !== null}
-        onClose={() => setHwpImportSource(null)}
+        initialFile={hwpImport?.initialFile}
+        onClose={() => setHwpImport(null)}
         onImportComplete={handleImportComplete}
       />
 

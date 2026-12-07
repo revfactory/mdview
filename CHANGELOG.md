@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.224] - 2026-12-08
+
+### Added
+- Drop one HWP or HWPX file (up to 20 MiB) on the Korean home page to preselect it. Explicitly read it and confirm before creating an editable copy. The original remains unchanged and no document is uploaded.
+
 ## [0.3.223] - 2026-12-08
 
 ### Added

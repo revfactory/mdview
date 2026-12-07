@@ -23,10 +23,11 @@ function render() {
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
+    '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
-  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropPdf() {} };
+  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropPdf() {}, onDropHwp() {} };
   return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
 }
 
@@ -48,5 +49,5 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.ok(page.querySelector('a[href="/tools/image-to-text"]'));
   assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
   assert.ok(page.querySelector('details#qa-paste'));
-  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /8 MiB 이하, PDF 100 MiB 이하/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하/);
 });

@@ -9,16 +9,19 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
 interface HwpImportProps {
   open: boolean;
+  initialFile?: File;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
 }
 
-export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
+export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpImportProps) {
   const { importFile, progress, progressMessage, isImporting, error, reset } = useHwpImport();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [result, setResult] = useState<{ content: string; warnings: string[] } | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [dropError, setDropError] = useState<'directory' | 'multiple' | 'format' | null>(null);
+  const readRunRef = useRef(0);
+  const initialReadRef = useRef<File | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLDivElement>(null);
   const openButtonRef = useRef<HTMLButtonElement>(null);
@@ -49,6 +52,8 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
     // Closing cannot cancel an already-started write. Keep its result visible.
     if (savingRef.current) return;
     attemptedRef.current = false;
+    readRunRef.current++;
+    initialReadRef.current = null;
     setIsSaving(false);
     setSaveError(null);
     setSelectedFile(null);
@@ -61,6 +66,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
 
   const processFile = useCallback(
     async (file: File) => {
+      const run = ++readRunRef.current;
       setDropError(null);
       setSelectedFile(file);
       setResult(null);
@@ -68,7 +74,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
 
       try {
         const res = await importFile(file);
-        setResult(res);
+        if (mountedRef.current && run === readRunRef.current) setResult(res);
       } catch {
         // error state is already set in the hook
       }
@@ -143,6 +149,7 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
     }
   }, [result, selectedFile, onImportComplete, handleClose]);
 
+  const pendingFile = open && !selectedFile && initialFile;
   const titleFromFile = selectedFile
     ? selectedFile.name.replace(/\.(hwp|hwpx)$/i, '')
     : '';
@@ -160,8 +167,22 @@ export function HwpImport({ open, onClose, onImportComplete }: HwpImportProps) {
         {saveError && result && (
           <textarea aria-label="저장 실패 복구 원문" readOnly value={result.content} className="w-full min-h-32 p-3 rounded border border-[var(--color-border)] text-sm" />
         )}
+        {pendingFile && (
+          <div className="grid gap-3 rounded-xl border border-[var(--color-border)] p-4">
+            <p className="break-all text-sm">놓은 파일: <bdi className="font-semibold">{pendingFile.name}</bdi></p>
+            <p className="text-sm text-[var(--color-text-muted)]">파일을 읽은 뒤 확인해야 편집 가능한 사본이 저장됩니다. 원본은 바뀌지 않습니다.</p>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" data-modal-initial-focus onClick={() => {
+                if (initialReadRef.current === pendingFile) return;
+                initialReadRef.current = pendingFile;
+                void processFile(pendingFile);
+              }}>파일 읽기</Button>
+              <Button type="button" variant="secondary" onClick={handleClose}>취소</Button>
+            </div>
+          </div>
+        )}
         {/* Drop zone - shown when no file is selected or after error */}
-        {!isImporting && !result && (
+        {!pendingFile && !isImporting && !result && (
           <div
             ref={pickerRef}
             role="button"
