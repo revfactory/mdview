@@ -42,6 +42,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   },
   [localePaths.markdownViewer.en]: { from: markdown, to: 'preview view read viewer', task: 'open file online local read only' },
   [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
+  [localePaths.hancomToPdf.en]: { from: hancom + ' korean and or one single print save export', to: 'pdf', task: 'print preview save' },
   [localePaths.hancomToWord.en]: { from: hancom + ' korean one single', to: word + ' editable', task: 'one single' },
   [localePaths.hancomBatchToWord.en]: {
     from: [hancom, 'korean', ...batchModifiers].join(' '),
@@ -152,6 +153,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
         || ![...input, ...target].some(token => markdownWordBatchMarkers.includes(token))) return false;
     }
     if (direction) {
+      if (entry.route === localePaths.hancomToPdf.en && !direction.from.some(token => hancom.split(" ").includes(token))) return false;
       if (entry.route === localePaths.pdfBatchToWord.en) {
         const wantsSeparateOutputs = direction.to.some(token => separatePdfWordOutputs.includes(token));
         const wantsBatch = direction.from.includes('pdfs')

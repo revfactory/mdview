@@ -170,3 +170,13 @@ test('Obsidian notes route to Word without claiming whole-vault or reverse impor
     'multiple Obsidian notes to one Word file', 'Obsidian to Word and PDF', 'Word to Obsidian'])
     assert.deepEqual(routes(query), [], query);
 });
+
+test('English Hancom PDF searches keep direction, browser printing and single-file limits distinct', () => {
+  for (const query of [
+    'HWP to PDF', 'Save Korean HWPX as PDF without uploading',
+    'HWP or HWPX to PDF', 'PDF from a Hangul document',
+  ]) assert.deepEqual(routes(query), ['hwp-to-pdf'], query);
+  for (const query of [
+    'PDF to HWPX', 'batch HWPX to PDF', 'print to PDF', 'HWP to PDF without losing layout',
+  ]) assert.deepEqual(routes(query), [], query);
+});

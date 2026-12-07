@@ -47,10 +47,11 @@ const tools = [
   },
   {
     id: 'hancom-to-word',
-    title: 'Open PDF or Hancom documents in Word',
+    title: 'Open PDF or Hancom documents',
     items: [
       [localePaths.pdfToWord.en, 'PDF to Word', 'Convert selected pages of a text PDF to an editable .docx.'],
       [localePaths.pdfBatchToWord.en, 'Batch PDF to Word', 'Convert up to ten PDFs with selectable text to editable .docx files in one ZIP.'],
+      [localePaths.hancomToPdf.en, 'HWP or HWPX to PDF', 'Preview one Hancom document and save its text and basic tables as PDF from the print dialog.'],
       [localePaths.hancomToWord.en, 'HWP or HWPX to Word', 'Convert one Hancom file to an editable .docx.'],
       [localePaths.hancomBatchToWord.en, 'Batch HWP or HWPX to Word', 'Convert up to ten Hancom files to editable .docx files.'],
     ],
@@ -70,7 +71,7 @@ export default function EnglishHome() {
         <nav aria-label="Jump to a conversion type" className="flex flex-wrap gap-2">
           <a href="#to-markdown" className="guide-button guide-button-primary">Get Markdown</a>
           <a href="#from-markdown" className="guide-button guide-button-secondary">Make Excel, Word or PDF</a>
-          <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom in Word</a>
+          <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom files</a>
         </nav>
       </header>
       <ToolFavoritesProvider locale="en" entries={favoritesCatalog}>

@@ -1,16 +1,16 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HancomPrintConverter } from '@/components/growth/hancom-print-converter';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 import '../markdown-to-pdf/print.css';
 
 const title = '한글 HWP·HWPX를 PDF로 저장 | MDView';
 const description = '한글 HWP 또는 HWPX 파일의 본문과 기본 표를 미리 본 뒤 브라우저 인쇄에서 PDF로 저장하세요. 프로그램 설치나 파일 업로드가 필요 없습니다.';
-const url = `${GUIDE_SITE_URL}/tools/hwp-to-pdf`;
+const alternates = localizedAlternates('hancomToPdf', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,6 +20,7 @@ export default function HancomPrintPage() {
     <header className="guide-header md-print-screen">
       <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
         <Link href="/" className="guide-brand">MDView</Link>
+        <a href={localePaths.hancomToPdf.en} className="guide-editor-link" hrefLang="en" lang="en">English</a>
         <Link href="/tools" className="guide-editor-link">전체 변환 도구</Link>
         <Link href="/guides/hwp-to-pdf" className="guide-editor-link">편집해서 저장하는 방법</Link>
       </nav>
@@ -31,7 +32,7 @@ export default function HancomPrintPage() {
         <p className="guide-lead">한글 파일을 열어 본문과 기본 표를 확인한 뒤 인쇄 창에서 PDF로 저장하세요.
           편집기에 등록하거나 문서를 서버로 보내지 않습니다.</p>
       </header>
-      <HancomPrintConverter />
+      <HancomPrintConverter locale="ko" />
       <section className="guide-section mt-9 md-print-screen">
         <h2>원본과 같은 모양으로 저장되나요?</h2>
         <p>본문과 기본 표를 다시 배치해 인쇄합니다. 그림, 도형, 글꼴, 머리말, 원본 쪽 나눔은 보존되지 않습니다.

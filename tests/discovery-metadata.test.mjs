@@ -41,6 +41,11 @@ const reverseBatch = load('../src/app/(ko)/tools/markdown-to-hwpx-batch/page.tsx
 const docx = load('../src/app/(ko)/tools/markdown-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const enHancomPrint = load('../src/app/en/tools/hwp-to-pdf/page.tsx', {
+  ...guideImports, '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' },
+  '@/components/growth/hancom-print-converter': { HancomPrintConverter: 'section' },
+  '../../../(ko)/tools/markdown-to-pdf/print.css': {},
+});
 const hancomPrint = load('../src/app/(ko)/tools/hwp-to-pdf/page.tsx', {
   ...guideImports, '@/components/growth/hancom-print-converter': { HancomPrintConverter: 'section' },
   '../../guides/guides.css': {}, '../markdown-to-pdf/print.css': {},
@@ -198,6 +203,7 @@ const pages = [
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
   { path: '/tools/markdown-batch-to-docx', metadata: markdownWordBatch.metadata },
   { path: '/tools/hwp-to-pdf', metadata: hancomPrint.metadata },
+  { path: '/en/tools/hwp-to-pdf', metadata: enHancomPrint.metadata },
   { path: '/tools/hwp-to-docx', metadata: hwpWord.metadata },
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
@@ -636,4 +642,28 @@ test('single Hancom Word pairs equivalent languages and retains a distinct batch
   assert.ok(tree.some(node => node.type === 'form' && node.props.locale === 'en'));
   assert.ok(tree.some(node => node.props.href === localeModule.localePaths.hancomBatchToWord.en));
   assert.ok([...elements(hwpWord.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+});
+
+test('Hancom PDF has equivalent localized tools and links instead of an English placeholder', () => {
+  const pair = localeModule.localePaths.hancomToPdf;
+  assert.equal(enHancomPrint.metadata.alternates.canonical, site + pair.en);
+  assert.equal(hancomPrint.metadata.alternates.canonical, site + pair.ko);
+  for (const page of [hancomPrint, enHancomPrint]) {
+    assert.deepEqual({ ...page.metadata.alternates.languages }, {
+      ko: site + pair.ko, en: site + pair.en, 'x-default': site + pair.ko,
+    });
+  }
+  assert.ok([...elements(hancomPrint.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+  assert.ok([...elements(enHancomPrint.default())].some(node => node.props.koHref === pair.ko && node.props.print === true));
+  assert.ok([...elements(enHancomPrint.default())].some(node => node.type === 'section' && node.props.locale === 'en'));
+});
+
+test('the English tool language switch keeps a readable target label without Korean fonts', () => {
+  const { EnglishToolShell } = load('../src/components/growth/english-tool-shell.tsx', guideImports);
+  const path = localeModule.localePaths.hancomToPdf.ko;
+  const link = [...elements(EnglishToolShell({ koHref: path, children: null, print: true }))]
+    .find(node => node.type === 'a' && node.props.hrefLang === 'ko');
+  assert.equal(link.props.href, path);
+  const html = renderToStaticMarkup(link);
+  assert.match(html, /Korean <span lang="ko">\(한국어\)<\/span>/);
 });
