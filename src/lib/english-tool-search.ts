@@ -10,15 +10,16 @@ const markdown = 'markdown md';
 const word = 'word docx';
 const hancom = 'hancom hangul hwp hwpx';
 const batchModifiers = ['batch', 'multiple', 'bulk', 'several'];
+const separatePdfWordOutputs = ['individual', 'separate', 'separately'];
 const hancomBatchTargets = [...word.split(' '), 'zip'];
-const hancomBatchMarkers = new Set([...batchModifiers, 'zip']);
+const batchOrZipMarkers = new Set([...batchModifiers, 'zip']);
 const excel = 'excel xlsx workbook spreadsheet';
 const text = 'text copy plain';
 const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfToWord.en]: { from: 'pdf selectable text', to: word + ' editable', task: 'extract selected pages range' },
   [localePaths.pdfBatchToWord.en]: {
     from: ['pdf pdfs selectable text', ...batchModifiers].join(' '),
-    to: [word, 'editable zip', ...batchModifiers].join(' '),
+    to: [word, 'editable zip', ...batchModifiers, ...separatePdfWordOutputs].join(' '),
   },
   [localePaths.pdfBatchToMarkdown.en]: { from: 'pdf pdfs text selectable batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
@@ -98,11 +99,15 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
     if (direction) {
-      if (entry.route === localePaths.pdfBatchToWord.en
-        && (![...direction.from, ...direction.to].some(token => hancomBatchMarkers.has(token) || token === 'pdfs')
-          || !direction.to.some(token => token === 'word' || token === 'docx'))) return false;
+      if (entry.route === localePaths.pdfBatchToWord.en) {
+        const wantsSeparateOutputs = direction.to.some(token => separatePdfWordOutputs.includes(token));
+        const wantsBatch = direction.from.includes('pdfs')
+          || [...direction.from, ...direction.to].some(token => batchOrZipMarkers.has(token));
+        if ((!wantsSeparateOutputs && !wantsBatch)
+          || !direction.to.some(token => token === 'word' || token === 'docx')) return false;
+      }
       if (entry.route === localePaths.hancomBatchToWord.en
-        && (![...direction.from, ...direction.to].some(token => hancomBatchMarkers.has(token))
+        && (![...direction.from, ...direction.to].some(token => batchOrZipMarkers.has(token))
           || !direction.to.some(token => hancomBatchTargets.includes(token)))) return false;
       const explicitScan = entry.route === localePaths.scannedPdfToMarkdown.en
         && (direction.from.some(token => token === 'scan' || token === 'scanned')

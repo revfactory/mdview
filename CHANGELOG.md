@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.211] - 2026-12-07
+
+### Fixed
+- English tool search now finds batch PDF-to-Word conversion for requests such as “PDF to separate Word files” and “PDFs into individual Word documents”, while keeping ordinary single-PDF and OCR searches distinct.
+
 ## [0.3.210] - 2026-12-07
 
 ### Added
