@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.219] - 2026-12-08
+
+### Improved
+- Find local Obsidian note-to-Word conversion by task in the Korean and English tool catalogs. Explicit batch searches open the multiple-file converter. Both GitHub READMEs link to that entry point, and the converters explain how to select notes without uploading a vault or implying that attachments or vault links carry over.
+
 ## [0.3.218] - 2026-12-08
 
 ### Fixed

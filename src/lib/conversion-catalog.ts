@@ -116,6 +116,17 @@ function matchesSide(input: readonly string[], text: string) {
   return input.every(token => words.includes(token));
 }
 
+const obsidianWordBatch = ['여러', '여러개', '일괄', '묶음', 'zip', 'batch', 'multiple'];
+function obsidianWordRoute(from: readonly string[], to: readonly string[]) {
+  if (!from.some(token => token === '옵시디언' || token === 'obsidian')) return;
+  const input = from.filter(token => !obsidianWordBatch.includes(token));
+  const output = to.filter(token => !obsidianWordBatch.includes(token));
+  if (!output.length || !matchesSide(input, '옵시디언 obsidian 노트 메모 마크다운 markdown md')
+    || !matchesSide(output, outcomeSearchAliases.docx)) return;
+  return from.length !== input.length || to.length !== output.length
+    ? '/tools/markdown-batch-to-docx' : '/tools/markdown-to-docx';
+}
+
 export const TOOL_SEARCH_MAX_LENGTH = 100;
 
 /** Client-only lookup; returns public catalog routes, never the search query. */
@@ -132,7 +143,9 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
 
   const directional = value.split(/(?:→|->|\bto\b|에서)/u);
   if (directional.length === 2) {
-    const [from, to] = directional.map(searchTokens);
+    const [from, to] = directional.map(side => searchTokens(side.replace(/여러\s+개/gu, '여러개')));
+    const obsidianRoute = obsidianWordRoute(from, to);
+    if (obsidianRoute) return base.filter(tool => tool.route === obsidianRoute);
     if (from.length && to.length) {
       // These are download sources, not formats or cloud integration targets.
       // Offer only local HWP/HWPX conversion when the output is explicit.
@@ -158,6 +171,12 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     }
   }
   const tokens = searchTokens(value);
+  if (directional.length === 1 && tokens.some(token => token === '옵시디언' || token === 'obsidian')) {
+    const work = searchTokens(value.replace(/여러\s+개/gu, '여러개'));
+    const pivot = work.findIndex(token => matchesSide([token], outcomeSearchAliases.docx));
+    const route = pivot > 0 && obsidianWordRoute(work.slice(0, pivot), work.slice(pivot));
+    if (route) return base.filter(tool => tool.route === route);
+  }
   if (!tokens.length) return base;
   const matching = (tool: CatalogEntry) => {
     const descriptor = [tool.title, tool.description, sourceSearchAliases[tool.from],

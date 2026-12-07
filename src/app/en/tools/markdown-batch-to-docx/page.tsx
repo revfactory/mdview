@@ -5,7 +5,7 @@ import { MarkdownWordBatchConverter } from '@/components/growth/markdown-word-ba
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Batch Markdown to Word Converter (.md to .docx) | MDView';
-const description = 'Convert up to ten Markdown files into separate editable Word files. Download individual .docx files or a ZIP without uploading your notes.';
+const description = 'Convert up to ten Markdown files, including Obsidian notes, into separate editable Word files. Download individual .docx files or a ZIP without uploading your notes.';
 const alternates = localizedAlternates('markdownBatchToWord', 'en');
 
 export const metadata: Metadata = {
@@ -26,6 +26,8 @@ export default function EnglishMarkdownWordBatchPage() {
       <section className="guide-section mt-9">
         <h2>Does the converter combine the files?</h2>
         <p>No. You get one Word document per successful file. Headings, lists and simple tables carry over. Images, links and HTML are shown as text. Review equations, footnotes and complex layouts.</p>
+        <h2>Can I convert Obsidian notes?</h2>
+        <p>Open your vault folder in Finder or File Explorer and choose only the .md notes you want to share. Select the notes, not the whole vault or a ZIP. Links between notes, attachments, and plugin output do not carry over. Add any links or images you need in Word.</p>
         <p>For a single file or pasted text, use <Link href={localePaths.markdownToWord.en} className="guide-editor-link">Markdown to Word</Link>.</p>
       </section>
     </EnglishToolShell>

@@ -160,3 +160,13 @@ test('direct Hancom-to-Obsidian intent finds the separate Markdown downloads', (
   assert.deepEqual(routes('HWPX to Markdown'), ['hwp-batch-to-markdown']);
   assert.deepEqual(routes('HWPX to Word'), ['hwp-to-docx']);
 });
+
+test('Obsidian notes route to Word without claiming whole-vault or reverse import support', () => {
+  for (const query of ['Obsidian to Word', 'Export Obsidian notes to an editable Word document', 'DOCX from an Obsidian note'])
+    assert.deepEqual(routes(query), ['markdown-to-docx'], query);
+  for (const query of ['batch Obsidian notes to DOCX', 'multiple Obsidian .md files to Word', 'Obsidian notes to separate Word documents', 'export Obsidian notes to DOCX ZIP without uploading'])
+    assert.deepEqual(routes(query), ['markdown-batch-to-docx'], query);
+  for (const query of ['Obsidian', 'Obsidian vault to Word', 'Obsidian to Word with working internal links',
+    'multiple Obsidian notes to one Word file', 'Obsidian to Word and PDF', 'Word to Obsidian'])
+    assert.deepEqual(routes(query), [], query);
+});
