@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.220] - 2026-12-08
+
+### Improved
+- Drop one PDF into the Korean or English PDF-to-Word tool, or the Korean PDF-to-HWPX tool. Incorrect selections keep the current file and download. Editing the page range, replacing a file, or canceling or failing a new conversion keeps the previous download clearly labeled until another usable result is ready.
+
 ## [0.3.219] - 2026-12-08
 
 ### Improved

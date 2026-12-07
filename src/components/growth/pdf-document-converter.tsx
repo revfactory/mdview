@@ -1,17 +1,17 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { buildHwpWord } from '@/lib/hwp-word-browser';
 import { buildPdfHwpx } from '@/lib/pdf-hwpx-browser';
 import { WORD_HWPX_MIME } from '@/lib/word-to-hwpx-input';
-import { convertDirectPdf, describeDirectPdfFailure, directPdfOutputName, PDF_DIRECT_MAX_BYTES, type PdfDirectRange } from '@/lib/pdf-direct';
-import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
+import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 import { localePaths } from '@/lib/locale-paths';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
 const targets = {
   docx: { name: 'Word', prefix: 'pdf-word', mime: DOCX_MIME,
@@ -34,6 +34,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
   const [end, setEnd] = useState('');
   const [stage, setStage] = useState<Stage>();
   const [output, setOutput] = useState<Output>();
+  const [outputIsCurrent, setOutputIsCurrent] = useState(false);
+  const [selectionError, setSelectionError] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showOcr, setShowOcr] = useState(false);
@@ -49,18 +51,12 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
     objectUrl.current = null;
   }, []);
 
-  function clearOutput() {
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
-    downloadCounted.current = false;
-    setOutput(undefined);
-  }
-
   function invalidate() {
     const pending = job.current;
     job.current = null;
     pending?.abort();
-    clearOutput();
+    setOutputIsCurrent(false);
+    setSelectionError('');
     setStage(undefined);
     setNotice('');
     setError('');
@@ -70,27 +66,40 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const next = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!next) return;
+    if (next) selectFile(next);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    const dropped = readLocalFileDrop(event.dataTransfer);
+    if (dropped.kind !== 'files' || dropped.files.length !== 1) {
+      setSelectionError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF, not a folder or multiple files.'));
+      return;
+    }
+    selectFile(dropped.files[0]);
+  }
+
+  function selectFile(next: File) {
+    const message = directPdfMetaError(next, locale);
+    if (message) { setSelectionError(message); return; }
     invalidate();
-    setFile(undefined);
     setRangeEnabled(false);
     setStart('');
     setEnd('');
-    const reason = next.size > PDF_DIRECT_MAX_BYTES
-      ? t('25 MB 이하의 PDF를 선택해 주세요.', 'Choose a PDF up to 25 MB.')
-      : validatePdfFileMeta(next);
-    const message = reason && english && next.size <= PDF_DIRECT_MAX_BYTES
-      ? !isPdfFileName(next.name) && next.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.'
-      : reason;
-    if (message) { setError(message); return; }
     setFile(next);
     setNotice(t('PDF를 선택했습니다.', 'PDF selected.'));
   }
 
   function makeOutput(blob: Blob, kind: Output['kind'], name: string, fallback = false) {
+    // Keep the last usable download until a new URL is ready. Failed,
+    // canceled, and superseded jobs cannot revoke or relabel it as current.
     const url = URL.createObjectURL(blob);
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = url;
+    downloadCounted.current = false;
     setOutput({ kind, url, name, fallback });
+    setOutputIsCurrent(true);
   }
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -166,12 +175,20 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
 
   return (
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t(`PDF ${label} 변환`, 'PDF to Word converter')}>
-      <div>
+      <div data-pdf-document-drop className="rounded-lg border border-dashed border-[var(--color-border)] p-3"
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'copy';
+        }} onDrop={drop}>
         <label htmlFor={`${target.prefix}-file`} className="mb-2 block font-semibold">{t('PDF 파일 열기', 'Choose a PDF file')}</label>
-        <input id={`${target.prefix}-file`} type="file" accept=".pdf,application/pdf" aria-describedby={`${target.prefix}-limits`}
+        <input id={`${target.prefix}-file`} type="file" accept=".pdf,application/pdf" aria-describedby={`${target.prefix}-limits ${target.prefix}-drop-help`}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
           onChange={choose} />
         <p id={`${target.prefix}-limits`} className="mt-2 text-sm">{t('PDF 한 개 · 25 MB 이하 · 한 번에 최대 200페이지', 'One PDF · Up to 25 MB · Up to 200 pages per conversion')}</p>
+        <p id={`${target.prefix}-drop-help`} className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 놓으세요.', 'Or drop one PDF here.')}</p>
+        {selectionError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{selectionError}
+          {(file || output) && t(' 이전 선택과 결과는 그대로입니다.', ' Your previous selection and result were kept.')}</p>}
       </div>
       {file && <p className="min-w-0 break-all text-sm">{t('선택한 파일:', 'Selected file:')} {file.name}</p>}
       <label className="flex min-h-11 w-fit items-center gap-2">
@@ -199,25 +216,30 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>{t(`${label}로 변환`, 'Convert to Word')}</button>
         {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {output && (
-          <a className="guide-button guide-button-secondary" href={output.url} download={output.name} onClick={() => {
+          <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
+            aria-describedby={!outputIsCurrent ? `${target.prefix}-previous-output` : undefined} onClick={() => {
             if (output.kind !== 'native' || downloadCounted.current) return;
             downloadCounted.current = true;
             target.download();
           }}>
+            {!outputIsCurrent && t('이전 결과: ', 'Previous result: ')}
             {output.kind === 'native' ? t(`${label} 파일 받기 (.${format})`, 'Download Word file (.docx)')
               : output.kind === 'partial' ? t('일부 내용만 받기 (.md)', 'Download partial text (.md)')
               : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}
           </a>
         )}
       </div>
+      {output && !outputIsCurrent && <p id={`${target.prefix}-previous-output`} className="break-all text-sm">
+        {t('이전 변환에서 만든 파일입니다: ', 'This file is from a previous conversion: ')} <bdi>{output.name}</bdi>
+      </p>}
       <p role="status" className="text-sm">
         {stage?.phase === 'reading' ? stage.total ? t(`PDF 읽는 중… ${stage.done}/${stage.total}페이지`, `Reading PDF… ${stage.done}/${stage.total} pages`)
           : t('PDF를 여는 중…', 'Opening the PDF…')
           : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, 'Creating the Word file…') : notice}
       </p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
-      {(showOcr || (english && output?.kind === 'native')) && <p className="text-sm">
-        {english && output?.kind === 'native' && 'Only seeing page numbers or headers? The body may be scanned. '}
+      {(showOcr || (english && outputIsCurrent && output?.kind === 'native')) && <p className="text-sm">
+        {english && outputIsCurrent && output?.kind === 'native' && 'Only seeing page numbers or headers? The body may be scanned. '}
         <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false} className="guide-editor-link"
         {...(english ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {t('스캔 PDF 글자 인식 (OCR) ↗', 'Open scanned PDF OCR (new tab)')}
