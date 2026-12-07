@@ -1,6 +1,10 @@
 const ko = {
   heading: '엑셀 파일을 열고 시트 선택',
   file: '엑셀 파일 (.xlsx)',
+  dropHelp: '엑셀 .xlsx 파일 하나를 이곳에 끌어다 놓아도 됩니다.',
+  dropOne: '폴더나 여러 파일 대신 .xlsx 파일 하나만 놓아 주세요.',
+  emptyFile: '비어 있는 .xlsx 파일은 열 수 없습니다.',
+  resultWorkbook: '변환 원본:',
   limits: '최대 8 MB · 시트당 제목 포함 501행·최대 50열 · .xls·.xlsm 미지원',
   all: '표시된 시트를 한 문서로 변환',
   allLimits: '최대 12개 시트 · 결과 1 MiB · 빈 시트 제외 · 숨긴 행·열이 있는 시트는 전체 변환 불가',
@@ -51,6 +55,10 @@ const ko = {
 const en: typeof ko = {
   heading: 'Open a workbook and choose a sheet',
   file: 'Excel workbook (.xlsx)',
+  dropHelp: 'You can also drop one .xlsx workbook here.',
+  dropOne: 'Drop one .xlsx workbook, not a folder or multiple files.',
+  emptyFile: 'This .xlsx file is empty.',
+  resultWorkbook: 'Converted from:',
   limits: 'Up to 8 MiB · Up to 501 rows including the header and 50 columns per sheet · .xls and .xlsm not supported',
   all: 'Combine visible sheets in one document',
   allLimits: 'Up to 12 sheets and 1 MiB of output. Blank sheets are skipped. Hidden rows or columns prevent whole-workbook conversion.',
