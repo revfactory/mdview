@@ -24,6 +24,7 @@ export default function EnglishHwpWordBatchPage() {
       <LocalDocumentBatchConverter direction="hwp-word" locale="en" />
       <section className="guide-section mt-9">
         <h2>What the converter keeps</h2>
+        <p>Have one file? <Link href={localePaths.hancomToWord.en} className="guide-editor-link">Convert one HWP or HWPX file to Word</Link>.</p>
         <p>It reads HWP 5.x and HWPX text and supported tables, including supported merged cells. Pictures, shapes, fonts and the original page layout may not carry over.</p>
         <p>If a complex table cannot be converted to Word, the extracted text may be offered as a Markdown recovery file instead. You can download successful files even if other files fail. The ZIP may contain recovery Markdown as well as Word documents.</p>
         <p>Need Markdown from a combination of Hancom, PDF and Office files? <Link href={localePaths.mixedToMarkdown.en} prefetch={false} className="guide-editor-link">Use the mixed meeting-file converter</Link>.</p>

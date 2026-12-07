@@ -30,7 +30,7 @@ test('directional worksheet, Word and PDF queries do not match the reversed task
   assert.deepEqual(routes('docx -> md').sort(), ['docx-batch-to-markdown', 'docx-to-markdown']);
   assert.deepEqual(routes('multiple docx to markdown zip'), ['docx-batch-to-markdown']);
   assert.deepEqual(routes('word from markdown'), ['markdown-to-docx']);
-  assert.deepEqual(routes('hwp to docx'), ['hwp-batch-to-docx']);
+  assert.deepEqual(routes('hwp to docx'), ['hwp-to-docx']);
   assert.deepEqual(routes('batch PDF to Markdown'), ['pdf-batch-to-markdown']);
   assert.deepEqual(routes('multiple PDFs to Markdown ZIP'), ['pdf-batch-to-markdown']);
   assert.deepEqual(routes('PDF to Word'), ['pdf-to-docx']);
@@ -97,4 +97,13 @@ test('explicit OCR PDF searches find scanned text or editable Word without widen
   assert.deepEqual(routes('PDF to Word'), ['pdf-to-docx']);
   assert.deepEqual(routes('OCR image to Word'), []);
   assert.deepEqual(routes('OCR PDF to Word without losing images'), []);
+});
+
+test('Hancom searches separate one document from explicit batch or ZIP intent', () => {
+  assert.deepEqual(routes('convert one Korean HWP file to editable Word without uploading it'), ['hwp-to-docx']);
+  assert.deepEqual(routes('HWpX into Word'), ['hwp-to-docx']);
+  assert.deepEqual(routes('convert multiple HWPX files to editable Word'), ['hwp-batch-to-docx']);
+  assert.deepEqual(routes('HWP to DOCX ZIP'), ['hwp-batch-to-docx']);
+  assert.deepEqual(routes('Word to HWPX'), []);
+  assert.deepEqual(routes('HWP to Word without losing images'), []);
 });

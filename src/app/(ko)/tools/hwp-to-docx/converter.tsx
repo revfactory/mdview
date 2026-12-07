@@ -12,7 +12,8 @@ type FileDetails = ReturnType<typeof hwpWordFileDetails>;
 type Selection = { file: File; details: FileDetails };
 type Output = { kind: 'docx' | 'markdown'; url: string; name: string; hasFallback: boolean };
 
-export function HwpWordConverter() {
+export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
+  const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [selection, setSelection] = useState<Selection>();
   const [stage, setStage] = useState<'reading' | 'writing'>();
   const [output, setOutput] = useState<Output>();
@@ -49,11 +50,11 @@ export function HwpWordConverter() {
       setSelection({ file, details });
       setStage(undefined);
       setError('');
-      setNotice('파일을 선택했습니다.');
+      setNotice(t('파일을 선택했습니다.', 'File selected.'));
     } catch (problem) {
       setError(problem instanceof HwpWordInputError && problem.code === 'format'
-        ? '.hwp 또는 .hwpx 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.'
-        : '비어 있지 않은 20 MB 이하 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.');
+        ? t('.hwp 또는 .hwpx 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.', 'Choose an .hwp or .hwpx file. Your previous selection is unchanged.')
+        : t('비어 있지 않은 20 MB 이하 파일을 선택해 주세요. 기존 선택은 그대로 두었습니다.', 'Choose a nonempty file up to 20 MB. Your previous selection is unchanged.'));
     }
   }
 
@@ -79,26 +80,26 @@ export function HwpWordConverter() {
       // No parser diagnostics or document bytes leave the browser.
       setStage('writing');
       const result: HwpWordWorkerResult = parsed.hasNestedTables
-        ? { kind: 'complex-table' } : await buildHwpWord(parsed.content, controller.signal);
+        ? { kind: 'complex-table' } : await buildHwpWord(parsed.content, controller.signal, locale);
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
         makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
           result.hasFallback || parsed.warnings.length > 0);
-        setNotice('변환이 완료되었습니다. Word 파일을 받을 수 있습니다.');
+        setNotice(t('변환이 완료되었습니다. Word 파일을 받을 수 있습니다.', 'Conversion complete. Your Word document is ready.'));
         analytics.hwpWordReady(details.format);
       } else if (result.kind === 'complex-table') {
         makeOutput(new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
-        setError('지원하지 않는 복잡한 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.');
+        setError(t('지원하지 않는 복잡한 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.', 'A complex table could not be converted to Word. You can still download the extracted Markdown.'));
       } else if (result.kind === 'empty') {
-        setError('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.');
+        setError(t('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.', 'No readable text was found. This tool cannot convert documents made only of images.'));
       } else if (result.kind === 'limit') {
-        setError('변환할 본문이 너무 크거나 구조가 복잡합니다. 문서를 나눈 후 다시 시도해 주세요.');
+        setError(t('변환할 본문이 너무 크거나 구조가 복잡합니다. 문서를 나눈 후 다시 시도해 주세요.', 'The document text is too large or complex. Split the document and try again.'));
       } else {
-        setError('Word 파일을 만들지 못했습니다. 같은 파일로 다시 시도하거나 다른 파일을 선택해 주세요.');
+        setError(t('Word 파일을 만들지 못했습니다. 같은 파일로 다시 시도하거나 다른 파일을 선택해 주세요.', 'Could not create a Word document. Try again or choose another file.'));
       }
     } catch {
       if (job.current === controller) {
-        setError('파일을 읽거나 변환하지 못했습니다. 암호나 손상이 없는 한글 파일인지 확인해 주세요.');
+        setError(t('파일을 읽거나 변환하지 못했습니다. 암호나 손상이 없는 한글 파일인지 확인해 주세요.', 'Could not read or convert this file. Check that it is a valid, unencrypted Hancom document.'));
       }
     } finally {
       if (job.current === controller) { job.current = null; setStage(undefined); }
@@ -111,34 +112,34 @@ export function HwpWordConverter() {
     job.current = null;
     pending.abort();
     setStage(undefined);
-    setNotice('취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.');
+    setNotice(t('취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.', 'Canceled. You can try again with the selected file.'));
   }
 
   return (
-    <form className="guide-section grid gap-4" onSubmit={convert} aria-label="한글 Word 변환" aria-busy={!!stage}>
+    <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t('한글 Word 변환', 'Hancom to Word converter')} aria-busy={!!stage}>
       <div>
-        <label htmlFor="hwp-word-file" className="mb-2 block font-semibold">한글 파일 열기</label>
+        <label htmlFor="hwp-word-file" className="mb-2 block font-semibold">{t('한글 파일 열기', 'Choose a Hancom file')}</label>
         <input id="hwp-word-file" type="file" accept=".hwp,.hwpx" aria-describedby="hwp-word-limits"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
           onChange={choose} />
-        <p id="hwp-word-limits" className="mt-2 text-sm">.hwp 또는 .hwpx 한 개 · 파일 20 MB 이하 · 읽어낸 본문 256 KB 이하</p>
+        <p id="hwp-word-limits" className="mt-2 text-sm">{t('.hwp 또는 .hwpx 한 개 · 파일 20 MB 이하 · 읽어낸 본문 256 KB 이하', 'One .hwp or .hwpx file · Up to 20 MB · Up to 256 KB of extracted text')}</p>
       </div>
-      {selection && <p className="min-w-0 break-all text-sm">선택한 파일: {selection.file.name}</p>}
+      {selection && <p className="min-w-0 break-all text-sm">{t('선택한 파일:', 'Selected file:')} {selection.file.name}</p>}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!selection || !!stage}>
-          Word로 변환
+          {t('Word로 변환', 'Convert to Word')}
         </button>
-        {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>취소</button>}
+        {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {output && <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
           onClick={() => {
             if (output.kind !== 'docx' || !selection || downloadCounted.current) return;
             downloadCounted.current = true;
             analytics.hwpWordDownload(selection.details.format);
-          }}>{output.kind === 'docx' ? 'Word 파일 받기 (.docx)' : '읽어낸 마크다운 받기 (.md)'}</a>}
+          }}>{output.kind === 'docx' ? t('Word 파일 받기 (.docx)', 'Download Word (.docx)') : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}</a>}
       </div>
-      <p role="status" className="text-sm">{stage === 'reading' ? '한글 파일을 읽는 중…' : stage === 'writing' ? 'Word 파일을 만드는 중…' : notice}</p>
+      <p role="status" className="text-sm">{stage === 'reading' ? t('한글 파일을 읽는 중…', 'Reading the Hancom file…') : stage === 'writing' ? t('Word 파일을 만드는 중…', 'Creating the Word document…') : notice}</p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
-      {output?.hasFallback && <p className="guide-note text-sm">일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.</p>}
+      {output?.hasFallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be converted to text or omitted. Compare the result with your original.')}</p>}
     </form>
   );
 }

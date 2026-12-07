@@ -28,7 +28,8 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
   [localePaths.markdownViewer.en]: { from: markdown, to: 'preview view read viewer', task: 'open file online local read only' },
   [localePaths.markdownToPdf.en]: { from: markdown, to: 'pdf', task: 'print preview export' },
-  [localePaths.hancomBatchToWord.en]: { from: hancom, to: word, task: 'batch zip editable korean' },
+  [localePaths.hancomToWord.en]: { from: hancom + ' korean one single', to: word + ' editable', task: 'one single' },
+  [localePaths.hancomBatchToWord.en]: { from: hancom + ' korean batch multiple bulk several', to: word + ' editable zip', task: 'batch multiple bulk several zip' },
 };
 const stop = new Set(['a', 'an', 'the', 'to', 'into', 'as', 'from', 'in', 'for', 'of', 'with', 'my', 'how', 'do', 'i', 'can', 'please', 'convert', 'converter', 'conversion', 'change', 'make', 'file', 'files', 'document', 'documents', 'download', 'get']);
 function words(value: string) {
@@ -87,6 +88,8 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   return entries.filter(entry => {
     const vocabulary = terms[entry.route];
     if (direction) {
+      if (entry.route === localePaths.hancomBatchToWord.en
+        && ![...direction.from, ...direction.to].some(token => /^(batch|multiple|bulk|several|zip)$/.test(token))) return false;
       const explicitScan = entry.route === localePaths.scannedPdfToMarkdown.en
         && (direction.from.some(token => token === 'scan' || token === 'scanned')
           || (direction.from.includes('pdf') && direction.from.includes('ocr')));

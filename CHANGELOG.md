@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.207] - 2026-12-07
+
+### Added
+- Open one HWP or HWPX file in the English converter and download an editable Word document without uploading the original. English tool search keeps single-file and batch conversion separate.
+
 ## [0.3.206] - 2026-12-07
 
 ### Added

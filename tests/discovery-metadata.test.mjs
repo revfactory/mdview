@@ -128,6 +128,9 @@ const enHome = load('../src/app/en/page.tsx', {
   '@/components/growth/english-tool-search': { EnglishToolSearch: 'div' },
 });
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
+const enHancomSingle = load('../src/app/en/tools/hwp-to-docx/page.tsx', {
+  ...englishPageImports, '@/app/(ko)/tools/hwp-to-docx/converter': { HwpWordConverter: 'form' },
+});
 const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishPageImports);
 const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/hwp-batch/converter': { HwpBatchConverter: 'section' },
@@ -157,6 +160,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
+  { path: '/en/tools/hwp-to-docx', metadata: enHancomSingle.metadata },
   { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
   { path: '/en/tools/hwp-batch-to-markdown', metadata: enHancomMarkdown.metadata },
   { path: '/en/tools/mixed-batch-to-markdown', metadata: enMixed.metadata },
@@ -549,4 +553,18 @@ test('PDF to Markdown puts the real converter before the sample and alternate wo
   const english = renderToStaticMarkup(enPdfMarkdown.default());
   assert.match(korean, /<form><\/form>[\s\S]*href="\/tools\/scanned-pdf-to-markdown"[\s\S]*href="\/tools\/pdf-to-docx"[\s\S]*href="\/tools\/pdf-batch-to-markdown"/);
   assert.match(english, /<form locale="en"><\/form>[\s\S]*<aside><\/aside>/);
+});
+
+
+test('single Hancom Word pairs equivalent languages and retains a distinct batch route', () => {
+  const pair = localeModule.localePaths.hancomToWord;
+  assert.deepEqual({ ...enHancomSingle.metadata.alternates.languages }, {
+    ko: site + pair.ko, en: site + pair.en, 'x-default': site + pair.ko,
+  });
+  assert.deepEqual({ ...hwpWord.metadata.alternates.languages }, { ...enHancomSingle.metadata.alternates.languages });
+  const tree = [...elements(enHancomSingle.default())];
+  assert.ok(tree.some(node => node.props.koHref === pair.ko));
+  assert.ok(tree.some(node => node.type === 'form' && node.props.locale === 'en'));
+  assert.ok(tree.some(node => node.props.href === localeModule.localePaths.hancomBatchToWord.en));
+  assert.ok([...elements(hwpWord.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
 });
