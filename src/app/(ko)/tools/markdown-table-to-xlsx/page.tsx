@@ -36,7 +36,7 @@ export default function MarkdownTableToXlsxPage() {
         <MarkdownTableToXlsxConverter />
         <section className="guide-section mt-9">
           <h2>어떤 내용이 옮겨지나요?</h2>
-          <p>본문의 마크다운 표를 원래 순서대로 옮깁니다. 표가 여러 개면 ‘표 1’, ‘표 2’처럼 시트 이름을 붙입니다. 다른 문단이나 인용문은 포함하지 않으며, 이미지와 링크는 설명이나 표시 텍스트만 남깁니다. HTML 표나 코드 블록 안에 있는 표는 변환하지 않습니다.</p>
+          <p>본문의 마크다운 표를 원래 순서대로 옮깁니다. 표가 여러 개면 ‘표 1’, ‘표 2’처럼 시트 이름을 붙입니다. 다른 문단이나 인용문은 포함하지 않으며, 이미지와 링크는 설명이나 표시 텍스트만 남깁니다. HTML 표나 코드 예시 안의 표는 일반 변환에서 제외합니다. 입력 전체가 md 또는 markdown으로 표시된 코드 블록 하나라면, 원문을 바꾸지 않고 블록 안의 표를 따로 변환할 수 있습니다.</p>
           <p>앞자리 0이 있는 코드와 날짜 문자열을 그대로 유지하기 위해 모든 셀을 텍스트로 저장합니다. 수식은 만들지 않으며 글꼴, 정렬, 색상은 옮기지 않습니다.</p>
           <p>반대 변환은 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일을 마크다운으로</Link>에서 할 수 있습니다.</p>
         </section>

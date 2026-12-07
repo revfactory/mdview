@@ -32,7 +32,7 @@ const EN_ERRORS: Record<TableExportProblem, string> = {
   rowCount: 'Each table can have up to 501 rows including the header. Split the table by rows.',
   characters: 'Excel cannot store a character in this file. Remove control or invalid characters from the input.',
 };
-type Result = { url: string; sheets: MarkdownWorksheet[] };
+type Result = { url: string; sheets: MarkdownWorksheet[]; fromFence: boolean };
 const short = (text: string) => text.length > 120 ? text.slice(0, 120) + '…' : text;
 
 export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
@@ -48,7 +48,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [unwrapped, setUnwrapped] = useState<string>();
-  const input = useRef<HTMLTextAreaElement>(null);
   const [result, setResult] = useState<Result>();
   const [sheetIndex, setSheetIndex] = useState(0);
   const active = result?.sheets[sheetIndex];
@@ -102,8 +101,12 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     }
   }
 
-  async function convert(event: FormEvent) {
+  function convert(event: FormEvent) {
     event.preventDefault();
+    void makeWorkbook(source);
+  }
+
+  async function makeWorkbook(markdown: string, fromFence = false) {
     if (busy) return;
     const id = ++generation.current;
     setError('');
@@ -115,23 +118,23 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       const { markdownTablesToXlsx, recoverMarkdownTableFence } = await import('@/lib/markdown-table-to-xlsx');
       if (id !== generation.current) return;
       recovery = recoverMarkdownTableFence;
-      const data = await markdownTablesToXlsx(source, locale);
+      const data = await markdownTablesToXlsx(markdown, locale);
       if (id !== generation.current) return;
       const download = URL.createObjectURL(new Blob([data.bytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       }));
       url.current = download;
-      setResult({ url: download, sheets: data.sheets });
+      setResult({ url: download, sheets: data.sheets, fromFence });
       if (source !== sample) analytics.markdownTableXlsxReady();
     } catch (problem) {
       if (id === generation.current) {
         const code = problem instanceof Error && problem.name === 'TableExportError' ? problem.message : '';
-        const candidate = code === 'table' ? recovery?.(source) : undefined;
+        const candidate = !fromFence && code === 'table' ? recovery?.(markdown) : undefined;
         if (candidate !== undefined) {
           setUnwrapped(candidate);
           setError(t(
-            'Your Markdown is wrapped in one code block. You can remove just the outer fence and try again. Nothing has been changed.',
-            '마크다운 전체가 코드 블록 하나로 감싸져 있습니다. 바깥 표시만 제거한 뒤 다시 변환할 수 있습니다. 원문은 아직 바뀌지 않았습니다.',
+            'Your Markdown is wrapped in one code block. Convert the tables inside without changing the original text.',
+            '마크다운 전체가 코드 블록 하나로 감싸져 있습니다. 원문은 그대로 두고 블록 안의 표를 변환할 수 있습니다.',
           ));
           return;
         }
@@ -150,7 +153,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       <form className="grid gap-4" onSubmit={convert}>
         <div>
           <label htmlFor="md-table-source" className="block font-semibold">{t('Markdown source', '마크다운 표 원문')}</label>
-          <textarea id="md-table-source" ref={input} rows={8} spellCheck={false} value={source}
+          <textarea id="md-table-source" rows={8} spellCheck={false} value={source}
             aria-describedby="md-table-limits"
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"
             onPaste={event => {
@@ -183,14 +186,14 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
         : t(dimensions(active) + ' converted.', dimensions(active) + '을 변환했습니다.')) + t(' Ready to download.', ' 다운로드할 수 있습니다.') : ''}</p>
       {error && <div className="guide-note grid gap-2">
         <p role="alert">{error}</p>
-        {unwrapped !== undefined && <button type="button" className="guide-button guide-button-secondary justify-self-start" onClick={() => {
-          update(unwrapped);
-          input.current?.focus();
-        }}>{t('Remove outer code fence', '바깥 코드 블록 표시만 제거')}</button>}
+        {unwrapped !== undefined && <button type="button" data-md-table-fence-export
+          className="guide-button guide-button-secondary justify-self-start"
+          onClick={() => void makeWorkbook(unwrapped, true)}>{t('Convert tables inside the code block', '코드 블록 안의 표 변환')}</button>}
       </div>}
       {result && active && (
         <div className="grid min-w-0 gap-3">
           <h3 className="font-semibold">{t('Preview worksheet cells', '셀 내용 미리보기')}</h3>
+          {result.fromFence && <p className="text-sm">{t('The workbook uses the tables inside the block. Your original Markdown was not changed.', '코드 블록 안의 표만 옮겼습니다. 마크다운 원문은 바뀌지 않았습니다.')}</p>}
           {result.sheets.length > 1 && <div className="grid justify-items-start gap-2">
             <label htmlFor="md-table-sheet" className="font-semibold">{t('Worksheet to preview', '미리 볼 시트')}</label>
             <select id="md-table-sheet" value={sheetIndex} onChange={event => setSheetIndex(Number(event.target.value))}
