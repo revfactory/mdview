@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [0.3.226] - 2026-12-08
+
+### Added
+- Open UTF-8 or BOM-marked UTF-16 Markdown and text files in the Korean and English Markdown viewer and Markdown-to-PDF tool. Files are read locally within the existing size limits.
+
+### Fixed
+- An unreadable, oversized, empty, or canceled file replacement keeps the existing Markdown-to-PDF input and print preview.
+
 ## [0.3.225] - 2026-12-08
 
 ### Added

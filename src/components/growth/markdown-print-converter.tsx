@@ -4,6 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type 
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
+import { fitsMarkdownPrintInput, readMarkdownPrintFile } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
@@ -59,8 +60,11 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const english = locale === 'en';
   const viewer = mode === 'view';
   const previewHeading = viewer ? (english ? 'Markdown preview' : '마크다운 미리보기') : (english ? 'Print preview' : '인쇄 미리보기');
-  const fileError = english ? 'Choose a UTF-8 .md, .markdown, or .txt file up to 256 KB. Your previous input was kept.'
-    : 'UTF-8로 저장한 256 KB 이하의 .md, .markdown, .txt 파일을 선택해 주세요. 기존 입력은 그대로 두었습니다.';
+  const fileError = english ? 'Choose a .md, .markdown, or .txt file up to 256 KB. Your previous input was kept.'
+    : '256 KB 이하의 .md, .markdown, .txt 파일을 선택해 주세요. 기존 입력은 그대로 두었습니다.';
+  const encodingError = english ? 'Save the file as UTF-8 or UTF-16 with a byte order mark (BOM) and try again. Your previous input was kept.'
+    : '파일을 UTF-8 또는 BOM이 있는 UTF-16으로 저장한 뒤 다시 선택해 주세요. 기존 입력은 그대로 두었습니다.';
+  const textLimitError = english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.';
   const [input, setInput] = useState('');
   const [ready, setReady] = useState<PrintDocument>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
@@ -103,22 +107,27 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     void readFile(files[0]);
   }
   async function readFile(file: File) {
-    const id = reset(viewer);
+    const id = reset(true);
     if (!PRINT_FILE_PATTERN.test(file.name) || file.size > PRINT_INPUT_MAX) {
       setError(fileError);
       return;
     }
     setStatus('reading');
     try {
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
       if (id !== generation.current) return;
-      if (!text.trim()) { setError(english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.'); return; }
-      // Stage a viewer file until its preview succeeds, so a failed replacement
-      // cannot disconnect the visible preview from the text it represents.
-      if (viewer) prepareText(text, text);
-      else setInput(text);
+      const result = readMarkdownPrintFile(bytes);
+      if ('error' in result) {
+        setError(result.error === 'empty' ? (english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.')
+          : result.error === 'limit' ? textLimitError : encodingError);
+        return;
+      }
+      // Keep the last file and preview until a replacement can be used.
+      // The viewer additionally waits for its automatically generated preview.
+      if (viewer) prepareText(result.text, result.text);
+      else { setReady(undefined); setInput(result.text); }
     } catch {
-      if (id === generation.current) setError(fileError);
+      if (id === generation.current) setError(english ? 'Could not read the file. Your previous input was kept.' : '파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
     } finally {
       if (id === generation.current) setStatus(undefined);
     }
@@ -136,9 +145,9 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       setError(english ? 'Enter Markdown to preview.' : '변환할 마크다운을 입력해 주세요.');
       return;
     }
-    if (text.length > PRINT_INPUT_MAX || new TextEncoder().encode(text).length > PRINT_INPUT_MAX) {
+    if (!fitsMarkdownPrintInput(text)) {
       reset(keepPrevious);
-      setError(english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.');
+      setError(textLimitError);
       return;
     }
     const inner = taggedMarkdownFence(text);
@@ -198,8 +207,9 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
             onDrop={viewer ? dropFile : undefined}>
             <label className="grid gap-1">{english ? 'Choose a Markdown file' : '마크다운 파일 선택'}
               <input className={control} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={chooseFile}
-                aria-describedby={viewer ? 'md-view-drop-hint' : undefined} />
+                aria-describedby={viewer ? 'md-view-drop-hint md-print-file-encoding' : 'md-print-file-encoding'} />
             </label>
+            <p id="md-print-file-encoding" className="text-sm">{english ? 'UTF-8 or BOM-marked UTF-16 files, up to 256 KB.' : '최대 256 KB의 UTF-8 또는 BOM이 있는 UTF-16 파일을 지원합니다.'}</p>
             {viewer && <p id="md-view-drop-hint" className="text-sm">{english ? 'Or drop one Markdown file here to preview it.' : '또는 여기에 마크다운 파일 하나를 놓아 미리 볼 수 있습니다.'}</p>}
           </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
@@ -216,7 +226,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               prepareText(sample);
             }}>{english ? 'Try an example' : '예제로 미리보기'}</button>}
             {viewer && ready && <a className="guide-editor-link self-center" href="#markdown-rendered-preview">{english ? 'Jump to preview' : '미리보기로 이동'}</a>}
-            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer); }}>{english ? 'Cancel' : '취소'}</button>}
+            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer || status === 'reading'); }}>{english ? 'Cancel' : '취소'}</button>}
           </div>
           {fence && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-fence-choice">
             <p id="md-print-fence-choice" role="status">{fence.replacement !== undefined
