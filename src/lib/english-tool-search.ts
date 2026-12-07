@@ -102,6 +102,16 @@ function isHancomToObsidian({ from, to }: Direction) {
     && to.includes('obsidian') && hasAll(to, 'obsidian markdown md note notes vault');
 }
 
+// Obsidian is a local source of .md notes. Do not imply vault access, link
+// resolution, publishing, or support for other output formats.
+function obsidianToWordRoute({ from, to }: Direction) {
+  if (!from.includes('obsidian') || !to.some(token => token === 'word' || token === 'docx')
+    || !hasAll(from, ['obsidian note notes markdown md export', ...batchModifiers].join(' '))
+    || !hasAll(to, [word, 'editable export', ...markdownWordBatchMarkers].join(' '))) return;
+  return [...from, ...to].some(token => markdownWordBatchMarkers.includes(token))
+    ? localePaths.markdownBatchToWord.en : localePaths.markdownToWord.en;
+}
+
 const markdownReadActions = ['open', 'read', 'view', 'preview', 'render', 'viewer'];
 const isMarkdown = (word: string) => word === 'markdown' || word === 'md';
 const isReading = (word: string) => markdownReadActions.includes(word);
@@ -124,6 +134,8 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   if (!query.length) return [];
   const direction = directed(tokens);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
+  const obsidianRoute = direction && obsidianToWordRoute(direction);
+  if (obsidianRoute) return entries.filter(entry => entry.route === obsidianRoute);
   if (direction && isHancomToObsidian(direction)) {
     return entries.filter(entry => entry.route === localePaths.hancomBatchToMarkdown.en);
   }

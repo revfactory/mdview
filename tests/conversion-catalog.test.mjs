@@ -119,3 +119,15 @@ test('Korean directional Markdown Word search separates one document from a batc
   assert.deepEqual(searchConversionTools('마크다운 → Word').map(x => x.route), ['/tools/markdown-to-docx']);
   assert.ok(!searchConversionTools('여러 마크다운 → ZIP').some(x => x.route === '/tools/markdown-batch-to-docx'));
 });
+
+test('Obsidian searches lead to the local Word tool and honor format filters', () => {
+  const hit = (query, source, outcome) => searchConversionTools(query, source, outcome).map(x => x.route);
+  for (const query of ['옵시디언 → Word', '옵시디언 노트를 워드로 변환', '옵시디언에서 DOCX로 저장', 'Obsidian 노트 워드'])
+    assert.deepEqual(hit(query), ['/tools/markdown-to-docx'], query);
+  for (const query of ['옵시디언 노트 여러 개 → Word', '옵시디언에서 Word 일괄 변환', '옵시디언 노트를 워드로 일괄 변환'])
+    assert.deepEqual(hit(query), ['/tools/markdown-batch-to-docx'], query);
+  for (const query of ['워드 → 옵시디언', '옵시디언 볼트 → Word', '옵시디언 노트를 하나의 워드로 변환', '옵시디언 → Word PDF'])
+    assert.deepEqual(hit(query), [], query);
+  assert.deepEqual(hit('옵시디언 → Word', 'pdf', 'docx'), []);
+  assert.deepEqual(hit('옵시디언 → Word', 'markdown', 'xlsx'), []);
+});
