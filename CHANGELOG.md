@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.214] - 2026-12-07
+
+### Fixed
+- Keep the previous text and preview in the Korean and English Markdown viewer when an opened or dropped replacement cannot be rendered, or when its preview is canceled. Replace both together only after the new preview is ready.
+
 ## [0.3.213] - 2026-12-07
 
 ### Added
