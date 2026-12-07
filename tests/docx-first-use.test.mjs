@@ -97,3 +97,24 @@ test('clearing an opened Markdown file removes its name from later pasted text',
   assert.equal(source().props.value, '# December');
   assert.equal(name(), undefined);
 });
+
+
+const { DocxImportConverter } = load('../src/components/growth/docx-import-converter.tsx', {
+  '@/lib/analytics': { analytics: {} },
+  '@/lib/local-file-drop': load('../src/lib/local-file-drop.ts'),
+  '@/components/growth/copy-markdown-result': { CopyMarkdownResult: () => null },
+  '@/hooks/use-open-converted-markdown': { useOpenConvertedMarkdown: () => ({ opening: false, locked: { current: false } }) },
+});
+for (const locale of ['ko', 'en']) {
+  test(`Word import provides a keyboard-accessible picker inside the ${locale} file drop area`, () => {
+    const page = domino.createDocument(renderToStaticMarkup(React.createElement(DocxImportConverter, { locale })));
+    const drop = page.querySelector('[data-docx-import-drop]');
+    const file = drop.querySelector('#docx-import-file');
+    assert.equal(file.type, 'file');
+    assert.match(file.accept, /[.]docx/);
+    assert.ok(drop.querySelector('label[for=docx-import-file]'));
+    assert.match(file.getAttribute('aria-describedby'), /docx-import-drop-help/);
+    const hint = drop.querySelector('#docx-import-drop-help').textContent;
+    assert.match(hint, locale === 'en' ? /drop one/ : /끌어놓으세요/);
+  });
+}

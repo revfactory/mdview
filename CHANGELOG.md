@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.206] - 2026-12-07
+
+### Added
+- Drop one Word .docx file to convert it to Markdown on the Korean and English tools. A wrong file type or a multiple-file drop keeps the previous result available.
+
 ## [0.3.205] - 2026-12-07
 
 ### Fixed
