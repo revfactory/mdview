@@ -8,7 +8,7 @@ export function EnglishToolShell({ koHref, children, print = false }: { koHref: 
       <header className={print ? "guide-header md-print-screen" : "guide-header"}>
         <nav className="guide-container guide-navigation" aria-label="Main navigation">
           <Link href={localePaths.home.en} className="guide-brand">MDView</Link>
-          <a href={koHref} className="guide-editor-link" hrefLang="ko" lang="ko">한국어</a>
+          <a href={koHref} className="guide-editor-link" hrefLang="ko">Korean <span lang="ko">(한국어)</span></a>
         </nav>
       </header>
       <main id="main-content" className="guide-container guide-main">{children}</main>

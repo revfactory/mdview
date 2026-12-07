@@ -657,3 +657,13 @@ test('Hancom PDF has equivalent localized tools and links instead of an English 
   assert.ok([...elements(enHancomPrint.default())].some(node => node.props.koHref === pair.ko && node.props.print === true));
   assert.ok([...elements(enHancomPrint.default())].some(node => node.type === 'section' && node.props.locale === 'en'));
 });
+
+test('the English tool language switch keeps a readable target label without Korean fonts', () => {
+  const { EnglishToolShell } = load('../src/components/growth/english-tool-shell.tsx', guideImports);
+  const path = localeModule.localePaths.hancomToPdf.ko;
+  const link = [...elements(EnglishToolShell({ koHref: path, children: null, print: true }))]
+    .find(node => node.type === 'a' && node.props.hrefLang === 'ko');
+  assert.equal(link.props.href, path);
+  const html = renderToStaticMarkup(link);
+  assert.match(html, /Korean <span lang="ko">\(한국어\)<\/span>/);
+});
