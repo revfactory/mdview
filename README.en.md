@@ -24,6 +24,7 @@ To edit a document or export HWPX, [open the main editor (Korean)](https://mdvie
 ### More conversion tools
 
 - [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import)
+- [Save one Korean HWP/HWPX file as PDF in English](https://www.mdview.kr/en/tools/hwp-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_to_pdf) · Preview text and basic tables, then save via your browser’s print dialog.
 - [Convert one Korean HWP/HWPX file to editable Word](https://www.mdview.kr/en/tools/hwp-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_word)
 - [Batch convert Korean HWP/HWPX files to editable Word in English](https://www.mdview.kr/en/tools/hwp-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_batch_word)
 - [Combine HWP/HWPX, PDF, and Office meeting files into Markdown in English](https://www.mdview.kr/en/tools/mixed-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_mixed_meeting_files)

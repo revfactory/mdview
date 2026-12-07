@@ -37,3 +37,11 @@ test('Hancom print admits basic tables but does not silently flatten complex sou
   assert.match(hancomPrintTextError('# 제목\n\n<table>\n<tr><td rowspan="2">x</td></tr>\n</table>', false), /병합/);
   assert.equal(hancomPrintTextError('태그 예시: &lt;table&gt;', false), undefined);
 });
+
+test('Hancom print validation returns English feedback without changing limits', () => {
+  assert.match(hancomPrintFileError({ name: 'file.pdf', size: 6 }, 'en'), /\.hwp or \.hwpx/);
+  assert.match(hancomPrintFileError({ name: 'file.hwp', size: 0 }, 'en'), /empty/);
+  assert.match(hancomPrintTextError('# Doc', true, 'en'), /merged cells or nested tables/);
+  assert.match(hancomPrintTextError('한'.repeat(87382), false, 'en'), /too large/);
+  assert.equal(hancomPrintTextError('# Doc', false, 'en'), undefined);
+});

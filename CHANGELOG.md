@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.223] - 2026-12-08
+
+### Added
+- Open one Hancom HWP or HWPX file in the English HWP-to-PDF tool, preview the text and basic tables, and save as PDF from the browser print dialog without uploading. The English tool catalog can find it by conversion task, and both localized pages link to each other.
+
 ## [0.3.222] - 2026-12-08
 
 ### Added
