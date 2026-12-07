@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.227] - 2026-12-08
+
+### Added
+- Print or save the current Korean or English Markdown viewer preview as a PDF without reopening the file. Only the displayed document prints; controls, the outline, and site navigation stay off the page.
+
 ## [0.3.226] - 2026-12-08
 
 ### Added
