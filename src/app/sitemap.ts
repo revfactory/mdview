@@ -24,6 +24,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.markdownViewer.ko, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToPdf.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToWord.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.markdownBatchToWord.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.markdownBatchToWord.ko, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL, changeFrequency: 'weekly', priority: 1.0 },
     { url: `${GUIDE_SITE_URL}/guides`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${GUIDE_SITE_URL}/tools/hwp-batch`, changeFrequency: 'monthly', priority: 0.8 },

@@ -111,3 +111,11 @@ test('cloud brand names can be a source for downloaded Hancom files, not a desti
   assert.deepEqual(routes('한글 → Word'), word);
   assert.deepEqual(routes('Word → 한글'), ['/tools/docx-to-hwpx', '/tools/docx-batch-to-hwpx']);
 });
+
+test('Korean directional Markdown Word search separates one document from a batch', () => {
+  for (const query of ['여러 마크다운 → Word', '마크다운 → 워드 일괄', 'md to docx ZIP']) {
+    assert.deepEqual(searchConversionTools(query).map(x => x.route), ['/tools/markdown-batch-to-docx'], query);
+  }
+  assert.deepEqual(searchConversionTools('마크다운 → Word').map(x => x.route), ['/tools/markdown-to-docx']);
+  assert.ok(!searchConversionTools('여러 마크다운 → ZIP').some(x => x.route === '/tools/markdown-batch-to-docx'));
+});

@@ -46,6 +46,7 @@ export const conversionTools = [
   { from: 'pdf', to: 'markdown-zip', route: '/tools/pdf-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '여러 PDF → 마크다운 일괄 변환', description: '텍스트 PDF 최대 10개를 각각 마크다운으로 변환하고 ZIP으로 받습니다.' },
   { from: 'scan', to: 'ocr-document', route: '/tools/scanned-pdf-to-markdown', copiesExtractedText: true, target: '한글 (.hwpx)·Word (.docx)·마크다운 (.md)', title: '스캔 PDF 글자 인식 (OCR)', description: '스캔에서 한글·영어를 인식해 마크다운으로 복사하거나 편집 가능한 문서로 받습니다.' },
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
+  { from: 'markdown', to: 'docx-zip', route: '/tools/markdown-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 마크다운 → Word 일괄 변환', description: '마크다운 파일 최대 10개를 각각 Word로 변환하고 ZIP으로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
   { from: 'markdown', to: 'xlsx', route: '/tools/markdown-table-to-xlsx', target: '엑셀 (.xlsx)', title: '마크다운 표 → 엑셀', description: '마크다운 표를 편집 가능한 엑셀 파일로 받습니다.' },
@@ -140,6 +141,14 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
         return base.filter(tool => tool.from === 'hanword' &&
           supportedOutputs.some(type => toolOutcomes(tool).includes(type) &&
             matchesSide(to, outcomeSearchAliases[type])));
+      }
+      const markdownWordBatchMarkers = ['여러', '여러개', '일괄', '묶음', 'zip', 'batch', 'multiple'];
+      const withoutBatchMarkers = (tokens: string[]) => tokens.filter(token => !markdownWordBatchMarkers.includes(token));
+      const fromFormat = withoutBatchMarkers(from), toFormat = withoutBatchMarkers(to);
+      if (fromFormat.length && toFormat.length && matchesSide(fromFormat, sourceSearchAliases.markdown)
+        && matchesSide(toFormat, outcomeSearchAliases.docx)) {
+        const batch = from.length !== fromFormat.length || to.length !== toFormat.length;
+        return base.filter(tool => tool.route === (batch ? '/tools/markdown-batch-to-docx' : '/tools/markdown-to-docx'));
       }
       const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.217] - 2026-12-07
+
+### Added
+- Convert up to ten UTF-8 Markdown files into separate editable Word documents in the Korean and English tools, with individual downloads and an optional ZIP. A failed file does not block the others. Files stay in the browser, and the original single-file and paste workflows remain available.
+
 ## [0.3.216] - 2026-12-07
 
 ### Improved
