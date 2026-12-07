@@ -38,6 +38,7 @@
 - **HWP·HWPX → 마크다운**: [한글 파일 바로 열기](https://mdview.kr/?action=import-hwp&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_quick_open) · [변환 방법](https://mdview.kr/guides/hwp-to-markdown)
 - **여러 파일 일괄 변환**: [한글 → 마크다운 ZIP·본문 묶음](https://www.mdview.kr/tools/hwp-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_batch_zip) · [마크다운 → 한글 HWPX ZIP](https://www.mdview.kr/tools/markdown-to-hwpx-batch?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwpx_batch_zip)
 - [마크다운을 한글 HWPX로 내보내기](https://mdview.kr/guides/markdown-to-hwpx) · [편집 가능한 한글 HWPX 예제 내려받기](https://mdview.kr/guides/markdown-to-hwpx#chatgpt-to-hwpx)
+- [한글(HWP·HWPX)을 편집기에 저장하지 않고 PDF로](https://www.mdview.kr/tools/hwp-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hancom_to_pdf) · 본문과 기본 표를 미리 본 뒤 브라우저 인쇄 창에서 PDF로 저장.
 - [한글(HWP·HWPX) 문서를 편집해 PDF로 저장](https://www.mdview.kr/guides/hwp-to-pdf)
 - **마크다운 → PDF**: [파일 또는 붙여넣기에서 인쇄 미리보기](https://www.mdview.kr/tools/markdown-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_print_pdf) 후 브라우저에서 PDF로 저장 · [저장 방법](https://mdview.kr/guides/markdown-to-pdf)
 - [에디터 사용법과 로컬 저장 안내](https://mdview.kr/guides/markdown-editor)

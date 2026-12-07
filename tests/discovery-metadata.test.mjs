@@ -41,6 +41,10 @@ const reverseBatch = load('../src/app/(ko)/tools/markdown-to-hwpx-batch/page.tsx
 const docx = load('../src/app/(ko)/tools/markdown-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const hancomPrint = load('../src/app/(ko)/tools/hwp-to-pdf/page.tsx', {
+  ...guideImports, '@/components/growth/hancom-print-converter': { HancomPrintConverter: 'section' },
+  '../../guides/guides.css': {}, '../markdown-to-pdf/print.css': {},
+});
 const hwpWord = load('../src/app/(ko)/tools/hwp-to-docx/page.tsx', {
   ...guideImports, './converter': { HwpWordConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -193,6 +197,7 @@ const pages = [
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
   { path: '/tools/markdown-batch-to-docx', metadata: markdownWordBatch.metadata },
+  { path: '/tools/hwp-to-pdf', metadata: hancomPrint.metadata },
   { path: '/tools/hwp-to-docx', metadata: hwpWord.metadata },
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },

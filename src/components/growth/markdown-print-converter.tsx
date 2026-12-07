@@ -7,10 +7,10 @@ import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
-function elements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof buildViewerOutline>['ids']): ReactNode {
+export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof buildViewerOutline>['ids']): ReactNode {
   return nodes.map((node, i) => {
     if (typeof node === 'string') return <Fragment key={i}>{node}</Fragment>;
-    const children = elements(node.children, english, ids);
+    const children = renderPrintElements(node.children, english, ids);
     // Keep the view's own explicit allowlist, independent of the Worker's parser.
     switch (node.tag) {
       case 'h1':
@@ -264,7 +264,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               {outline.limited && <p className="mt-2 text-sm">{english ? 'Only the first 80 headings are listed. The full preview is below.' : '처음 80개 제목을 목차에 표시합니다. 본문 전체는 아래에서 볼 수 있습니다.'}</p>}
             </nav>
           </details>}
-          <article className="md-print-paper">{elements(ready.nodes, english, outline?.ids)}</article>
+          <article className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids)}</article>
         </section>
       )}
     </>

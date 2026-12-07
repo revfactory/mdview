@@ -13,7 +13,7 @@ test('each supported conversion has a unique format pair and a real product rout
   for (const { id } of sourceFormats) assert.ok(toolsForSource(id).length);
   for (const { route } of conversionTools) {
     if (route.startsWith('/tools/')) assert.ok(existsSync(new URL('../src/app/(ko)' + route + '/page.tsx', import.meta.url)), route);
-    else assert.equal(route, '/guides/hwp-to-pdf');
+    else assert.fail('Expected an interactive tool at ' + route);
   }
 });
 
@@ -27,7 +27,7 @@ test('source filtering does not offer unsupported formats or send scans to a tex
 
 test('HWP Word ZIP is discoverable without replacing single Word or Markdown conversion', () => {
   assert.deepEqual(toolsForSource('hanword').map(x=>x.route), [
-    '/tools/hwp-to-docx', '/tools/hwp-batch-to-docx', '/tools/hwp-batch', '/guides/hwp-to-pdf',
+    '/tools/hwp-to-docx', '/tools/hwp-batch-to-docx', '/tools/hwp-batch', '/tools/hwp-to-pdf',
   ]);
 });
 
@@ -59,7 +59,7 @@ test('task search respects direction, compatible format filters and published ro
 
 test('task search finds aliases and preserves no-query filtering without guessing an unrelated destination', () => {
   assert.equal(searchConversionTools('엑셀 마크다운')[0].route, '/tools/xlsx-to-markdown');
-  assert.equal(searchConversionTools('한글 → PDF'.normalize('NFD'))[0].route, '/guides/hwp-to-pdf');
+  assert.equal(searchConversionTools('한글 → PDF'.normalize('NFD'))[0].route, '/tools/hwp-to-pdf');
   assert.equal(searchConversionTools('회의자료')[0].route, '/tools/mixed-batch-to-markdown');
   assert.deepEqual(searchConversionTools('OCR').map(tool => tool.route).sort(),
     ['/tools/image-to-text', '/tools/scanned-pdf-to-markdown']);
