@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.215] - 2026-12-07
+
+### Fixed
+- English searches for opening, reading or previewing a local Markdown file now lead directly to the Markdown viewer rather than unrelated converters. PDF, Word and other conversion searches still find their own tools.
+
 ## [0.3.214] - 2026-12-07
 
 ### Fixed
