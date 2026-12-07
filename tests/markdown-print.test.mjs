@@ -11,7 +11,7 @@ function load(name, modules = {}) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const exports = {};
-  vm.runInNewContext(code, { exports, TextEncoder, require: name => modules[name] });
+  vm.runInNewContext(code, { exports, TextEncoder, TextDecoder, require: name => modules[name] });
   return exports;
 }
 const contract = load('markdown-print-input');
@@ -95,4 +95,40 @@ test('viewer outline caps navigation rather than truncating the document preview
   assert.equal(ids.has(parsed.nodes.at(-1)), false);
   assert.equal(parsed.nodes.at(-1).children[0], 'Section 81');
   assert.match(entries[0].label, /^(?:😀)+…$/u);
+});
+
+
+const { readMarkdownPrintFile } = load('markdown-print-file', {
+  './markdown-print-input': contract, './text-import-encoding': load('text-import-encoding'),
+});
+const bytes = data => Uint8Array.from(data).buffer;
+
+test('viewer and print input decode UTF-8 and BOM-marked UTF-16 without changing text or zeros', () => {
+  const source = '# 회의록🙂\r\n\r\n| 코드 | 값 |\r\n| --- | --- |\r\n| 00123 | 완료 |';
+  const le = Buffer.from(source, 'utf16le');
+  const utf8 = Buffer.from(source, 'utf8');
+  for (const file of [
+    utf8, Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), utf8]),
+    Buffer.concat([Buffer.from([0xff, 0xfe]), le]),
+    Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(le).swap16()]),
+  ]) {
+    const result = readMarkdownPrintFile(bytes(file));
+    assert.equal(result.text, source);
+    assert(flatten(prepareMarkdownPrint(result.text).nodes).includes('00123'));
+  }
+});
+
+test('viewer and print reject malformed or ambiguous files and cap both source and decoded size', () => {
+  for (const hex of ['fffe4b', 'feffd800', '410042', 'fffe000041000000', '0000feff00000041', 'bec8b3e7']) {
+    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex'))).error, 'encoding', hex);
+  }
+  for (const hex of ['', 'efbbbf', 'fffe2000', 'feff0020']) {
+    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex'))).error, 'empty', hex);
+  }
+  const max = contract.PRINT_INPUT_MAX;
+  assert.equal(readMarkdownPrintFile(bytes(Buffer.alloc(max, 65))).text.length, max);
+  assert.equal(readMarkdownPrintFile(bytes(Buffer.alloc(max + 1, 65))).error, 'limit');
+  const utf16 = s => bytes(Buffer.concat([Buffer.from([255, 254]), Buffer.from(s, 'utf16le')]));
+  assert.equal(readMarkdownPrintFile(utf16('한'.repeat(Math.floor(max / 3)) + 'x')).text.length, Math.floor(max / 3) + 1);
+  assert.equal(readMarkdownPrintFile(utf16('한'.repeat(Math.floor(max / 3)) + 'xx')).error, 'limit');
 });
