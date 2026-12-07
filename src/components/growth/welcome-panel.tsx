@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { analytics } from '@/lib/analytics';
 import type { EntryAction } from '@/lib/entry-actions';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+import { HWP_BATCH_MAX_FILE_BYTES } from '@/lib/hwp-batch';
 import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { PasteMarkdownForm } from './paste-markdown-form';
 
@@ -15,6 +16,7 @@ interface WelcomePanelProps {
   onPasteMarkdown: (markdown: string) => Promise<void>;
   onDropMarkdown: (file: File) => void;
   onDropPdf: (file: File) => void;
+  onDropHwp: (file: File) => void;
 }
 const homeDropMax = 8 * 1024 * 1024;
 const guides = [
@@ -31,7 +33,7 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropPdf }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropPdf, onDropHwp }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   function handleDrop(event: DragEvent<HTMLDivElement>) {
@@ -39,11 +41,22 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
     event.preventDefault();
     setDropActive(false);
     const drop = readLocalFileDrop(event.dataTransfer);
+    if (drop.kind === 'directory') {
+      setDropError('폴더 대신 파일 하나를 놓아 주세요.');
+      return;
+    }
     if (drop.kind !== 'files' || drop.files.length !== 1) {
-      setDropError('파일을 하나만 놓아 주세요. 여러 마크다운 파일은 ‘마크다운 열기’에서 일괄 가져오기를 선택하세요.');
+      setDropError('파일을 하나만 놓아 주세요. 여러 한글 파일은 한글 일괄 변환을, 여러 마크다운 파일은 ‘마크다운 열기’에서 일괄 가져오기를 이용하세요.');
       return;
     }
     const [file] = drop.files;
+    if (/\.(?:hwp|hwpx)$/i.test(file.name)) {
+      const error = file.size === 0 ? '비어 있는 한글 파일은 열 수 없습니다.'
+        : file.size > HWP_BATCH_MAX_FILE_BYTES ? '한글 파일은 20 MiB까지 바로 놓을 수 있습니다.' : '';
+      setDropError(error);
+      if (!error) onDropHwp(file);
+      return;
+    }
     if (isPdfFileName(file.name)) {
       const error = validatePdfFileMeta(file);
       setDropError(error ?? '');
@@ -51,7 +64,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
       return;
     }
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
-      setDropError('여기에는 마크다운·텍스트 또는 PDF 파일을 놓을 수 있습니다. 한글은 위의 열기 버튼을 이용하세요.');
+      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF 파일을 놓을 수 있습니다.');
       return;
     }
     if (file.size > homeDropMax) {
@@ -93,7 +106,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
         }}
         onDrop={handleDrop}
       >
-        <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하)</span></p>
+        <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하)</span></p>
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
