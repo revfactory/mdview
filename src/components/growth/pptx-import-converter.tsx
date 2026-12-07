@@ -1,13 +1,14 @@
 'use client';
 
 import Link from 'next/link';
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { localePaths } from '@/lib/locale-paths';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
+import { parsePptxRange, type PptxSlideRange } from '@/lib/pptx-slide-range';
 
 type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string };
 
@@ -15,7 +16,10 @@ function errorText(code: string, english: boolean) {
   if (english) {
     if (code === 'PPTX_DROP_COUNT') return 'Drop one PowerPoint .pptx file, not a folder or several files.';
     if (code === 'PPTX_TYPE') return 'Choose a PowerPoint .pptx file. .ppt and .pptm are not supported.';
-    if (code === 'PPTX_LIMIT') return 'Check the 16 MB and 100-slide limits. If a slide is too complex, split or simplify the presentation and try again.';
+    if (code === 'PPTX_RANGE_REQUIRED') return 'This deck has over 100 slides. Enter a range of up to 100 below without choosing the file again.';
+    if (code === 'PPTX_RANGE_INVALID') return 'Enter ascending slide numbers from 1 to 500, selecting at most 100 slides.';
+    if (code === 'PPTX_RANGE_OUTSIDE') return 'The range goes past the end of this presentation. Check the last slide number.';
+    if (code === 'PPTX_LIMIT') return 'Check the 16 MB and 500-slide source limits. If a slide is too complex, simplify the presentation and try again.';
     if (code === 'PPTX_EMPTY') return 'No visible slide text or supported tables found. The converter does not read text inside images or hidden slides.';
     if (code === 'PPTX_TABLES_UNSUPPORTED') return 'No slide text was found, and the tables could not be converted. Empty, merged, and oversized tables are skipped.';
     if (code === 'DOCX_BROWSER') return 'This browser cannot unpack .pptx files. Try a current browser.';
@@ -23,7 +27,10 @@ function errorText(code: string, english: boolean) {
   }
   if (code === 'PPTX_DROP_COUNT') return '폴더나 여러 파일 대신 PowerPoint .pptx 파일 하나만 놓아 주세요.';
   if (code === 'PPTX_TYPE') return 'PowerPoint의 .pptx 파일을 선택하세요. .ppt·.pptm은 지원하지 않습니다.';
-  if (code === 'PPTX_LIMIT') return '16 MB·100장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 나눠 저장한 뒤 다시 시도하세요.';
+  if (code === 'PPTX_RANGE_REQUIRED') return '100장이 넘는 자료입니다. 파일을 다시 선택할 필요 없이 아래에서 최대 100장 범위를 지정해 주세요.';
+  if (code === 'PPTX_RANGE_INVALID') return '1~500 사이의 슬라이드 번호를 작은 값부터 입력하고 한 번에 최대 100장을 선택해 주세요.';
+  if (code === 'PPTX_RANGE_OUTSIDE') return '지정한 범위가 마지막 슬라이드를 넘습니다. 끝 번호를 확인해 주세요.';
+  if (code === 'PPTX_LIMIT') return '16 MB·원본 500장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 간소화해 주세요.';
   if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 글자나 표가 없습니다. 이미지에 들어 있는 글자와 숨긴 슬라이드는 읽지 않습니다.';
   if (code === 'PPTX_TABLES_UNSUPPORTED') return '옮길 수 있는 글자가 없고, 표도 변환할 수 없었습니다. 병합한 셀이나 큰 표, 비어 있는 표는 옮기지 않습니다.';
   if (code === 'DOCX_BROWSER') return '이 브라우저는 .pptx 압축 풀기를 지원하지 않습니다. 최신 브라우저에서 다시 시도해 주세요.';
@@ -40,6 +47,10 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
+  const [source, setSource] = useState<File>();
+  const [chooseRange, setChooseRange] = useState(false);
+  const [first, setFirst] = useState('');
+  const [last, setLast] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -53,7 +64,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (file) void convert(file);
+    if (file) selectFile(file);
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -66,16 +77,44 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       setError('PPTX_DROP_COUNT');
       return;
     }
-    void convert(selection.files[0]);
+    selectFile(selection.files[0]);
   }
 
-  async function convert(file: File) {
+  function selectFile(file: File) {
     if (locked.current) return;
     // Reject a wrong file type before marking a previous result stale.
     if (!/\.pptx$/i.test(file.name)) {
       if (!current.current) setError('PPTX_TYPE');
       return;
     }
+    setSource(file);
+    if (!chooseRange) { void convert(file); return; }
+    current.current?.abort();
+    current.current = null;
+    setBusy(false);
+    changeSelection();
+    setNotice(t('파일을 선택했습니다. 슬라이드 범위를 입력하세요.', 'File selected. Enter the slide range.'));
+  }
+
+  function changeSelection() {
+    clearOpenError();
+    setStale(true);
+    setError('');
+    setNotice('');
+  }
+
+  function submit(event: FormEvent) {
+    event.preventDefault();
+    if (!source || current.current || locked.current) return;
+    let range: PptxSlideRange | undefined;
+    if (chooseRange) {
+      try { range = parsePptxRange(first, last); }
+      catch { setError('PPTX_RANGE_INVALID'); return; }
+    }
+    void convert(source, range);
+  }
+
+  async function convert(file: File, range?: PptxSlideRange) {
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -87,9 +126,9 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     setNotice(t('PowerPoint 슬라이드를 읽는 중입니다.', 'Reading PowerPoint slides…'));
     try {
       const { pptxToMarkdown } = await import('@/lib/pptx-to-markdown');
-      const data = await pptxToMarkdown(file, job.signal, locale);
+      const data = await pptxToMarkdown(file, job.signal, locale, range);
       if (!live()) return;
-      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + '.md';
+      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : '') + '.md';
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       const old = objectUrl.current;
       objectUrl.current = url;
@@ -101,7 +140,9 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       analytics.pptxMarkdownReady();
     } catch (problem) {
       if (live()) {
-        setError(problem instanceof Error ? problem.message : 'PPTX_INVALID');
+        const code = problem instanceof Error ? problem.message : 'PPTX_INVALID';
+        setError(code);
+        if (code === 'PPTX_RANGE_REQUIRED') setChooseRange(true);
         setNotice('');
       }
     } finally {
@@ -134,8 +175,32 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           onChange={select} disabled={opening} aria-describedby="pptx-import-limits pptx-import-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id="pptx-import-drop-help" className="mt-2 text-sm">{t('PowerPoint 파일을 이곳에 끌어놓거나 파일 선택 버튼을 이용하세요.', 'Drop a PowerPoint file here or use the file picker.')}</p>
-        <p id="pptx-import-limits" className="mt-2 text-sm">{t('.pptx 파일 한 개 · 최대 16 MB·100장 · .ppt·.pptm 미지원', 'One .pptx · up to 16 MB and 100 slides · no .ppt or .pptm')}</p>
+        <p id="pptx-import-limits" className="mt-2 text-sm">{t('.pptx 파일 한 개 · 최대 16 MB·원본 500장 · 한 번에 최대 100장', 'One .pptx · up to 16 MB and 500 original slides · up to 100 slides per conversion')}</p>
       </div>
+      <form onSubmit={submit} className="grid gap-2" aria-label={t('슬라이드 범위', 'Slide range')}>
+        {source && <p className="break-all text-sm" data-pptx-active-file>{t('선택한 파일: ', 'Selected file: ')}<bdi>{source.name}</bdi></p>}
+        <label className="flex min-h-11 w-fit items-center gap-2">
+          <input type="checkbox" checked={chooseRange} disabled={busy || opening}
+            onChange={event => { changeSelection(); setChooseRange(event.currentTarget.checked); }} />
+          {t('슬라이드 범위 지정', 'Choose a slide range')}
+        </label>
+        {chooseRange && <fieldset aria-describedby="pptx-range-help" className="grid gap-2" disabled={busy || opening}>
+          <legend className="font-semibold">{t('원본 번호 (첫 슬라이드부터 1)', 'Original slide numbers (starting at 1)')}</legend>
+          <div className="flex flex-wrap gap-3">
+            <label className="grid gap-1 text-sm">{t('시작 번호', 'First slide')}
+              <input id="pptx-first-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
+                inputMode="numeric" maxLength={5} value={first} onChange={event => { changeSelection(); setFirst(event.currentTarget.value); }} />
+            </label>
+            <label className="grid gap-1 text-sm">{t('끝 번호', 'Last slide')}
+              <input id="pptx-last-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
+                inputMode="numeric" maxLength={5} value={last} onChange={event => { changeSelection(); setLast(event.currentTarget.value); }} />
+            </label>
+          </div>
+          <p id="pptx-range-help" className="text-sm">{t('한 번에 최대 100장을 지정합니다. 끝을 비우면 시작 번호의 한 장만 옮깁니다.', 'Select up to 100 slides. Leave the last slide blank to convert just the first one you entered.')}</p>
+        </fieldset>}
+        {(chooseRange || (source && stale && !busy)) && <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit"
+          disabled={!source || busy || opening}>{chooseRange ? t('지정한 범위 변환', 'Convert selected slides') : t('전체 슬라이드 변환', 'Convert all slides')}</button>}
+      </form>
       <p role="status">{notice}</p>
       {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
         onClick={() => {
@@ -154,7 +219,8 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       </div>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
-        {stale && <p className="guide-note">{t('아래는 이전에 변환한 파일의 결과입니다.', 'The result below is from the previous file.')}</p>}
+        {stale && <p className="guide-note">{t('아래는 이전 파일 또는 이전 범위의 결과입니다.', 'The result below is from the previous file or slide range.')}</p>}
+        {result.range && <p className="text-sm">{t('선택한 원본 슬라이드:', 'Selected original slides:')} {result.range.start}–{result.range.end}</p>}
         <p className="text-sm">{t(`슬라이드 ${result.count}장의 내용을 옮겼습니다.`, `Converted ${result.count} slide${result.count === 1 ? '' : 's'}.`)}
           {result.hidden > 0 && t(` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.`, ` Hidden slides excluded: ${result.hidden}.`)}
           {result.withoutText > 0 && t(` 옮길 내용이 없는 ${result.withoutText}장은 건너뛰었습니다.`, ` Slides without convertible content skipped: ${result.withoutText}.`)}
@@ -170,7 +236,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           {result.markdown.length > 12000 && <p className="text-sm">{t('미리보기는 처음 12,000자이며, .md 파일에는 전체 결과가 들어 있습니다.', 'The preview shows the first 12,000 characters. The .md file includes the full result.')}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href={result.url} download={result.name} className="guide-button guide-button-primary">{english ? (stale ? 'Download previous .md' : 'Download Markdown (.md)') : '.md 다운로드'}</a>
+          <a href={result.url} download={result.name} className="guide-button guide-button-primary">{english ? (stale ? 'Download previous .md' : 'Download Markdown (.md)') : (stale ? '이전 .md 다운로드' : '.md 다운로드')}</a>
           {!english && <button type="button" onClick={() => { if (!current.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="pptx-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
