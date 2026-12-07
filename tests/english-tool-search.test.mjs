@@ -86,3 +86,15 @@ test('copied spreadsheet ranges lead to the paste tool, not the workbook picker'
   assert.deepEqual(routes('Google Sheets to Word'), []);
   assert.deepEqual(routes('paste Word cells to Markdown'), []);
 });
+
+test('explicit OCR PDF searches find scanned text or editable Word without widening general searches', () => {
+  for (const query of [
+    'OCR PDF to Word', 'convert OCR PDF to editable DOCX without uploading',
+    'OCR PDF to Markdown', 'PDF with OCR → Markdown', 'DOCX from OCR PDF', 'OCR scanned PDF to Word',
+  ]) assert.deepEqual(routes(query), ['scanned-pdf-to-markdown'], query);
+  assert.deepEqual(routes('OCR').sort(), ['image-to-text', 'scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('OCR to Markdown'), []);
+  assert.deepEqual(routes('PDF to Word'), ['pdf-to-docx']);
+  assert.deepEqual(routes('OCR image to Word'), []);
+  assert.deepEqual(routes('OCR PDF to Word without losing images'), []);
+});

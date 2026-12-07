@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.205] - 2026-12-07
+
+### Fixed
+- English searches for OCR PDF to Word or Markdown now find the scanned PDF tool. Plain PDF-to-Word and image searches still find their existing tools.
+
 ## [0.3.204] - 2026-12-07
 
 ### Added
