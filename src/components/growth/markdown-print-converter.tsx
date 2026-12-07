@@ -48,6 +48,7 @@ function elements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof 
 }
 
 type Status = 'reading' | 'preparing';
+type FenceChoice = { inner: string; original: string; replacement?: string };
 
 const viewerExample = {
   en: '# Meeting notes\n\n## Next steps\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
@@ -63,7 +64,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [input, setInput] = useState('');
   const [ready, setReady] = useState<PrintDocument>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
-  const [fenceInner, setFenceInner] = useState<string>();
+  const [fence, setFence] = useState<FenceChoice>();
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
   const worker = useRef<Worker | null>(null);
@@ -82,7 +83,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     stop();
     setStatus(undefined);
     if (!keepReady) setReady(undefined);
-    setFenceInner(undefined);
+    setFence(undefined);
     setError('');
     return ++generation.current;
   }
@@ -112,8 +113,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
       if (id !== generation.current) return;
       if (!text.trim()) { setError(english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.'); return; }
-      setInput(text);
-      if (viewer) prepareText(text);
+      // Stage a viewer file until its preview succeeds, so a failed replacement
+      // cannot disconnect the visible preview from the text it represents.
+      if (viewer) prepareText(text, text);
+      else setInput(text);
     } catch {
       if (id === generation.current) setError(fileError);
     } finally {
@@ -122,34 +125,36 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   }
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status || fenceInner !== undefined) return;
+    if (status || fence) return;
     prepareText(input);
   }
 
-  function prepareText(text: string) {
+  function prepareText(text: string, replacement?: string) {
+    const keepPrevious = replacement !== undefined;
     if (!text.trim()) {
-      reset();
+      reset(keepPrevious);
       setError(english ? 'Enter Markdown to preview.' : '변환할 마크다운을 입력해 주세요.');
       return;
     }
     if (text.length > PRINT_INPUT_MAX || new TextEncoder().encode(text).length > PRINT_INPUT_MAX) {
-      reset();
+      reset(keepPrevious);
       setError(english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.');
       return;
     }
     const inner = taggedMarkdownFence(text);
     if (inner !== undefined) {
-      reset();
-      setFenceInner(inner);
+      reset(keepPrevious);
+      setFence({ inner, original: text, replacement });
       return;
     }
-    preview(text);
+    preview(text, replacement);
   }
-  function preview(text: string) {
-    const id = reset();
+  function preview(text: string, replacement?: string) {
+    const keepPrevious = replacement !== undefined;
+    const id = reset(keepPrevious);
     function fail(message: string) {
       if (id !== generation.current) return;
-      reset();
+      reset(keepPrevious);
       setError(message);
     }
     try {
@@ -166,6 +171,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         }
         stop();
         setStatus(undefined);
+        if (replacement !== undefined) setInput(replacement);
         setReady(data);
         if (!viewer) analytics.markdownPrintReady();
       };
@@ -203,26 +209,28 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
           </label>
           <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Your input is not stored or uploaded.' : 'UTF-8 기준 최대 256 KB. 입력은 브라우저에 저장하거나 서버로 보내지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
-            <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={fenceInner !== undefined || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
+            <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
             {viewer && !input.trim() && !status && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
               const sample = viewerExample[locale];
               setInput(sample);
               prepareText(sample);
             }}>{english ? 'Try an example' : '예제로 미리보기'}</button>}
             {viewer && ready && <a className="guide-editor-link self-center" href="#markdown-rendered-preview">{english ? 'Jump to preview' : '미리보기로 이동'}</a>}
-            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer && status === 'reading'); }}>{english ? 'Cancel' : '취소'}</button>}
+            {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer); }}>{english ? 'Cancel' : '취소'}</button>}
           </div>
-          {fenceInner !== undefined && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-fence-choice">
-            <p id="md-print-fence-choice" role="status">{english
-              ? 'The entire input is a tagged Markdown code block. Preview its contents with formatting, or keep it as a code block. Your input stays unchanged.'
-              : '입력 전체가 마크다운 코드 블록입니다. 안쪽 내용에 제목·표 서식을 적용하거나 코드 블록 그대로 볼 수 있습니다. 입력 원문은 바뀌지 않습니다.'}</p>
+          {fence && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-fence-choice">
+            <p id="md-print-fence-choice" role="status">{fence.replacement !== undefined
+              ? (english ? 'The new file is a single Markdown code block. Choose how to preview it, or cancel to keep your previous view.'
+                : '새 파일 전체가 마크다운 코드 블록입니다. 미리보기 방식을 고르거나 취소해 이전 화면을 유지하세요.')
+              : (english ? 'The entire input is a tagged Markdown code block. Preview its contents with formatting, or keep it as a code block. Your input stays unchanged.'
+                : '입력 전체가 마크다운 코드 블록입니다. 안쪽 내용에 제목·표 서식을 적용하거나 코드 블록 그대로 볼 수 있습니다. 입력 원문은 바뀌지 않습니다.')}</p>
             <div className="flex flex-wrap gap-2">
               <button className="guide-button guide-button-primary" type="button" data-print-fence-format
-                onClick={() => preview(fenceInner)}>{english ? 'Format the contents' : '안쪽 마크다운에 서식 적용'}</button>
+                onClick={() => preview(fence.inner, fence.replacement)}>{english ? 'Format the contents' : '안쪽 마크다운에 서식 적용'}</button>
               <button className="guide-button guide-button-secondary" type="button" data-print-fence-literal
-                onClick={() => preview(input)}>{english ? 'Keep as a code block' : '코드 블록 그대로 유지'}</button>
+                onClick={() => preview(fence.original, fence.replacement)}>{english ? 'Keep as a code block' : '코드 블록 그대로 유지'}</button>
               <button className="guide-button guide-button-secondary" type="button"
-                onClick={() => { reset(); }}>{english ? 'Cancel' : '취소'}</button>
+                onClick={() => { reset(fence.replacement !== undefined); }}>{english ? 'Cancel' : '취소'}</button>
             </div>
           </div>}
           <p role="status" className="text-sm">{status === 'reading' ? (english ? 'Reading file…' : '파일을 읽는 중…') : status === 'preparing'
