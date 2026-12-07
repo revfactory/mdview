@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.204] - 2026-12-07
+
+### Added
+- Export recognized text to an editable Word file from same-page OCR on the English PDF-to-Markdown tool. No need to reopen the PDF. If any selected page needs review, keep Markdown available without creating an incomplete Word file.
+
 ## [0.3.203] - 2026-12-06
 
 ### Added

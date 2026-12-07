@@ -17,7 +17,7 @@ const { markdownToDocx } = await import(load('markdown-to-docx', source => sourc
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
 
-const { scanDocumentSource } = await import(load('pdf-scan-document', source => source
+const { scanDocumentSource, supportsScanOfficeExport } = await import(load('pdf-scan-document', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))));
 
 test('scanned text exports to Word as native normal paragraphs with page markers and inert literal characters', async () => {
@@ -42,6 +42,13 @@ test('missing or unreviewed OCR pages cannot make a partial office file, and tex
   assert.equal(scanDocumentSource([{...good,text:'&'.repeat(Math.floor(DOCX_MAX_INPUT/5)+1)}]).kind,'limit');
   assert.equal(scanDocumentSource([{...good,text:'한'.repeat(Math.floor(DOCX_MAX_INPUT/3)+1)}]).kind,'limit');
   assert.equal(scanDocumentSource([{...good,text:'x'.repeat(DOCX_MAX_INPUT+1)}]).kind,'limit');
+});
+
+test('the same-page scan recovery offers Word in English without changing Korean or standalone behavior', () => {
+  assert.equal(supportsScanOfficeExport('en', true), true);
+  assert.equal(supportsScanOfficeExport('ko', true), false);
+  assert.equal(supportsScanOfficeExport('en', false), true);
+  assert.equal(supportsScanOfficeExport('ko', false), true);
 });
 
 test('English OCR Word has English page markers, language, and literal recognized numbers', async () => {
