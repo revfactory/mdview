@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.221] - 2026-12-08
+
+### Added
+- Preview one Korean HWP or HWPX document and save the extracted text and basic tables as PDF through the browser print dialog, without uploading the file or adding it to the editor. The tool states that original layout and complex tables are not preserved, and an unreadable replacement leaves the previous preview available.
+
 ## [0.3.220] - 2026-12-08
 
 ### Improved

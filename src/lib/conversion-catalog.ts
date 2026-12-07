@@ -33,7 +33,7 @@ export const conversionTools = [
   { from: 'hanword', to: 'docx', route: '/tools/hwp-to-docx', target: 'Word (.docx)', title: '한글 → Word', description: '한글 본문과 표를 편집 가능한 Word 파일로 바꿉니다.' },
   { from: 'hanword', to: 'docx-zip', route: '/tools/hwp-batch-to-docx', target: 'Word (.docx ZIP)', title: '한글 → Word 일괄 변환', description: 'HWP·HWPX를 최대 10개까지 변환하고 Word 파일을 ZIP으로 받습니다.' },
   { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
-  { from: 'hanword', to: 'pdf', route: '/guides/hwp-to-pdf', target: 'PDF (사용법)', title: '한글 → PDF 사용법', description: '편집기에서 문서를 열고 인쇄 창에서 PDF로 저장합니다.' },
+  { from: 'hanword', to: 'pdf', route: '/tools/hwp-to-pdf', target: 'PDF (인쇄)', title: '한글 → PDF 저장', description: '편집기에 등록하지 않고 본문과 기본 표를 미리 본 뒤 PDF로 저장합니다.' },
   { from: 'docx', to: 'hwpx', route: '/tools/docx-to-hwpx', target: '한글 (.hwpx)', title: 'Word → 한글', description: 'Word 본문과 기본 표를 한글에서 편집 가능한 HWPX로 바꿉니다.' },
   { from: 'docx', to: 'hwpx-zip', route: '/tools/docx-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: 'Word → 한글 일괄 변환', description: 'Word 파일을 최대 10개까지 HWPX로 변환해 ZIP으로 받습니다.' },
   { from: 'docx', to: 'markdown-zip', route: '/tools/docx-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '여러 Word → 마크다운 일괄 변환', description: 'Word 문서 최대 10개를 각각 마크다운으로 변환하고 ZIP으로 받습니다.' },
