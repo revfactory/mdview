@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.210] - 2026-12-07
+
+### Added
+- Convert up to ten text PDFs to editable Word on the English site, with individual and ZIP downloads and separate Markdown recovery for incomplete files. English batch queries find the tool without replacing the single-PDF or scanned-PDF paths.
+
 ## [0.3.209] - 2026-12-07
 
 ### Added

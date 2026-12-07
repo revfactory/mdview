@@ -139,6 +139,7 @@ const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', eng
 const enViewer = load('../src/app/en/tools/markdown-viewer/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPptxMarkdown = load('../src/app/en/tools/pptx-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pptx-import-converter': { PptxImportConverter: () => null } });
+const enPdfWordBatch = load('../src/app/en/tools/pdf-batch-to-docx/page.tsx', englishPageImports);
 const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.tsx', englishPageImports);
 const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' } });
@@ -167,6 +168,7 @@ const pages = [
   { path: '/en/tools/pptx-to-markdown', metadata: enPptxMarkdown.metadata },
   { path: '/en/tools/pdf-to-markdown', metadata: enPdfMarkdown.metadata },
   { path: '/en/tools/docx-batch-to-markdown', metadata: enWordMarkdownBatch.metadata },
+  { path: '/en/tools/pdf-batch-to-docx', metadata: enPdfWordBatch.metadata },
   { path: '/en/tools/pdf-batch-to-markdown', metadata: enPdfMarkdownBatch.metadata },
   { path: '/en/tools/pdf-to-docx', metadata: enPdfWord.metadata },
   { path: '/en/tools/markdown-viewer', metadata: enViewer.metadata },
@@ -410,6 +412,11 @@ test('only equivalent localized converters advertise reciprocal language variant
   for (const page of [pdfWord, enPdfWord]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pdf-to-docx`, en: `${site}/en/tools/pdf-to-docx`, 'x-default': `${site}/tools/pdf-to-docx`,
   });
+  for (const page of [pdfWordBatch, enPdfWordBatch]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
+    ko: `${site}/tools/pdf-batch-to-docx`, en: `${site}/en/tools/pdf-batch-to-docx`, 'x-default': `${site}/tools/pdf-batch-to-docx`,
+  });
+  assert.match(renderToStaticMarkup(enPdfWordBatch.default()), /<section direction="pdf-word" locale="en">/);
+  assert.match(renderToStaticMarkup(enPdfWord.default()), /href="\/en\/tools\/pdf-batch-to-docx"/);
   for (const page of [pdfMarkdownBatch, enPdfMarkdownBatch]) assert.deepEqual({ ...page.metadata.alternates.languages }, {
     ko: `${site}/tools/pdf-batch-to-markdown`, en: `${site}/en/tools/pdf-batch-to-markdown`, 'x-default': `${site}/tools/pdf-batch-to-markdown`,
   });

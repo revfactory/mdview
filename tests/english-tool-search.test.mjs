@@ -115,8 +115,18 @@ test('Hancom batch modifiers can follow the format, but cannot replace it', () =
   ]) assert.deepEqual(routes(query), ['hwp-batch-to-docx'], query);
   for (const query of [
     'HWPX to batch', 'HWPX to batch PDF', 'HWPX to editable batch', 'HWPX to Word and PDF batch',
-    'PDF to Word batch', 'Word to HWPX batch', 'HWP to Word without losing images',
+    'Word to HWPX batch', 'HWP to Word without losing images',
   ]) assert.deepEqual(routes(query), [], query);
   assert.deepEqual(routes('HWPX to editable Word'), ['hwp-to-docx']);
   assert.deepEqual(routes('HWPX to DOCX ZIP'), ['hwp-batch-to-docx']);
+});
+
+test('English PDF batch Word search targets multiple PDFs, not single files or scanned input', () => {
+  for (const query of [
+    'batch PDF to Word', 'PDF to Word batch', 'multiple PDFs to editable DOCX ZIP',
+    'convert PDFs to Word without uploading', 'PDF to multiple Word files',
+  ]) assert.deepEqual(routes(query), ['pdf-batch-to-docx'], query);
+  for (const query of ['PDF to Word', 'scanned PDF to Word', 'batch PDF to Markdown', 'PDF to ZIP', 'PDF to Word without losing images']) {
+    assert.ok(!routes(query).includes('pdf-batch-to-docx'), query);
+  }
 });
