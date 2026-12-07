@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
@@ -24,6 +25,7 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('docx');
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
+  const [dropActive, setDropActive] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
@@ -37,10 +39,33 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
     objectUrl.current = null;
   }, []);
 
-  async function select(event: ChangeEvent<HTMLInputElement>) {
+  function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current) return;
+    if (file) void convert(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropActive(false);
+    if (current.current || locked.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(t('Drop one Word .docx file, not a folder or several files.', '폴더나 여러 파일 대신 Word .docx 파일 하나만 놓아 주세요.'));
+      return;
+    }
+    void convert(selection.files[0]);
+  }
+
+  async function convert(file: File) {
+    if (locked.current) return;
+    // A wrong file type has not started a new conversion: keep the previous
+    // result available to copy, download or open, just as before the drop.
+    if (!/\.docx$/i.test(file.name)) {
+      if (!current.current) setError(errorText(new Error('DOCX_TYPE'), t));
+      return;
+    }
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -79,13 +104,26 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="docx-import-title">
-      <div>
+      <div data-docx-import-drop aria-busy={busy || opening}
+        className={`rounded-lg border p-3 ${dropActive ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          const blocked = !!current.current || locked.current;
+          event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+          setDropActive(!blocked);
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
+        }}
+        onDrop={drop}>
         <h2 id="docx-import-title">{t('Choose a Word file', 'Word 파일 선택')}</h2>
         <label className="sr-only" htmlFor="docx-import-file">{t('Word file to convert', '변환할 Word 파일')}</label>
         <input id="docx-import-file" type="file"
           accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={select} disabled={opening} aria-describedby="docx-import-limits"
+          onChange={select} disabled={opening} aria-describedby="docx-import-limits docx-import-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+        <p id="docx-import-drop-help" className="mt-2 text-sm">{t('You can also drop one .docx file here.', '또는 .docx 파일 하나를 여기에 끌어놓으세요.')}</p>
         <p id="docx-import-limits" className="mt-2 text-sm">{t('One .docx file · Up to 16 MiB · No legacy .doc support', '.docx 파일 한 개 · 최대 16 MB · .doc 미지원')}</p>
       </div>
       <p role="status">{notice}</p>
