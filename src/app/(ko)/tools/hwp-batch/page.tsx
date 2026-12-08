@@ -40,6 +40,7 @@ export default function HwpBatchPage() {
           <h3>옵시디언에서 문서마다 개별 노트로 열기</h3>
           <p>결과 ZIP을 풀고 개별 .md 파일을 옵시디언 보관함 안의 새 폴더로 옮기세요. ZIP을 받을 수 없다면 .md 파일을 하나씩 받으면 됩니다. 문서마다 노트 하나를 만들려면 본문 묶음 대신 개별 파일을 사용하세요.</p>
           <p>MDView는 보관함에 접근하지 않습니다. 옮기는 방법은 <a href="https://obsidian.md/help/import/markdown" className="guide-editor-link">옵시디언 공식 가이드(영문)</a>에서 확인할 수 있습니다.</p>
+          <p>구형 HWPML은 파일명이 .hwp여도 이 도구에서 변환할 수 없습니다. 한/글에서 열리면 ‘다른 이름으로 저장’에서 HWPX 형식을 선택하세요. 확장자만 바꿔서는 변환되지 않습니다.</p>
           <p>일부 파일이 실패해도 성공한 파일은 받을 수 있습니다. 암호가 있거나 큰 문서, 그림을 함께 확인하려는 문서는 <Link href="/guides/hwp-to-markdown" className="guide-editor-link">개별 변환 안내</Link>를 참고하세요.</p>
           <p>반대로 변환하려면 <Link href="/tools/markdown-to-hwpx-batch" className="guide-editor-link">마크다운 → 한글 HWPX 일괄 변환</Link>을 이용하세요.</p>
         </section>

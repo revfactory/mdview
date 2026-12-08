@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.239] - 2026-12-08
+
+### Fixed
+- Korean and English HWP-to-Markdown batch results now recognize common older HWPML 2.x files named .hwp and explain how to retry with an HWPX copy instead of suggesting a password problem. HWPML is still unsupported; other files in the batch can still convert and download.
+
 ## [0.3.238] - 2026-12-08
 
 ### Added

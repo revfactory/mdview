@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import ts from 'typescript';
 const source = readFileSync(new URL('../src/lib/hwp-batch.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { convertHwpBatch, reserveBatchOutputName, validateHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES,
+const { hasLegacyHwpmlHeader, LegacyHwpmlError, HWPML_PREFIX_BYTES, convertHwpBatch, reserveBatchOutputName, validateHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES,
   HWP_BATCH_MAX_INPUT_BYTES, HWP_BATCH_MAX_OUTPUT_BYTES } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 const file = (name, size = 100) => ({ name, size });
 
@@ -73,4 +73,32 @@ test('abort prevents partial results and next parser starts', async () => {
     },
   }), { name: 'AbortError' });
   assert.equal(calls, 1);
+});
+
+test('legacy HWPML diagnosis is limited to a complete bounded HWPML 2.x opening tag', () => {
+  const xml = '<?xml version="1.0" encoding="UTF-8" standalone="no"?><HWPML Style="embed" SubVersion="9.0.1.0" Version="2.9"><HEAD/>';
+  const encode = value => new TextEncoder().encode(value).buffer;
+  for (const fixture of [xml, '\uFEFF' + xml, "\n<HWPML Version='2.0'><HEAD/>"]) {
+    assert.equal(hasLegacyHwpmlHeader(encode(fixture)), true);
+  }
+  for (const fixture of [
+    '<?xml version="1.0"?><root><HWPML Version="2.9"></HWPML></root>',
+    '<!-- <HWPML Version="2.9"> -->', '<!DOCTYPE HWPML SYSTEM "unused"><HWPML Version="2.9">',
+    "<HWPML Note='Version=\"2.9\"'>", '<HWPML SubVersion="2.9">', '<HWPML Version="2.9" Version="2.9">',
+    '<HWPMLDocument Version="2.9">', '<HWPML Version="1.0">', '<HWPML Version="2.9"' + ' '.repeat(HWPML_PREFIX_BYTES) + '>',
+    'PK\u0003\u0004' + xml,
+  ]) assert.equal(hasLegacyHwpmlHeader(encode(fixture)), false, fixture.slice(0, 85));
+  assert.equal(hasLegacyHwpmlHeader(Uint8Array.of(0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1).buffer), false);
+});
+
+test('recognized HWPML gets its own row without interrupting successes or exposing worker errors', async () => {
+  const items = await convertHwpBatch(['legacy.hwp', 'good.hwpx', 'other.hwp', 'good.hwp'].map(name => file(name)), {
+    async parse(input) {
+      if (input.name === 'legacy.hwp') throw new LegacyHwpmlError();
+      if (input.name === 'other.hwp') throw new Error('private parser details');
+      return { content: '본문', warnings: [] };
+    },
+  });
+  assert.deepEqual(items.map(item => item.error ?? item.outputName), ['legacy-hwpml', 'good.md', 'unreadable', 'good (2).md']);
+  assert.doesNotMatch(JSON.stringify(items), /private parser details/);
 });

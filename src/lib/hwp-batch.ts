@@ -8,7 +8,7 @@ const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|
 
 type BatchInput = Pick<File, 'name' | 'size'>;
 type Converted = { content: string; warnings: string[]; omittedPictures?: true };
-type BatchCode = 'format' | 'size' | 'empty' | 'output-limit' | 'unreadable';
+type BatchCode = 'format' | 'size' | 'empty' | 'output-limit' | 'unreadable' | 'legacy-hwpml';
 export type HwpBatchItem =
   | { fileName: string; outputName: string; markdown: string; warnings: string[]; omittedPictures?: true; error?: never }
   | { fileName: string; error: BatchCode; outputName?: never; markdown?: never; warnings?: never; omittedPictures?: never };
@@ -18,6 +18,25 @@ export class HwpBatchLimitError extends Error {
     super(code);
     this.name = 'HwpBatchLimitError';
   }
+}
+
+export const HWPML_PREFIX_BYTES = 1024;
+
+export class LegacyHwpmlError extends Error {
+  constructor() {
+    super('legacy-hwpml');
+    this.name = 'LegacyHwpmlError';
+  }
+}
+
+/** Identify a recognizable UTF-8 HWPML 2.x header without parsing document XML. */
+export function hasLegacyHwpmlHeader(bytes: ArrayBuffer): boolean {
+  const prefix = new TextDecoder().decode(new Uint8Array(bytes, 0, Math.min(bytes.byteLength, HWPML_PREFIX_BYTES)));
+  const opening = prefix.match(/^[\t\r\n ]*(?:<\?xml[\t\r\n ]+[^<>?]*\?>[\t\r\n ]*)?<HWPML((?:[\t\r\n ]+[A-Za-z_:][\w:.-]*[\t\r\n ]*=[\t\r\n ]*(?:"[^"<]*"|'[^'<]*'))*)[\t\r\n ]*>/);
+  if (!opening) return false;
+  const attributes = opening[1].matchAll(/[\t\r\n ]+([A-Za-z_:][\w:.-]*)[\t\r\n ]*=[\t\r\n ]*(?:"([^"<]*)"|'([^'<]*)')/g);
+  const versions = Array.from(attributes).filter(attribute => attribute[1] === 'Version');
+  return versions.length === 1 && /^2\.\d+$/.test(versions[0][2] ?? versions[0][3]);
 }
 
 export function validateHwpBatch(files: readonly BatchInput[]): void {
@@ -92,9 +111,9 @@ export async function convertHwpBatch<F extends BatchInput>(
               ...(result.omittedPictures ? { omittedPictures: true } : {}) };
           }
         }
-      } catch {
+      } catch (error) {
         signal?.throwIfAborted();
-        item = { fileName: file.name, error: 'unreadable' };
+        item = { fileName: file.name, error: error instanceof LegacyHwpmlError ? 'legacy-hwpml' : 'unreadable' };
       }
     }
     items.push(item);
