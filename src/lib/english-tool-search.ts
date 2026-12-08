@@ -129,11 +129,17 @@ function isMarkdownReadOnly(tokens: string[], direction?: Direction) {
     && hasAll(task, [markdown, 'local locally only', ...markdownReadActions].join(' '));
 }
 
+function isMarkdownToHtml({ from, to }: Direction) {
+  return from.some(isMarkdown) && hasAll(from, markdown + ' export save preview')
+    && to.includes('html') && hasAll(to, 'html standalone offline');
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   const direction = directed(tokens);
+  if (direction && isMarkdownToHtml(direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   const obsidianRoute = direction && obsidianToWordRoute(direction);
   if (obsidianRoute) return entries.filter(entry => entry.route === obsidianRoute);

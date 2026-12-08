@@ -149,3 +149,33 @@ test('GFM alignment stays on every table header and body cell without altering v
   assert.equal(rows[1].children[0].children[0], '00123');
   assert.equal(rows[1].children[3].children.length, 0);
 });
+
+const { markdownPreviewHtml } = load('markdown-preview-html');
+
+test('standalone HTML keeps supported formatting, language, Unicode and the complete preview', () => {
+  const input = '# 기획 &amp; 회의\n\n3. **첫 줄**\n\n| 코드 | 상태 |\n| --: | :--: |\n| 00123 | 보류 |\n\n```text\n9 < 10 & A\n```\n\n마지막 문장';
+  const result = prepareMarkdownPrint(input);
+  const html = markdownPreviewHtml(result.nodes, 'ko', buildViewerOutline(result.nodes).entries[0].label);
+  assert.match(html, /^<!doctype html>\s*<html lang="ko">/);
+  assert.match(html, /<meta charset="utf-8">/);
+  assert.match(html, /<title>기획 &amp; 회의<\/title>/);
+  assert.match(html, /<h1>기획 &amp; 회의<\/h1>/);
+  assert.match(html, /<ol start="3">/);
+  assert.match(html, /<strong>첫 줄<\/strong>/);
+  assert.match(html, /<td data-align="right">00123<\/td><td data-align="center">보류<\/td>/);
+  assert.match(html, /<pre><code>9 &lt; 10 &amp; A<\/code><\/pre>/);
+  assert.match(html, /<p>마지막 문장<\/p><\/main>/);
+});
+
+test('standalone HTML is self-contained and emits the inert preview rather than source HTML', () => {
+  const input = '# Planning\n\n[Notes](https://example.invalid/notes) ![Floor plan](https://example.invalid/img.png)\n\n<section>Memo</section>';
+  const result = prepareMarkdownPrint(input);
+  const html = markdownPreviewHtml(result.nodes, 'en', 'Plans <draft>');
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /Content-Security-Policy[^>]+default-src 'none'/);
+  assert.match(html, /<title>Plans &lt;draft&gt;<\/title>/);
+  assert.match(html, /<span>Notes<\/span>/);
+  assert.match(html, /\[Image: Floor plan\]/);
+  assert.match(html, /&lt;section&gt;Memo&lt;\/section&gt;/);
+  assert.doesNotMatch(html, /https?:|\b(?:href|src)=|<(?:a|img|script|link|section)\b|url\(/i);
+});

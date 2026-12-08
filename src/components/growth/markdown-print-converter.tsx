@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
+import { markdownPreviewHtml } from '@/lib/markdown-preview-html';
 import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
 import { fitsMarkdownPrintInput, readMarkdownPrintFile } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
@@ -75,6 +76,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
   const [printError, setPrintError] = useState('');
+  const [htmlError, setHtmlError] = useState('');
+  const htmlDownload = useRef<{ document: PrintDocument; url: string } | null>(null);
   const worker = useRef<Worker | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
@@ -85,7 +88,31 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     clearTimeout(timer.current);
     timer.current = undefined;
   }
-  useEffect(() => () => { generation.current++; stop(); }, []);
+  useEffect(() => () => {
+    generation.current++;
+    stop();
+    if (htmlDownload.current) URL.revokeObjectURL(htmlDownload.current.url);
+  }, []);
+
+  function downloadHtml() {
+    if (!viewer || !ready || status || fence) return;
+    setHtmlError('');
+    try {
+      if (htmlDownload.current?.document !== ready) {
+        const page = markdownPreviewHtml(ready.nodes, locale, outline?.entries[0]?.label);
+        const url = URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
+        if (htmlDownload.current) URL.revokeObjectURL(htmlDownload.current.url);
+        htmlDownload.current = { document: ready, url };
+      }
+      const link = document.createElement('a');
+      link.href = htmlDownload.current.url;
+      link.download = 'MDView.html';
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); }
+    } catch {
+      setHtmlError(english ? 'Could not download the HTML file. Your preview was kept.' : 'HTML 파일을 내려받지 못했습니다. 미리보기는 그대로 두었습니다.');
+    }
+  }
 
   function reset(keepReady = false) {
     stop();
@@ -94,6 +121,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     setFence(undefined);
     setError('');
     setPrintError('');
+    setHtmlError('');
     return ++generation.current;
   }
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -261,16 +289,24 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               ? 'Only the document below is printed. Choose Save as PDF in the print dialog to keep a copy.'
               : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
-            <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence}
-              aria-describedby="md-print-dialog-help" onClick={() => {
-                setPrintError('');
-                try {
-                  window.print();
-                  if (!viewer) analytics.markdownPrintClick();
-                } catch {
-                  setPrintError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.');
-                }
-              }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
+            <div className="flex flex-wrap gap-3">
+              <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence}
+                aria-describedby="md-print-dialog-help" onClick={() => {
+                  setPrintError('');
+                  try {
+                    window.print();
+                    if (!viewer) analytics.markdownPrintClick();
+                  } catch {
+                    setPrintError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.');
+                  }
+                }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
+              {viewer && <button className="guide-button guide-button-secondary" type="button" disabled={!!status || !!fence}
+                aria-describedby="md-html-download-help" onClick={downloadHtml}>{english ? 'Download HTML' : 'HTML 다운로드'}</button>}
+            </div>
+            {viewer && <p id="md-html-download-help" className="text-sm">{english
+              ? 'The HTML file opens offline. Links are text and images use alternative text, just like the preview.'
+              : 'HTML 파일은 오프라인에서 열 수 있습니다. 미리보기처럼 링크와 이미지는 글자로 표시합니다.'}</p>}
+            {htmlError && <p role="alert">{htmlError}</p>}
             {printError && <p role="alert">{printError}</p>}
           </div>
           {outline && outline.entries.length > 1 && <details className="md-view-outline md-print-screen mt-3">

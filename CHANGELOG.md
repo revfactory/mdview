@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.235] - 2026-12-08
+
+### Added
+- Download a Markdown preview as one standalone HTML file from the Korean or English viewer. Headings, tables, lists and code work offline; link text and image placeholders stay inactive. The original Markdown remains unchanged.
+
 ## [0.3.234] - 2026-12-08
 
 ### Fixed

@@ -38,7 +38,7 @@ const tools = [
     id: 'from-markdown',
     title: 'Read or export Markdown',
     items: [
-      [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown and preview it without saving or uploading.'],
+      [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown to preview it or download HTML to read offline.'],
       [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file and download an editable .docx.'],
       [localePaths.markdownBatchToWord.en, 'Batch Markdown to Word', 'Convert up to ten Markdown files into individual editable .docx files or one ZIP.'],
