@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.229] - 2026-12-08
+
+### Fixed
+- Duplicating a PDF from the sidebar no longer interrupts another document or a newer navigation. The copy stays in the document list, and duplicating the still-open PDF continues to open its copy.
+
 ## [0.3.228] - 2026-12-08
 
 ### Fixed

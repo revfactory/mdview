@@ -317,6 +317,7 @@ export default function Home() {
       if (copying.current.has(id)) return;
       copying.current.add(id);
       const previousSelection = useEditorStore.getState().activeDocumentId;
+      const previousSelectionRequest = selectionRequest.current;
       const previousInteraction = plainInteraction.current;
       try {
         const controls = pageSaveControls.current;
@@ -341,7 +342,12 @@ export default function Home() {
             folderId: doc.folderId,
             tags: [...doc.tags],
           });
-          actions.setActiveDocument(newId);
+          // Open the copy only when this was the active read-only PDF and
+          // no newer navigation has claimed the editor.
+          if (previousSelection === id && useEditorStore.getState().activeDocumentId === id &&
+              selectionRequest.current === previousSelectionRequest &&
+              plainInteraction.current === previousInteraction) actions.setActiveDocument(newId);
+          else useToastStore.getState().actions.addToast('문서 목록에 PDF 복사본을 만들었습니다.', 'success');
           analytics.documentDuplicate();
         } else if (doc?.isChunked) {
           try {
