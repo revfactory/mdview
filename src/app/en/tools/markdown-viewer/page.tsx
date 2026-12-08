@@ -6,7 +6,7 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../../(ko)/tools/markdown-to-pdf/print.css';
 
 const title = 'Online Markdown Viewer: Preview .md Files | MDView';
-const description = 'Open a .md file or paste Markdown to preview headings, tables, lists and code. Print or save the preview as a PDF, without signing up or uploading your document.';
+const description = 'Open a .md file or paste Markdown to preview headings, tables, lists and code. Download standalone HTML or save the preview as a PDF, without signing up or uploading your document.';
 const alternates = localizedAlternates('markdownViewer', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -20,7 +20,7 @@ export default function EnglishMarkdownViewerPage() {
       <header className="guide-hero guide-article-hero md-print-screen">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
         <h1>Online Markdown viewer</h1>
-        <p className="guide-lead">Open a .md file or paste Markdown to read and print its headings, tables, lists and code. Nothing changes in the original file or gets saved to the editor.</p>
+        <p className="guide-lead">Open a .md file or paste Markdown to read and print its headings, tables, lists and code. Download a standalone HTML copy to read offline. Nothing changes in the original file or gets saved to the editor.</p>
       </header>
       <div className="md-view-shell"><MarkdownPrintConverter mode="view" locale="en" /></div>
       <section className="guide-section mt-9 md-print-screen">

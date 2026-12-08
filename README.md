@@ -22,6 +22,7 @@
 영어로 사용하려면 [English conversion tools](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home)에서 바로 시작하세요.
 
 - [마크다운 파일 여러 개 한 번에 열기](https://www.mdview.kr/guides/markdown-batch-import)
+- [마크다운 미리보기에서 오프라인 HTML 파일 받기](https://www.mdview.kr/tools/markdown-viewer?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_viewer)
 - [마크다운 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_table_to_xlsx)
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
 - [파워포인트 .pptx 슬라이드 글자와 표를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)

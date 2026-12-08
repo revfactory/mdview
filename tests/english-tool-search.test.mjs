@@ -180,3 +180,12 @@ test('English Hancom PDF searches keep direction, browser printing and single-fi
     'PDF to HWPX', 'batch HWPX to PDF', 'print to PDF', 'HWP to PDF without losing layout',
   ]) assert.deepEqual(routes(query), [], query);
 });
+
+test('Markdown to offline HTML opens the viewer, not the reverse or a different converter', () => {
+  for (const query of ['Markdown to HTML', 'export .md as standalone HTML', 'HTML from Markdown without uploading', 'save markdown as offline HTML']) {
+    assert.deepEqual(routes(query), ['markdown-viewer'], query);
+  }
+  for (const query of ['HTML to Markdown', 'Word to HTML', 'Markdown to HTML with images']) {
+    assert.deepEqual(routes(query), [], query);
+  }
+});

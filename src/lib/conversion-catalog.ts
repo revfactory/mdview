@@ -18,11 +18,12 @@ export const outcomeFormats = [
   { id: 'pdf', label: 'PDF' },
   { id: 'xlsx', label: '엑셀 (.xlsx)' },
   { id: 'text', label: '복사할 텍스트' },
+  { id: 'html', label: '오프라인 HTML (.html)' },
 ] as const;
 
 export type SourceFormat = typeof sourceFormats[number]['id'];
 type OutcomeFormat = typeof outcomeFormats[number]['id'];
-type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'ocr-document';
+type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'html' | 'ocr-document';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
   target: string; title: string; description: string; copiesExtractedText?: true;
@@ -49,6 +50,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'docx-zip', route: '/tools/markdown-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 마크다운 → Word 일괄 변환', description: '마크다운 파일 최대 10개를 각각 Word로 변환하고 ZIP으로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
+  { from: 'markdown', to: 'html', route: '/tools/markdown-viewer', target: '오프라인 HTML (.html)', title: '마크다운 → HTML', description: '미리보기의 제목과 표를 인터넷 없이 열 수 있는 HTML 파일로 받습니다.' },
   { from: 'markdown', to: 'xlsx', route: '/tools/markdown-table-to-xlsx', target: '엑셀 (.xlsx)', title: '마크다운 표 → 엑셀', description: '마크다운 표를 편집 가능한 엑셀 파일로 받습니다.' },
   { from: 'excel', to: 'markdown', route: '/tools/xlsx-to-markdown', target: '마크다운 (.md)', title: '엑셀 → 마크다운', description: '엑셀 파일에서 원하는 시트를 선택해 마크다운 표로 받습니다.' },
   { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
@@ -62,7 +64,7 @@ const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
   markdown: ['markdown'], 'markdown-zip': ['markdown'],
   docx: ['docx'], 'docx-zip': ['docx'],
   hwpx: ['hwpx'], 'hwpx-zip': ['hwpx'],
-  pdf: ['pdf'], xlsx: ['xlsx'], text: ['text', 'markdown'],
+  pdf: ['pdf'], xlsx: ['xlsx'], text: ['text', 'markdown'], html: ['html'],
   'ocr-document': ['markdown', 'docx', 'hwpx'],
 };
 
@@ -99,6 +101,7 @@ const outcomeSearchAliases: Record<OutcomeFormat, string> = {
   pdf: 'pdf',
   xlsx: '엑셀 excel xlsx',
   text: '텍스트 글자 text',
+  html: 'html 오프라인',
 };
 
 const searchStopWords = new Set(['변환', '변환하기', '저장', '파일', '문서', 'converter', 'convert', 'file', 'files']);

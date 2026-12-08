@@ -6,7 +6,7 @@ import '../../guides/guides.css';
 import '../markdown-to-pdf/print.css';
 
 const title = '마크다운 뷰어: .md 파일 미리보기 | MDView';
-const description = '마크다운 파일(.md)을 열거나 텍스트를 붙여넣어 제목, 표, 목록, 코드를 미리 보고 같은 화면에서 인쇄하거나 PDF로 저장하세요. 문서를 업로드하지 않습니다.';
+const description = '마크다운 파일(.md)을 열거나 텍스트를 붙여넣어 제목, 표, 목록, 코드를 미리 보고 인쇄하거나 오프라인용 HTML·PDF로 저장하세요. 문서를 업로드하지 않습니다.';
 const alternates = localizedAlternates('markdownViewer', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -28,7 +28,7 @@ export default function MarkdownViewerPage() {
         <header className="guide-hero guide-article-hero md-print-screen">
           <p className="guide-eyebrow">설치·가입·문서 업로드 없이</p>
           <h1>마크다운 파일 미리보기</h1>
-          <p className="guide-lead">.md 파일을 열거나 마크다운을 붙여넣어 제목, 표, 목록과 코드를 확인하고 같은 화면에서 인쇄하세요. 파일을 바꾸거나 편집기에 저장하지 않습니다.</p>
+          <p className="guide-lead">.md 파일을 열거나 마크다운을 붙여넣어 제목, 표, 목록과 코드를 확인하고 같은 화면에서 인쇄하거나 오프라인에서 열 수 있는 HTML로 저장하세요. 파일을 바꾸거나 편집기에 저장하지 않습니다.</p>
         </header>
         <div className="md-view-shell"><MarkdownPrintConverter mode="view" /></div>
         <section className="guide-section mt-9 md-print-screen">
