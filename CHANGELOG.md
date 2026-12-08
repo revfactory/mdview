@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.241] - 2026-12-08
+
+### Added
+- The Korean home screen can open multiple Markdown files from the desktop drop area or the new file-picker shortcut. Dropped files remain unread until the user chooses to read them; saving still requires a separate confirmation and never overwrites existing documents. Batch size and UTF-8 limits are unchanged.
+
 ## [0.3.240] - 2026-12-08
 
 ### Added

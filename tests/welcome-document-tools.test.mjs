@@ -25,11 +25,12 @@ function render() {
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
+    '@/lib/markdown-batch-import': { MARKDOWN_BATCH_LIMITS: { count: 50 } },
     '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
-  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropPdf() {}, onDropHwp() {} };
+  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropMarkdownBatch() {}, onDropPdf() {}, onDropHwp() {} };
   return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
 }
 
@@ -45,8 +46,8 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   const paste = page.querySelector('details#qa-paste');
   assert.ok(links[0].compareDocumentPosition(paste) & 4); // The first conversion action precedes the paste form.
   assert.equal(page.querySelectorAll('a[href="/tools/mixed-batch-to-markdown"]').length, 1);
-  assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 4).map(el => el.textContent),
-    ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기']);
+  assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 5).map(el => el.textContent),
+    ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기', '마크다운 여러 파일 열기']);
   const word = page.querySelector('nav[aria-label="문서 변환 바로가기"] button[aria-haspopup="dialog"]');
   assert.equal(word?.textContent.trim(), 'Word(.docx) 열기');
   assert.ok(word.compareDocumentPosition(paste) & 4);
@@ -55,4 +56,5 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
   assert.ok(page.querySelector('details#qa-paste'));
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /여러 개를 함께 놓을 수 있습니다.*최대 50개/);
 });

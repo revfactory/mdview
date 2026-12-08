@@ -6,17 +6,19 @@ import { Modal } from '@/components/ui/modal';
 import { MarkdownBatchError, prepareMarkdownBatch, type MarkdownBatchEntry } from '@/lib/markdown-batch-import';
 
 interface Props {
+  initialFiles?: readonly File[];
   onClose: () => void;
   onSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownBatchImport({ onClose, onSave }: Props) {
+export function MarkdownBatchImport({ onClose, onSave, initialFiles }: Props) {
   const fileInput = useRef<HTMLInputElement>(null);
   const read = useRef<AbortController | null>(null);
   const saving = useRef(false);
   const doneButton = useRef<HTMLButtonElement>(null);
   const saved = useRef(false);
   const mounted = useRef(true);
+  const [pendingFiles, setPendingFiles] = useState(initialFiles);
   const [entries, setEntries] = useState<MarkdownBatchEntry[]>([]);
   const [busy, setBusy] = useState<'read' | 'save' | null>(null);
   const [error, setError] = useState('');
@@ -38,10 +40,9 @@ export function MarkdownBatchImport({ onClose, onSave }: Props) {
     onClose();
   };
 
-  const select = async (event: ChangeEvent<HTMLInputElement>) => {
-    const files = Array.from(event.target.files ?? []);
-    event.target.value = '';
+  const loadFiles = async (files: readonly File[]) => {
     if (!files.length || saving.current || saved.current) return;
+    setPendingFiles(undefined);
     read.current?.abort();
     const controller = new AbortController();
     read.current = controller;
@@ -61,6 +62,12 @@ export function MarkdownBatchImport({ onClose, onSave }: Props) {
         setBusy(null);
       }
     }
+  };
+
+  const select = (event: ChangeEvent<HTMLInputElement>) => {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    void loadFiles(files);
   };
 
   const confirm = async () => {
@@ -92,9 +99,17 @@ export function MarkdownBatchImport({ onClose, onSave }: Props) {
             <p className="text-sm text-[var(--color-text-muted)]">
               UTF-8 .md 또는 .markdown 파일 최대 50개 (파일당 1 MB, 전체 8 MB). 파일을 업로드하거나 기존 문서를 덮어쓰지 않습니다.
             </p>
+            {pendingFiles?.length ? (
+              <div className="grid justify-items-start gap-2">
+                <p className="text-sm">마크다운 파일 {pendingFiles.length}개를 놓았습니다. 파일을 읽은 뒤 목록을 확인하고 추가할 수 있습니다.</p>
+                <Button data-modal-initial-focus variant="secondary" onClick={() => void loadFiles(pendingFiles)}>
+                  파일 {pendingFiles.length}개 읽기
+                </Button>
+              </div>
+            ) : null}
             <input ref={fileInput} type="file" multiple accept=".md,.markdown" className="hidden" onChange={select} />
-            <Button data-modal-initial-focus variant="secondary" onClick={() => fileInput.current?.click()} disabled={busy === 'save'}>
-              {entries.length ? '파일 다시 선택' : '마크다운 여러 파일 선택'}
+            <Button data-modal-initial-focus={!pendingFiles?.length || undefined} variant="secondary" onClick={() => fileInput.current?.click()} disabled={busy === 'save'}>
+              {entries.length || pendingFiles?.length ? '파일 다시 선택' : '마크다운 여러 파일 선택'}
             </Button>
             {busy && <p role="status" className="text-sm text-[var(--color-text-muted)]">
               {busy === 'read' ? '선택한 파일을 읽는 중입니다.' : '문서를 저장하는 중입니다.'}

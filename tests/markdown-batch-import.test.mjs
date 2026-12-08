@@ -7,7 +7,7 @@ const src = readFileSync(new URL('../src/lib/markdown-batch-import.ts', import.m
 const compiled = ts.transpileModule(src, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
 } });
-const { canSaveConvertedBatch, prepareMarkdownBatch, MARKDOWN_BATCH_LIMITS: limits } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputText).toString('base64'));
+const { canSaveConvertedBatch, prepareMarkdownBatch, validateMarkdownBatchFiles, MARKDOWN_BATCH_LIMITS: limits } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputText).toString('base64'));
 const signal = () => new AbortController().signal;
 
 test('strict batch import preserves Unicode, CRLF, whitespace and duplicate base names', async () => {
@@ -73,4 +73,15 @@ test('converted Markdown handoff uses the same exact per-file, total and count c
   assert.equal(canSaveConvertedBatch([{ size: 0 }]), false);
   assert.equal(canSaveConvertedBatch([]), false);
   assert.equal(canSaveConvertedBatch(Array(51).fill({ size: 1 })), false);
+});
+
+test('home can check drop metadata without reading bytes and before showing a save path', () => {
+  let reads = 0;
+  const source = (name, size) => ({ name, size, arrayBuffer() { reads++; } });
+  const valid = [source('first.MD', 2), source('second.markdown', 3)];
+  assert.doesNotThrow(() => validateMarkdownBatchFiles(valid));
+  assert.throws(() => validateMarkdownBatchFiles([valid[0], source('third.docx', 3)]), /마크다운|markdown/);
+  assert.throws(() => validateMarkdownBatchFiles(Array(51).fill(valid[0])), /1~50/);
+  assert.throws(() => validateMarkdownBatchFiles(Array(9).fill(source('ok.md', limits.fileBytes))), /전체 용량/);
+  assert.equal(reads, 0);
 });

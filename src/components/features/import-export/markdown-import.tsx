@@ -12,13 +12,14 @@ interface MarkdownImportProps {
   open: boolean;
   startInBatch?: boolean;
   initialFile?: File;
+  initialFiles?: readonly File[];
   onBatchOpen?: () => void;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
   onBatchSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownImport({ open, startInBatch, initialFile, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
+export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -194,7 +195,7 @@ export function MarkdownImport({ open, startInBatch, initialFile, onBatchOpen, o
       : `${(selectedFile.size / (1024 * 1024)).toFixed(1)} MB`
     : '';
 
-  if (open && (startInBatch || batchOpen)) return <MarkdownBatchImport onClose={handleClose} onSave={onBatchSave} />;
+  if (open && (startInBatch || batchOpen)) return <MarkdownBatchImport onClose={handleClose} onSave={onBatchSave} initialFiles={initialFiles} />;
 
   return (
     <Modal open={open} onClose={handleClose} title="Markdown 가져오기" size="md">
