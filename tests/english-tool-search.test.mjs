@@ -197,3 +197,9 @@ test('PNG or JPEG screenshot queries reach editable Word OCR without routing uns
   assert.deepEqual(routes('photo to Word without losing images'), []);
   assert.deepEqual(routes('Word to screenshot'), []);
 });
+
+test('finds the optional presentation notes export without suggesting another output format', () => {
+  assert.deepEqual(routes('extract speaker notes from PowerPoint'), ['pptx-to-markdown']);
+  assert.deepEqual(routes('PPTX to Markdown with speaker notes'), ['pptx-to-markdown']);
+  assert.deepEqual(routes('PowerPoint speaker notes to PDF'), []);
+});

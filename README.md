@@ -25,7 +25,7 @@
 - [마크다운 미리보기에서 오프라인 HTML 파일 받기](https://www.mdview.kr/tools/markdown-viewer?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_viewer)
 - [마크다운 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_table_to_xlsx)
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
-- [파워포인트 .pptx 슬라이드 글자와 표를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)
+- [파워포인트 .pptx 슬라이드 글자·표·발표자 노트를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)
 - [CSV·엑셀 표를 마크다운으로 변환](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
 - **Word → 한글**: [Word .docx를 편집 가능한 한글 .hwpx로 변환](https://www.mdview.kr/tools/docx-to-hwpx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=docx_to_hwpx)
 - **한글 → Word**: [HWP·HWPX를 편집 가능한 Word(.docx)로 변환](https://www.mdview.kr/tools/hwp-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_to_docx) · 브라우저에서 본문과 기본 표를 변환합니다.
