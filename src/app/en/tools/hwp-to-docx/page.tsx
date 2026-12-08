@@ -27,6 +27,7 @@ export default function EnglishHwpWordPage() {
         <p>It reads HWP 5.x and HWPX text and supported tables, including supported merged cells. Pictures, shapes, fonts, and the original page layout may not carry over.</p>
         <p>For some complex tables, you can download the extracted Markdown instead. Have more than one file? <Link href={localePaths.hancomBatchToWord.en} className="guide-editor-link">Convert up to ten files together</Link>.</p>
       </section>
+      <p className="guide-section">Need the reverse? <Link href={localePaths.wordToHancom.en} className="guide-editor-link">Convert Word to Hancom HWPX</Link>.</p>
     </EnglishToolShell>
   );
 }
