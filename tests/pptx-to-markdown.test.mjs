@@ -268,3 +268,30 @@ test('mismatched or external speaker-note relationships keep the valid body and 
   assert.doesNotMatch(out.markdown,/Wrong owner|External note|발표자 노트/);
   assert.ok(!read.some(p=>/\/notesSlide[57]\.xml$/.test(p)));
 });
+
+test('keeps explicit character bullets and shape-level sublists without inventing bullets for text', async () => {
+  const dot = el('a:buChar', [], { char: '•' });
+  const no = el('a:buNone');
+  const ar = el('a:buAutoNum', [], { type: 'arabicPeriod', startAt: '7' });
+  const para = (textValue, level = '0', ...markers) => el('a:p', [
+    el('a:pPr', markers, { lvl: level }),
+    el('a:r', [el('a:t', [], {}, textValue)]),
+  ]);
+  const box = shape('replace');
+  box.children[1] = el('p:txBody', [
+    el('a:lstStyle', [
+      el('a:lvl1pPr', [dot]), el('a:lvl2pPr', [dot]),
+    ]),
+    para('항목 00123'), para('세부 항목 | A', '1'),
+    para('항목 00002', '0', dot),
+    para('일반 문장', '0', no), para('번호 텍스트', '0', ar),
+    para('<img> **그대로**', '3', dot), para('같은 수준', '3', dot),
+  ]);
+  const out = await convert(parts([slide([box])]), undefined, 'en');
+  assert.equal(out.markdown,
+    '## Slide 1\n\n- 항목 00123\n  - 세부 항목 &#124; A\n- 항목 00002\n\n일반 문장\n\n번호 텍스트\n\n- &#60;img&#62; &#42;&#42;그대로&#42;&#42;\n- 같은 수준\n');
+  const html = marked.parse(out.markdown);
+  assert.match(html, /<li>항목 00123<ul>\s*<li>세부 항목 \| A<\/li>/);
+  assert.match(html, /<p>일반 문장<\/p>/);
+  assert.doesNotMatch(html, /<img|<strong>|<ol>|<pre>/);
+});

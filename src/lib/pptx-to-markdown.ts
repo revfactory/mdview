@@ -58,18 +58,63 @@ function literal(line: string) {
 
 type Convention = (typeof conventions)[number];
 
+function paragraphText(paragraph: Element, ns: Convention) {
+  let out = '';
+  for (const node of paragraph.children) {
+    if (is(node, ns.a, 'br')) { out += '\n'; continue; }
+    if (!is(node, ns.a, 'r') && !is(node, ns.a, 'fld')) continue;
+    const entry = one(node, ns.a, 't', false);
+    if (entry?.children.length) fail();
+    out += entry?.textContent ?? '';
+  }
+  return out.replace(/[\u2028\u2029]/g, '\n').split(/\r\n?|\n/).map(literal).filter(Boolean).join('\n');
+}
+
 function paragraphs(body: Element, ns: Convention) {
-  return children(body, ns.a, 'p').map(paragraph => {
-    let out = '';
-    for (const node of paragraph.children) {
-      if (is(node, ns.a, 'br')) { out += '\n'; continue; }
-      if (!is(node, ns.a, 'r') && !is(node, ns.a, 'fld')) continue;
-      const entry = one(node, ns.a, 't', false);
-      if (entry?.children.length) fail();
-      out += entry?.textContent ?? '';
+  return children(body, ns.a, 'p').map(p => paragraphText(p, ns)).filter(Boolean);
+}
+
+/** Only preserve character bullets evidenced by the paragraph or the shape's own
+ * list style. Don't infer bullets from indent or reinterpret numbered lists. */
+function shapeBlocks(body: Element, ns: Convention, title: boolean) {
+  if (title) return paragraphs(body, ns);
+  const styles = children(body, ns.a, 'lstStyle');
+  const style = styles.length === 1 ? styles[0] : undefined;
+  const bulletKinds = ['buChar', 'buNone', 'buAutoNum', 'buBlip'];
+  const blocks: string[] = [];
+  let list: string[] = [];
+  const activeLevels: number[] = [];
+  const flush = () => {
+    if (list.length) blocks.push(list.join('\n'));
+    list = [];
+    activeLevels.length = 0;
+  };
+  for (const paragraph of children(body, ns.a, 'p')) {
+    const text = paragraphText(paragraph, ns);
+    const props = children(paragraph, ns.a, 'pPr');
+    const level = props[0] && props[0].hasAttribute('lvl') ? attr(props[0], 'lvl') : '0';
+    const levelStyle = style && /^[0-8]$/.test(level)
+      ? children(style, ns.a, 'lvl' + (Number(level) + 1) + 'pPr') : [];
+    const direct = props[0] && [...props[0].children].filter(node => node.namespaceURI === ns.a && bulletKinds.includes(node.localName));
+    const inherited = levelStyle[0] && [...levelStyle[0].children].filter(node => node.namespaceURI === ns.a && bulletKinds.includes(node.localName));
+    const marker = direct?.length ? direct : inherited;
+    const bullet = props.length <= 1 && levelStyle.length <= 1 && /^[0-8]$/.test(level)
+      && marker?.length === 1 && is(marker[0], ns.a, 'buChar') && Boolean(attr(marker[0], 'char'));
+    if (!text || !bullet) {
+      flush();
+      if (text) blocks.push(text);
+      continue;
     }
-    return out.replace(/[\u2028\u2029]/g, '\n').split(/\r\n?|\n/).map(literal).filter(Boolean).join('\n');
-  }).filter(Boolean);
+    // Avoid an indented code block for a list beginning at a nonzero source level.
+    // Only attach to a parent that actually survived extraction.
+    const sourceLevel = Number(level);
+    while (activeLevels.length && activeLevels[activeLevels.length - 1] >= sourceLevel) activeLevels.pop();
+    const prefix = '  '.repeat(activeLevels.length);
+    list.push(prefix + '- ' + text.replace(/\n/g, '\n' + prefix + '  '));
+    activeLevels.push(sourceLevel);
+  }
+  flush();
+  return blocks;
 }
 
 /** Accept direct DrawingML grids only. Never infer a shifted cell layout from a merged grid. */
@@ -143,11 +188,11 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
       if (el.getElementsByTagNameNS(ns.a, 'blipFill').length) omittedVisuals++;
       const body = one(el, ns.p, 'txBody', false);
       if (!body) continue;
-      const text = paragraphs(body, ns);
-      if (!text.length) continue;
       const owner = one(properties, ns.p, 'nvPr', false);
       const placeholder = owner && one(owner, ns.p, 'ph', false);
       const slideTitle = placeholder && ['title', 'ctrTitle'].includes(attr(placeholder, 'type'));
+      const text = shapeBlocks(body, ns, Boolean(slideTitle));
+      if (!text.length) continue;
       if (!title && slideTitle) title = text.join(' ').replace(/\n/g, ' ');
       else blocks.push(...text);
     }

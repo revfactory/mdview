@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.250] - 2026-12-09
+
+### Fixed
+- PowerPoint conversion preserves character bullets defined by visible text boxes or their own list styles as Markdown lists, including nested bullets. Titles, tables, and speaker notes retain their previous behavior. Numbered, picture, and slide-master-only bullets remain plain text.
+
 ## [0.3.249] - 2026-12-09
 
 ### Added
