@@ -179,3 +179,14 @@ test('standalone HTML is self-contained and emits the inert preview rather than 
   assert.match(html, /&lt;section&gt;Memo&lt;\/section&gt;/);
   assert.doesNotMatch(html, /https?:|\b(?:href|src)=|<(?:a|img|script|link|section)\b|url\(/i);
 });
+
+test('HTML language is explicit and changes only metadata and generated image labels', () => {
+  const result = prepareMarkdownPrint('# 월간 계획\n\n![표지](https://example.invalid/cover.png)\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |');
+  const ko = markdownPreviewHtml(result.nodes, 'ko', '월간 계획');
+  const en = markdownPreviewHtml(result.nodes, 'en', '월간 계획');
+  assert.match(ko, /<html lang="ko">/);
+  assert.match(en, /<html lang="en">/);
+  assert.match(ko, /\[이미지: 표지\]/);
+  assert.match(en, /\[Image: 표지\]/);
+  assert.equal(ko.replace('lang="ko"', 'lang="en"').replace('[이미지: ', '[Image: '), en);
+});

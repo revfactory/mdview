@@ -77,7 +77,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [error, setError] = useState('');
   const [printError, setPrintError] = useState('');
   const [htmlError, setHtmlError] = useState('');
-  const htmlDownload = useRef<{ document: PrintDocument; url: string } | null>(null);
+  const [htmlLanguage, setHtmlLanguage] = useState(locale);
+  const htmlDownload = useRef<{ document: PrintDocument; language: 'ko' | 'en'; url: string } | null>(null);
   const worker = useRef<Worker | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
@@ -98,11 +99,11 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     if (!viewer || !ready || status || fence) return;
     setHtmlError('');
     try {
-      if (htmlDownload.current?.document !== ready) {
-        const page = markdownPreviewHtml(ready.nodes, locale, outline?.entries[0]?.label);
+      if (htmlDownload.current?.document !== ready || htmlDownload.current.language !== htmlLanguage) {
+        const page = markdownPreviewHtml(ready.nodes, htmlLanguage, outline?.entries[0]?.label);
         const url = URL.createObjectURL(new Blob([page], { type: 'text/html;charset=utf-8' }));
         if (htmlDownload.current) URL.revokeObjectURL(htmlDownload.current.url);
-        htmlDownload.current = { document: ready, url };
+        htmlDownload.current = { document: ready, language: htmlLanguage, url };
       }
       const link = document.createElement('a');
       link.href = htmlDownload.current.url;
@@ -215,6 +216,9 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         setStatus(undefined);
         if (replacement !== undefined) setInput(replacement);
         setReady(data);
+        // Do not reset the language on a rejected replacement. Only a new
+        // successful preview starts with the interface language again.
+        if (viewer) setHtmlLanguage(locale);
         if (!viewer) analytics.markdownPrintReady();
       };
       job.onerror = () => fail(viewer ? (english ? 'This browser could not prepare the preview.' : '이 브라우저에서 미리보기를 만들지 못했습니다.') : (english ? 'This browser could not prepare the print preview.' : '이 브라우저에서 인쇄용 문서를 준비하지 못했습니다.'));
@@ -300,9 +304,25 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
                     setPrintError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.');
                   }
                 }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
-              {viewer && <button className="guide-button guide-button-secondary" type="button" disabled={!!status || !!fence}
-                aria-describedby="md-html-download-help" onClick={downloadHtml}>{english ? 'Download HTML' : 'HTML 다운로드'}</button>}
+              {viewer && <div className="flex flex-wrap items-end gap-3">
+                <label className="grid gap-1 text-sm font-medium">
+                  {english ? 'HTML document language' : 'HTML 문서 언어'}
+                  <select id="md-html-language" className={control + ' min-h-11'} value={htmlLanguage} disabled={!!status || !!fence}
+                    aria-describedby="md-html-language-help" onChange={event => {
+                      setHtmlLanguage(event.target.value === 'en' ? 'en' : 'ko');
+                      setHtmlError('');
+                    }}>
+                    <option value="ko" lang="ko">한국어</option>
+                    <option value="en" lang="en">English</option>
+                  </select>
+                </label>
+                <button className="guide-button guide-button-secondary" type="button" disabled={!!status || !!fence}
+                  aria-describedby="md-html-download-help" onClick={downloadHtml}>{english ? 'Download HTML' : 'HTML 다운로드'}</button>
+              </div>}
             </div>
+            {viewer && <p id="md-html-language-help" className="text-sm">{english
+              ? 'Choose the language of the document for screen readers. This does not translate the text.'
+              : '화면 읽기 도구를 위해 문서에 쓰인 언어를 선택하세요. 본문을 번역하지는 않습니다.'}</p>}
             {viewer && <p id="md-html-download-help" className="text-sm">{english
               ? 'The HTML file opens offline. Links are text and images use alternative text, just like the preview.'
               : 'HTML 파일은 오프라인에서 열 수 있습니다. 미리보기처럼 링크와 이미지는 글자로 표시합니다.'}</p>}

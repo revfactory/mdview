@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.236] - 2026-12-08
+
+### Added
+- Choose Korean or English as the document language for offline HTML downloads, independently of the viewer language. This sets the language read by assistive software without translating or uploading the source text. The viewer language is still the default.
+
 ## [0.3.235] - 2026-12-08
 
 ### Added
