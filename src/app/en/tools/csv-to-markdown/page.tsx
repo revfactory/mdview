@@ -27,7 +27,7 @@ export default function EnglishCsvToMarkdown() {
         <p>For older Japanese exports, try Shift_JIS / Windows-31J. For Korean Windows exports, try CP949. Check the decoded text before converting. You can also re-export as UTF-8 or paste the original cells.</p>
         <h2>Convert only the cells you need</h2>
         <p>Copy the range in your spreadsheet and paste it above. This tool uses the text you paste, not the workbook’s formulas or formatting. Check dates and codes in the result before sharing.</p>
-        <p>In Auto-detect mode, the converter chooses tabs, commas, or semicolons only when one matches. If several match, select the delimiter yourself. If the range has no header row, turn off the first-row option.</p>
+        <p>In Auto-detect mode, the converter chooses tabs, commas, or semicolons only when one matches. If several match, select the delimiter yourself. If a CSV file starts with a valid sep=, or sep=; line, the converter uses that separator and leaves the setting out of the table. If the range has no header row, turn off the first-row option.</p>
         <p>To choose a whole worksheet instead, use <Link href={localePaths.xlsxToMarkdown.en} className="guide-editor-link">Excel to Markdown</Link>.</p>
       </section>
     </EnglishToolShell>

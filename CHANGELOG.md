@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.234] - 2026-12-08
+
+### Fixed
+- Korean and English CSV-to-Markdown tools now honor a validated comma or semicolon `sep=` line in CSV files. The actual column headers, leading zeros and decimal commas stay intact. Pasted tables and source files are unchanged.
+
 ## [0.3.233] - 2026-12-08
 
 ### Fixed
