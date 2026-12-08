@@ -51,6 +51,9 @@
   padding: .25em .4em;
   vertical-align: top;
 }
+.md-print-paper :is(td,th)[data-print-align="left"] { text-align: left; }
+.md-print-paper :is(td,th)[data-print-align="center"] { text-align: center; }
+.md-print-paper :is(td,th)[data-print-align="right"] { text-align: right; }
 .md-print-paper th { background: #e8edf4; font-weight: 700; }
 
 .md-view-shell .md-print-paper [id^="md-view-heading-"] { scroll-margin-block-start: 1rem; }

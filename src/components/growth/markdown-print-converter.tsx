@@ -38,8 +38,11 @@ export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: 
       case 'thead': return <thead key={i}>{children}</thead>;
       case 'tbody': return <tbody key={i}>{children}</tbody>;
       case 'tr': return <tr key={i}>{children}</tr>;
-      case 'th': return <th key={i}>{children}</th>;
-      case 'td': return <td key={i}>{children}</td>;
+      case 'th': case 'td': {
+        const Cell = node.tag;
+        const align = node.align === 'left' || node.align === 'center' || node.align === 'right' ? node.align : undefined;
+        return <Cell key={i} data-print-align={align}>{children}</Cell>;
+      }
       case 'hr': return <hr key={i} />;
       case 'br': return <br key={i} />;
       case 'imagePlaceholder': return <span key={i}>[{english ? 'Image' : '이미지'}{node.children.length ? ': ' : ''}{children}]</span>;

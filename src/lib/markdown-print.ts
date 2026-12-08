@@ -82,9 +82,12 @@ export function prepareMarkdownPrint(input: string): PrintReply {
           if (!t.header.length || t.header.length > 20 || t.rows.length > 500) throw limit;
           const row = (cells: Tokens.TableCell[], tag: 'th' | 'td') => {
             visit(depth + 1);
-            return node('tr', cells.map(cell => {
+            return node('tr', cells.map((cell, i) => {
               visit(depth + 2);
-              return node(tag, inner(cell.tokens));
+              const align = t.align[i];
+              const children = inner(cell.tokens);
+              return align === 'left' || align === 'center' || align === 'right'
+                ? { tag, children, align } : node(tag, children);
             }));
           };
           result.push(node('table', [

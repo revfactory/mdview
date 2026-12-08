@@ -132,3 +132,20 @@ test('viewer and print reject malformed or ambiguous files and cap both source a
   assert.equal(readMarkdownPrintFile(utf16('한'.repeat(Math.floor(max / 3)) + 'x')).text.length, Math.floor(max / 3) + 1);
   assert.equal(readMarkdownPrintFile(utf16('한'.repeat(Math.floor(max / 3)) + 'xx')).error, 'limit');
 });
+
+test('GFM alignment stays on every table header and body cell without altering values', () => {
+  const result = prepareMarkdownPrint([
+    '| 코드 | 상태 | 금액 | 메모 |',
+    '| :--- | :---: | ---: | --- |',
+    '| 00123 | 확인 | 1800 | |',
+    '| 00004 | | 2 | 앞뒤 |',
+  ].join('\n'));
+  assert.equal(result.hasFallback, false);
+  const table = result.nodes[0];
+  assert.equal(table.tag, 'table');
+  const rows = table.children.flatMap(group => group.children);
+  const expected = ['left', 'center', 'right', undefined];
+  for (const row of rows) assert.equal(JSON.stringify(row.children.map(c => c.align)), JSON.stringify(expected));
+  assert.equal(rows[1].children[0].children[0], '00123');
+  assert.equal(rows[1].children[3].children.length, 0);
+});

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.233] - 2026-12-08
+
+### Fixed
+- Markdown preview and PDF printing now respect left, center, and right alignment markers in table columns. Unmarked columns use the previous default; source text is unchanged.
+
 ## [0.3.232] - 2026-12-08
 
 ### Fixed
