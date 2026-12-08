@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { decodeImportedText } from '@/lib/text-import-encoding';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { MarkdownWorksheet, TableExportProblem } from '@/lib/markdown-table-to-xlsx';
 
@@ -92,10 +93,16 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setBusy(true);
     setError('');
     try {
-      const content = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      if (id === generation.current) update(content);
+      const decoded = decodeImportedText(await file.arrayBuffer());
+      if (id !== generation.current) return;
+      if (decoded.kind !== 'decoded') throw new Error('Invalid text encoding');
+      if (markdownExceedsXlsxInputLimit(decoded.text)) {
+        setError(errors.inputSize + inputKept);
+        return;
+      }
+      update(decoded.text);
     } catch {
-      if (id === generation.current) setError(t('Could not read this file as UTF-8.', 'UTF-8 파일을 읽지 못했습니다.') + inputKept);
+      if (id === generation.current) setError(t('Could not read this file. Save it as UTF-8 or UTF-16 with a BOM and try again.', '파일을 읽지 못했습니다. UTF-8 또는 BOM이 있는 UTF-16으로 저장한 뒤 다시 시도하세요.') + inputKept);
     } finally {
       if (id === generation.current) setBusy(false);
     }
@@ -174,9 +181,14 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           {(!source || source === sample) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
         </div>
         <div>
-          <label htmlFor="md-table-file" className="block font-semibold">{t('Or open a UTF-8 file', '또는 UTF-8 파일 열기')}</label>
+          <label htmlFor="md-table-file" className="block font-semibold">{t('Or open a Markdown file', '또는 마크다운 파일 열기')}</label>
           <input id="md-table-file" type="file" accept=".md,.markdown,.txt" onChange={open}
+            aria-describedby="md-table-file-encoding md-table-limits"
             className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+          <p id="md-table-file-encoding" className="mt-2 text-sm">{t(
+            '.md, .markdown, or .txt in UTF-8 or UTF-16 with a BOM. Both the file and its decoded UTF-8 text must fit within 256 KiB.',
+            '.md, .markdown, .txt · UTF-8 또는 BOM이 있는 UTF-16 · 원본 파일과 읽은 텍스트(UTF-8 기준) 각각 최대 256 KB',
+          )}</p>
         </div>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
         <button type="submit" disabled={busy} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.237] - 2026-12-08
+
+### Fixed
+- The Korean and English Markdown table-to-Excel converters now open BOM-marked UTF-16 files as well as UTF-8. Unreadable or oversized replacements leave the previous Markdown and workbook download intact. Files are still read locally and leading zeros remain text.
+
 ## [0.3.236] - 2026-12-08
 
 ### Added
