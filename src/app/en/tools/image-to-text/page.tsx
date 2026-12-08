@@ -5,7 +5,7 @@ import { ImageTextConverter } from '@/app/(ko)/tools/image-to-text/converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Image to Text OCR for Screenshots and Photos | MDView';
-const description = 'Extract English or Korean text from a PNG screenshot or JPEG photo. Paste or open an image, then copy text or download Markdown without uploading the image.';
+const description = 'Extract English or Korean text from a PNG screenshot or JPEG photo. Paste or open an image, then copy the text or download Markdown or an editable Word file without uploading the image.';
 const alternates = localizedAlternates('imageToText', 'en');
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default function EnglishImageToText() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">English and Korean OCR · No image uploads</p>
         <h1>Extract text from a screenshot or photo</h1>
-        <p className="guide-lead">Paste a screenshot, drop an image, or choose a PNG or JPG. Copy the text or download it as a Markdown file. No account or installation required.</p>
+        <p className="guide-lead">Paste a screenshot, drop an image, or choose a PNG or JPG. Copy the text or download Markdown. When recognition confidence is high enough, save the text as an editable Word file. No account or installation required.</p>
         <p>Use one image up to 12 MiB, 16 megapixels, and 8,192 pixels on either side. Your browser downloads the OCR tools and language data on first use. Your image and extracted text are not sent to the server or added to saved documents.</p>
       </header>
       <ImageTextConverter locale="en" />

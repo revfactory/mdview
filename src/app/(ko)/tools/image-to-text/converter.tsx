@@ -1,16 +1,18 @@
 'use client';
 
 import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, imageOcrName, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
+import { isImageOcrConfident } from '@/lib/pdf-scan-document';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 type Run = { controller: AbortController; timer: number };
 type Selected = { file: File; source: ImageInputSource };
-type Result = { text: string; url: string; name: string };
+type Result = { text: string; url: string; name: string; confidence: number };
 
 export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
@@ -96,9 +98,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       const url = URL.createObjectURL(new Blob([scanTextBlock(recognized.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
       if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
       outputUrl.current = url;
-      setResult({ text: recognized.text, url, name: imageOcrName(file.name) });
-      setNotice(recognized.confidence < 70 ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
-      if (recognized.confidence >= 70) analytics.imageOcrReady(source);
+      setResult({ text: recognized.text, url, name: imageOcrName(file.name), confidence: recognized.confidence });
+      const confident = isImageOcrConfident(recognized.confidence);
+      setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
+      if (confident) analytics.imageOcrReady(source);
     } catch (reason) {
       if (active.current === run) setError(describeImageOcrError(reason, locale));
     } finally {
@@ -168,6 +171,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <label className="grid gap-1">{t('Recognized text', '인식한 글자')}
         <textarea ref={textBox} className={field + ' min-h-48 font-mono'} value={result.text} readOnly />
       </label>
+      <ImageWordExport key={result.url} text={result.text} confidence={result.confidence}
+        markdownName={result.name} locale={locale} recognizing={!!stage} />
     </section>}
   </>;
 }

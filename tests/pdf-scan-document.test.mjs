@@ -17,7 +17,7 @@ const { markdownToDocx } = await import(load('markdown-to-docx', source => sourc
   .replace("'jszip'", JSON.stringify(import.meta.resolve('jszip')))
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))));
 
-const { scanDocumentSource, supportsScanOfficeExport } = await import(load('pdf-scan-document', source => source
+const { imageDocumentSource, scanDocumentSource, supportsScanOfficeExport } = await import(load('pdf-scan-document', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))));
 
 test('scanned text exports to Word as native normal paragraphs with page markers and inert literal characters', async () => {
@@ -61,4 +61,21 @@ test('English OCR Word has English page markers, language, and literal recognize
   assert.match(body,/Heading1.*Page 3 \(OCR\).*Invoice 00123.*Page 4 \(PDF text\).*&lt;draft&gt;/);
   assert.match(await z.file('word/styles.xml').async('string'),/w:val="en-US"/);
   assert.equal(scanDocumentSource([{number:1,state:'original-fallback',text:'only a header'}], 'en').kind,'review');
+});
+
+test('image OCR Word output is literal editable text without PDF headings or external objects', async () => {
+  const source = imageDocumentSource('Invoice 00123\r\n**draft** <img src="https://example.invalid">\n한글 검수', 70);
+  assert.equal(source.kind, 'ready');
+  const result = await markdownToDocx(source.markdown, { hwpTables: true, proofingLocale: 'en' });
+  assert.equal(result.hasFallback, false);
+  const zip = await JSZip.loadAsync(result.bytes, { checkCRC32: true });
+  const xml = await zip.file('word/document.xml').async('string');
+  assert.match(xml, /Invoice 00123.*\*\*draft\*\* &lt;img src="https:\/\/example\.invalid"&gt;.*한글 검수/);
+  assert.doesNotMatch(xml, /Heading1|w:hyperlink|w:tbl|w:drawing/);
+  assert.doesNotMatch(await zip.file('word/_rels/document.xml.rels').async('string'), /example\.invalid|TargetMode="External"/);
+  assert.match(await zip.file('word/styles.xml').async('string'), /en-US/);
+  for (const confidence of [69.9, NaN, Infinity]) assert.equal(imageDocumentSource('Draft', confidence).kind, 'review');
+  assert.equal(imageDocumentSource('   ', 97).kind, 'review');
+  assert.equal(imageDocumentSource('&'.repeat(Math.floor(DOCX_MAX_INPUT / 5) + 1), 99).kind, 'limit');
+  assert.equal(imageDocumentSource('한'.repeat(Math.floor(DOCX_MAX_INPUT / 3) + 1), 99).kind, 'limit');
 });
