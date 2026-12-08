@@ -15,6 +15,7 @@ type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: 
 function errorText(code: string, english: boolean) {
   if (english) {
     if (code === 'PPTX_DROP_COUNT') return 'Drop one PowerPoint .pptx file, not a folder or several files.';
+    if (code === 'PPTX_NOTES_UNREADABLE') return 'The speaker notes could not be read, and these slides have no other convertible content.';
     if (code === 'PPTX_TYPE') return 'Choose a PowerPoint .pptx file. .ppt and .pptm are not supported.';
     if (code === 'PPTX_RANGE_REQUIRED') return 'This deck has over 100 slides. Enter a range of up to 100 below without choosing the file again.';
     if (code === 'PPTX_RANGE_INVALID') return 'Enter ascending slide numbers from 1 to 500, selecting at most 100 slides.';
@@ -25,6 +26,7 @@ function errorText(code: string, english: boolean) {
     if (code === 'DOCX_BROWSER') return 'This browser cannot unpack .pptx files. Try a current browser.';
     return 'Could not read this PowerPoint file. It may be damaged, password-protected, or unsupported.';
   }
+  if (code === 'PPTX_NOTES_UNREADABLE') return '발표자 노트를 읽지 못했고 슬라이드에도 옮길 수 있는 내용이 없습니다.';
   if (code === 'PPTX_DROP_COUNT') return '폴더나 여러 파일 대신 PowerPoint .pptx 파일 하나만 놓아 주세요.';
   if (code === 'PPTX_TYPE') return 'PowerPoint의 .pptx 파일을 선택하세요. .ppt·.pptm은 지원하지 않습니다.';
   if (code === 'PPTX_RANGE_REQUIRED') return '100장이 넘는 자료입니다. 파일을 다시 선택할 필요 없이 아래에서 최대 100장 범위를 지정해 주세요.';
@@ -48,6 +50,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
   const [source, setSource] = useState<File>();
+  const [includeNotes, setIncludeNotes] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
@@ -87,6 +90,8 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       if (!current.current) setError('PPTX_TYPE');
       return;
     }
+    clearNotesResult();
+    setIncludeNotes(false);
     setSource(file);
     if (!chooseRange) { void convert(file); return; }
     current.current?.abort();
@@ -94,6 +99,14 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     setBusy(false);
     changeSelection();
     setNotice(t('파일을 선택했습니다. 슬라이드 범위를 입력하세요.', 'File selected. Enter the slide range.'));
+  }
+
+  function clearNotesResult() {
+    if (!result?.notesIncluded) return;
+    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    objectUrl.current = null;
+    discardSavedResult();
+    setResult(undefined);
   }
 
   function changeSelection() {
@@ -111,10 +124,10 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       try { range = parsePptxRange(first, last); }
       catch { setError('PPTX_RANGE_INVALID'); return; }
     }
-    void convert(source, range);
+    void convert(source, range, includeNotes);
   }
 
-  async function convert(file: File, range?: PptxSlideRange) {
+  async function convert(file: File, range?: PptxSlideRange, withNotes = false) {
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -126,9 +139,9 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     setNotice(t('PowerPoint 슬라이드를 읽는 중입니다.', 'Reading PowerPoint slides…'));
     try {
       const { pptxToMarkdown } = await import('@/lib/pptx-to-markdown');
-      const data = await pptxToMarkdown(file, job.signal, locale, range);
+      const data = await pptxToMarkdown(file, job.signal, locale, range, withNotes);
       if (!live()) return;
-      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : '') + '.md';
+      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : '') + (data.notesIncluded ? '-with-notes' : '') + '.md';
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       const old = objectUrl.current;
       objectUrl.current = url;
@@ -198,6 +211,22 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           </div>
           <p id="pptx-range-help" className="text-sm">{t('한 번에 최대 100장을 지정합니다. 끝을 비우면 시작 번호의 한 장만 옮깁니다.', 'Select up to 100 slides. Leave the last slide blank to convert just the first one you entered.')}</p>
         </fieldset>}
+        {source && <>
+          <label className="flex min-h-11 w-fit items-center gap-2">
+            <input id="pptx-speaker-notes" type="checkbox" checked={includeNotes} disabled={busy || opening}
+              aria-describedby="pptx-notes-help"
+              onChange={event => {
+                const checked = event.currentTarget.checked;
+                if (!checked) clearNotesResult();
+                changeSelection();
+                setIncludeNotes(checked);
+              }} />
+            {t('발표자 노트 포함', 'Include speaker notes')}
+          </label>
+          <p id="pptx-notes-help" className="text-sm">{t(
+            '선택한 파일의 발표자 노트가 다운로드에 들어갑니다. 공유 전에 확인하세요. 새 파일에서는 다시 꺼집니다.',
+            'Adds speaker notes from the selected file to the download. Review before sharing. Resets when you choose another file.')}</p>
+        </>}
         {(chooseRange || (source && stale && !busy)) && <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit"
           disabled={!source || busy || opening}>{chooseRange ? t('지정한 범위 변환', 'Convert selected slides') : t('전체 슬라이드 변환', 'Convert all slides')}</button>}
       </form>
@@ -227,6 +256,11 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           {result.tables > 0 && t(` 표 ${result.tables}개를 포함했습니다.`, ` Tables included: ${result.tables}.`)}
           {result.skippedTables > 0 && t(` 병합, 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`, ` Unsupported tables skipped: ${result.skippedTables}.`)}
         </p>
+        {result.notesIncluded !== undefined && <p className="text-sm">{result.notesIncluded > 0
+          ? t(`발표자 노트가 있는 슬라이드 ${result.notesIncluded}장을 포함했습니다.`, `Speaker notes included from ${result.notesIncluded} slides.`)
+          : t('포함할 발표자 노트를 찾지 못했습니다.', 'No speaker notes were included.')}
+          {!!result.notesSkipped && t(` ${result.notesSkipped}장의 노트는 형식이나 크기 제한으로 읽지 못했습니다.`, ` Notes could not be read for ${result.notesSkipped} slides.`)}
+        </p>}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={opening}
           onCopied={() => analytics.officeMarkdownCopied('pptx')} />}
         <div>

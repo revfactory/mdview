@@ -24,8 +24,8 @@ const el = (key, children = [], attrs = {}, textContent = '') => {
   };
 };
 const text = s => el('a:p', [el('a:r', [el('a:t', [], {}, s)])]);
-const shape = (value, { title = false, hidden = false } = {}) => el('p:sp', [
-  el('p:nvSpPr', [el('p:cNvPr', [], hidden ? { hidden: '1' } : {}), el('p:nvPr', title ? [el('p:ph', [], { type: 'title' })] : [])]),
+const shape = (value, { title = false, hidden = false, placeholder } = {}) => el('p:sp', [
+  el('p:nvSpPr', [el('p:cNvPr', [], hidden ? { hidden: '1' } : {}), el('p:nvPr', title || placeholder ? [el('p:ph', [], { type: placeholder ?? 'title' })] : [])]),
   el('p:txBody', [text(value)]),
 ]);
 const table = (values, { firstRow, gridWidth = values[0].length, attrs = {}, hidden = false, uri = 'http://schemas.openxmlformats.org/drawingml/2006/table' } = {}) => el('p:graphicFrame', [
@@ -68,7 +68,7 @@ const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.tra
 const rangeModule = moduleUrl(rangeSource);
 const { pptxToMarkdown } = await import(moduleUrl(src.replace("'./pptx-slide-range'", JSON.stringify(rangeModule))));
 const f = new File(['stub'], 'synthetic.pptx');
-async function convert(archive, signal, locale, range, read = () => {}) {
+async function convert(archive, signal, locale, range, read = () => {}, notes = false) {
   partsByPath = archive;
   globalThis.__testPptxArchive = (_, allow) => ({
     hasPart: item => Object.hasOwn(partsByPath, item),
@@ -83,7 +83,7 @@ async function convert(archive, signal, locale, range, read = () => {}) {
   globalThis.DOMParser = class {
     parseFromString(key) { return { documentElement:partsByPath[key], doctype:null, getElementsByTagNameNS:()=>[] }; }
   };
-  try { return await pptxToMarkdown(f, signal, locale, range); }
+  try { return await pptxToMarkdown(f, signal, locale, range, notes); }
   finally { globalThis.DOMParser=oldParser; delete globalThis.__testPptxArchive; }
 }
 
@@ -213,4 +213,58 @@ test('validates typed range bounds and makes an empty last slide select only one
   assert.deepEqual(parsePptxRange('401', '500'), {start:401,end:500});
   for (const [a,b] of [['',''], ['0','2'], ['1.2','3'], ['2','1'], ['400','500'], ['501','501']])
     assert.throws(() => parsePptxRange(a,b), {message:'PPTX_RANGE_INVALID'});
+});
+
+function attachNotes(archive, slideNumber, notesNumber, shapes, { owner = slideNumber, targetMode } = {}) {
+  const relationship = (type, target, other = {}) => el('rel:Relationship', [], { Type: ns.r + '/' + type, Target: target, ...other });
+  const links = (...items) => el('rel:Relationships', items);
+  const notesPath = 'ppt/notesSlides/notesSlide' + notesNumber + '.xml';
+  archive['[Content_Types].xml'].children.push(el('t:Override', [], { PartName: '/' + notesPath, ContentType: types + 'notesSlide+xml' }));
+  archive['ppt/slides/_rels/slide' + slideNumber + '.xml.rels'] = links(
+    relationship('notesSlide', '../notesSlides/notesSlide' + notesNumber + '.xml', targetMode ? { TargetMode:targetMode } : {}));
+  archive['ppt/notesSlides/_rels/notesSlide' + notesNumber + '.xml.rels'] = links(relationship('slide', '../slides/slide' + owner + '.xml'));
+  archive[notesPath] = el('p:notes', [el('p:cSld', [el('p:spTree', shapes)])]);
+}
+const noteShape = value => shape(value, {placeholder:'body'});
+
+test('speaker notes are never opened by default; opt-in reads only the visible selected slide through its relationship', async () => {
+  const a = parts([slide([shape('Unselected visible')]),slide([shape('Hidden slide')],{show:'0'}),slide([])]);
+  attachNotes(a, 1, 8, [noteShape('Unselected note')]);
+  attachNotes(a, 2, 4, [noteShape('Hidden note')]);
+  attachNotes(a, 3, 9, [
+    noteShape('00123 발표자 <img> https://demo.invalid'),
+    shape('Ignore footer', {placeholder:'ftr'}),
+    shape('Ignore shape'),
+    shape('Ignore hidden', {placeholder:'body', hidden:true}),
+  ]);
+  let read = [];
+  const without = await convert(a, undefined, 'en', undefined, p => read.push(p));
+  assert.equal(without.notesIncluded, undefined);
+  assert.ok(!read.some(p => /_rels\/slide|notesSlides/.test(p)));
+  read = [];
+  const out = await convert(a, undefined, 'en', {start:2,end:3}, p => read.push(p), true);
+  assert.equal(out.hidden,1);
+  assert.equal(out.count,1);
+  assert.equal(out.notesIncluded,1);
+  assert.equal(out.notesSkipped,0);
+  assert.match(out.markdown,/^## Slide 3\n\n### Speaker notes\n\n00123 발표자/);
+  assert.doesNotMatch(out.markdown,/Ignore|Unselected|Hidden/);
+  assert.doesNotMatch(marked.parse(out.markdown),/<a\s|<img/);
+  assert.deepEqual(read.filter(p => /_rels\/slide|notesSlides/.test(p)),[
+    'ppt/slides/_rels/slide3.xml.rels', 'ppt/notesSlides/_rels/notesSlide9.xml.rels', 'ppt/notesSlides/notesSlide9.xml',
+  ]);
+});
+
+test('mismatched or external speaker-note relationships keep the valid body and never read the note', async () => {
+  const a = parts([slide([shape('보존할 본문')]),slide([shape('두 번째')]),slide([shape('빈 노트')])]);
+  attachNotes(a, 1, 5, [noteShape('Wrong owner')], {owner:2});
+  attachNotes(a, 2, 7, [noteShape('External note')], {targetMode:'External'});
+  attachNotes(a, 3, 2, [noteShape('')]);
+  const read = [];
+  const out = await convert(a, undefined, 'ko', undefined, p => read.push(p), true);
+  assert.equal(out.notesIncluded,0);
+  assert.equal(out.notesSkipped,2);
+  assert.match(out.markdown,/보존할 본문/);
+  assert.doesNotMatch(out.markdown,/Wrong owner|External note|발표자 노트/);
+  assert.ok(!read.some(p=>/\/notesSlide[57]\.xml$/.test(p)));
 });

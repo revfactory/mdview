@@ -12,6 +12,7 @@ const rootRels = '_rels/.rels';
 const presentation = 'ppt/presentation.xml';
 const presentationRels = 'ppt/_rels/presentation.xml.rels';
 const slidePath = /^ppt\/slides\/slide[1-9]\d{0,5}\.xml$/;
+const speakerNotesPart = /^ppt\/(?:slides\/_rels\/slide[1-9]\d{0,5}\.xml\.rels|notesSlides\/(?:_rels\/notesSlide[1-9]\d{0,5}\.xml\.rels|notesSlide[1-9]\d{0,5}\.xml))$/;
 const mime = 'application/vnd.openxmlformats-officedocument.presentationml.';
 const packageRels = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const typesNs = 'http://schemas.openxmlformats.org/package/2006/content-types';
@@ -155,7 +156,46 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
   return { title, blocks, tables, skippedTables, omittedVisuals };
 }
 
-export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', requested?: PptxSlideRange) {
+type ReadNotesPart = (path: string, limit?: number) => Promise<Element>;
+
+async function readSpeakerNotes(path: string, ns: Convention, read: ReadNotesPart, has: (p: string) => boolean, overrides: Map<string, string>) {
+  const slideName = path.slice('ppt/slides/'.length);
+  const relPath = 'ppt/slides/_rels/' + slideName + '.rels';
+  if (!has(relPath)) return [];
+  const rels = await read(relPath, 32 * 1024);
+  if (!is(rels, packageRels, 'Relationships')) fail();
+  const links = children(rels, packageRels, 'Relationship').filter(el => attr(el, 'Type') === ns.r + '/notesSlide');
+  if (!links.length) return [];
+  if (links.length !== 1 || !internal(links[0])) fail();
+  const target = /^(?:\.\.\/|\/ppt\/)notesSlides\/(notesSlide[1-9]\d{0,5}\.xml)$/.exec(attr(links[0], 'Target'));
+  if (!target) fail();
+  const notesName = target[1];
+  const notesPath = 'ppt/notesSlides/' + notesName;
+  if (overrides.get('/' + notesPath.toLowerCase()) !== mime + 'notesSlide+xml') fail();
+  // Only trust notes explicitly linked back to this slide. Do not infer by filename number.
+  const back = await read('ppt/notesSlides/_rels/' + notesName + '.rels', 32 * 1024);
+  if (!is(back, packageRels, 'Relationships')) fail();
+  const owners = children(back, packageRels, 'Relationship').filter(el => attr(el, 'Type') === ns.r + '/slide');
+  if (owners.length !== 1 || !internal(owners[0])
+    || !['../slides/' + slideName, '/' + path].includes(attr(owners[0], 'Target'))) fail();
+
+  const note = await read(notesPath, 64 * 1024);
+  if (!is(note, ns.p, 'notes')) fail();
+  const shapes = one(one(note, ns.p, 'cSld')!, ns.p, 'spTree')!;
+  const bodies = children(shapes, ns.p, 'sp').flatMap(shape => {
+    const props = one(shape, ns.p, 'nvSpPr')!;
+    if (explicitBoolean(one(props, ns.p, 'cNvPr')!, 'hidden', false)) return [];
+    const holder = one(props, ns.p, 'nvPr', false);
+    const ph = holder && one(holder, ns.p, 'ph', false);
+    if (!ph || attr(ph, 'type') !== 'body') return [];
+    const body = one(shape, ns.p, 'txBody', false);
+    return body ? [body] : [];
+  });
+  if (bodies.length > 1) fail();
+  return bodies.length ? paragraphs(bodies[0], ns) : [];
+}
+
+export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', requested?: PptxSlideRange, includeNotes = false) {
   const range = requested && { ...checkedPptxRange(requested) };
   if (!/\.pptx$/i.test(file.name)) fail('PPTX_TYPE');
   if (!file.size || file.size > PPTX_MAX_BYTES) fail('PPTX_LIMIT');
@@ -164,7 +204,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
   signal?.throwIfAborted();
 
   const known = [contents, rootRels, presentation, presentationRels];
-  const archive = openBoundedOfficeArchive(buffer, path => known.includes(path) || slidePath.test(path));
+  const archive = openBoundedOfficeArchive(buffer, path => known.includes(path) || slidePath.test(path) || (includeNotes && speakerNotesPart.test(path)));
   if (archive.hasPart('ppt/vbaproject.bin')) fail('PPTX_TYPE');
   const part = async (path: string, limit = 128 * 1024) => parse(await archive.readXml(path, limit, signal));
 
@@ -203,6 +243,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
   const encoder = new TextEncoder();
   const sections: string[] = [];
   let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, omittedVisuals = 0, bytes = 0;
+  let notesIncluded = 0, notesSkipped = 0;
   for (const [index, item] of list.entries()) {
     signal?.throwIfAborted();
     const link = relations.get(item.getAttributeNS(ns.r, 'id') ?? '');
@@ -224,6 +265,19 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     skippedTables += extracted.skippedTables;
     omittedVisuals += extracted.omittedVisuals;
     if (children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length)) omittedVisuals++;
+    if (includeNotes) {
+      try {
+        const notes = await readSpeakerNotes(path, ns, part, archive.hasPart, overrides);
+        signal?.throwIfAborted();
+        if (notes.length) {
+          notesIncluded++;
+          extracted.blocks.push(locale === 'en' ? '### Speaker notes' : '### 발표자 노트', ...notes);
+        }
+      } catch {
+        signal?.throwIfAborted();
+        notesSkipped++;
+      }
+    }
     if (!extracted.title && !extracted.blocks.length) { withoutText++; continue; }
     const heading = (locale === 'en' ? '## Slide ' : '## 슬라이드 ') + (index + 1) + (extracted.title ? ' · ' + extracted.title : '');
     const section = [heading, ...extracted.blocks].join('\n\n') + '\n';
@@ -231,6 +285,6 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     if (bytes > maxMarkdown) fail('PPTX_LIMIT');
     sections.push(section);
   }
-  if (!sections.length) fail(skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(omittedVisuals > 0 ? { omittedVisuals } : {}) };
+  if (!sections.length) fail(notesSkipped ? 'PPTX_NOTES_UNREADABLE' : skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(omittedVisuals > 0 ? { omittedVisuals } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
 }

@@ -31,7 +31,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.wordToMarkdown.en]: { from: word, to: markdown, task: 'extract paragraph headings tables' },
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
-  [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation', to: markdown, task: 'extract slide tables presentation' },
+  [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation speaker notes', to: markdown + ' speaker notes', task: 'extract slide tables presentation' },
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
   [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },

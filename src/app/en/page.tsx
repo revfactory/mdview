@@ -29,7 +29,7 @@ const tools = [
       [localePaths.wordBatchToMarkdown.en, 'Batch Word to Markdown', 'Convert up to ten .docx files and download their Markdown files in one ZIP.'],
       [localePaths.xlsxToMarkdown.en, 'Excel to Markdown', 'Convert one worksheet or bundle several visible sheets.'],
       [localePaths.csvToMarkdown.en, 'CSV or copied cells to Markdown', 'Open a CSV or TSV, or paste cells from Excel or Google Sheets.'],
-      [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text and simple tables from a .pptx file.'],
+      [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text, simple tables, and optional speaker notes from a .pptx file.'],
       [localePaths.hancomBatchToMarkdown.en, 'HWP or HWPX to Markdown', 'Convert Hancom files and download separate .md files or one source bundle.'],
       [localePaths.mixedToMarkdown.en, 'Mixed files to Markdown', 'Combine Hancom, PDF, Office files and existing Markdown notes.'],
     ],

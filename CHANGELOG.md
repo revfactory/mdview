@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.243] - 2026-12-09
+
+### Added
+- The Korean and English PowerPoint-to-Markdown tools can include speaker notes for selected, visible slides. Notes are off by default and the option resets for each new file. Only the speaker-notes text is included, not notes-page headers, images, or speaker notes from hidden slides. Files stay in the browser.
+
 ## [0.3.242] - 2026-12-09
 
 ### Fixed
