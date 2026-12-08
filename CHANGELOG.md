@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.230] - 2026-12-08
+
+### Added
+- Open or drop one Word .docx file directly on the Korean homepage before starting an editor session. Preview and download the converted Markdown locally, or explicitly save a new editable document. A file dropped on the homepage is not read until confirmed.
+
 ## [0.3.229] - 2026-12-08
 
 ### Fixed
