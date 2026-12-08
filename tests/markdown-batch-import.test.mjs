@@ -3,11 +3,13 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import ts from 'typescript';
 
-const src = readFileSync(new URL('../src/lib/markdown-batch-import.ts', import.meta.url), 'utf8');
-const compiled = ts.transpileModule(src, { compilerOptions: {
+const read = name => readFileSync(new URL(`../src/lib/${name}.ts`, import.meta.url), 'utf8');
+const moduleUrl = src => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(src, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext,
-} });
-const { canSaveConvertedBatch, prepareMarkdownBatch, validateMarkdownBatchFiles, MARKDOWN_BATCH_LIMITS: limits } = await import('data:text/javascript;base64,' + Buffer.from(compiled.outputText).toString('base64'));
+} }).outputText).toString('base64');
+const decoder = moduleUrl(read('text-import-encoding'));
+const src = read('markdown-batch-import').replace("'./text-import-encoding'", JSON.stringify(decoder));
+const { canSaveConvertedBatch, prepareMarkdownBatch, validateMarkdownBatchFiles, MARKDOWN_BATCH_LIMITS: limits } = await import(moduleUrl(src));
 const signal = () => new AbortController().signal;
 
 test('strict batch import preserves Unicode, CRLF, whitespace and duplicate base names', async () => {
@@ -84,4 +86,30 @@ test('home can check drop metadata without reading bytes and before showing a sa
   assert.throws(() => validateMarkdownBatchFiles(Array(51).fill(valid[0])), /1~50/);
   assert.throws(() => validateMarkdownBatchFiles(Array(9).fill(source('ok.md', limits.fileBytes))), /전체 용량/);
   assert.equal(reads, 0);
+});
+
+function utf16File(name, text, endian = 'le') {
+  const bytes = Buffer.from('\uFEFF' + text, 'utf16le');
+  return new File([endian === 'be' ? bytes.swap16() : bytes], name);
+}
+
+test('mixed UTF-8, BOM UTF-16LE and BOM UTF-16BE preserve text, CRLF, emojis and leading zeros', async () => {
+  const text = '# 점검 00123 🐚\r\n내용  \r\n';
+  const chosen = [new File(['plain\n'], 'plain.md'), utf16File('윈도우.md',text), utf16File('archive.markdown',text,'be')];
+  const result = await prepareMarkdownBatch(chosen, signal());
+  assert.deepEqual(result.map(x=>x.content), ['plain\n', text, text]);
+});
+
+test('unmarked or malformed UTF-16, UTF-32, and decoded size expansion cannot create a partial batch', async () => {
+  const good = new File(['okay'], 'ok.md');
+  for (const bytes of [Buffer.from('alpha','utf16le'), [255,254,65], [255,254,0,0,65,0,0,0], [254,255,216,0]]) {
+    await assert.rejects(prepareMarkdownBatch([good,new File([Uint8Array.from(bytes)],'bad.md')],signal()), {name:'MarkdownBatchError'});
+  }
+  const perFile = utf16File('oversize.md','한'.repeat(350_000));
+  assert.ok(perFile.size < limits.fileBytes);
+  await assert.rejects(prepareMarkdownBatch([good,perFile],signal()),/본문.*1 MB/);
+  const individuallyFine = '한'.repeat(320_000);
+  const expanded = Array.from({length:9},(_,i)=>utf16File(i+'.md',individuallyFine));
+  assert.ok(expanded.reduce((sum,f)=>sum+f.size,0) < limits.totalBytes);
+  await assert.rejects(prepareMarkdownBatch(expanded,signal()),/본문.*8 MB/);
 });
