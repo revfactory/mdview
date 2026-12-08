@@ -71,6 +71,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [fence, setFence] = useState<FenceChoice>();
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
+  const [printError, setPrintError] = useState('');
   const worker = useRef<Worker | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
@@ -89,6 +90,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     if (!keepReady) setReady(undefined);
     setFence(undefined);
     setError('');
+    setPrintError('');
     return ++generation.current;
   }
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -252,12 +254,21 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         <section id={viewer ? 'markdown-rendered-preview' : undefined} tabIndex={viewer ? -1 : undefined} className="guide-section md-print-result" aria-label={previewHeading}>
           <div className="md-print-screen">
             <h2>{previewHeading}</h2>
-            {!viewer && <p>{english ? 'Choose Save as PDF in the print dialog. The button does not download a file automatically.' : '인쇄 창의 대상을 ‘PDF로 저장’으로 바꿔 주세요. 버튼을 눌러도 파일이 자동으로 내려받아지지 않습니다.'}</p>}
+            <p id="md-print-dialog-help">{english
+              ? 'Only the document below is printed. Choose Save as PDF in the print dialog to keep a copy.'
+              : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
-            {!viewer && <button className="guide-button guide-button-primary" type="button" onClick={() => {
-              try { window.print(); analytics.markdownPrintClick(); }
-              catch { setError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.'); }
-            }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>}
+            <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence}
+              aria-describedby="md-print-dialog-help" onClick={() => {
+                setPrintError('');
+                try {
+                  window.print();
+                  if (!viewer) analytics.markdownPrintClick();
+                } catch {
+                  setPrintError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.');
+                }
+              }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
+            {printError && <p role="alert">{printError}</p>}
           </div>
           {outline && outline.entries.length > 1 && <details className="md-view-outline md-print-screen mt-3">
             <summary className="cursor-pointer py-2 font-semibold">{english ? 'On this page' : '문서 목차'}</summary>
