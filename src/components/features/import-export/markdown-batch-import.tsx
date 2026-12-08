@@ -97,7 +97,7 @@ export function MarkdownBatchImport({ onClose, onSave, initialFiles }: Props) {
         ) : (
           <>
             <p className="text-sm text-[var(--color-text-muted)]">
-              UTF-8 .md 또는 .markdown 파일 최대 50개 (파일당 1 MB, 전체 8 MB). 파일을 업로드하거나 기존 문서를 덮어쓰지 않습니다.
+              .md 또는 .markdown 최대 50개. UTF-8과 BOM이 있는 UTF-16을 읽습니다. 파일과 본문은 각각 파일당 1 MB, 전체 8 MB까지이며, 업로드하거나 기존 문서를 덮어쓰지 않습니다.
             </p>
             {pendingFiles?.length ? (
               <div className="grid justify-items-start gap-2">

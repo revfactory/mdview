@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.245] - 2026-12-09
+
+### Fixed
+- Markdown batch import now accepts BOM-marked UTF-16LE and UTF-16BE files alongside UTF-8. The per-file and batch size limits apply before and after decoding. Local saves still require confirmation and an unreadable file does not leave a partial import.
+
 ## [0.3.244] - 2026-12-09
 
 ### Added
