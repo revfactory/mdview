@@ -69,7 +69,7 @@ export default function Home() {
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
   const [hwpImport, setHwpImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
   const hwpImportSource = hwpImport?.source ?? null;
-  const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File } | null>(null);
+  const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File; initialFiles?: readonly File[] } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
   const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
   const [pdfImport, setPdfImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
@@ -193,6 +193,13 @@ export default function Home() {
     if (ui.isMobile) ui.actions.closeSidebar();
     analytics.startAction('import-markdown', 'home');
     setMdImport({ source: 'home', batch: false, initialFile });
+  }, []);
+
+  const handleWelcomeMarkdownBatchDrop = useCallback((initialFiles: readonly File[]) => {
+    const ui = useUIStore.getState();
+    if (ui.isMobile) ui.actions.closeSidebar();
+    analytics.startAction('import-markdown-batch', 'home');
+    setMdImport({ source: 'home', batch: true, initialFiles });
   }, []);
 
   const handleWelcomePdfDrop = useCallback((initialFile: File) => {
@@ -912,7 +919,8 @@ export default function Home() {
                 )
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
-                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropPdf={handleWelcomePdfDrop} onDropHwp={handleWelcomeHwpDrop} />
+                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropMarkdownBatch={handleWelcomeMarkdownBatchDrop}
+                  onDropPdf={handleWelcomePdfDrop} onDropHwp={handleWelcomeHwpDrop} />
               )}
             </div>
 
@@ -944,6 +952,7 @@ export default function Home() {
         open={mdImportSource !== null}
         startInBatch={mdImport?.batch}
         initialFile={mdImport?.initialFile}
+        initialFiles={mdImport?.initialFiles}
         onBatchOpen={() => analytics.startAction('import-markdown-batch', mdImportSource ?? 'direct')}
         onClose={() => setMdImport(null)}
         onImportComplete={handleMdImportComplete}

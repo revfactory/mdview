@@ -22,13 +22,10 @@ export function canSaveConvertedBatch(results: readonly Pick<Blob, 'size'>[]): b
     results.reduce((sum, file) => sum + file.size, 0) <= totalBytes;
 }
 
-/** Validate the entire local selection before exposing anything for saving. */
-export async function prepareMarkdownBatch(
-  files: readonly File[],
-  signal: AbortSignal,
-): Promise<MarkdownBatchEntry[]> {
+// Read no bytes at the drop target. Repeat these metadata checks before
+// parsing, so both the existing picker and the drop path enforce the same limits.
+export function validateMarkdownBatchFiles(files: readonly Pick<File, 'name' | 'size'>[]): void {
   const { count, fileBytes, totalBytes } = MARKDOWN_BATCH_LIMITS;
-  signal.throwIfAborted();
   if (!files.length || files.length > count) throw new MarkdownBatchError('한 번에 파일을 1~50개 선택해 주세요.');
   let total = 0;
   for (const file of files) {
@@ -38,6 +35,15 @@ export async function prepareMarkdownBatch(
     total += file.size;
   }
   if (total > totalBytes) throw new MarkdownBatchError('선택한 파일의 전체 용량은 8 MB까지 가능합니다.');
+}
+
+/** Validate the entire selection before exposing anything for saving. */
+export async function prepareMarkdownBatch(
+  files: readonly File[],
+  signal: AbortSignal,
+): Promise<MarkdownBatchEntry[]> {
+  signal.throwIfAborted();
+  validateMarkdownBatchFiles(files);
 
   const entries: MarkdownBatchEntry[] = [];
   const decoder = new TextDecoder('utf-8', { fatal: true });

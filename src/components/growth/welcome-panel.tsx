@@ -12,12 +12,14 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { DOCX_MAX_BYTES } from '@/lib/docx-package';
 import { HWP_BATCH_MAX_FILE_BYTES } from '@/lib/hwp-batch';
 import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
+import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
 import { PasteMarkdownForm } from './paste-markdown-form';
 
 interface WelcomePanelProps {
   onStart: (action: EntryAction) => void;
   onPasteMarkdown: (markdown: string) => Promise<void>;
   onDropMarkdown: (file: File) => void;
+  onDropMarkdownBatch: (files: readonly File[]) => void;
   onDropPdf: (file: File) => void;
   onDropHwp: (file: File) => void;
 }
@@ -37,7 +39,7 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropPdf, onDropHwp }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropMarkdownBatch, onDropPdf, onDropHwp }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   const [wordImport, setWordImport] = useState<{ file?: File } | null>(null);
@@ -49,11 +51,19 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
     setDropActive(false);
     const drop = readLocalFileDrop(event.dataTransfer);
     if (drop.kind === 'directory') {
-      setDropError('폴더 대신 파일 하나를 놓아 주세요.');
+      setDropError('폴더 대신 파일을 놓아 주세요.');
       return;
     }
-    if (drop.kind !== 'files' || drop.files.length !== 1) {
-      setDropError('파일을 하나만 놓아 주세요. 여러 한글 파일은 한글 일괄 변환을, 여러 마크다운 파일은 ‘마크다운 열기’에서 일괄 가져오기를 이용하세요.');
+    if (drop.kind !== 'files') return;
+    if (drop.files.length > 1) {
+      try {
+        validateMarkdownBatchFiles(drop.files);
+      } catch (error) {
+        setDropError(error instanceof MarkdownBatchError ? error.message : '놓은 파일을 확인할 수 없습니다.');
+        return;
+      }
+      setDropError('');
+      onDropMarkdownBatch(drop.files);
       return;
     }
     const [file] = drop.files;
@@ -101,6 +111,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
         <Button variant="secondary" icon={FileText} onClick={() => onStart('import-markdown')}>마크다운 열기</Button>
         <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>
+        <Button variant="secondary" onClick={() => onStart('import-markdown-batch')}>마크다운 여러 파일 열기</Button>
       </div>
       <div
         data-welcome-markdown-drop
@@ -121,6 +132,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropP
         onDrop={handleDrop}
       >
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
