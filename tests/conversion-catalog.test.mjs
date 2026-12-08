@@ -104,8 +104,16 @@ test('cloud brand names can be a source for downloaded Hancom files, not a desti
   for (const query of ['한컴오피스클라우드 → 마크다운', '한컴독스 to MD', '한컴오피스 클라우드에서 Markdown으로 저장']) {
     assert.deepEqual(routes(query, 'hanword', 'markdown'), ['/tools/hwp-batch'], query);
   }
-  for (const query of ['한컴독스', '한컴오피스 클라우드', '한컴독스 워드', '한컴독스 → PDF',
-    '한컴독스 → Word 업로드', 'PDF → 한컴독스', 'Word → 한컴오피스 클라우드']) {
+  for (const query of ['한컴독스 → PDF', '한컴오피스 클라우드에서 PDF로 저장',
+    '한컴오피스클라우드 -> ＰＤＦ', '한컴오피스 클라우드 → PDF'.normalize('NFD')]) {
+    assert.deepEqual(routes(query), ['/tools/hwp-to-pdf'], query);
+    assert.deepEqual(routes(query, 'hanword', 'pdf'), ['/tools/hwp-to-pdf'], query);
+    assert.deepEqual(routes(query, 'pdf', 'pdf'), [], query);
+    assert.deepEqual(routes(query, 'hanword', 'docx'), [], query);
+  }
+  for (const query of ['한컴독스', '한컴오피스 클라우드', '한컴독스 워드',
+    '한컴독스 → Word 업로드', '한컴오피스 클라우드 → PDF 업로드',
+    'PDF → 한컴독스', 'PDF → 한컴오피스 클라우드', 'Word → 한컴오피스 클라우드']) {
     assert.deepEqual(routes(query), [], query);
   }
   assert.deepEqual(routes('한글 → Word'), word);

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.228] - 2026-12-08
+
+### Fixed
+- Korean tool search recognizes both Hancom Docs and Hancom Office Cloud as explicit sources for PDF. The result opens the local HWP/HWPX-to-PDF tool for a downloaded file, without connecting to a cloud account.
+
 ## [0.3.227] - 2026-12-08
 
 ### Added
