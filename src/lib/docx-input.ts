@@ -33,7 +33,7 @@ export function docxMarkdownFence(input: string): string | undefined {
   }
 }
 
-export function docxFilename(name?: string) {
+export function markdownExportFilename(name: string | undefined, extension: 'docx' | 'html') {
   const clean = (name ?? '').replace(DOCX_FILE_PATTERN, '').normalize('NFC')
     .replace(/[\p{C}<>:"/\\|?*]/gu, '_').trim().replace(/^[. ]+|[. ]+$/g, '');
   // Limit bytes as well as glyphs: long Korean names can exceed a 255-byte
@@ -48,5 +48,9 @@ export function docxFilename(name?: string) {
   }
   stem = stem.replace(/[. ]+$/g, '');
   const safe = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(stem) ? `_${stem}` : stem;
-  return `${safe || 'MDView'}.docx`;
+  return `${safe || 'MDView'}.${extension}`;
+}
+
+export function docxFilename(name?: string) {
+  return markdownExportFilename(name, 'docx');
 }

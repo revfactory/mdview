@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.242] - 2026-12-09
+
+### Fixed
+- The Korean and English Markdown viewers use the original file's base name for offline HTML downloads. A rejected or cancelled replacement keeps the last preview and download name; pasted Markdown still downloads as MDView.html.
+
 ## [0.3.241] - 2026-12-08
 
 ### Added

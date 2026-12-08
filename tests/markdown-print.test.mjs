@@ -190,3 +190,14 @@ test('HTML language is explicit and changes only metadata and generated image la
   assert.match(en, /\[Image: 표지\]/);
   assert.equal(ko.replace('lang="ko"', 'lang="en"').replace('[이미지: ', '[Image: '), en);
 });
+
+test('HTML download names retain the local source stem with safe fallback and length limits', () => {
+  const { markdownExportFilename } = load('docx-input');
+  assert.equal(markdownExportFilename('회의 요약 00123.MARKDOWN', 'html'), '회의 요약 00123.html');
+  assert.equal(markdownExportFilename('Notes.v2.txt', 'html'), 'Notes.v2.html');
+  assert.equal(markdownExportFilename('CON.md', 'html'), '_CON.html');
+  assert.equal(markdownExportFilename('bad:name.md', 'html'), 'bad_name.html');
+  assert.equal(markdownExportFilename('.md', 'html'), 'MDView.html');
+  assert.equal(markdownExportFilename(undefined, 'html'), 'MDView.html');
+  assert.equal(markdownExportFilename('한'.repeat(80) + '.md', 'html'), '한'.repeat(60) + '.html');
+});
