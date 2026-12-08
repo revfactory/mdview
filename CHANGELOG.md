@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.249] - 2026-12-09
+
+### Added
+- The Korean and English CSV, TSV, and TXT table converters now accept a single local file by drag and drop as well as by the file picker. File selection appears before the paste and example controls, and rejected or empty replacements keep the prior table and download. Encoding review and conversion remain separate.
+
 ## [0.3.248] - 2026-12-09
 
 ### Added

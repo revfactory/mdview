@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import test from 'node:test';
+
+const ui = readFileSync(new URL('../src/components/growth/delimited-table-converter.tsx',import.meta.url),'utf8');
+test('CSV first-task ordering exposes the real-file path before paste and the example', () => {
+  for (const marker of ['data-table-drop', 'id="table-file"', 'id="table-source"', '<DelimitedTableExample locale={locale} />']) {
+    assert.ok(ui.includes(marker), marker);
+  }
+  assert.ok(ui.indexOf('data-table-drop') < ui.indexOf('id="table-source"'));
+  assert.ok(ui.indexOf('id="table-source"') < ui.indexOf('<DelimitedTableExample locale={locale} />'));
+  assert.match(ui, /aria-describedby="table-drop-help table-converter-limits"/);
+});
+test('both file entry points share the bounded read and only commit decoded input', () => {
+  assert.match(ui, /if \(file\) void openFile\(file\)/);
+  assert.match(ui, /void openFile\(selection\.files\[0\]\)/);
+  assert.match(ui, /if \(!file\.size \|\| file\.size > TABLE_MAX_BYTES\)/);
+  assert.match(ui, /if \(generation\.current !== id\) return/);
+  assert.match(ui, /function applyFileText[\s\S]*?if \(!value\.trim\(\)\)[\s\S]*?restart\(true\);\s*setInput/);
+});
