@@ -22,7 +22,10 @@ async function fixture(run) {
   }
   const { db } = load('src/db/index.ts', { dexie: Db });
   const chunks = load('src/db/chunks.ts', { './index': { db } });
-  const exp = load('src/db/workspace-export.ts', { './index': { db }, './chunks': chunks });
+  const selection = load('src/lib/workspace-export-selection.ts', {});
+  const exp = load('src/db/workspace-export.ts', {
+    './index': { db }, './chunks': chunks, '@/lib/workspace-export-selection': selection,
+  });
   const zip = load('src/lib/workspace-export-zip.ts', {});
   try { await run(db, exp, zip); } finally { await db.delete(); }
 }
@@ -83,3 +86,36 @@ test('empty, count, Unicode aggregate and abort are explicit', () => fixture(asy
   assert.throws(() => exp.readWorkspaceExport(stop.signal), {name:'AbortError'});
   await assert.rejects(zip.makeWorkspaceZip({ files: [], savedAt: '2026-12-02' }, stop.signal), {name:'AbortError'});
 }));
+
+test('selected ZIP exports only the chosen Markdown and original PDF from a workspace larger than 50', () => fixture(async (db, exp, zip) => {
+  await db.documents.bulkAdd([
+    ...Array.from({length: 51}, (_, i) => ({ id: 'skip-' + i, title: 'private ' + i, content: 'excluded-' + i })),
+    { id: 'skip-broken', title: 'missing PDF body', kind: 'pdf' },
+    { id: 'a', title: '보고서', kind: 'markdown', content: '00123\r\n보존 😀\n' },
+    { id: 'b', title: '보고서', kind: 'pdf' },
+  ]);
+  const pdf = new Blob(['%PDF-1.7\nexact bytes\n']);
+  await db.files.add({ id: 'b', blob: pdf, size: pdf.size });
+  const prior = await db.documents.toArray();
+  const snapshot = await exp.readWorkspaceExport(signal(), ['b', 'a']);
+  const packed = await zip.makeWorkspaceZip(snapshot, signal());
+  const archive = await require('jszip').loadAsync(await packed.arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(archive.files), ['보고서.pdf', '보고서.md', 'manifest.json']);
+  assert.equal(await archive.file('보고서.md').async('string'), '00123\r\n보존 😀\n');
+  assert.equal(await archive.file('보고서.pdf').async('string'), await pdf.text());
+  const manifest = JSON.parse(await archive.file('manifest.json').async('string'));
+  assert.deepEqual(manifest.files.map(({name})=>name), ['보고서.pdf','보고서.md']);
+  assert.deepEqual(await db.documents.toArray(), prior);
+  await assert.rejects(exp.readWorkspaceExport(signal(), ['a', 'removed-in-another-tab']), {code:'incomplete'});
+  await assert.rejects(exp.readWorkspaceExport(signal(), ['a', 'a']), {code:'incomplete'});
+  await assert.rejects(exp.readWorkspaceExport(signal(), []), {code:'empty'});
+  await assert.rejects(exp.readWorkspaceExport(signal(), Array.from({length:51}, (_,i)=>'skip-'+i)), {code:'count'});
+}));
+
+test('backup list searches by normalized title and paginates without modifying input order', () => {
+  const {workspaceExportPage} = load('src/lib/workspace-export-selection.ts', {});
+  const rows = Array.from({length: 52}, (_, i) => ({id: String(i), title: i === 51 ? '보고서 Alpha' : '일반 ' + i}));
+  assert.deepEqual(workspaceExportPage(rows, '', 2), {items: rows.slice(50), pages: 3});
+  assert.deepEqual(workspaceExportPage(rows, '  보고서 ALPHA  '.normalize('NFD'), 0), {items:[rows[51]], pages:1});
+  assert.deepEqual(workspaceExportPage(rows, 'will not match', 0), {items:[], pages:0});
+});

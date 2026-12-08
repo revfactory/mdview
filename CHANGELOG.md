@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.247] - 2026-12-09
+
+### Added
+- The local backup dialog can now search and select which Markdown documents and original PDFs go into a ZIP. Workspaces over 50 documents can be backed up in smaller groups, still limited to 50 documents and 32 MiB per ZIP. Unselected files are not read for the archive.
+
 ## [0.3.246] - 2026-12-09
 
 ### Added

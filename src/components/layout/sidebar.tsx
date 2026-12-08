@@ -37,6 +37,7 @@ import { createFolder, updateFolder, deleteFolder } from '@/db/folders';
 import { updateDocument } from '@/db/documents';
 import { DropdownMenu, type DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { PromptDialog, ConfirmDialog, AlertDialog } from '@/components/ui/dialog';
+import type { WorkspaceExportOption } from '@/lib/workspace-export-selection';
 import { analytics } from '@/lib/analytics';
 
 type ViewId = 'all' | 'recent';
@@ -53,7 +54,7 @@ export interface SidebarProps {
   onImportPdf?: () => void;
   onPasteMarkdown?: () => void;
   onSettings?: () => void;
-  onWorkspaceExport?: () => void;
+  onWorkspaceExport?: (options: WorkspaceExportOption[]) => void;
 }
 
 function FolderTreeItem({
@@ -529,9 +530,15 @@ export function Sidebar({
           </button>
         </Tooltip>
         <a href="/guides" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2 py-2 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]" aria-label="사용 가이드 (새 탭)">사용 가이드 ↗</a>
-        {onWorkspaceExport && <button type="button" onClick={onWorkspaceExport}
+        {onWorkspaceExport && <button type="button" disabled={!allDocuments}
+          onClick={() => {
+            if (allDocuments) onWorkspaceExport(allDocuments.map(({ id, title, kind, updatedAt }) => ({
+              id, title, kind, updatedAt: updatedAt instanceof Date && Number.isFinite(updatedAt.getTime())
+                ? updatedAt.toLocaleDateString('ko-KR') : undefined,
+            })));
+          }}
           aria-label="저장 문서 ZIP 내보내기"
-          className="min-h-11 rounded-lg px-2 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)]">
+          className="min-h-11 rounded-lg px-2 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50">
           문서 백업
         </button>}
         <div className="flex-1" />
