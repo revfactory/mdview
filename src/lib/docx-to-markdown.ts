@@ -217,6 +217,8 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     let rectangular = (options.renderRectangularTable ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
     if (options.strictContent && child(child(t, 'tblPr'), 'tblPrChange')) omit.add('revision');
     let width = 0;
+    let joinedParagraphs = false;
+    const plainMarkdown = !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
       const cells = all(row, 'tc');
@@ -229,7 +231,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         const p = child(cell, 'tcPr'), paragraphs = all(cell, 'p');
         if (options.strictContent && (child(p, 'tcPrChange') || child(p, 'cellMerge') ||
           child(p, 'cellIns') || child(p, 'cellDel'))) omit.add('revision');
-        if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') || paragraphs.length !== 1 ||
+        if (plainMarkdown && paragraphs.length > 1) joinedParagraphs = true;
+        if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') ||
+          !paragraphs.length || (!plainMarkdown && paragraphs.length !== 1) ||
           [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
         return [...cell.children].map(e => {
           if (tag(e, 'p')) return paragraph(e, ' ');
@@ -250,6 +254,8 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       return values.flat().filter(Boolean).join('\n\n');
     }
     if (options.renderRectangularTable) return options.renderRectangularTable(values, hasHeader);
+    // GFM cells are single-line: retain the grid and flag the joined paragraphs.
+    if (joinedParagraphs) omit.add('format');
     const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
     const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `${options.headerLocale === 'en' ? 'Column' : '열'} ${i + 1}`);
     if (!hasHeader) addedTableHeaders = true;

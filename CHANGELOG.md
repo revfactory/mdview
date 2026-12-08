@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.231] - 2026-12-08
+
+### Fixed
+- Word to Markdown keeps simple tables when a cell has multiple paragraphs. Cell paragraphs are joined on one line with a formatting warning, without losing rows, columns, or leading zeroes. Merged-cell fallback and Word to HWPX behavior are unchanged.
+
 ## [0.3.230] - 2026-12-08
 
 ### Added
