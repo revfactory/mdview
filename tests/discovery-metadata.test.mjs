@@ -65,6 +65,10 @@ const wordHwpxBatch = load('../src/app/(ko)/tools/docx-batch-to-hwpx/page.tsx', 
 const wordHwpx = load('../src/app/(ko)/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const enWordHwpx = load('../src/app/en/tools/docx-to-hwpx/page.tsx', {
+  ...guideImports, '@/app/(ko)/tools/docx-to-hwpx/converter': { WordHwpxConverter: 'section' },
+  '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' },
+});
 const docxMarkdownBatch = load('../src/app/(ko)/tools/docx-batch-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -207,6 +211,7 @@ const pages = [
   { path: '/tools/hwp-to-docx', metadata: hwpWord.metadata },
   { path: '/tools/hwp-batch-to-docx', metadata: hwpWordBatch.metadata },
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
+  { path: '/en/tools/docx-to-hwpx', metadata: enWordHwpx.metadata },
   { path: '/tools/docx-batch-to-hwpx', metadata: wordHwpxBatch.metadata },
   { path: '/tools/markdown-viewer', metadata: markdownViewer.metadata },
   { path: '/tools/markdown-to-pdf', metadata: markdownPrint.metadata },
@@ -666,4 +671,21 @@ test('the English tool language switch keeps a readable target label without Kor
   assert.equal(link.props.href, path);
   const html = renderToStaticMarkup(link);
   assert.match(html, /Korean <span lang="ko">\(한국어\)<\/span>/);
+});
+
+
+test('Word to Hancom keeps the Korean canonical and adds the equivalent English tool', () => {
+  const pair = localeModule.localePaths.wordToHancom;
+  assert.equal(wordHwpx.metadata.alternates.canonical, site + pair.ko);
+  assert.equal(enWordHwpx.metadata.alternates.canonical, site + pair.en);
+  for (const page of [wordHwpx, enWordHwpx]) {
+    assert.deepEqual({ ...page.metadata.alternates.languages }, {
+      ko: site + pair.ko, en: site + pair.en, 'x-default': site + pair.ko,
+    });
+  }
+  assert.ok([...elements(wordHwpx.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+  const en = [...elements(enWordHwpx.default())];
+  assert.ok(en.some(node => node.props.koHref === pair.ko));
+  assert.ok(en.some(node => node.type === 'section' && node.props.locale === 'en'));
+  assert.ok(en.some(node => node.props.href === localeModule.localePaths.hancomToWord.en));
 });

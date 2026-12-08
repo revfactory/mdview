@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.244] - 2026-12-09
+
+### Added
+- The English catalog now offers Word-to-Hancom HWPX conversion. Choose one .docx file to receive editable .hwpx, or download extracted Markdown if complex content prevents a complete conversion. Files stay in the browser. The existing Korean tool and conversion rules are unchanged.
+
 ## [0.3.243] - 2026-12-09
 
 ### Added

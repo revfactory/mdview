@@ -104,7 +104,6 @@ test('Hancom searches separate one document from explicit batch or ZIP intent', 
   assert.deepEqual(routes('HWpX into Word'), ['hwp-to-docx']);
   assert.deepEqual(routes('convert multiple HWPX files to editable Word'), ['hwp-batch-to-docx']);
   assert.deepEqual(routes('HWP to DOCX ZIP'), ['hwp-batch-to-docx']);
-  assert.deepEqual(routes('Word to HWPX'), []);
   assert.deepEqual(routes('HWP to Word without losing images'), []);
 });
 
@@ -202,4 +201,14 @@ test('finds the optional presentation notes export without suggesting another ou
   assert.deepEqual(routes('extract speaker notes from PowerPoint'), ['pptx-to-markdown']);
   assert.deepEqual(routes('PPTX to Markdown with speaker notes'), ['pptx-to-markdown']);
   assert.deepEqual(routes('PowerPoint speaker notes to PDF'), []);
+});
+
+
+test('finds Word to Hancom HWPX without routing the obsolete HWP format or the reverse task', () => {
+  assert.deepEqual(routes('Word to HWPX'), ['docx-to-hwpx']);
+  assert.deepEqual(routes('batch Word to HWPX'), []);
+  assert.deepEqual(routes('Microsoft Word to editable HWPX'), ['docx-to-hwpx']);
+  assert.deepEqual(routes('DOCX to Hancom Office'), ['docx-to-hwpx']);
+  assert.deepEqual(routes('DOCX to .hwp'), []);
+  assert.deepEqual(routes('HWPX to Word'), ['hwp-to-docx']);
 });

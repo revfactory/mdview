@@ -28,6 +28,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
   [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg', to: [markdown, text, word, 'editable'].join(' '), task: 'ocr extract recognize picture' },
   [localePaths.wordBatchToMarkdown.en]: { from: word + ' batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
+  [localePaths.wordToHancom.en]: { from: word + ' microsoft', to: 'hancom hangul hwpx editable office', task: 'korean format export' },
   [localePaths.wordToMarkdown.en]: { from: word, to: markdown, task: 'extract paragraph headings tables' },
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },

@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { WordHwpxConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '워드 DOCX를 한글 HWPX로 변환 | MDView';
 const description = 'Word .docx의 본문과 기본 표를 편집 가능한 한글 .hwpx로 받으세요. 가입이나 설치 없이, 파일을 올리지 않고 브라우저에서 변환합니다.';
-const url = `${GUIDE_SITE_URL}/tools/docx-to-hwpx`;
+const alternates = localizedAlternates('wordToHancom', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -20,7 +20,10 @@ export default function WordHwpxPage() {
       <header className="guide-header">
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
-          <Link className="guide-editor-link" href="/guides">전체 사용법 ↗</Link>
+          <div className="flex flex-wrap gap-3">
+            <Link className="guide-editor-link" href="/guides">전체 사용법 ↗</Link>
+            <Link className="guide-editor-link" href={localePaths.wordToHancom.en} hrefLang="en" lang="en">English</Link>
+          </div>
         </nav>
       </header>
       <main id="word-hwpx-content" className="guide-container guide-main">
