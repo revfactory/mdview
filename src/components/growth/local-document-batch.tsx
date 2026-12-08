@@ -175,7 +175,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     return convertMixedMarkdownBatch(files, {
       readMarkdown: file => file.arrayBuffer(),
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
-      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true }),
+      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, headerLocale: locale }),
       readHwp: parseMixedBatchHwpFile,
       readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
       readXlsx: async (file, sourceSignal) => {
@@ -184,7 +184,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
         ]);
         return workbookToMarkdown(await openXlsxFile(file, sourceSignal), true, sourceSignal, locale);
       },
-      signal, onProgress,
+      signal, onProgress, locale,
     });
   }
   if (direction === 'docx-markdown') {
@@ -193,7 +193,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertDocxMarkdownBatch(files, {
-      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, headerLocale: locale }),
+      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, headerLocale: locale }),
       signal, onProgress, locale,
     });
   }
@@ -667,7 +667,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
               {mixedMarkdown && isMixedMarkdownSource(row.file) && <p className="text-sm">
                 {ui('Original Markdown included without conversion.', '기존 마크다운의 내용은 변환하지 않고 포함했습니다.')}
               </p>}
-              {row.advisory && (!en || docxMarkdownEn) && <p className="text-sm">{row.advisory}</p>}
+              {row.advisory && (!en || docxMarkdownEn || (mixedMarkdown && /\.docx$/i.test(row.file))) && <p className="text-sm">{row.advisory}</p>}
               <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}

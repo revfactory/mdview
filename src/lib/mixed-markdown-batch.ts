@@ -21,12 +21,13 @@ type Options<F extends Input> = {
   readXlsx: (file: F, signal: AbortSignal) => ReturnType<typeof workbookToMarkdown>;
   readHwp: (file: F, signal: AbortSignal) => Promise<HancomText>;
   signal: AbortSignal;
+  locale?: 'ko' | 'en';
   onProgress?: (done: number, total: number) => void;
 };
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readMarkdown, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress }: Options<F>,
+  files: readonly F[], { readMarkdown, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -140,7 +141,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     else {
       const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
-        : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal })
+        : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
         : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file) : await hancom(file)];
       signal.throwIfAborted();
       if ('error' in row) rows.push(row);
