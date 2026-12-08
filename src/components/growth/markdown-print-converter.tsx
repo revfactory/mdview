@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type 
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { markdownPreviewHtml } from '@/lib/markdown-preview-html';
-import { docxMarkdownFence as taggedMarkdownFence } from '@/lib/docx-input';
+import { docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
 import { fitsMarkdownPrintInput, readMarkdownPrintFile } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
@@ -53,7 +53,8 @@ export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: 
 }
 
 type Status = 'reading' | 'preparing';
-type FenceChoice = { inner: string; original: string; replacement?: string };
+type FileReplacement = { text: string; name: string };
+type FenceChoice = { inner: string; original: string; replacement?: FileReplacement };
 
 const viewerExample = {
   en: '# Meeting notes\n\n## Next steps\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
@@ -71,6 +72,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const textLimitError = english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.';
   const [input, setInput] = useState('');
   const [ready, setReady] = useState<PrintDocument>();
+  const [sourceFilename, setSourceFilename] = useState<string>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
   const [fence, setFence] = useState<FenceChoice>();
   const [status, setStatus] = useState<Status>();
@@ -107,7 +109,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       }
       const link = document.createElement('a');
       link.href = htmlDownload.current.url;
-      link.download = 'MDView.html';
+      link.download = markdownExportFilename(sourceFilename, 'html');
       document.body.appendChild(link);
       try { link.click(); } finally { link.remove(); }
     } catch {
@@ -158,7 +160,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       }
       // Keep the last file and preview until a replacement can be used.
       // The viewer additionally waits for its automatically generated preview.
-      if (viewer) prepareText(result.text, result.text);
+      if (viewer) prepareText(result.text, { text: result.text, name: file.name });
       else { setReady(undefined); setInput(result.text); }
     } catch {
       if (id === generation.current) setError(english ? 'Could not read the file. Your previous input was kept.' : '파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
@@ -172,7 +174,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     prepareText(input);
   }
 
-  function prepareText(text: string, replacement?: string) {
+  function prepareText(text: string, replacement?: FileReplacement) {
     const keepPrevious = replacement !== undefined;
     if (!text.trim()) {
       reset(keepPrevious);
@@ -192,7 +194,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     }
     preview(text, replacement);
   }
-  function preview(text: string, replacement?: string) {
+  function preview(text: string, replacement?: FileReplacement) {
     const keepPrevious = replacement !== undefined;
     const id = reset(keepPrevious);
     function fail(message: string) {
@@ -214,7 +216,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         }
         stop();
         setStatus(undefined);
-        if (replacement !== undefined) setInput(replacement);
+        if (replacement) {
+          setInput(replacement.text);
+          setSourceFilename(replacement.name);
+        }
         setReady(data);
         // Do not reset the language on a rejected replacement. Only a new
         // successful preview starts with the interface language again.
@@ -251,7 +256,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
           </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
             <textarea className={control + ' min-h-40 resize-y font-mono'} value={input}
-              onChange={event => { reset(); setInput(event.currentTarget.value); }}
+              onChange={event => { reset(); setSourceFilename(undefined); setInput(event.currentTarget.value); }}
               aria-describedby="md-print-input-limit" placeholder={english ? "# Meeting summary" : "# 회의 요약"} />
           </label>
           <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Your input is not stored or uploaded.' : 'UTF-8 기준 최대 256 KB. 입력은 브라우저에 저장하거나 서버로 보내지 않습니다.'}</p>
