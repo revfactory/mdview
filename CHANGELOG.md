@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.232] - 2026-12-08
+
+### Fixed
+- Word-to-Markdown and mixed-file batches keep simple Word tables with multiple paragraphs per cell. Formatting changes are noted, while unreadable content and complex tables still get separate recovery outputs.
+
 ## [0.3.231] - 2026-12-08
 
 ### Fixed

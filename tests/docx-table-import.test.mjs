@@ -174,3 +174,18 @@ test('the strict Word to HWPX path retains its fallback for multi-paragraph cell
   assert.equal(result.markdown, 'ID\n\n메모\n\n00123\n\n첫 단락 둘째 단락\n');
   assert.deepEqual(result.omitted, ['table']);
 });
+
+test('Markdown batches can preserve multi-paragraph cells without relaxing strict content coverage', async () => {
+  const multi = el('tc', [p('첫 문단'), p('두 번째 | 셀')]);
+  const note = el('p', [el('r', [el('t', [], '표 안의 글'), el('oMath', [], '', {}, 'urn:synthetic-math')])]);
+  const exact = [row([c('ID'), c('Memo')], true), row([c('00123'), multi]), row([c('00004'), c('')])];
+  const opts = { strictContent: true, joinTableCellParagraphs: true };
+  const saved = await convert(exact, '', '', opts);
+  assert.deepEqual(onlyTable(saved.markdown)?.rows.map(r => r.map(cell => cell.text)), [
+    ['00123', '첫 문단 두 번째 | 셀'], ['00004', ''],
+  ]);
+  assert.deepEqual(saved.omitted, ['format']);
+  const partial = await convert([exact[0], row([c('00234'), el('tc', [note, p('later')])])], '', '', opts);
+  assert.ok(onlyTable(partial.markdown));
+  assert.deepEqual(partial.omitted, ['objects', 'format']);
+});

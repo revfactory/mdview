@@ -24,6 +24,7 @@ export type WordGridInputCell = {
 type DocxExtractionOptions = {
   headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
+  joinTableCellParagraphs?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
   renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
 };
@@ -218,7 +219,8 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     if (options.strictContent && child(child(t, 'tblPr'), 'tblPrChange')) omit.add('revision');
     let width = 0;
     let joinedParagraphs = false;
-    const plainMarkdown = !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable;
+    const canJoinParagraphs = (!options.strictContent || options.joinTableCellParagraphs) &&
+      !options.renderRectangularTable && !options.renderSpannedTable;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
       const cells = all(row, 'tc');
@@ -231,9 +233,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         const p = child(cell, 'tcPr'), paragraphs = all(cell, 'p');
         if (options.strictContent && (child(p, 'tcPrChange') || child(p, 'cellMerge') ||
           child(p, 'cellIns') || child(p, 'cellDel'))) omit.add('revision');
-        if (plainMarkdown && paragraphs.length > 1) joinedParagraphs = true;
+        if (canJoinParagraphs && paragraphs.length > 1) joinedParagraphs = true;
         if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') ||
-          !paragraphs.length || (!plainMarkdown && paragraphs.length !== 1) ||
+          !paragraphs.length || (!canJoinParagraphs && paragraphs.length !== 1) ||
           [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
         return [...cell.children].map(e => {
           if (tag(e, 'p')) return paragraph(e, ' ');
