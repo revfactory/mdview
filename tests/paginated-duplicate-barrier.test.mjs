@@ -22,8 +22,10 @@ const code = ts.transpileModule(`exports.duplicate = ${callback.getText(source)}
 }).outputText;
 const deferred = () => Promise.withResolvers();
 
-function harness({ id = 'original', flushPage = async () => true, pageSave = async () => {}, sourceSave = async () => {} } = {}) {
-  let activeDocumentId = 'original';
+function harness({ id = 'original', active = 'original', kind = 'markdown', flushPage = async () => true,
+  pageSave = async () => {}, sourceSave = async () => {}, pdfSave = async () => 'copy' } = {}) {
+  let activeDocumentId = active;
+  const selectionRequest = { current: 0 };
   const exports = {};
   const events = [];
   const pageSaveControls = { current: { documentId: id, flushPage } };
@@ -33,12 +35,15 @@ function harness({ id = 'original', flushPage = async () => true, pageSave = asy
     pageSaveControls,
     useEditorStore: { getState: () => ({ activeDocumentId }) },
     plainInteraction: { current: 0 },
+    selectionRequest,
     capturePlainVisualSave: () => {},
     require: name => {
+      if (name === '@/db/files') return { getStoredFile: async () => ({ name: 'local.pdf', blob: new Blob(['fixture']) }) };
       assert.equal(name, '@/db');
-      return { db: { documents: { get: async () => ({ kind: 'markdown', isChunked: true }) } } };
+      return { db: { documents: { get: async () => ({ kind, title: 'original', tags: [], isChunked: kind === 'markdown' }) } } };
     },
     duplicateSavedPages: async id => events.push(['copy', id]),
+    createPdfDocument: pdfSave,
     awaitPageSaves: pageSave,
     awaitPaginatedSource: sourceSave,
     useToastStore: { getState: () => ({ actions: { addToast: (_, type) => events.push(['toast', type]) } }) },
@@ -46,7 +51,10 @@ function harness({ id = 'original', flushPage = async () => true, pageSave = asy
     console: { error: (...args) => events.push(['unexpected error', ...args]) },
     actions: { setActiveDocument: id => { activeDocumentId = id; events.push(['select', id]); } },
   });
-  return { duplicate: exports.duplicate, pageSaveControls, events, select: id => { activeDocumentId = id; } };
+  return { duplicate: exports.duplicate, pageSaveControls, events, select: id => {
+    selectionRequest.current++;
+    activeDocumentId = id;
+  } };
 }
 
 test('uses the clicked page owner, waits for observed input and both saved queues before copying', async () => {
@@ -84,4 +92,29 @@ test('failed active page flush means no stale copy or success event', async () =
   const a = harness({ flushPage: async () => false });
   await a.duplicate('original');
   assert.deepEqual(a.events, [['toast', 'error']]);
+});
+
+
+test('copying a background PDF never switches away from the current editor', async () => {
+  const a = harness({ active: 'draft', kind: 'pdf' });
+  await a.duplicate('original');
+  assert.deepEqual(a.events, [['toast', 'success'], ['analytics']]);
+});
+
+test('copying the still-active read-only PDF opens its completed copy', async () => {
+  const a = harness({ kind: 'pdf' });
+  await a.duplicate('original');
+  assert.deepEqual(a.events, [['select', 'copy'], ['analytics']]);
+});
+
+test('a newer navigation wins even if selection returns to the original PDF while its copy is being saved', async () => {
+  const begun = deferred(), write = deferred();
+  const a = harness({ kind: 'pdf', pdfSave: () => { begun.resolve(); return write.promise; } });
+  const copying = a.duplicate('original');
+  await begun.promise;
+  a.select('draft');
+  a.select('original');
+  write.resolve('copy');
+  await copying;
+  assert.deepEqual(a.events, [['toast', 'success'], ['analytics']]);
 });
