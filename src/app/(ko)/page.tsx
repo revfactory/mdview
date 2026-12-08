@@ -16,6 +16,7 @@ import { DocumentTitle } from '@/components/features/editor/document-title';
 import { TocPanel } from '@/components/features/editor/toc-panel';
 import { HwpImport } from '@/components/features/import-export/hwp-import';
 import { MarkdownImport } from '@/components/features/import-export/markdown-import';
+import type { WorkspaceExportOption } from '@/lib/workspace-export-selection';
 import { WorkspaceExportDialog } from '@/components/features/import-export/workspace-export-dialog';
 import { PdfImport, type PdfImportResult } from '@/components/features/import-export/pdf-import';
 import { PdfViewer } from '@/components/features/pdf/pdf-viewer';
@@ -71,7 +72,7 @@ export default function Home() {
   const hwpImportSource = hwpImport?.source ?? null;
   const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File; initialFiles?: readonly File[] } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
-  const [workspaceExportOpen, setWorkspaceExportOpen] = useState(false);
+  const [workspaceExportOptions, setWorkspaceExportOptions] = useState<WorkspaceExportOption[] | null>(null);
   const [pdfImport, setPdfImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
   // Match conversions to their PDF in the current tab only. IDs never reach analytics.
   const pdfSourceByDocument = useRef(new Map<string, EntrySource>());
@@ -686,9 +687,9 @@ export default function Home() {
           onDuplicateDocument={handleDuplicateDocument}
           onImport={() => handleStart('import-hwp', 'direct')}
           onImportMarkdown={() => handleStart('import-markdown', 'direct')}
-          onWorkspaceExport={() => {
+          onWorkspaceExport={options => {
             if (useUIStore.getState().isMobile) useUIStore.getState().actions.closeSidebar();
-            setWorkspaceExportOpen(true);
+            setWorkspaceExportOptions(options);
           }}
           onImportPdf={() => handleStart('import-pdf', 'direct')}
           onPasteMarkdown={() => handleStart('paste-markdown', 'direct')}
@@ -969,8 +970,9 @@ export default function Home() {
         />
       )}
 
-      {workspaceExportOpen && <WorkspaceExportDialog
-        onClose={() => setWorkspaceExportOpen(false)}
+      {workspaceExportOptions && <WorkspaceExportDialog
+        options={workspaceExportOptions}
+        onClose={() => setWorkspaceExportOptions(null)}
         hasPendingChanges={() => {
           const status = useEditorStore.getState().saveStatus;
           const visual = pendingPlainVisual.current;

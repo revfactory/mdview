@@ -1,7 +1,8 @@
 import { db } from './index';
 import { mergePaginatedSource, type SavedPageVersion } from './chunks';
 
-export const WORKSPACE_EXPORT_MAX_DOCUMENTS = 50;
+import { WORKSPACE_EXPORT_MAX_DOCUMENTS } from '@/lib/workspace-export-selection';
+export { WORKSPACE_EXPORT_MAX_DOCUMENTS } from '@/lib/workspace-export-selection';
 export const WORKSPACE_EXPORT_MAX_BYTES = 32 * 1024 * 1024;
 const WORKSPACE_EXPORT_MAX_PAGES = 1_000;
 const MAX_MANIFEST_TITLE = 250;
@@ -32,13 +33,15 @@ function exportName(title: string, kind: WorkspaceExportFile['kind'], used: Set<
 }
 
 /** A single read-only snapshot; fail the archive rather than silently drop an item. */
-export function readWorkspaceExport(signal: AbortSignal): Promise<WorkspaceExport> {
+export function readWorkspaceExport(signal: AbortSignal, selectedIds?: readonly string[]): Promise<WorkspaceExport> {
   signal.throwIfAborted();
+  const selected = selectedIds && [...selectedIds];
   return db.transaction('r', db.documents, db.chunks, db.files, async () => {
-    const keys = await db.documents.limit(WORKSPACE_EXPORT_MAX_DOCUMENTS + 1).primaryKeys();
+    const keys = selected ?? await db.documents.limit(WORKSPACE_EXPORT_MAX_DOCUMENTS + 1).primaryKeys();
     signal.throwIfAborted();
     if (!keys.length) throw new WorkspaceExportError('empty');
     if (keys.length > WORKSPACE_EXPORT_MAX_DOCUMENTS) throw new WorkspaceExportError('count');
+    if (new Set(keys).size !== keys.length) throw new WorkspaceExportError('incomplete');
     const files: WorkspaceExportFile[] = [];
     let remaining = WORKSPACE_EXPORT_MAX_BYTES;
     const encoder = new TextEncoder();
