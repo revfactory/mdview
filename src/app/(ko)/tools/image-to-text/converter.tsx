@@ -52,8 +52,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     const picked = transferImage(data);
     if (!picked || !picked.size || picked.size > IMAGE_OCR_MAX_BYTES) {
       setError(source === 'paste'
-        ? t('Paste one PNG or JPG image up to 12 MiB. If that does not work, choose a file.', 'PNG 또는 JPG 이미지 한 장(12 MB 이하)을 복사해 붙여넣으세요. 안 되면 파일을 선택하세요.')
-        : t('Drop one PNG or JPG image up to 12 MiB.', 'PNG 또는 JPG 이미지 한 장(12 MB 이하)을 끌어다 놓으세요.'));
+        ? t('Paste one PNG, JPG, or still WebP image up to 12 MiB. If that does not work, choose a file.', 'PNG·JPG·정지 WebP 이미지 한 장(12 MB 이하)을 복사해 붙여넣으세요. 안 되면 파일을 선택하세요.')
+        : t('Drop one PNG, JPG, or still WebP image up to 12 MiB.', 'PNG·JPG·정지 WebP 이미지 한 장(12 MB 이하)을 끌어다 놓으세요.'));
       return;
     }
     if (chooser.current) chooser.current.value = '';
@@ -131,7 +131,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <h2 id="image-ocr-input">{t('Choose an image', '이미지 선택')}</h2>
       <form className="grid gap-4" onSubmit={submit}>
         <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
-          <label className="grid gap-1">{t('PNG or JPG image', 'PNG 또는 JPG 이미지')}
+          <label className="grid gap-1">{t('PNG, JPG, or still WebP image', 'PNG·JPG·정지 WebP 이미지')}
             <input ref={chooser} className={field} type="file" accept={IMAGE_OCR_ACCEPT}
               onChange={event => select(event.currentTarget.files?.[0], 'file')} />
           </label>
