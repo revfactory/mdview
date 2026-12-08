@@ -150,7 +150,7 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
       // These are download sources, not formats or cloud integration targets.
       // Offer only local HWP/HWPX conversion when the output is explicit.
       if (/^(?:한컴독스|한컴오피스\s*클라우드)$/u.test(directional[0].trim())) {
-        const supportedOutputs = ['docx', 'markdown'] as const;
+        const supportedOutputs = ['docx', 'markdown', 'pdf'] as const;
         return base.filter(tool => tool.from === 'hanword' &&
           supportedOutputs.some(type => toolOutcomes(tool).includes(type) &&
             matchesSide(to, outcomeSearchAliases[type])));
