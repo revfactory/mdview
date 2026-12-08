@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.240] - 2026-12-08
+
+### Added
+- The Korean and English image OCR tools can save recognized text as an editable Word file once it clears the existing confidence threshold. Low-confidence text can still be copied or downloaded as Markdown for review. Image data stays in the browser; Word output does not recreate tables, pictures, or page layout.
+
 ## [0.3.239] - 2026-12-08
 
 ### Fixed
