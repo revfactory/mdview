@@ -20,7 +20,7 @@ export default function EnglishMarkdownTableToXlsx() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
         <h1>Convert Markdown tables to Excel</h1>
-        <p className="guide-lead">Paste Markdown tables from a README, report or chat, or open a UTF-8 file. Download an editable Excel workbook (.xlsx) with one sheet per table.</p>
+        <p className="guide-lead">Paste Markdown tables from a README, report or chat, or open a Markdown file saved as UTF-8 or UTF-16 with a byte-order mark (BOM). Download an editable Excel workbook (.xlsx) with one sheet per table.</p>
       </header>
       <MarkdownTableToXlsxConverter locale="en" />
       <section className="guide-section mt-9">
