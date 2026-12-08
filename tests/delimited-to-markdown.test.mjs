@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('CSV BOM and CRLF, quoting, Korean, trailing empties and signed values keep record structure', () => {
   const r = delimitedToMarkdown('\uFEFF지역,내용,금액,비고\r\n"부산, A","문자 ""인용""",0,\r\n제주,완료,-5,\r\n', 'csv', true);
@@ -149,4 +149,32 @@ test('plain-text mode preserves the table converter size and row fences', () => 
   assert.throws(() => delimitedToMarkdown('a'.repeat(TABLE_MAX_BYTES + 1), 'lines', false), {code:'size'});
   assert.throws(() => delimitedToMarkdown('a\0\nb', 'lines', false), {code:'control'});
   assert.throws(() => delimitedToMarkdown('\n\r\n', 'lines', false), {code:'empty'});
+});
+
+test('CSV files with a validated sep= directive keep the real headers and cell text', () => {
+  for (const [directive, delimiter, text, row] of [
+    ['\uFEFFsep=;\r\n', 'semicolon', '코드;금액;비고\r\n00123;1,25;""\r\n', '| 00123 | 1,25 |  |'],
+    ['SEP=,\n', 'csv', 'Code,Name,Amount\n00004,"Seoul, KR",0\n', '| 00004 | Seoul, KR | 0 |'],
+    ['sep=;\r', 'semicolon', 'A,B;C\rD,E;F', '| D,E | F |'],
+  ]) {
+    const file = readCsvFileTable(directive + text);
+    assert.deepEqual(file, { text, delimiter, hasPreamble: true });
+    assert.ok(delimitedToMarkdown(file.text, file.delimiter, true).markdown.includes(row));
+    assert.doesNotMatch(delimitedToMarkdown(file.text, file.delimiter, true).markdown, /sep=/i);
+  }
+  const single = readCsvFileTable('sep=;\n00123;1,25');
+  assert.equal(delimitedToMarkdown(single.text, single.delimiter, false).markdown,
+    '| 열 1 | 열 2 |\n| --- | --- |\n| 00123 | 1,25 |\n');
+});
+
+test('unrecognized or unvalidated CSV preambles are not stripped', () => {
+  for (const raw of [
+    'sep=;\n', 'sep=;\nonly one column', 'sep=;\nA;B\n1;2;3', 'sep=,\nA;B\n1;2',
+    '"sep=;"\nA;B\n1;2', ' sep=;\nA;B\n1;2', 'sep=|\nA|B\n1|2', 'A;B\nsep=;\n1;2',
+    'sep=;\nA;B\n1;\u0000', 'sep=;\nA;B\n' + '한;글\n'.repeat(TABLE_MAX_BYTES),
+  ]) {
+    const file = readCsvFileTable(raw);
+    assert.equal(file.hasPreamble, false);
+    assert.equal(file.text, raw);
+  }
 });

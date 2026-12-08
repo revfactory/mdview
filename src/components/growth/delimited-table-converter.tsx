@@ -6,7 +6,7 @@ import { analytics } from '@/lib/analytics';
 import { DelimitedTableExample } from './delimited-table-example';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
-import { DelimitedTableError, delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter, type TableInputFormat } from '@/lib/delimited-to-markdown';
+import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter, type TableInputFormat } from '@/lib/delimited-to-markdown';
 
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
@@ -111,12 +111,23 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
       return false;
     }
-    setInput(value);
-    const detected = fileFormat === 'csv' ? detectCsvDelimiter(value) : fileFormat;
+    const csv = fileFormat === 'csv' ? readCsvFileTable(value) : undefined;
+    const detected = csv?.delimiter ?? fileFormat;
+    setInput(csv?.text ?? value);
     setFormatSelection({ value: detected, fromFile: true });
-    setStatus(detected === 'semicolon'
-      ? english ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.' : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.'
-      : english ? 'File loaded. Check the delimiter and header options before converting.' : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    if (csv?.hasPreamble) {
+      setStatus(english
+        ? 'Used the first-line sep= setting. That line is not part of the table. Check the preview before converting.'
+        : '첫 줄의 sep= 설정으로 구분 기호를 선택했습니다. 설정 줄은 표에 포함하지 않습니다. 변환 전에 내용을 확인하세요.');
+    } else if (detected === 'semicolon') {
+      setStatus(english
+        ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.'
+        : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    } else {
+      setStatus(english
+        ? 'File loaded. Check the delimiter and header options before converting.'
+        : '파일을 불러왔습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
+    }
     return true;
   }
 

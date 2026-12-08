@@ -106,6 +106,24 @@ export function detectCsvDelimiter(raw: string): 'csv' | 'semicolon' {
   return 'csv';
 }
 
+// Spreadsheet exports can include an explicit separator preamble. Only remove
+// an exact directive on the first line of a .csv file when its body is a valid
+// multi-column table. Leave pasted text, non-CSV files and malformed input alone.
+export function readCsvFileTable(raw: string): { text: string; delimiter: 'csv' | 'semicolon'; hasPreamble: boolean } {
+  const match = raw.match(/^\uFEFF?sep=([,;])(?:\r\n|[\r\n])/i);
+  if (match && raw.length <= TABLE_MAX_BYTES && new TextEncoder().encode(raw).length <= TABLE_MAX_BYTES) {
+    const delimiter = match[1] === ';' ? 'semicolon' : 'csv';
+    const text = raw.slice(match[0].length);
+    try {
+      const records = parseRecords(text, delimiter);
+      if ((records[0]?.length ?? 0) >= 2) return { text, delimiter, hasPreamble: true };
+    } catch (error) {
+      if (!(error instanceof DelimitedTableError)) throw error;
+    }
+  }
+  return { text: raw, delimiter: detectCsvDelimiter(raw), hasPreamble: false };
+}
+
 export type PastedDelimiter = TableDelimiter | 'ambiguous' | 'unknown';
 
 // Only infer a separator when one parse matches the actual rectangular table.
