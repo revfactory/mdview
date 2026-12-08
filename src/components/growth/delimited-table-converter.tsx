@@ -11,6 +11,7 @@ import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, readCs
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
 const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
+type FormatSelection = TableInputFormat | 'auto' | 'csv-single';
 type LegacyFile = { bytes: ArrayBuffer; format: TableDelimiter; previewEncoding?: DelimitedLegacyEncoding };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
@@ -20,7 +21,7 @@ function errorMessage(error: unknown, english: boolean) {
     switch (error.code) {
       case 'empty': return 'Paste a table or choose a CSV, TSV, or TXT file.';
       case 'size': return 'The table is too large. Split it into parts under 256 KB.';
-      case 'columns': return 'Choose the correct delimiter for 2–50 columns, or choose One value per line for a plain-text list.';
+      case 'columns': return 'Choose the source delimiter for 2–50 columns. For a one-column CSV, choose “CSV (allow one column)”. For plain text, choose “One value per line”.';
       case 'records': return 'Include at least one data row and no more than 501 rows including the header.';
       case 'shape': return `Record ${error.record} has a different number of columns from the first row (${error.expectedColumns}). Include empty cells so the column counts match.`;
       case 'quote': return `Check the quotes and delimiter in record ${error.record}.`;
@@ -31,7 +32,7 @@ function errorMessage(error: unknown, english: boolean) {
   switch (error.code) {
     case 'empty': return '표를 붙여넣거나 CSV·TSV·TXT 파일을 선택하세요.';
     case 'size': return '표가 너무 큽니다. 256 KB보다 작게 나누어 변환해 주세요.';
-    case 'columns': return '2~50열이면 원본 구분 기호를 확인하세요. 일반 텍스트 목록은 ‘줄마다 값 하나’를 선택하세요.';
+    case 'columns': return '2~50열이면 원본 구분 기호를 확인하세요. 한 열짜리 CSV는 ‘CSV (1열 허용)’, 일반 텍스트 목록은 ‘줄마다 값 하나’를 선택하세요.';
     case 'records': return '표는 데이터 행이 최소 하나 있어야 하며, 제목을 포함해 최대 501행까지 변환할 수 있습니다.';
     case 'shape': return `${error.record}번째 레코드의 열 수가 첫 행(${error.expectedColumns}개)과 다릅니다. 빈 칸까지 같은 열 수를 유지해 주세요.`;
     case 'quote': return `${error.record}번째 레코드의 큰따옴표 짝이나 구분 기호를 확인하세요.`;
@@ -43,7 +44,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
-  const [formatSelection, setFormatSelection] = useState<{ value: TableInputFormat | 'auto'; fromFile?: boolean }>({ value: 'auto' });
+  const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean }>({ value: 'auto' });
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
@@ -156,7 +157,8 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     setError('');
     setStatus('');
     try {
-      const delimiter = format === 'auto' ? detectPastedDelimiter(input, header) : format;
+      const allowSingleColumn = format === 'csv-single';
+      const delimiter = format === 'auto' ? detectPastedDelimiter(input, header) : format === 'csv-single' ? 'csv' : format;
       if (delimiter === 'ambiguous' || delimiter === 'unknown') {
         setStale(true);
         setError(!input.trim() ? errorMessage(new DelimitedTableError('empty'), english) : delimiter === 'ambiguous'
@@ -164,7 +166,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           : english ? 'Could not detect the delimiter. Choose one that matches the source, or choose One value per line for a plain-text list.' : '구분 기호를 확인하지 못했습니다. 원본에 맞는 기호를 고르거나 일반 텍스트 목록이면 ‘줄마다 값 하나’를 선택하세요.');
         return;
       }
-      const data = delimitedToMarkdown(input, delimiter, header, { headerLanguage: locale });
+      const data = delimitedToMarkdown(input, delimiter, header, { allowSingleColumn, headerLanguage: locale });
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
@@ -235,17 +237,19 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">{english ? 'Delimiter' : '구분 기호'}
-              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormatSelection({ value: value === 'csv' || value === 'semicolon' || value === 'tsv' || value === 'lines' ? value : 'auto' }); }}
+              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormatSelection({ value: value === 'csv' || value === 'semicolon' || value === 'tsv' || value === 'lines' || value === 'csv-single' ? value : 'auto' }); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
                 <option value="auto">{english ? 'Auto-detect' : '자동 감지'}</option><option value="tsv">{english ? 'Tabs (TSV)' : '탭 (TSV)'}</option><option value="csv">{english ? 'Commas (CSV)' : '쉼표 (CSV)'}</option><option value="semicolon">{english ? 'Semicolons (;)' : '세미콜론 (;)'}</option>
+                <option value="csv-single">{english ? 'CSV (allow one column)' : 'CSV (1열 허용)'}</option>
                 <option value="lines">{english ? 'One value per line' : '줄마다 값 하나'}</option>
               </select>
             </label>
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
               onChange={event => { if (locked.current) return; restart(true); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
           </div>
+          {format === 'csv-single' && <p className="text-sm">{english ? 'Quoted commas and line breaks stay within the same cell. Unquoted commas still separate columns.' : '큰따옴표 안의 쉼표와 줄바꿈은 같은 셀에 남습니다. 따옴표 밖의 쉼표는 열을 나눕니다.'}</p>}
           {format === 'lines' && <p className="text-sm">{english ? 'Each line is one cell. Quotes, commas, and semicolons are kept as text. Turn off the header option if the first line is data.' : '한 줄을 셀 하나로 처리합니다. 따옴표·쉼표·세미콜론은 글자로 유지합니다. 첫 줄부터 데이터라면 첫 행 제목 옵션을 끄세요.'}</p>}
-          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949 and Shift_JIS (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns (or one column in line mode)' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열 (줄마다 값 하나 선택 시 1열)'}</p>
+          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949 and Shift_JIS (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns (or one column in CSV and plain-text line modes)' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열 (CSV 1열 허용 및 줄마다 값 하나 모드에서 1열 가능)'}</p>
           <button type="submit" disabled={reading || awaitingEncoding} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
         </fieldset>
       </form>

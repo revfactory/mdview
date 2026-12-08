@@ -178,3 +178,14 @@ test('unrecognized or unvalidated CSV preambles are not stripped', () => {
     assert.equal(file.text, raw);
   }
 });
+
+test('explicit one-column CSV preserves quoted commas, escaped quotes, and leading zeros', () => {
+  const single = '\uFEFFDescription\r\n"Seoul, ""office""\r\nnight"\r\n00123\r\n""\r\n';
+  assert.throws(() => delimitedToMarkdown(single, 'csv', true), { code: 'columns' });
+  const result = delimitedToMarkdown(single, 'csv', true, { allowSingleColumn: true, headerLanguage: 'en' });
+  assert.equal(result.markdown, '| Description |\n| --- |\n| Seoul, "office" night |\n| 00123 |\n|  |\n');
+  assert.equal(result.normalizedWhitespaceCells, 1);
+  assert.doesNotMatch(delimitedToMarkdown(single, 'lines', true).markdown, /Seoul, "office" night/);
+  assert.throws(() => delimitedToMarkdown('A\n"broken', 'csv', true, { allowSingleColumn: true }), { code: 'quote' });
+  assert.throws(() => delimitedToMarkdown('A\n1,2', 'csv', true, { allowSingleColumn: true }), { code: 'shape' });
+});
