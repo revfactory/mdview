@@ -19,12 +19,17 @@ function errorText(problem: unknown, t: (en: string, ko: string) => string) {
   return t('Could not read this Word file. It may be damaged, password-protected, or unsupported.', '이 Word 파일을 읽지 못했습니다. 손상되었거나 암호가 걸렸거나 지원하지 않는 형식일 수 있습니다.');
 }
 
-export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
+export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChange }: {
+  locale?: ToolLocale;
+  initialFile?: File;
+  onOpeningChange?: (opening: boolean) => void;
+} = {}) {
   const english = locale === 'en';
   const t = (en: string, ko: string) => english ? en : ko;
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('docx');
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
+  const [pendingFile, setPendingFile] = useState(initialFile);
   const [dropActive, setDropActive] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -32,6 +37,7 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
+  useEffect(() => { onOpeningChange?.(opening); }, [onOpeningChange, opening]);
   useEffect(() => () => {
     current.current?.abort();
     current.current = null;
@@ -66,6 +72,7 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
       if (!current.current) setError(errorText(new Error('DOCX_TYPE'), t));
       return;
     }
+    setPendingFile(undefined);
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -104,6 +111,11 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="docx-import-title">
+      {pendingFile && <div className="grid gap-2 rounded-lg border border-[var(--color-border)] p-3">
+        <p className="break-all">{t('Selected file:', '선택한 파일:')} <bdi>{pendingFile.name}</bdi></p>
+        <button type="button" data-modal-initial-focus className="guide-button guide-button-secondary justify-self-start"
+          onClick={() => void convert(pendingFile)}>{t('Read Word file', 'Word 파일 읽기')}</button>
+      </div>}
       <div data-docx-import-drop aria-busy={busy || opening}
         className={`rounded-lg border p-3 ${dropActive ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
         onDragOver={event => {
@@ -121,7 +133,7 @@ export function DocxImportConverter({ locale = 'ko' }: { locale?: ToolLocale } =
         <label className="sr-only" htmlFor="docx-import-file">{t('Word file to convert', '변환할 Word 파일')}</label>
         <input id="docx-import-file" type="file"
           accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={select} disabled={opening} aria-describedby="docx-import-limits docx-import-drop-help"
+          onChange={select} disabled={opening} data-modal-initial-focus={!pendingFile || undefined} aria-describedby="docx-import-limits docx-import-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id="docx-import-drop-help" className="mt-2 text-sm">{t('You can also drop one .docx file here.', '또는 .docx 파일 하나를 여기에 끌어놓으세요.')}</p>
         <p id="docx-import-limits" className="mt-2 text-sm">{t('One .docx file · Up to 16 MiB · No legacy .doc support', '.docx 파일 한 개 · 최대 16 MB · .doc 미지원')}</p>

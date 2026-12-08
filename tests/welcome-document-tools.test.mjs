@@ -19,6 +19,8 @@ function render() {
   const mocks = {
     'next/link': ({ children, href }) => React.createElement('a', { href }, children),
     'lucide-react': Object.fromEntries(['ArrowRight', 'FilePlus2', 'FileText', 'FolderOpen', 'FileType2', 'Image', 'ScanText'].map(n => [n, Icon])),
+    '@/components/ui/modal': { Modal: () => null },
+    '@/lib/docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
     '@/components/ui/button': { Button: ({children}) => React.createElement('button', null, children) },
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
@@ -45,9 +47,12 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.equal(page.querySelectorAll('a[href="/tools/mixed-batch-to-markdown"]').length, 1);
   assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 4).map(el => el.textContent),
     ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기']);
+  const word = page.querySelector('nav[aria-label="문서 변환 바로가기"] button[aria-haspopup="dialog"]');
+  assert.equal(word?.textContent.trim(), 'Word(.docx) 열기');
+  assert.ok(word.compareDocumentPosition(paste) & 4);
   assert.ok(page.querySelector('a[href="/tools/hwp-batch"]'));
   assert.ok(page.querySelector('a[href="/tools/image-to-text"]'));
   assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
   assert.ok(page.querySelector('details#qa-paste'));
-  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하/);
 });
