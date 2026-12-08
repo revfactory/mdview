@@ -145,3 +145,32 @@ test('nonempty continuations including structural breaks and tracked cell merges
   const tracked = await convert([row([c('변경 표', [el('cellMerge')])]),row([c('원본')])], '', '', { strictContent: true });
   assert.ok(tracked.omitted.includes('revision'));
 });
+
+test('Word cells with several simple paragraphs stay in the original Markdown table', async () => {
+  const cells = [
+    row([c('ID'), c('메모')], true),
+    row([c('00123'), el('tc', [p('첫 단락'), p(''), p('둘째 | 세부')])]),
+    row([c('00004'), c('')]),
+  ];
+  const result = await convert(cells, '앞', '뒤');
+  const table = onlyTable(result.markdown);
+  assert.deepEqual(table.header.map(cell => cell.text), ['ID', '메모']);
+  assert.deepEqual(table.rows.map(r => r.map(cell => cell.text)), [
+    ['00123', '첫 단락 둘째 | 세부'],
+    ['00004', ''],
+  ]);
+  assert.deepEqual(result.omitted, ['format']);
+  assert.match(result.markdown, /^앞\n\n\| ID \| 메모 \|[\s\S]+\n\n뒤\n$/);
+});
+
+test('the strict Word to HWPX path retains its fallback for multi-paragraph cells', async () => {
+  const result = await convert([
+    row([c('ID'), c('메모')], true),
+    row([c('00123'), el('tc', [p('첫 단락'), p('둘째 단락')])]),
+  ], '', '', {
+    strictContent: true,
+    renderRectangularTable() { throw new Error('must not change strict conversion'); },
+  });
+  assert.equal(result.markdown, 'ID\n\n메모\n\n00123\n\n첫 단락 둘째 단락\n');
+  assert.deepEqual(result.omitted, ['table']);
+});
