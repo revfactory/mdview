@@ -1,4 +1,4 @@
-import type { HwpBatchItem } from './hwp-batch';
+import { hasLegacyHwpmlHeader, HWPML_PREFIX_BYTES, LegacyHwpmlError, type HwpBatchItem } from './hwp-batch';
 
 export function parseBatchHwpFile(file: File, signal?: AbortSignal) {
   return new Promise<{content: string; warnings: string[]; hasNestedTables: boolean; omittedPictures?: true}>((resolve, reject) => {
@@ -30,6 +30,17 @@ export function parseBatchHwpFile(file: File, signal?: AbortSignal) {
       if (!settled) worker.postMessage({ type: 'parse', file: buffer, batchTextOnly: true }, [buffer]);
     }).catch(error => finish(() => reject(error)));
   });
+}
+
+// Only the dedicated Markdown batch shows a format-specific recovery message.
+export async function parseDedicatedBatchHwpFile(file: File, signal?: AbortSignal) {
+  signal?.throwIfAborted();
+  if (/\.hwp$/i.test(file.name)) {
+    const prefix = await file.slice(0, HWPML_PREFIX_BYTES).arrayBuffer();
+    signal?.throwIfAborted();
+    if (hasLegacyHwpmlHeader(prefix)) throw new LegacyHwpmlError();
+  }
+  return parseBatchHwpFile(file, signal);
 }
 
 // The mixed picker accepts several formats. Check the container signature

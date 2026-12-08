@@ -31,6 +31,7 @@ export default function EnglishHancomBatchMarkdown() {
         <p>Download and unzip the results ZIP, then move the individual .md files into a new folder inside your Obsidian vault. If the ZIP is unavailable, download the .md files one by one. Use separate files, not the source bundle, to keep one note per document.</p>
         <p>MDView does not access your vault. For the manual move, see <a href="https://obsidian.md/help/import/markdown" className="guide-editor-link">Obsidian’s Markdown import guide</a>.</p>
         <p>The converter extracts body text and supported tables, not pictures or the original page layout. Review complex tables and other formatting against the originals before using the results. Files and results stay in this tab unless you download them; the converter does not add documents to the editor.</p>
+        <p>Older HWPML files cannot be converted here, even if the filename ends in .hwp. If the file opens in Hancom Office, use Save As to make an HWPX copy. Changing only the extension does not convert the file.</p>
         <p>If your files came from Hancom cloud storage in a ZIP, unzip them on your device first and choose the individual .hwp or .hwpx files.</p>
         <p>Have PDFs or Office files too? <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">Convert mixed file types</Link>. Need editable Word files? <Link href={localePaths.hancomBatchToWord.en} className="guide-editor-link">Convert HWP or HWPX to Word</Link>.</p>
       </section>

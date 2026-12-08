@@ -8,13 +8,14 @@ import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
   HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { HWP_SOURCE_BUNDLE_MAX_BYTES, makeHwpSourceBundle } from '@/lib/hwp-batch-source-bundle';
-import { createHwpBatchZip, parseBatchHwpFile } from '@/lib/hwp-batch-browser';
+import { createHwpBatchZip, parseDedicatedBatchHwpFile } from '@/lib/hwp-batch-browser';
 
 const messages = {
   format: 'HWP 또는 HWPX 파일이 아닙니다.',
   size: '빈 파일이거나 파일당 20MB 제한을 넘었습니다.',
   empty: '변환할 본문을 찾지 못했습니다.',
   'output-limit': '전체 마크다운 출력 용량을 초과했습니다.',
+  'legacy-hwpml': '확장자는 .hwp지만 구형 HWPML 형식이라 이 도구에서 변환할 수 없습니다. 한/글에서 열리면 ‘다른 이름으로 저장’에서 HWPX 형식으로 사본을 만든 뒤 다시 선택하세요. 열리지 않으면 보낸 사람에게 HWPX 사본을 요청하세요.',
   unreadable: '변환하지 못했습니다. 파일이 정상적으로 열리는지와 암호 설정을 확인하세요.',
 };
 const messagesEn: typeof messages = {
@@ -22,6 +23,7 @@ const messagesEn: typeof messages = {
   size: 'The file is empty or exceeds 20 MiB.',
   empty: 'No body text could be extracted.',
   'output-limit': 'The batch exceeded the Markdown output limit.',
+  'legacy-hwpml': 'This .hwp file uses the older HWPML format, which this tool cannot convert. If it opens in Hancom Office, use Save As to create an HWPX copy, then select the copy. Otherwise ask the sender for an HWPX copy.',
   unreadable: 'Could not read this file. Check that it opens and is not password protected.',
 };
 type ResultSummary = { fileName: string; outputName?: string; downloadUrl?: string; reviewBlob?: Blob; error?: keyof typeof messages; warnings?: string[]; omittedPictures?: true };
@@ -166,7 +168,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     setStatus(ui('파일을 읽고 있습니다.', 'Reading your files…'));
     setDone(0);
     try {
-      const items = await convertHwpBatch(files, { parse: parseBatchHwpFile, signal: controller.signal,
+      const items = await convertHwpBatch(files, { parse: parseDedicatedBatchHwpFile, signal: controller.signal,
         onProgress: (finished, total) => {
           if (job.current !== controller || controller.signal.aborted) return;
           setDone(finished);
