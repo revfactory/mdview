@@ -34,7 +34,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
   [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation speaker notes', to: markdown + ' speaker notes', task: 'extract slide tables presentation' },
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
-  [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx' },
+  [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx csv tsv' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
   [localePaths.markdownBatchToWord.en]: {
@@ -150,7 +150,16 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   if (direction && isSpreadsheetPaste(direction)) {
     return entries.filter(entry => entry.route === localePaths.csvToMarkdown.en);
   }
+  if (direction && direction.from.some(token => token === 'csv' || token === 'tsv')
+    && hasAll(direction.from, 'csv tsv pdf docx word files and mixed ' + batchModifiers.join(' '))
+    && direction.to.some(isMarkdown) && hasAll(direction.to, markdown + ' zip')
+    && (direction.to.includes('zip') || direction.from.some(token => ['pdf', 'docx', 'word', 'mixed', ...batchModifiers].includes(token)))) {
+    return entries.filter(entry => entry.route === localePaths.mixedToMarkdown.en);
+  }
   return entries.filter(entry => {
+    if (!direction && entry.route === localePaths.mixedToMarkdown.en
+      && query.some(token => token === 'csv' || token === 'tsv')
+      && !query.some(token => ['mixed', 'batch', 'zip', 'combine', 'pdf', 'word', 'docx', 'xlsx', 'pptx', 'hwp', 'hwpx'].includes(token))) return false;
     const vocabulary = terms[entry.route];
     if (entry.route === localePaths.markdownBatchToWord.en) {
       const target = direction?.to ?? query;

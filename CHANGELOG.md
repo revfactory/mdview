@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.246] - 2026-12-09
+
+### Added
+- Mixed batch conversion in Korean and English now accepts CSV and TSV tables with office documents and existing Markdown. Leading zeros and empty cells are preserved. Files with flattened in-cell line breaks or tabs are marked partial and kept out of the combined Markdown. Files stay in the browser.
+
 ## [0.3.245] - 2026-12-09
 
 ### Fixed

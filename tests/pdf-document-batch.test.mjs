@@ -136,6 +136,8 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
   './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
   './mixed-markdown-source': load('mixed-markdown-source'),
+  './delimited-to-markdown': load('delimited-to-markdown'),
+  './text-import-encoding': load('text-import-encoding'),
 });
 const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
 
@@ -340,4 +342,46 @@ test('existing Markdown read is bounded and rejects non-UTF-8, binary controls a
   await assert.rejects(convertMixedMarkdownBatch([inputs[4], inputs[4]], {
     signal: controller.signal, async readMarkdown(f) { controller.abort(); return f.arrayBuffer(); },
   }), {name:'AbortError'});
+});
+
+test('mixed CSV and TSV keep all rows and leading zeros and isolate partial, malformed and oversized files', async () => {
+  const enc = value => new TextEncoder().encode(value).buffer;
+  const toFile = (name, bytes) => ({ name, size: bytes.byteLength, bytes });
+  const inputs = [
+    toFile('report.csv', enc('sep=;\r\nID;금액\r\n00123;1,25\r\n00003;\r\n')),
+    toFile('REPORT.pdf', enc('dummy')),
+    toFile('one.TSV', Uint8Array.from(Buffer.concat([Buffer.from([255, 254]), Buffer.from('0042\t한글', 'utf16le')])).buffer),
+    toFile('lines.csv', enc('ID,Text\r\n0006,"one\r\ntwo"\r\n')),
+    toFile('broken.csv', enc('ID,Amount\r\n42\r\n')),
+    toFile('ambiguous.csv', enc('id,n;part\n001,0;one\n')),
+    toFile('legacy.tsv', Uint8Array.of(255, 255).buffer),
+    toFile('large.tsv', new ArrayBuffer(256 * 1024 + 1)),
+  ];
+  const reads = [];
+  const result = await convertMixedMarkdownBatch(inputs, {
+    locale: 'en', signal: new AbortController().signal,
+    readTable: async f => { reads.push(f.name); return f.bytes; },
+    readPdf: async () => data('PDF stays'),
+  });
+  assert.deepEqual(result.map(row => row.output?.name ?? row.error),
+    ['report.md', 'REPORT (2).md', 'one.md', 'lines-partial.md', 'unreadable', 'unreadable', 'unreadable', 'size']);
+  assert.ok(!reads.includes('large.tsv'));
+  const content = i => new TextDecoder().decode(result[i].output.bytes);
+  assert.match(content(0), /\| ID \| 금액 \|[\s\S]*\| 00123 \| 1,25 \|\n\| 00003 \|  \|/);
+  assert.match(content(2), /\| Column 1 \| Column 2 \|[\s\S]*\| 0042 \| 한글 \|/);
+  assert.equal(result[2].output.warning, false);
+  assert.match(content(3), /\| 0006 \| one two \|/);
+  assert.equal(result[3].output.warning, true);
+  assert.match(result[3].output.coverage, /became spaces/);
+});
+
+test('cancelling a mixed table read cannot start a later document', async () => {
+  const abort = new AbortController();
+  let advanced = false;
+  await assert.rejects(convertMixedMarkdownBatch([file('small.csv'), file('later.pdf')], {
+    signal: abort.signal,
+    readTable: async () => { abort.abort(); return new ArrayBuffer(123); },
+    readPdf: async () => { advanced = true; return data(); },
+  }), { name: 'AbortError' });
+  assert.equal(advanced, false);
 });

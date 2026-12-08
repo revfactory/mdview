@@ -212,3 +212,9 @@ test('finds Word to Hancom HWPX without routing the obsolete HWP format or the r
   assert.deepEqual(routes('DOCX to .hwp'), []);
   assert.deepEqual(routes('HWPX to Word'), ['hwp-to-docx']);
 });
+
+test('CSV bulk and mixed-file tasks go to the batch tool while plain CSV goes to the dedicated converter', () => {
+  assert.deepEqual(routes('batch CSV to Markdown ZIP'), ['mixed-batch-to-markdown']);
+  assert.deepEqual(routes('CSV and PDF to Markdown'), ['mixed-batch-to-markdown']);
+  assert.deepEqual(routes('TSV to Markdown'), ['csv-to-markdown']);
+});
