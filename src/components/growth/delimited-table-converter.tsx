@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { analytics } from '@/lib/analytics';
 import { DelimitedTableExample } from './delimited-table-example';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
@@ -48,6 +49,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [legacyFile, setLegacyFile] = useState<LegacyFile>();
   const awaitingEncoding = !!legacyFile && !legacyFile.previewEncoding;
   const [error, setError] = useState('');
@@ -72,20 +74,40 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     setStale(true);
   }
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file || locked.current) return;
-    restart();
-    const id = generation.current;
+    if (file) void openFile(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    if (reading || locked.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(english ? 'Drop one CSV, TSV, or TXT file, not a folder. Your previous input was kept.'
+        : '폴더가 아닌 CSV·TSV·TXT 파일 하나를 놓으세요. 기존 입력은 그대로 두었습니다.');
+      return;
+    }
+    void openFile(selection.files[0]);
+  }
+
+  async function openFile(file: File) {
+    if (reading || locked.current) return;
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
       setError(english ? 'Choose a CSV, TSV, or tab-separated TXT file. For .xlsx files, use Excel to Markdown.' : 'CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
       return;
     }
-    if (file.size > TABLE_MAX_BYTES) {
-      setError(english ? 'Choose a CSV, TSV, or TXT file of up to 256 KB.' : '256 KB 이하의 CSV·TSV·TXT 파일을 선택하세요.');
+    if (!file.size || file.size > TABLE_MAX_BYTES) {
+      setError(english ? 'Choose a non-empty CSV, TSV, or TXT file of up to 256 KB. Your previous input was kept.'
+        : '비어 있지 않은 256 KB 이하의 CSV·TSV·TXT 파일을 선택하세요. 기존 입력은 그대로 두었습니다.');
       return;
     }
+    const id = ++generation.current;
+    setError('');
+    setStatus('');
     setReading(true);
     try {
       const bytes = await file.arrayBuffer();
@@ -96,7 +118,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         setLegacyFile({ bytes, format: fileFormat });
         setError(english ? 'Could not read as UTF-8. Choose the encoding used when saving the file, re-export it as UTF-8, or paste the cells from your spreadsheet.' : 'UTF-8로 읽을 수 없습니다. 파일을 저장한 인코딩을 선택하거나 UTF-8로 다시 저장해 주세요. 스프레드시트에서 셀을 복사해 붙여넣어도 됩니다.');
       } else if (decoded.kind === 'decoded') {
-        applyFileText(decoded.text, fileFormat);
+        if (applyFileText(decoded.text, fileFormat)) setLegacyFile(undefined);
       } else {
         setError(english ? 'File encoding is invalid or unsupported. Your previous input was kept.' : '파일의 인코딩이 손상되었거나 지원되지 않습니다. 기존 입력은 그대로 두었습니다.');
       }
@@ -108,12 +130,18 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   }
 
   function applyFileText(value: string, fileFormat: TableDelimiter) {
+    if (!value.trim()) {
+      setError(english ? 'The file has no table text. Your previous input was kept.'
+        : '파일에 표 텍스트가 없습니다. 기존 입력은 그대로 두었습니다.');
+      return false;
+    }
     if (new TextEncoder().encode(value).byteLength > TABLE_MAX_BYTES) {
       setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
       return false;
     }
     const csv = fileFormat === 'csv' ? readCsvFileTable(value) : undefined;
     const detected = csv?.delimiter ?? fileFormat;
+    restart(true);
     setInput(csv?.text ?? value);
     setFormatSelection({ value: detected, fromFile: true });
     if (csv?.hasPreamble) {
@@ -133,15 +161,13 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   }
 
   function retryEncoding(encoding: DelimitedLegacyEncoding) {
-    if (!legacyFile || locked.current) return;
-    restart(true);
+    if (!legacyFile || reading || locked.current) return;
     const { bytes, format: fileFormat } = legacyFile;
     const decoded = decodeLegacyDelimitedText(bytes, encoding);
     if (decoded.kind === 'decoded' && applyFileText(decoded.text, fileFormat)) {
       setLegacyFile({ bytes, format: fileFormat, previewEncoding: encoding });
       return;
     }
-    setLegacyFile({ bytes, format: fileFormat });
     if (decoded.kind !== 'decoded') {
       setError(english
         ? 'Could not read as ' + legacyLabels[encoding] + '. Your previous input was kept.'
@@ -186,9 +212,29 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   return (
     <section className="guide-section grid gap-4" aria-labelledby="table-converter-title">
       <h2 id="table-converter-title">{english ? 'Paste cells or choose a file' : '셀을 붙여넣거나 파일 선택'}</h2>
-      <DelimitedTableExample locale={locale} />
       <form className="grid gap-4" onSubmit={convert} aria-describedby="table-converter-limits">
         <fieldset disabled={opening} className="grid min-w-0 gap-4">
+          <div data-table-drop aria-busy={reading || opening}
+            className={`rounded-lg border p-3 ${dragging ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+            onDragOver={event => {
+              if (!hasLocalFiles(event.dataTransfer)) return;
+              event.preventDefault();
+              const blocked = reading || locked.current;
+              event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+              setDragging(!blocked);
+            }}
+            onDragLeave={event => {
+              if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+            }}
+            onDrop={drop}>
+            <label htmlFor="table-file" className="block font-semibold">{english ? 'Open a CSV, TSV, or TXT file' : 'CSV·TSV·TXT 파일 열기'}</label>
+            <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
+              aria-describedby="table-drop-help table-converter-limits" disabled={reading}
+              className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+            <p id="table-drop-help" className="mt-2 text-sm">{english
+              ? 'Drop one local file here, or use the file picker. Check the table before converting.'
+              : '이곳에 파일 하나를 끌어놓거나 파일 선택을 누르세요. 변환 전에 표 내용을 확인할 수 있습니다.'}</p>
+          </div>
           <div>
             <label htmlFor="table-source" className="block font-semibold">{english ? 'Spreadsheet cells or CSV text' : '스프레드시트 셀 또는 CSV 텍스트'}</label>
             <textarea id="table-source" rows={7} value={input} spellCheck={false}
@@ -219,11 +265,6 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                 setInput(text);
               }}
               className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
-          </div>
-          <div>
-            <label htmlFor="table-file" className="block font-semibold">{english ? 'Or open a CSV, TSV, or TXT file' : '또는 CSV·TSV·TXT 파일 열기'}</label>
-            <input id="table-file" type="file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain" onChange={choose}
-              className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           </div>
           {legacyFile && <div className="grid gap-2">
             <div className="flex flex-wrap gap-3">
@@ -256,7 +297,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       <p role="status">{reading ? english ? 'Reading file…' : '파일을 읽는 중입니다.' : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
-        {stale && <p id="table-stale-result" className="guide-note">{english ? 'This is the previous table. Convert again to use your new input.' : '아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.'}</p>}
+        {(stale || awaitingEncoding) && <p id="table-stale-result" className="guide-note">{english ? 'This is the previous table. Convert again to use your new input.' : '아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.'}</p>}
         {result.normalizedWhitespaceCells > 0 && <p className="guide-note">{english ? 'Line breaks or tabs within cells were replaced with spaces to fit the table format.' : '표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.'}</p>}
         <div>
           <label htmlFor="table-result" className="block font-semibold">{english ? 'Markdown result' : '마크다운 결과'}</label>
@@ -264,12 +305,12 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
             className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm" />
           {result.markdown.length > 12000 && <p className="text-sm">{english ? 'Preview shows the first 12,000 characters. The download contains the full table.' : '미리보기는 처음 12,000자입니다. 다운로드 파일에는 전체 표가 들어 있습니다.'}</p>}
         </div>
-        {!stale && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={reading || opening} />}
+        {!stale && !awaitingEncoding && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={reading || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download="table.md" className="guide-button guide-button-primary"
-            aria-describedby={stale ? 'table-stale-result' : undefined}>{english ? (stale ? 'Download previous .md' : 'Download .md') : (stale ? '이전 .md 다운로드' : '.md 다운로드')}</a>
-          {!english && <button type="button" disabled={stale || reading || opening}
-            onClick={() => { if (!stale && !reading) void openInEditor(result); }}
+            aria-describedby={stale || awaitingEncoding ? 'table-stale-result' : undefined}>{english ? (stale || awaitingEncoding ? 'Download previous .md' : 'Download .md') : (stale || awaitingEncoding ? '이전 .md 다운로드' : '.md 다운로드')}</a>
+          {!english && <button type="button" disabled={stale || awaitingEncoding || reading || opening}
+            onClick={() => { if (!stale && !awaitingEncoding && !reading) void openInEditor(result); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>}
@@ -277,6 +318,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         {!english && <p id="table-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
+      <DelimitedTableExample locale={locale} />
     </section>
   );
 }
