@@ -28,6 +28,7 @@ export default function EnglishCsvToMarkdown() {
         <h2>Convert only the cells you need</h2>
         <p>Copy the range in your spreadsheet and paste it above. This tool uses the text you paste, not the workbook’s formulas or formatting. Check dates and codes in the result before sharing.</p>
         <p>In Auto-detect mode, the converter chooses tabs, commas, or semicolons only when one matches. If several match, select the delimiter yourself. If a CSV file starts with a valid sep=, or sep=; line, the converter uses that separator and leaves the setting out of the table. If the range has no header row, turn off the first-row option.</p>
+        <p>For a one-column CSV, choose “CSV (allow one column)” under Delimiter. Quoted commas stay in the same cell; within-cell line breaks become spaces in Markdown. For an ordinary list without CSV quoting, choose “One value per line”.</p>
         <p>To choose a whole worksheet instead, use <Link href={localePaths.xlsxToMarkdown.en} className="guide-editor-link">Excel to Markdown</Link>.</p>
       </section>
     </EnglishToolShell>

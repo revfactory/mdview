@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.238] - 2026-12-08
+
+### Added
+- The Korean and English CSV-to-Markdown tools now offer an explicit CSV mode for one-column files. Quoted commas and quotes stay in the same cell, leading zeros remain text, and in-cell line breaks are reported when converted to spaces. Existing automatic delimiter and plain-text list modes are unchanged.
+
 ## [0.3.237] - 2026-12-08
 
 ### Fixed
