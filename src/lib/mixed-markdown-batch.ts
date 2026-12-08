@@ -1,4 +1,6 @@
 import { inspectMixedMarkdownSource, isMixedMarkdownSource, MIXED_MARKDOWN_SOURCE_MAX } from './mixed-markdown-source';
+import { decodeImportedText } from './text-import-encoding';
+import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES } from './delimited-to-markdown';
 import { DOCX_MAX_BYTES } from './docx-package';
 import { XLSX_FILE_LIMIT } from './xlsx-to-markdown';
 import type { workbookToMarkdown } from './xlsx-workbook-markdown';
@@ -15,6 +17,7 @@ type HancomText = { content: string; warnings: string[]; hasNestedTables: boolea
 type MarkdownItem = LocalDocumentBatchItem<'markdown'>;
 type Options<F extends Input> = {
   readMarkdown?: (file: F) => Promise<ArrayBuffer>;
+  readTable?: (file: F) => Promise<ArrayBuffer>;
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
   readPptx: (file: F, signal: AbortSignal) => ReturnType<typeof pptxToMarkdown>;
@@ -27,7 +30,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readMarkdown, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
+  files: readonly F[], { readMarkdown, readTable, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -51,6 +54,52 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     } catch {
       signal.throwIfAborted();
       return { file: file.name, error: 'unreadable' };
+    }
+  }
+
+  async function delimited(file: F, format: 'csv' | 'tsv'): Promise<MarkdownItem> {
+    if (!file.size || file.size > TABLE_MAX_BYTES) return { file: file.name, error: 'size' };
+    if (!readTable) return { file: file.name, error: 'unreadable' };
+    try {
+      const buffer = await readTable(file);
+      signal.throwIfAborted();
+      if (buffer.byteLength !== file.size) return { file: file.name, error: 'unreadable' };
+      const decoded = decodeImportedText(buffer);
+      if (decoded.kind !== 'decoded') return { file: file.name, error: 'unreadable' };
+      const { text, delimiter, hasPreamble } = format === 'csv' ? readCsvFileTable(decoded.text)
+        : { text: decoded.text, delimiter: format, hasPreamble: false };
+      if (format === 'csv' && !hasPreamble && decoded.text.includes(';') && decoded.text.includes(',')
+        && detectPastedDelimiter(decoded.text, false) === 'ambiguous') {
+        return { file: file.name, error: 'unreadable' };
+      }
+      const options = { allowSingleColumn: true, headerLanguage: locale };
+      let result;
+      try {
+        result = delimitedToMarkdown(text, delimiter, true, options);
+      } catch (error) {
+        if (!(error instanceof DelimitedTableError) || error.code !== 'records') throw error;
+        // A one-record file is still useful. Keep that record as data;
+        // the same record limit still applies when using generated headers.
+        result = delimitedToMarkdown(text, delimiter, false, options);
+      }
+      if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
+      const bytes = encoder.encode(result.markdown);
+      return { file: file.name, output: {
+        name: '', bytes, kind: 'markdown', warning: result.normalizedWhitespaceCells > 0,
+        ...(result.normalizedWhitespaceCells > 0 ? {
+          coverage: locale === 'en' ? 'Line breaks or tabs inside cells became spaces. Compare with the original table.'
+            : '셀 안의 줄바꿈·탭을 공백으로 바꿨습니다. 원본 표와 비교해 주세요.',
+        } : {}),
+        ...(result.syntheticHeaders ? {
+          advisory: locale === 'en' ? 'Added column headers to keep the only record as data.'
+            : '값이 한 행뿐이어서 제목 행을 추가하고 원본 행은 데이터로 남겼습니다.',
+        } : {}),
+      } };
+    } catch (error) {
+      signal.throwIfAborted();
+      const code = error instanceof DelimitedTableError ? error.code : undefined;
+      return { file: file.name, error: code === 'empty' ? 'empty' : code === 'size' ? 'size'
+        : code === 'columns' || code === 'records' ? 'limit' : 'unreadable' };
     }
   }
 
@@ -136,13 +185,14 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   for (const file of files) {
     signal.throwIfAborted();
     const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
       const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
-        : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file) : await hancom(file)];
+        : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
+          : format === 'csv' || format === 'tsv' ? await delimited(file, format) : await hancom(file)];
       signal.throwIfAborted();
       if ('error' in row) rows.push(row);
       else if (row.output.bytes.byteLength > remaining) rows.push({ file: file.name, error: 'output-limit' });

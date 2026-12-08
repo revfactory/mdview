@@ -5,7 +5,7 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Convert mixed meeting files to Markdown | MDView';
-const description = 'Combine Hancom HWP/HWPX, PDF, Word, PowerPoint, and Excel files into Markdown for review or AI. Include existing Markdown notes. Nothing is uploaded. Try with two public files.';
+const description = 'Combine Hancom HWP/HWPX, PDF, Word, PowerPoint, Excel, CSV, and TSV files into Markdown for review or AI. Include existing Markdown notes. Nothing is uploaded. Try with two public files.';
 const alternates = localizedAlternates('mixedToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -19,7 +19,7 @@ export default function EnglishMixedMarkdownPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Up to 10 files · No account, installation, or upload</p>
         <h1>Turn mixed meeting files into Markdown</h1>
-        <p className="guide-lead">Choose Hancom HWP/HWPX, text PDF, Word DOCX, PowerPoint PPTX, or Excel XLSX files together.
+        <p className="guide-lead">Choose Hancom HWP/HWPX, text PDF, Word DOCX, PowerPoint PPTX, Excel XLSX, CSV, or TSV files together.
           Add existing Markdown notes, then download a ZIP or one combined file. Your source files stay in this browser.</p>
       </header>
       <LocalDocumentBatchConverter direction="mixed-markdown" locale="en" />
@@ -32,6 +32,7 @@ export default function EnglishMixedMarkdownPage() {
           <li><strong>PDF:</strong> Up to 200 pages per file. This tool does not run OCR; image-only pages require text recognition first.</li>
           <li><strong>PowerPoint:</strong> Up to 100 slides. Only visible slide text and supported tables; no speaker notes or text inside images.</li>
           <li><strong>Markdown:</strong> UTF-8 .md and .markdown, up to 1 MiB each. Individual results preserve the file bytes. In the combined file, notes are shown as literal text.</li>
+          <li><strong>CSV and TSV:</strong> UTF-8 or BOM-marked UTF-16, up to 256 KiB, 501 records and 50 columns per file. The first record supplies the headers; for a single-record file, headers are added so the record stays as data. Line breaks or tabs within cells are marked as partial extraction when flattened.</li>
           <li><strong>Excel:</strong> Up to 12 visible worksheets and 1 MiB of Markdown per workbook. Hidden sheets and blank sheets are skipped; a visible sheet with hidden rows or columns causes the file to fail. Formulas use stored values, not recalculation.</li>
         </ul>
         <p>If you send the output to another service, review the content first. MDView does not send it for you.</p>

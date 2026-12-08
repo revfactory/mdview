@@ -148,3 +148,9 @@ test('Korean HTML searches and output filtering lead only to the offline Markdow
   assert.deepEqual(searchConversionTools('HTML → 마크다운'), []);
   assert.deepEqual(searchConversionTools('Word → HTML'), []);
 });
+
+test('bulk table files and CSV with office documents route to mixed ZIP without stealing single CSV', () => {
+  assert.deepEqual(searchConversionTools('CSV 일괄 → 마크다운 ZIP').map(x => x.route), ['/tools/mixed-batch-to-markdown']);
+  assert.deepEqual(searchConversionTools('PDF CSV → 마크다운').map(x => x.route), ['/tools/mixed-batch-to-markdown']);
+  assert.deepEqual(searchConversionTools('TSV → 마크다운').map(x => x.route), ['/tools/csv-to-markdown']);
+});

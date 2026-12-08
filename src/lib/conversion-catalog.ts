@@ -8,7 +8,7 @@ export const sourceFormats = [
   { id: 'csv', label: 'CSV·TSV 또는 복사한 엑셀 표' },
   { id: 'pptx', label: 'PowerPoint (.pptx)' },
   { id: 'image', label: '사진·캡처 이미지' },
-  { id: 'mixed-documents', label: '한글·PDF·Word·PPTX·엑셀 섞어서' },
+  { id: 'mixed-documents', label: '한글·PDF·Word·PPTX·엑셀·CSV 섞어서' },
 ] as const;
 
 export const outcomeFormats = [
@@ -30,7 +30,7 @@ type Tool = {
 };
 
 export const conversionTools = [
-  { from: 'mixed-documents', to: 'markdown-zip', route: '/tools/mixed-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '한글·PDF·Word·PPTX·엑셀 함께 → 마크다운', description: '한글, 텍스트 PDF, Word, PowerPoint, 엑셀을 섞어 ZIP이나 하나의 .md로 받습니다.' },
+  { from: 'mixed-documents', to: 'markdown-zip', route: '/tools/mixed-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '한글·PDF·Word·PPTX·엑셀·CSV 함께 → 마크다운', description: '한글, 텍스트 PDF, Word, PowerPoint, 엑셀, CSV·TSV를 섞어 ZIP이나 하나의 .md로 받습니다.' },
   { from: 'hanword', to: 'docx', route: '/tools/hwp-to-docx', target: 'Word (.docx)', title: '한글 → Word', description: '한글 본문과 표를 편집 가능한 Word 파일로 바꿉니다.' },
   { from: 'hanword', to: 'docx-zip', route: '/tools/hwp-batch-to-docx', target: 'Word (.docx ZIP)', title: '한글 → Word 일괄 변환', description: 'HWP·HWPX를 최대 10개까지 변환하고 Word 파일을 ZIP으로 받습니다.' },
   { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
@@ -166,6 +166,12 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
         const batch = from.length !== fromFormat.length || to.length !== toFormat.length;
         return base.filter(tool => tool.route === (batch ? '/tools/markdown-batch-to-docx' : '/tools/markdown-to-docx'));
       }
+      if (from.some(token => token === 'csv' || token === 'tsv')
+        && matchesSide(from, 'csv tsv pdf word docx 혼합 묶음 여러 여러개 일괄')
+        && matchesSide(to, '마크다운 markdown md zip')
+        && (to.includes('zip') || from.some(token => ['pdf', 'word', 'docx', '혼합', '묶음', '여러', '여러개', '일괄'].includes(token)))) {
+        return base.filter(tool => tool.from === 'mixed-documents');
+      }
       const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||
         (tool.from === 'mixed-documents' && from.length > 1 && matchesSide(from, '혼합 회의 자료 여러 형식'));
@@ -182,6 +188,8 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
   }
   if (!tokens.length) return base;
   const matching = (tool: CatalogEntry) => {
+    if (tool.from === 'mixed-documents' && tokens.some(token => token === 'csv' || token === 'tsv')
+      && !tokens.some(token => ['혼합', '여러', '일괄', '묶음', '함께', 'zip', 'pdf', 'word', 'docx', '엑셀', '한글'].includes(token))) return false;
     const descriptor = [tool.title, tool.description, sourceSearchAliases[tool.from],
       ...toolOutcomes(tool).map(type => outcomeSearchAliases[type])].join(' ');
     const words = searchTokens(descriptor);
