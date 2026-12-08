@@ -90,7 +90,7 @@ const sourceSearchAliases: Record<SourceFormat, string> = {
   excel: '엑셀 excel xlsx',
   csv: 'csv tsv 복사 붙여넣기 표',
   pptx: '파워포인트 ppt pptx powerpoint 슬라이드 발표자료',
-  image: '이미지 사진 캡처 screenshot image ocr',
+  image: '이미지 사진 캡처 screenshot image ocr png jpg jpeg webp',
   'mixed-documents': '혼합 여러형식 회의자료 회의록 묶음 mixed',
 };
 

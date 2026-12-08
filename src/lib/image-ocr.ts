@@ -8,8 +8,8 @@ export function describeImageOcrError(error: unknown, locale: 'ko' | 'en' = 'ko'
     ? 'Could not start OCR. Check your internet connection and try again.'
     : '인식 도구를 실행하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
   return locale === 'en'
-    ? 'Could not read the image. Make sure the original opens, or try a smaller PNG or JPG.'
-    : '이미지를 읽지 못했습니다. 원본이 열리는지 확인하거나 더 작은 PNG 또는 JPG로 저장해 다시 시도해 주세요.';
+    ? 'Could not read the image. Make sure the original opens, or try a smaller PNG, JPG, or still WebP.'
+    : '이미지를 읽지 못했습니다. 원본이 열리는지 확인하거나 더 작은 PNG·JPG·정지 WebP로 저장해 다시 시도해 주세요.';
 }
 
 export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, signal: AbortSignal, onRecognize: () => void) {

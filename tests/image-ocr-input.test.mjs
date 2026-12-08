@@ -40,8 +40,8 @@ test('whitelists bounded PNG and JPEG headers before browser decoding', () => {
   assert.throws(() => imageOcrType(png(4001, 4000)), /화소/);
   assert.throws(() => imageOcrType(jpeg(8193, 100)), /화소/);
   assert.throws(() => imageOcrType(png(0, 800)), /화소/);
-  assert.throws(() => imageOcrType(new ArrayBuffer(0)), /PNG 또는 JPG/);
-  assert.throws(() => imageOcrType(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>').buffer), /PNG 또는 JPG/);
+  assert.throws(() => imageOcrType(new ArrayBuffer(0)), /정지 WebP/);
+  assert.throws(() => imageOcrType(new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg"></svg>').buffer), /정지 WebP/);
 });
 test('download names retain Korean and remove path characters', () => {
   assert.equal(imageOcrName('한글 사진.jpeg'), '한글 사진-ocr.md');
@@ -55,13 +55,17 @@ test('paste and drop accept one local PNG/JPG and never inspect text or URLs', (
   const jpg = { type: '', name: '시험.JPG' };
   assert.equal(transferImage({ files: [png], getData() { throw new Error('not a local file'); } }), png);
   assert.equal(transferImage({ files: [jpg] }), jpg);
+  const webp = {type: 'image/webp', name: 'download'};
+  const noMime = {type: 'application/octet-stream', name: 'image.WEBP'};
+  assert.equal(transferImage({files: [webp]}), webp);
+  assert.equal(transferImage({files: [noMime]}), noMime);
   assert.equal(transferImage({ files: [] }), undefined);
   assert.equal(transferImage({ files: [png, jpg] }), undefined);
   assert.equal(transferImage({ files: [{ type: 'image/svg+xml', name: 'vector.png' }] }), undefined);
 });
 
 test('image input error kinds keep Korean defaults and provide English recovery', () => {
-  const labels = { size: /12 MiB/, rotation: /rotation/, bounds: /16 megapixels/, type: /valid PNG or JPG/, decodedBounds: /smaller file/ };
+  const labels = { size: /12 MiB/, rotation: /rotation/, bounds: /16 megapixels/, type: /valid PNG, JPG, or still WebP/, animated: /Animated WebP/, decodedBounds: /smaller file/ };
   for (const [code, hint] of Object.entries(labels)) {
     const error = new ImageInputError(code);
     assert.match(error.localized('en'), hint);
@@ -70,4 +74,49 @@ test('image input error kinds keep Korean defaults and provide English recovery'
   }
   assert.throws(() => imageOcrType(png(8193, 1)), error => error instanceof ImageInputError && error.code === 'bounds');
   assert.throws(() => imageOcrType(new ArrayBuffer(0)), error => error instanceof ImageInputError && error.code === 'type');
+});
+
+function le(n, length) {
+  const bytes = Buffer.alloc(length);
+  bytes.writeUIntLE(n, 0, length);
+  return bytes;
+}
+function chunk(tag, data) {
+  return Buffer.concat([Buffer.from(tag), le(data.length, 4), Buffer.from(data), Buffer.alloc(data.length % 2)]);
+}
+function riff(...chunks) {
+  const payload = Buffer.concat([Buffer.from('WEBP'), ...chunks]);
+  return Uint8Array.from(Buffer.concat([Buffer.from('RIFF'), le(payload.length, 4), payload])).buffer;
+}
+function vp8(w, h) {
+  return chunk('VP8 ', Buffer.concat([Buffer.from([0x10, 0, 0, 0x9d, 0x01, 0x2a]), le(w, 2), le(h, 2)]));
+}
+function vp8l(w, h) {
+  return chunk('VP8L', Buffer.concat([Buffer.from([0x2f]), le((w - 1) | ((h - 1) << 14), 4)]));
+}
+function vp8x(w, h, flags = 0) {
+  return chunk('VP8X', Buffer.concat([Buffer.from([flags, 0, 0, 0]), le(w - 1, 3), le(h - 1, 3)]));
+}
+
+test('still WebP accepts bounded VP8, VP8L, and VP8X with a matching bitstream', () => {
+  assert.equal(imageOcrType(riff(vp8(640, 480))), 'image/webp');
+  assert.equal(imageOcrType(riff(vp8l(640, 480))), 'image/webp');
+  assert.equal(imageOcrType(riff(vp8x(800, 300, 0x10), chunk('ALPH',[0,1,2]), vp8(800, 300))), 'image/webp');
+  assert.equal(imageOcrType(riff(vp8x(8192, 100), vp8l(8192, 100), chunk('EXIF',[0]))), 'image/webp');
+});
+
+test('WebP rejects animated, inconsistent, truncated and oversized files before decode', () => {
+  const check = (buffer, code) => assert.throws(() => imageOcrType(buffer), {code});
+  check(riff(vp8x(4, 4, 2), vp8(4, 4)), 'animated');
+  check(riff(vp8(4, 4), chunk('ANIM', [])), 'animated');
+  check(riff(vp8x(640, 300), vp8l(641, 300)), 'type');
+  check(riff(vp8x(640, 300), vp8(9000, 300)), 'type');
+  check(riff(vp8l(4001, 4000)), 'bounds');
+  check(riff(vp8(8193, 1)), 'bounds');
+  check(riff(vp8x(100, 100)), 'type');
+  check(riff(vp8(640, 300), vp8l(640, 300)), 'type');
+  check(riff(vp8l(5, 5)).slice(0,-1), 'type');
+  const malformed = riff(vp8l(5, 5));
+  new DataView(malformed).setUint32(16, 0xffffffff, true);
+  check(malformed, 'type');
 });

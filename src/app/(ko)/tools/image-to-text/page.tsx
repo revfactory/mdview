@@ -4,8 +4,8 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ImageTextConverter } from './converter';
 import '../../guides/guides.css';
 
-const title = '이미지 글자 추출 · 한글 OCR (PNG, JPG) | MDView';
-const description = '사진과 스크린샷 속 한글과 영어를 텍스트로 복사하거나 마크다운으로 받으세요. 가입이나 이미지 업로드 없이 브라우저에서 처리합니다.';
+const title = '이미지 글자 추출 · 한글 OCR (PNG, JPG, WebP) | MDView';
+const description = 'PNG·JPG·정지 WebP 사진과 스크린샷 속 한글과 영어를 텍스트로 복사하거나 마크다운으로 받으세요. 가입이나 이미지 업로드 없이 브라우저에서 처리합니다.';
 const alternates = localizedAlternates('imageToText', 'ko');
 
 export const metadata: Metadata = {
@@ -31,12 +31,13 @@ export default function ImageTextPage() {
         <p className="guide-eyebrow">한글·영어 OCR · 이미지 업로드 없음</p>
         <h1>이미지에서 글자 추출하기</h1>
         <p className="guide-lead">사진을 선택하거나 스크린샷을 붙여넣어 글자를 복사하거나 마크다운(.md)으로 받으세요. 인식 신뢰도가 충분하면 편집 가능한 Word 파일로도 받을 수 있습니다.</p>
-        <p>PNG·JPG, 12 MB 이하, 최대 1,600만 화소(가로·세로 각각 8,192픽셀)를 지원합니다. 첫 변환 때 인식 도구를 내려받지만 이미지나 글자는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
+        <p>PNG·JPG·정지 WebP, 12 MB 이하, 최대 1,600만 화소(가로·세로 각각 8,192픽셀)를 지원합니다. 첫 변환 때 인식 도구를 내려받지만 이미지나 글자는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
       </header>
       <ImageTextConverter />
       <section className="guide-section">
         <h2>정확도가 아쉬울 때</h2>
         <p>글자가 있는 부분만 잘라 수평으로 맞춰 보세요. 손글씨, 흐린 사진, 여러 단과 표는 누락되거나 순서가 바뀔 수 있습니다. 중요한 숫자는 원본과 비교하세요.</p>
+        <p>움직이는 WebP는 글자가 있는 장면을 정지 이미지로 저장한 뒤 인식해 보세요.</p>
         <p>원본이 PDF라면 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 쓰세요.</p>
       </section>
     </main>

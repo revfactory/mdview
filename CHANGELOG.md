@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.248] - 2026-12-09
+
+### Added
+- The English and Korean image OCR tools now accept still WebP screenshots and photos without first converting them to PNG or JPEG. Animated WebP is rejected with a still-frame suggestion. Existing size limits, local processing, and confidence checks for editable Word export are unchanged.
+
 ## [0.3.247] - 2026-12-09
 
 ### Added

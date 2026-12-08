@@ -192,6 +192,9 @@ test('Markdown to offline HTML opens the viewer, not the reverse or a different 
 test('PNG or JPEG screenshot queries reach editable Word OCR without routing unsupported formats', () => {
   assert.deepEqual(routes('screenshot to editable Word online'), ['image-to-text']);
   assert.deepEqual(routes('JPG to DOCX without uploading'), ['image-to-text']);
+  assert.deepEqual(routes('WebP to editable Word'), ['image-to-text']);
+  assert.deepEqual(routes('WebP to text'), ['image-to-text']);
+  assert.deepEqual(routes('animated WebP to text'), []);
   assert.deepEqual(routes('HEIC to Word'), []);
   assert.deepEqual(routes('photo to Word without losing images'), []);
   assert.deepEqual(routes('Word to screenshot'), []);
