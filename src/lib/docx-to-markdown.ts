@@ -296,6 +296,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     else if (tag(e, 'tbl')) add(table(e));
     else if (!tag(e, 'sectPr')) mark(e);
   }
-  if (!visible || !blocks.length) throw new Error('DOCX_EMPTY');
+  if (!visible || !blocks.length) {
+    // Keep the existing error code for batch and HWPX callers. The single-file
+    // UI can offer revision recovery even when there is no Markdown result.
+    throw Object.assign(new Error('DOCX_EMPTY'), { hasOmittedRevisions: omit.has('revision') });
+  }
   return { markdown: blocks.join('\n\n') + '\n', omitted: [...omit], addedTableHeaders };
 }

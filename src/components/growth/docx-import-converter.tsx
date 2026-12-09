@@ -10,11 +10,25 @@ import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
 type Result = DocxMarkdownResult & { name: string; url: string };
 
-function errorText(problem: unknown, t: (en: string, ko: string) => string) {
+type Translate = (en: string, ko: string) => string;
+
+function revisionRecovery(t: Translate) {
+  return t(
+    'To include the final text, make a copy in Word. On the Review tab, accept or reject the changes as intended, then convert the copy. No Markup only hides the changes.',
+    '최종 문장이 필요하다면 Word에서 원본을 복사하세요. 복사본의 ‘검토’ 탭에서 변경 내용을 확인해 수락하거나 거부한 뒤 다시 변환하세요. ‘태그 없음’은 변경 표시만 숨깁니다.',
+  );
+}
+
+function errorText(problem: unknown, t: Translate) {
   const code = problem instanceof Error ? problem.message : '';
   if (code === 'DOCX_TYPE') return t('Choose a Word .docx file. Legacy .doc files are not supported.', 'Word의 .docx 파일을 선택하세요. 이전 .doc 파일은 지원하지 않습니다.');
   if (code === 'DOCX_SIZE') return t('The file exceeds 16 MiB or its extracted text is too large.', '파일이 16 MB를 넘거나 문서의 텍스트가 너무 큽니다.');
-  if (code === 'DOCX_EMPTY') return t('No convertible body text was found.', '옮길 수 있는 본문 텍스트를 찾지 못했습니다.');
+  if (code === 'DOCX_EMPTY') {
+    if (problem instanceof Error && 'hasOmittedRevisions' in problem && problem.hasOmittedRevisions === true) {
+      return t('No convertible body text was found, and the file contains tracked changes.', '옮길 수 있는 본문 텍스트를 찾지 못했고, 파일에 추적 중인 변경 내용이 있습니다.') + ' ' + revisionRecovery(t);
+    }
+    return t('No convertible body text was found.', '옮길 수 있는 본문 텍스트를 찾지 못했습니다.');
+  }
   if (code === 'DOCX_BROWSER') return t('This browser cannot unpack .docx files. Try an updated browser.', '이 브라우저는 .docx 압축 풀기를 지원하지 않습니다. 최신 브라우저에서 다시 시도해 주세요.');
   return t('Could not read this Word file. It may be damaged, password-protected, or unsupported.', '이 Word 파일을 읽지 못했습니다. 손상되었거나 암호가 걸렸거나 지원하지 않는 형식일 수 있습니다.');
 }
@@ -151,7 +165,10 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
         <p className="break-all font-semibold">{result.name}</p>
         {stale && <p className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
         {result.addedTableHeaders && <p className="guide-note">{t('Tables without a header row use labels such as Column 1 and Column 2. The first row remains data.', '제목 행이 없던 표에는 ‘열 1’, ‘열 2’처럼 열 이름을 추가했습니다. 원본의 첫 행은 데이터로 남겼습니다.')}</p>}
-        {result.omitted.length > 0 && <p className="guide-note">
+        {result.omitted.includes('revision') && <p className="guide-note" data-docx-revision-guidance>
+          {t('Tracked changes were not included.', 'Word에서 추적 중인 변경 내용은 결과에 포함되지 않았습니다.')} {revisionRecovery(t)}
+        </p>}
+        {result.omitted.some(kind => kind !== 'revision') && <p className="guide-note">
           {t('Some content or formatting did not carry over. ', '이 문서의 일부 서식이나 내용은 옮기지 못했습니다. ')}
           {result.omitted.includes('table') && t('When possible, table cells were copied as plain text. ', '표의 셀 내용은 가능한 범위에서 일반 텍스트로 옮겼습니다. ')}
           {t('Compare the result with the original.', '변환 결과를 원본과 비교해 주세요.')}
