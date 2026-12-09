@@ -1,0 +1,207 @@
+'use client';
+
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { readCsvFileTable, TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+import type { ToolLocale } from '@/lib/locale-paths';
+import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
+
+type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: TableDelimiter; preamble: boolean };
+type Result = { source: Source; delimiter: TableDelimiter; url: string; name: string; rows: number; columns: number };
+const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const delimiterFor = (file: File): TableDelimiter => /\.csv$/i.test(file.name) ? 'csv' : 'tsv';
+function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: DelimitedLegacyEncoding): Source {
+  const format = delimiterFor(file);
+  const csv = format === 'csv' ? readCsvFileTable(text) : undefined;
+  return { file, bytes, text: csv?.text ?? text, delimiter: csv?.delimiter ?? format, preamble: csv?.hasPreamble ?? false, encoding };
+}
+
+export function DelimitedXlsxConverter({ locale }: { locale: ToolLocale }) {
+  const t = (ko: string, en: string) => locale === 'en' ? en : ko;
+  const [source, setSource] = useState<Source>();
+  const [format, setFormat] = useState<TableDelimiter>('csv');
+  const [result, setResult] = useState<Result>();
+  const [busy, setBusy] = useState<'reading' | 'writing'>();
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [rejectedReplacement, setRejectedReplacement] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const current = useRef<symbol | null>(null);
+  const currentUrl = useRef<string | null>(null);
+
+  useEffect(() => () => {
+    current.current = null;
+    if (currentUrl.current) URL.revokeObjectURL(currentUrl.current);
+    currentUrl.current = null;
+  }, []);
+
+  function invalid(message: string) {
+    setError(message);
+    setNotice('');
+    setRejectedReplacement(true);
+  }
+
+  function select(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file) void open(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    if (current.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      invalid(t('폴더나 여러 파일 대신 CSV·TSV·TXT 하나를 놓아 주세요.', 'Drop one CSV, TSV or TXT file, not multiple files or a folder.'));
+      return;
+    }
+    void open(selection.files[0]);
+  }
+
+  function apply(next: Source) {
+    if (!next.text?.trim()) {
+      invalid(t('표에 넣을 텍스트가 없습니다. 이전 파일과 결과는 그대로 두었습니다.', 'No table text was found. Your previous file and result were kept.'));
+      return;
+    }
+    if (new TextEncoder().encode(next.text).byteLength > TABLE_MAX_BYTES) {
+      invalid(t('텍스트로 읽은 결과가 256 KB를 넘습니다.', 'The decoded text exceeds 256 KiB.'));
+      return;
+    }
+    setSource(next);
+    setFormat(next.delimiter);
+    setRejectedReplacement(false);
+    setError('');
+    setNotice(t('구분 기호와 아래 텍스트를 확인한 뒤 변환하세요.', 'Check the delimiter and the text below, then convert.'));
+  }
+
+  async function open(file: File) {
+    if (current.current) return;
+    if (!/\.(csv|tsv|txt)$/i.test(file.name) || !file.size || file.size > TABLE_MAX_BYTES) {
+      invalid(t('비어 있지 않은 256 KB 이하 CSV·TSV·TXT 파일을 선택하세요.', 'Choose a non-empty CSV, TSV or TXT file up to 256 KiB.'));
+      return;
+    }
+    const job = Symbol();
+    current.current = job;
+    setBusy('reading');
+    setError('');
+    setNotice('');
+    try {
+      const bytes = await file.arrayBuffer();
+      if (current.current !== job) return;
+      const decoded = decodeImportedText(bytes);
+      if (decoded.kind === 'decoded') apply(sourceText(file, bytes, decoded.text));
+      else if (decoded.kind === 'needs-encoding') {
+        setSource({ file, bytes, delimiter: delimiterFor(file), preamble: false });
+        setFormat(delimiterFor(file));
+        setRejectedReplacement(false);
+        setError(t('UTF-8로 읽히지 않습니다. 저장할 때 사용한 인코딩을 선택하세요.', 'Could not read as UTF-8. Choose the encoding used to save this file.'));
+      } else {
+        invalid(t('지원하지 않거나 손상된 텍스트 인코딩입니다.', 'The text encoding is unsupported or invalid.'));
+      }
+    } catch {
+      if (current.current === job) invalid(t('파일을 읽지 못했습니다.', 'Could not read this file.'));
+    } finally {
+      if (current.current === job) { current.current = null; setBusy(undefined); }
+    }
+  }
+
+  function retry(encoding: DelimitedLegacyEncoding) {
+    if (!source || current.current) return;
+    const decoded = decodeLegacyDelimitedText(source.bytes, encoding);
+    if (decoded.kind === 'decoded') apply(sourceText(source.file, source.bytes, decoded.text, encoding));
+    else setError(t('선택한 인코딩으로 읽지 못했습니다. 다른 인코딩을 선택하거나 UTF-8로 저장해 주세요.', 'That encoding could not read the file. Try another encoding or re-save it as UTF-8.'));
+  }
+
+  async function convert(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (current.current || !source?.text) return;
+    const job = Symbol();
+    current.current = job;
+    setBusy('writing');
+    setError('');
+    setNotice('');
+    try {
+      const { delimitedToXlsx } = await import('@/lib/delimited-to-xlsx');
+      if (current.current !== job) return;
+      const data = await delimitedToXlsx(source.text, format);
+      if (current.current !== job) return;
+      const name = (source.file.name.replace(/\.(csv|tsv|txt)$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'table') + '.xlsx';
+      const url = URL.createObjectURL(new Blob([data.bytes], { type: MIME }));
+      const old = currentUrl.current;
+      currentUrl.current = url;
+      if (old) URL.revokeObjectURL(old);
+      setResult({ source, delimiter: format, url, name, rows: data.rows.length, columns: data.columns });
+      setRejectedReplacement(false);
+      setNotice(t('엑셀 파일을 받을 수 있습니다.', 'Your Excel file is ready to download.'));
+    } catch (problem) {
+      if (current.current !== job) return;
+      const code = problem && typeof problem === 'object' && 'code' in problem ? problem.code : undefined;
+      const record = problem && typeof problem === 'object' && 'record' in problem && typeof problem.record === 'number' ? problem.record : undefined;
+      setError(code === 'shape' || code === 'quote'
+        ? t(`구분 기호와 ${record ?? ''}번째 레코드의 열 수 또는 따옴표를 확인하세요.`, `Check the delimiter and the column count or quotes in record ${record ?? ''}.`)
+        : code === 'limit' || code === 'columns' || code === 'records'
+          ? t('501행·50열·셀당 32,767자 한도 안으로 파일을 나누어 주세요.', 'Split the file to stay within 501 rows, 50 columns and 32,767 characters per cell.')
+          : code === 'characters' || code === 'control'
+            ? t('엑셀에 넣을 수 없는 문자가 있습니다. 원본의 제어 문자나 깨진 글자를 확인하세요.', 'A character cannot be stored in Excel. Check the source for control characters or corrupted text.')
+            : t('엑셀 파일을 만들지 못했습니다. 파일과 구분 기호를 확인하고 다시 시도하세요.', 'Could not make an Excel file. Check the source and delimiter and try again.'));
+    } finally {
+      if (current.current === job) { current.current = null; setBusy(undefined); }
+    }
+  }
+
+  function cancel() {
+    current.current = null;
+    setBusy(undefined);
+    setRejectedReplacement(true);
+    setNotice(t('취소했습니다. 이전에 만든 파일은 그대로 두었습니다.', 'Canceled. Your previous download was kept.'));
+  }
+
+  const previous = !!result && (busy === 'reading' || rejectedReplacement || source !== result.source || format !== result.delimiter);
+  return (
+    <section className="guide-section grid min-w-0 gap-4" aria-labelledby="csv-xlsx-title">
+      <form onSubmit={convert} className="grid min-w-0 gap-3">
+        <div data-csv-xlsx-drop
+          className={`rounded-lg border border-dashed p-3 ${dragging ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+          onDragOver={event => { if (!hasLocalFiles(event.dataTransfer)) return; event.preventDefault(); event.dataTransfer.dropEffect = current.current ? 'none' : 'copy'; setDragging(!current.current); }}
+          onDragLeave={event => { if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false); }}
+          onDrop={drop}>
+          <h2 id="csv-xlsx-title">{t('표 파일 선택', 'Choose a table file')}</h2>
+          <label className="sr-only" htmlFor="csv-xlsx-file">{t('변환할 CSV·TSV·TXT 파일', 'CSV, TSV or TXT file to convert')}</label>
+          <input id="csv-xlsx-file" className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base"
+            type="file" accept=".csv,.tsv,.txt" onChange={select} disabled={!!busy} aria-describedby="csv-xlsx-limits" />
+          <p id="csv-xlsx-limits" className="mt-2 text-sm">{t('끌어놓기 또는 파일 선택 · UTF-8 또는 BOM이 있는 UTF-16 · 256 KB·501행·50열까지', 'Drop or choose one file · UTF-8 or UTF-16 with BOM · Up to 256 KiB, 501 rows and 50 columns')}</p>
+        </div>
+        {source && <p className="break-all text-sm">{t('선택한 파일: ', 'Selected file: ')}<bdi>{source.file.name}</bdi></p>}
+        {source && (source.text === undefined || source.encoding) && <div className="flex flex-wrap gap-2">
+          <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('euc-kr')}>CP949</button>
+          <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('shift_jis')}>Shift_JIS / Windows-31J</button>
+        </div>}
+        {source?.preamble && <p className="text-sm">{t('첫 줄 sep= 설정은 워크시트에서 제외합니다.', 'The first-line sep= setting is not included in the worksheet.')}</p>}
+        {source?.text && <div className="grid gap-2">
+          <label htmlFor="csv-xlsx-preview">{t('변환 전 텍스트 (처음 2,000자)', 'Source text before conversion (first 2,000 characters)')}</label>
+          <textarea id="csv-xlsx-preview" className="w-full min-w-0 rounded-lg border p-2 font-mono text-sm" rows={5} readOnly value={source.text.slice(0, 2000)} />
+        </div>}
+        <label className="flex w-fit flex-wrap items-center gap-2">{t('구분 기호', 'Delimiter')}
+          <select id="csv-xlsx-delimiter" className="rounded-lg border p-2 text-base" value={format} disabled={!!busy}
+            onChange={event => { const value = event.currentTarget.value; if (value === 'csv' || value === 'tsv' || value === 'semicolon') { setFormat(value); setError(''); setNotice(''); } }}>
+            <option value="csv">{t('쉼표 (,)', 'Comma (,)')}</option>
+            <option value="tsv">{t('탭', 'Tab')}</option>
+            <option value="semicolon">{t('세미콜론 (;)', 'Semicolon (;)')}</option>
+          </select>
+        </label>
+        <button type="submit" className="guide-button guide-button-primary justify-self-start disabled:opacity-50" disabled={!!busy || !source?.text}>{t('엑셀로 변환', 'Convert to Excel')}</button>
+      </form>
+      <p role="status">{busy === 'reading' ? t('파일을 읽는 중입니다.', 'Reading file…') : busy === 'writing' ? t('엑셀 파일을 만드는 중입니다.', 'Creating the Excel file…') : notice}</p>
+      {busy && <button type="button" className="guide-button guide-button-secondary w-fit" onClick={cancel}>{t('취소', 'Cancel')}</button>}
+      {error && <p role="alert" className="guide-note">{error}</p>}
+      {result && <div className="grid gap-2">
+        {previous && <p id="csv-xlsx-previous" className="guide-note">{t('아래 파일은 이전 변환 결과입니다.', 'The download below is from the previous conversion.')}</p>}
+        <p className="break-all"><bdi>{result.name}</bdi> · {t(`${result.rows}행 × ${result.columns}열`, `${result.rows} rows × ${result.columns} columns`)}</p>
+        <a className="guide-button guide-button-primary w-fit" href={result.url} download={result.name}
+          aria-describedby={previous ? 'csv-xlsx-previous' : undefined}>{previous ? t('이전 .xlsx 다운로드', 'Download previous .xlsx') : t('.xlsx 다운로드', 'Download .xlsx')}</a>
+      </div>}
+    </section>
+  );
+}

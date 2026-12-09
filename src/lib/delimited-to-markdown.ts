@@ -22,7 +22,7 @@ export interface DelimitedMarkdownResult {
 
 // Single pass; quoted fields can contain delimiters and line breaks. No formula,
 // URL or markup interpretation occurs at the input boundary.
-function parseRecords(raw: string, format: TableInputFormat): string[][] {
+export function parseRecords(raw: string, format: TableInputFormat): string[][] {
   if (raw.length > TABLE_MAX_BYTES || new TextEncoder().encode(raw).length > TABLE_MAX_BYTES) {
     throw new DelimitedTableError('size');
   }

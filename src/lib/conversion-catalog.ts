@@ -54,6 +54,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'xlsx', route: '/tools/markdown-table-to-xlsx', target: '엑셀 (.xlsx)', title: '마크다운 표 → 엑셀', description: '마크다운 표를 편집 가능한 엑셀 파일로 받습니다.' },
   { from: 'excel', to: 'markdown', route: '/tools/xlsx-to-markdown', target: '마크다운 (.md)', title: '엑셀 → 마크다운', description: '엑셀 파일에서 원하는 시트를 선택해 마크다운 표로 받습니다.' },
   { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
+  { from: 'csv', to: 'xlsx', route: '/tools/csv-to-xlsx', target: '엑셀 (.xlsx)', title: 'CSV·TSV → 엑셀', description: '파일을 엑셀로 변환하고 앞자리 0과 셀 안 줄바꿈을 텍스트로 보존합니다.' },
   { from: 'pptx', to: 'markdown', route: '/tools/pptx-to-markdown', target: '마크다운 (.md)', title: 'PowerPoint → 마크다운', description: '슬라이드 제목·본문·기본 표와 선택한 발표자 노트를 순서대로 읽습니다.' },
   { from: 'image', to: 'ocr-image', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)·Word (.docx)', title: '이미지 글자 인식 (OCR)', description: '사진이나 화면 캡처에서 글자를 읽고, 인식 신뢰도가 충분하면 편집 가능한 Word로도 받습니다.' },
 ] as const satisfies readonly Tool[];
@@ -190,6 +191,10 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     const pivot = work.findIndex(token => matchesSide([token], outcomeSearchAliases.docx));
     const route = pivot > 0 && obsidianWordRoute(work.slice(0, pivot), work.slice(pivot));
     if (route) return base.filter(tool => tool.route === route);
+  }
+  if (directional.length === 1 && tokens.length === 2 && ['csv', 'tsv'].includes(tokens[0])
+    && matchesSide([tokens[1]], outcomeSearchAliases.xlsx)) {
+    return base.filter(tool => tool.route === '/tools/csv-to-xlsx');
   }
   if (!tokens.length) return base;
   const matching = (tool: CatalogEntry) => {

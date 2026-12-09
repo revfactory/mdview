@@ -84,6 +84,9 @@ const pptx = load('../src/app/(ko)/tools/pptx-to-markdown/page.tsx', {
 const xlsx = load('../src/app/(ko)/tools/xlsx-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/xlsx-converter': { XlsxTableConverter: 'section' }, '../../guides/guides.css': {},
 });
+const csvXlsx = load('../src/app/(ko)/tools/csv-to-xlsx/page.tsx', {
+  ...guideImports, '@/components/growth/delimited-xlsx-converter': { DelimitedXlsxConverter: 'section' }, '../../guides/guides.css': {},
+});
 const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx', {
   ...guideImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -172,6 +175,9 @@ const enScannedPdf = load('../src/app/en/tools/scanned-pdf-to-markdown/page.tsx'
   ...englishPageImports, '@/app/(ko)/tools/scanned-pdf-to-markdown/converter': { ScanConverter: 'section' },
 });
 const enCsv = load('../src/app/en/tools/csv-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/delimited-table-converter': { TableConverter: 'section' } });
+const enCsvXlsx = load('../src/app/en/tools/csv-to-xlsx/page.tsx', {
+  ...englishPageImports, '@/components/growth/delimited-xlsx-converter': { DelimitedXlsxConverter: 'section' },
+});
 const enMarkdownXlsx = load('../src/app/en/tools/markdown-table-to-xlsx/page.tsx', {
   ...englishPageImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' },
 });
@@ -196,6 +202,7 @@ const pages = [
   { path: '/en/tools/markdown-viewer', metadata: enViewer.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
+  { path: '/en/tools/csv-to-xlsx', metadata: enCsvXlsx.metadata },
   { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
@@ -219,6 +226,7 @@ const pages = [
   { path: '/tools/xlsx-to-markdown', metadata: xlsx.metadata },
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
+  { path: '/tools/csv-to-xlsx', metadata: csvXlsx.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/en/tools/docx-to-markdown', metadata: enWordToMarkdown.metadata },
   { path: '/tools/docx-batch-to-markdown', metadata: docxMarkdownBatch.metadata },
@@ -688,4 +696,13 @@ test('Word to Hancom keeps the Korean canonical and adds the equivalent English 
   assert.ok(en.some(node => node.props.koHref === pair.ko));
   assert.ok(en.some(node => node.type === 'section' && node.props.locale === 'en'));
   assert.ok(en.some(node => node.props.href === localeModule.localePaths.hancomToWord.en));
+});
+
+test('CSV-to-Excel canonicals are explicitly paired in both directions', () => {
+  for (const page of [csvXlsx, enCsvXlsx]) {
+    assert.deepEqual({ ...page.metadata.alternates.languages }, {
+      ko: site + '/tools/csv-to-xlsx', en: site + '/en/tools/csv-to-xlsx',
+      'x-default': site + '/tools/csv-to-xlsx',
+    });
+  }
 });

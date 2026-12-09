@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import JSZip from 'jszip';
+import ts from 'typescript';
+
+const moduleUrl = (name, imports = {}) => {
+  let source = readFileSync(new URL('../src/lib/' + name + '.ts', import.meta.url), 'utf8');
+  for (const [specifier, url] of Object.entries(imports)) {
+    source = source.replaceAll("'" + specifier + "'", JSON.stringify(url));
+  }
+  return 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+  }).outputText).toString('base64');
+};
+const delimited = moduleUrl('delimited-to-markdown');
+const xlsx = moduleUrl('markdown-table-to-xlsx', {
+  jszip: import.meta.resolve('jszip'), marked: import.meta.resolve('marked'),
+  './markdown-xlsx-limits': moduleUrl('markdown-xlsx-limits'),
+});
+const { delimitedToXlsx } = await import(moduleUrl('delimited-to-xlsx', {
+  './delimited-to-markdown': delimited, './markdown-table-to-xlsx': xlsx,
+}));
+const xml = async bytes => (await JSZip.loadAsync(bytes, { checkCRC32: true })).file('xl/worksheets/sheet1.xml').async('string');
+
+test('CSV text round-trips leading zeros, whitespace, blank cells, and formula-looking values without a formula', async () => {
+  const out = await delimitedToXlsx('\uFEFF코드,메모,값,끝\r\n00123," 첫\r\n둘\t셋 ",=2+2,\r\n00,"<tag> _x0041_","""quoted""",\r\n', 'csv');
+  assert.deepEqual(out.rows, [
+    ['코드', '메모', '값', '끝'], ['00123', ' 첫\r\n둘\t셋 ', '=2+2', ''], ['00', '<tag> _x0041_', '"quoted"', ''],
+  ]);
+  const body = await xml(out.bytes);
+  assert.match(body, /<dimension ref="A1:D3"\/>/);
+  assert.match(body, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">00123<\/t>/);
+  assert.match(body, / 첫&#13;\n둘\t셋 /);
+  assert.match(body, /<c r="C2" t="inlineStr"><is><t xml:space="preserve">=2\+2<\/t>/);
+  assert.match(body, /<c r="D2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  assert.match(body, /&lt;tag&gt; _x005F_x0041_/);
+  assert.doesNotMatch(body, /<f[\s>]|hyperlink|externalLink/);
+});
+
+test('support a single cell, semicolon decimals and TSV without inventing headers', async () => {
+  const one = await delimitedToXlsx('00123\n', 'csv');
+  assert.deepEqual(one.rows, [['00123']]);
+  assert.match(await xml(one.bytes), /<dimension ref="A1:A1"\/>/);
+  assert.deepEqual((await delimitedToXlsx('001;1,25;\n002;0;\n', 'semicolon')).rows, [['001', '1,25', ''], ['002', '0', '']]);
+  assert.deepEqual((await delimitedToXlsx('001\t12"\t\n002\t"first\nsecond"\t\n', 'tsv')).rows,
+    [['001', '12"', ''], ['002', 'first\nsecond', '']]);
+});
+
+test('reject ragged records and Excel character or cell limits without making a workbook', async () => {
+  await assert.rejects(delimitedToXlsx('a,b\nc\n', 'csv'), { code: 'shape', record: 2 });
+  await assert.rejects(delimitedToXlsx('a,b\n"c,d', 'csv'), { code: 'quote', record: 2 });
+  await assert.rejects(delimitedToXlsx('x'.repeat(32768), 'csv'), { code: 'limit' });
+  await assert.rejects(delimitedToXlsx('x\u0000', 'csv'), { code: 'control' });
+  await assert.rejects(delimitedToXlsx('x\uD800', 'csv'), { code: 'characters' });
+  await assert.rejects(delimitedToXlsx('x\n'.repeat(502), 'csv'), { code: 'records' });
+});

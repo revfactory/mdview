@@ -186,6 +186,18 @@ async function writeWorkbook(sheets: MarkdownWorksheet[]) {
   return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
 }
 
+// A delimited table has no styles, numeric types or inferred formulas. Keep
+// its rectangular grid as given; don't pass it through Markdown's cell rules.
+export async function textGridToXlsx(rows: string[][]) {
+  const columns = rows[0]?.length ?? 0;
+  if (!rows.length || !columns) throw new TableExportError('empty');
+  if (rows.length > MARKDOWN_XLSX_MAX_ROWS) throw new TableExportError('rowCount');
+  if (columns > MAX_COLUMNS || rows.some(row => row.length !== columns)) throw new TableExportError('width');
+  if (rows.length * columns > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
+  for (const row of rows) for (const cell of row) checkXmlText(cell);
+  return { bytes: await writeWorkbook([{ name: 'Table', rows, columns }]), rows, columns };
+}
+
 export async function markdownTableToXlsx(input: string) {
   const rows = parseMarkdownTable(input);
   const columns = rows[0].length;

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.266] - 2026-12-10
+
+### Added
+- New Korean and English CSV/TSV-to-Excel tools create a local .xlsx workbook from one delimited text file. The worksheet keeps the original rows, leading zeros, blank cells, and quoted line breaks. All cells are text, including formula-like values. Explicit legacy decoding and delimiter selection are available.
+
 ## [0.3.265] - 2026-12-10
 
 ### Fixed
