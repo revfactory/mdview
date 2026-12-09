@@ -173,6 +173,7 @@ test('counts unsupported visible slide visuals without reading image payloads or
     slide([picture('0')],{show:'0'}),
   ]));
   assert.equal(out.omittedVisuals,2);
+  assert.deepEqual(out.omittedVisualSlides,[1]);
   assert.equal(out.hidden,1);
   assert.match(out.markdown,/읽히는 제목/);
   assert.doesNotMatch(out.markdown,/example\.invalid|picture/);
@@ -294,4 +295,26 @@ test('keeps explicit character bullets and shape-level sublists without inventin
   assert.match(html, /<li>항목 00123<ul>\s*<li>세부 항목 \| A<\/li>/);
   assert.match(html, /<p>일반 문장<\/p>/);
   assert.doesNotMatch(html, /<img|<strong>|<ol>|<pre>/);
+});
+
+test('reports visual omissions once per selected visible slide in presentation order, even if the slide has no text', async () => {
+  const picture = el('p:pic',[el('p:nvPicPr',[el('p:cNvPr')])]);
+  const pictureBackground = el('p:sld', [el('p:cSld', [
+    el('p:bg',[el('p:bgPr',[el('a:blipFill')])]), el('p:spTree',[picture,picture]),
+  ])]);
+  const archive = parts([
+    pictureBackground,
+    slide([shape('exported')]),
+    slide([picture]),
+    slide([picture], {show:'false'}),
+    slide([picture]),
+  ], [2,1,3,0,4]);
+  const out = await convert(archive, undefined, 'en', {start:2,end:4});
+  assert.deepEqual(out.omittedVisualSlides,[4]);
+  assert.equal(out.omittedVisuals,3);
+  assert.equal(out.hidden,1);
+  assert.equal(out.withoutText,1);
+  assert.equal(out.markdown,'## Slide 2\n\nexported\n');
+  const textOnly = await convert(archive, undefined, 'en', {start:2,end:2});
+  assert.equal(textOnly.omittedVisualSlides,undefined);
 });

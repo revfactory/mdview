@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.265] - 2026-12-10
+
+### Fixed
+- The Korean and English PowerPoint-to-Markdown results identify the original, visible slides where unsupported pictures, charts, or other visual elements were detected and left out. The Markdown still contains the supported text and tables; an image OCR link helps recover text from slide screenshots.
+
 ## [0.3.264] - 2026-12-10
 
 ### Added

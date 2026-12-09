@@ -256,6 +256,14 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           {result.tables > 0 && t(` 표 ${result.tables}개를 포함했습니다.`, ` Tables included: ${result.tables}.`)}
           {result.skippedTables > 0 && t(` 병합, 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`, ` Unsupported tables skipped: ${result.skippedTables}.`)}
         </p>
+        {!!result.omittedVisualSlides?.length && <div className="guide-note space-y-1" data-pptx-visual-warning>
+          <p>{t('그림·차트 등 일부 시각 요소는 마크다운에 포함되지 않았습니다.', 'Some visual elements, such as pictures or charts, were not included in the Markdown.')}</p>
+          <p className="break-words">{t('누락을 감지한 원본 슬라이드: ', 'Original slides with detected omissions: ')}{result.omittedVisualSlides.join(', ')}</p>
+          <p>{t('이미지 속 글자가 필요하다면 해당 슬라이드를 PNG·JPG로 저장하거나 캡처한 뒤 ', 'For text inside an image, save or capture the slide as PNG or JPG and use ')}
+            <Link href={localePaths.imageToText[locale]} className="guide-editor-link">{t('이미지 글자 추출', 'image OCR')}</Link>
+            {t('을 이용하세요.', '.')}
+          </p>
+        </div>}
         {result.notesIncluded !== undefined && <p className="text-sm">{result.notesIncluded > 0
           ? t(`발표자 노트가 있는 슬라이드 ${result.notesIncluded}장을 포함했습니다.`, `Speaker notes included from ${result.notesIncluded} slides.`)
           : t('포함할 발표자 노트를 찾지 못했습니다.', 'No speaker notes were included.')}

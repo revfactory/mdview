@@ -287,6 +287,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
   const usedParts = new Set<string>();
   const encoder = new TextEncoder();
   const sections: string[] = [];
+  const omittedVisualSlides: number[] = [];
   let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, omittedVisuals = 0, bytes = 0;
   let notesIncluded = 0, notesSkipped = 0;
   for (const [index, item] of list.entries()) {
@@ -308,8 +309,12 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     const extracted = readSlide(shapes, ns, signal, locale);
     tables += extracted.tables;
     skippedTables += extracted.skippedTables;
-    omittedVisuals += extracted.omittedVisuals;
-    if (children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length)) omittedVisuals++;
+    const backgroundImage = children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length);
+    const slideVisuals = extracted.omittedVisuals + Number(backgroundImage);
+    if (slideVisuals) {
+      omittedVisuals += slideVisuals;
+      omittedVisualSlides.push(index + 1);
+    }
     if (includeNotes) {
       try {
         const notes = await readSpeakerNotes(path, ns, part, archive.hasPart, overrides);
@@ -331,5 +336,5 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     sections.push(section);
   }
   if (!sections.length) fail(notesSkipped ? 'PPTX_NOTES_UNREADABLE' : skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(omittedVisuals > 0 ? { omittedVisuals } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(omittedVisuals > 0 ? { omittedVisuals, omittedVisualSlides } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
 }
