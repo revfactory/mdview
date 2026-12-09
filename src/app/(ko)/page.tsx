@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import dynamic from 'next/dynamic';
 import { AppShell } from '@/components/layout/app-shell';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Toolbar } from '@/components/layout/toolbar';
@@ -9,9 +10,6 @@ import { PasteMarkdownDialog } from '@/components/growth/paste-markdown-form';
 import { WelcomePanel } from '@/components/growth/welcome-panel';
 import { SiteName } from '@/components/growth/site-name';
 import { readEntryAction, shouldOpenPrintImportVisually, type EntryAction, type EntrySource } from '@/lib/entry-actions';
-import { Editor } from '@/components/features/editor/editor';
-import { PaginatedEditor } from '@/components/features/editor/paginated-editor';
-import { PaginatedSplitView } from '@/components/features/editor/paginated-split-view';
 import { DocumentTitle } from '@/components/features/editor/document-title';
 import { TocPanel } from '@/components/features/editor/toc-panel';
 import { HwpImport } from '@/components/features/import-export/hwp-import';
@@ -32,7 +30,6 @@ import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { SourceEditor } from '@/components/features/editor/source-editor';
 import { htmlToMarkdown as savedHtmlToMarkdown } from '@/lib/markdown';
 import { awaitDocumentSaves, createDocumentSaveQueue } from '@/lib/document-save-queue';
-import { SplitView } from '@/components/features/editor/split-view';
 import { useRecentDocuments, useDocument } from '@/hooks/use-documents';
 import {
   createDocument,
@@ -55,6 +52,20 @@ import { PaginatedSourceConflict, type PaginatedSourceSnapshot } from '@/db/chun
 
 const { enqueueDocumentSave: enqueuePaginatedSource, awaitDocumentSaves: awaitPaginatedSource } =
   createDocumentSaveQueue<number>(async () => { throw new Error('Missing paginated source session'); });
+
+// The welcome screen and source-only editing do not need the visual editor runtime.
+function VisualEditorLoading() {
+  return <p role="status" className="p-4 text-sm text-[var(--color-text-muted)]">편집기를 불러오는 중입니다.</p>;
+}
+
+const Editor = dynamic(() => import('@/components/features/editor/editor').then(module => module.Editor),
+  { ssr: false, loading: VisualEditorLoading });
+const PaginatedEditor = dynamic(() => import('@/components/features/editor/paginated-editor').then(module => module.PaginatedEditor),
+  { ssr: false, loading: VisualEditorLoading });
+const SplitView = dynamic(() => import('@/components/features/editor/split-view').then(module => module.SplitView),
+  { ssr: false, loading: VisualEditorLoading });
+const PaginatedSplitView = dynamic(() => import('@/components/features/editor/paginated-split-view').then(module => module.PaginatedSplitView),
+  { ssr: false, loading: VisualEditorLoading });
 
 interface PaginatedSourceSession {
   snapshot: PaginatedSourceSnapshot;
