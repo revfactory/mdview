@@ -23,6 +23,7 @@ export default function EnglishCsvToMarkdown() {
       </header>
       <TableConverter locale="en" />
       <section className="guide-section mt-9">
+        <p>If you need a workbook instead of Markdown, use <Link href={localePaths.csvToXlsx.en} className="guide-editor-link">CSV to Excel</Link>.</p>
         <h2>If your CSV will not open as UTF-8</h2>
         <p>For older Japanese exports, try Shift_JIS / Windows-31J. For Korean Windows exports, try CP949. Check the decoded text before converting. You can also re-export as UTF-8 or paste the original cells.</p>
         <h2>Convert only the cells you need</h2>

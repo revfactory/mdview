@@ -177,3 +177,10 @@ test('Korean Hancom reading queries reach the local preview, not a file conversi
   assert.deepEqual(searchConversionTools('hwp → word').map(x => x.route), ['/tools/hwp-to-docx', '/tools/hwp-batch-to-docx']);
   assert.deepEqual(searchConversionTools('한컴 뷰어 원본 서식'), []);
 });
+
+test('CSV and TSV can be found as an Excel output without reversing the task', () => {
+  assert.deepEqual(findConversionTools('csv', 'xlsx').map(x => x.route), ['/tools/csv-to-xlsx']);
+  assert.deepEqual(searchConversionTools('CSV를 엑셀로').map(x => x.route), ['/tools/csv-to-xlsx']);
+  assert.deepEqual(searchConversionTools('TSV → XLSX').map(x => x.route), ['/tools/csv-to-xlsx']);
+  assert.deepEqual(findConversionTools('excel', 'xlsx'), []);
+});

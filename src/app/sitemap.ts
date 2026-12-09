@@ -9,6 +9,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.mixedToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.home.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.csvToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.csvToXlsx.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownTableToXlsx.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.xlsxToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.wordToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
@@ -56,6 +57,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + '/tools/xlsx-to-markdown', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/markdown-table-to-xlsx', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/csv-to-markdown', changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.csvToXlsx.ko, changeFrequency: 'monthly', priority: 0.8 },
     ...guides.map((guide) => ({ url: `${GUIDE_SITE_URL}/guides/${guide.slug}`, changeFrequency: 'monthly' as const, priority: 0.8 })),
   ];
 }

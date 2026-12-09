@@ -27,6 +27,9 @@ test('directional worksheet, Word and PDF queries do not match the reversed task
   assert.deepEqual(routes('PDF to markdown').sort(), ['pdf-batch-to-markdown', 'pdf-to-markdown', 'scanned-pdf-to-markdown']);
   assert.deepEqual(routes('markdown tables into xlsx'), ['markdown-table-to-xlsx']);
   assert.deepEqual(routes('xlsx => markdown'), ['xlsx-to-markdown']);
+  assert.deepEqual(routes('convert CSV to Excel without uploading'), ['csv-to-xlsx']);
+  assert.deepEqual(routes('TSV to XLSX'), ['csv-to-xlsx']);
+  assert.deepEqual(routes('XLSX to CSV'), []);
   assert.deepEqual(routes('docx -> md').sort(), ['docx-batch-to-markdown', 'docx-to-markdown']);
   assert.deepEqual(routes('multiple docx to markdown zip'), ['docx-batch-to-markdown']);
   assert.deepEqual(routes('word from markdown'), ['markdown-to-docx']);
@@ -46,7 +49,7 @@ test('OCR inputs stay distinct and plain task searches use curated aliases', () 
   assert.deepEqual(routes('scanned PDF to Word without losing images'), []);
   assert.deepEqual(routes('extract plain text from a photo'), ['image-to-text']);
   assert.deepEqual(routes('screenshot OCR'), ['image-to-text']);
-  assert.deepEqual(routes('csv'), ['csv-to-markdown']);
+  assert.deepEqual(routes('csv').sort(), ['csv-to-markdown', 'csv-to-xlsx']);
   assert.deepEqual(routes('combine PDF Word'), ['mixed-batch-to-markdown']);
   assert.deepEqual(routes(''), []);
   assert.deepEqual(routes('  →   '), []);
