@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.267] - 2026-12-10
+
+### Fixed
+- Markdown-to-Word in Korean and English keeps the previous real Word download until a new conversion succeeds. Loading or editing input, canceling a conversion, or running the example no longer discards it. The previous download is labeled separately and can be cleared explicitly.
+
 ## [0.3.266] - 2026-12-10
 
 ### Added
