@@ -63,3 +63,17 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /여러 형식은 함께 변환할 수 있습니다.*최대 10개, 전체 50 MiB/);
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /PowerPoint\(\.pptx\)·Excel\(\.xlsx\)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다/);
 });
+
+test('first visit exposes a dedicated accessible single-file picker for tables and slides', () => {
+  const page = render();
+  const pick = page.querySelector('button[data-welcome-table-pick]');
+  const input = page.querySelector('input[data-welcome-table-input]');
+  assert.equal(pick?.textContent.trim(), '표·발표 파일 → 마크다운');
+  assert.equal(pick?.getAttribute('type'), 'button');
+  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /PowerPoint, Excel, CSV, TSV/);
+  assert.equal(input?.getAttribute('type'), 'file');
+  assert.equal(input?.getAttribute('accept'), '.pptx,.xlsx,.csv,.tsv');
+  assert.equal(input?.hasAttribute('multiple'), false);
+  assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
+  assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
+});
