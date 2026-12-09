@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.253] - 2026-12-09
+
+### Fixed
+- The Korean tool finder now shows image OCR when visitors search for photo or screenshot to Word, or filter by image input and Word output. The listing explains that editable Word export is available when recognition confidence is sufficient.
+
 ## [0.3.252] - 2026-12-09
 
 ### Fixed

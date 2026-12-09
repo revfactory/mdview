@@ -154,3 +154,16 @@ test('bulk table files and CSV with office documents route to mixed ZIP without 
   assert.deepEqual(searchConversionTools('PDF CSV → 마크다운').map(x => x.route), ['/tools/mixed-batch-to-markdown']);
   assert.deepEqual(searchConversionTools('TSV → 마크다운').map(x => x.route), ['/tools/csv-to-markdown']);
 });
+
+
+test('Korean catalog routes photo-to-Word requests to image OCR, without promising other document formats', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(tool => tool.route);
+  assert.deepEqual(findConversionTools('image', 'docx').map(tool => tool.route), ['/tools/image-to-text']);
+  for (const query of ['사진에서 워드로', '캡처 → DOCX', '이미지 Word', 'WebP → Word']) {
+    assert.deepEqual(routes(query), ['/tools/image-to-text'], query);
+  }
+  for (const query of ['사진 → 한글', '사진 → PDF', 'Word → 사진']) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('사진 → Word', 'scan'), []);
+  assert.deepEqual(routes('사진 → Word', '', 'text'), ['/tools/image-to-text']);
+  assert.match(findConversionTools('image', 'docx')[0].description, /인식 신뢰도가 충분하면/);
+});

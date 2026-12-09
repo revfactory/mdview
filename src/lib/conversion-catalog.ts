@@ -23,7 +23,7 @@ export const outcomeFormats = [
 
 export type SourceFormat = typeof sourceFormats[number]['id'];
 type OutcomeFormat = typeof outcomeFormats[number]['id'];
-type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'html' | 'ocr-document';
+type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pdf' | 'xlsx' | 'text' | 'html' | 'ocr-document' | 'ocr-image';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
   target: string; title: string; description: string; copiesExtractedText?: true;
@@ -55,7 +55,7 @@ export const conversionTools = [
   { from: 'excel', to: 'markdown', route: '/tools/xlsx-to-markdown', target: '마크다운 (.md)', title: '엑셀 → 마크다운', description: '엑셀 파일에서 원하는 시트를 선택해 마크다운 표로 받습니다.' },
   { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
   { from: 'pptx', to: 'markdown', route: '/tools/pptx-to-markdown', target: '마크다운 (.md)', title: 'PowerPoint → 마크다운', description: '슬라이드 제목·본문·기본 표와 선택한 발표자 노트를 순서대로 읽습니다.' },
-  { from: 'image', to: 'text', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)', title: '이미지 → 텍스트', description: '사진이나 화면 캡처에서 글자를 읽어 복사합니다.' },
+  { from: 'image', to: 'ocr-image', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)·Word (.docx)', title: '이미지 글자 인식 (OCR)', description: '사진이나 화면 캡처에서 글자를 읽고, 인식 신뢰도가 충분하면 편집 가능한 Word로도 받습니다.' },
 ] as const satisfies readonly Tool[];
 
 export type CatalogToolRoute = typeof conversionTools[number]['route'];
@@ -66,6 +66,7 @@ const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
   hwpx: ['hwpx'], 'hwpx-zip': ['hwpx'],
   pdf: ['pdf'], xlsx: ['xlsx'], text: ['text', 'markdown'], html: ['html'],
   'ocr-document': ['markdown', 'docx', 'hwpx'],
+  'ocr-image': ['text', 'markdown', 'docx'],
 };
 
 function toolOutcomes(tool: Tool): readonly OutcomeFormat[] {
