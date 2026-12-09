@@ -7,7 +7,7 @@ import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-mes
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence } from '@/lib/docx-input';
 
 const field = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
-type Ready = { url: string; name: string; hasFallback: boolean; isExample: boolean };
+type Ready = { url: string; name: string; hasFallback: boolean };
 type WorkerResult = { bytes: ArrayBuffer; hasFallback: boolean } | { error: string };
 
 export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
@@ -19,15 +19,19 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState<Ready>();
+  const [exampleReady, setExampleReady] = useState<Ready>();
+  const [stale, setStale] = useState(false);
   const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const generation = useRef(0);
   const worker = useRef<Worker | null>(null);
   const objectUrl = useRef<string | null>(null);
+  const exampleUrl = useRef<string | null>(null);
 
   useEffect(() => () => {
     ++generation.current;
     worker.current?.terminate();
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
+    if (exampleUrl.current) URL.revokeObjectURL(exampleUrl.current);
   }, []);
 
   function restartOperation() {
@@ -108,7 +112,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       setError(copy.fileEmpty);
       return;
     }
-    clearResult();
+    setStale(true);
     setInput(text);
     setFileName(name);
     setNotice(copy.loaded);
@@ -131,7 +135,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       const inner = docxMarkdownFence(input);
       if (inner !== undefined) {
         restartOperation();
-        clearResult();
+        setStale(true);
         setFenceInner(inner);
         return;
       }
@@ -141,6 +145,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
 
   function startConversion(source: string, sourceName: string | undefined, isExample: boolean) {
     const id = restartOperation();
+    if (!isExample) setStale(true);
     if (!source.trim()) {
       setError(copy.noInput);
       return;
@@ -168,9 +173,16 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         }
         try {
           const url = URL.createObjectURL(new Blob([data.bytes], { type: DOCX_MIME }));
-          if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-          objectUrl.current = url;
-          setReady({ url, name: docxFilename(sourceName), hasFallback: data.hasFallback, isExample });
+          const target = isExample ? exampleUrl : objectUrl;
+          const oldUrl = target.current;
+          target.current = url;
+          if (oldUrl) URL.revokeObjectURL(oldUrl);
+          const next = { url, name: docxFilename(sourceName), hasFallback: data.hasFallback };
+          if (isExample) setExampleReady(next);
+          else {
+            setReady(next);
+            setStale(false);
+          }
           setNotice(isExample ? copy.exampleReady
             : copy.ready);
           setBusy(undefined);
@@ -189,6 +201,8 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       fail(copy.unsupported);
     }
   }
+
+  const previous = stale || busy === 'reading' || !!legacyFile;
 
   return (
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={copy.form}>
@@ -223,7 +237,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
           onChange={(event) => {
             const next = event.currentTarget.value;
             restartOperation();
-            clearResult();
+            setStale(true);
             if (!next.trim()) setFileName(undefined);
             setInput(next);
           }} />
@@ -236,8 +250,12 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
           restartOperation();
           setNotice(copy.cancelled);
         }}>{copy.cancel}</button>}
-        {ready && !ready.isExample && <a className="guide-button guide-button-secondary" href={ready.url} download={ready.name}>{copy.download}</a>}
+        {ready && <a className="guide-button guide-button-secondary" href={ready.url} download={ready.name}
+          aria-describedby={previous ? 'docx-previous-result' : undefined}>{previous ? copy.previousDownload : copy.download}</a>}
+        {ready && previous && <button className="guide-button guide-button-secondary" type="button"
+          onClick={clearResult}>{copy.discardPrevious}</button>}
       </div>
+      {ready && previous && <p id="docx-previous-result" className="guide-note text-sm break-all">{copy.previousResult} <bdi>{ready.name}</bdi></p>}
       <p className="text-sm" role="status">{busy === 'reading' ? copy.reading : busy === 'converting' ? copy.converting : notice}</p>
       {fenceInner !== undefined && <div className="guide-note grid gap-2" aria-labelledby="docx-fence-choice">
         <p id="docx-fence-choice" role="status">{copy.fenceChoice}</p>
@@ -253,9 +271,10 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         <p>{copy.exampleHelp}</p>
         <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!busy || !!legacyFile}
           onClick={() => startConversion(copy.example, copy.exampleFilename, true)}>{copy.exampleButton}</button>
-        {ready?.isExample && <a className="guide-button guide-button-secondary w-fit" href={ready.url} download={ready.name}>
+        {exampleReady && <a className="guide-button guide-button-secondary w-fit" href={exampleReady.url} download={exampleReady.name}>
           {copy.exampleDownload}
         </a>}
+        {exampleReady?.hasFallback && <p className="text-sm">{copy.fallback}</p>}
       </div>}
     </form>
   );
