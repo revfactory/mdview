@@ -19,6 +19,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [ready, setReady] = useState<Ready>();
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const generation = useRef(0);
   const worker = useRef<Worker | null>(null);
   const objectUrl = useRef<string | null>(null);
@@ -35,6 +36,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     worker.current = null;
     setBusy(undefined);
     setFenceInner(undefined);
+    setLegacyFile(undefined);
     setError('');
     setNotice('');
     return id;
@@ -57,6 +59,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     event.preventDefault();
     const files = event.dataTransfer.files;
     if (files.length !== 1 || !files[0]) {
+      setLegacyFile(undefined);
       setError(copy.oneFile);
       return;
     }
@@ -78,25 +81,15 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       const bytes = await file.arrayBuffer();
       if (id !== generation.current) return;
       const reading = decodeImportedText(bytes);
+      if (reading.kind === 'needs-encoding') {
+        setLegacyFile({ bytes, name: file.name });
+        return;
+      }
       if (reading.kind !== 'decoded') {
         setError(copy.fileUnreadable);
         return;
       }
-      const { text } = reading;
-      try {
-        checkDocxInput(text);
-      } catch {
-        setError(copy.fileLimitKept);
-        return;
-      }
-      if (!text.trim()) {
-        setError(copy.fileEmpty);
-        return;
-      }
-      clearResult();
-      setInput(text);
-      setFileName(file.name);
-      setNotice(copy.loaded);
+      acceptText(reading.text, file.name);
     } catch {
       if (id === generation.current) setError(copy.fileUnreadable);
     } finally {
@@ -104,9 +97,35 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
     }
   }
 
+  function acceptText(text: string, name: string) {
+    try {
+      checkDocxInput(text);
+    } catch {
+      setError(copy.fileLimitKept);
+      return;
+    }
+    if (!text.trim()) {
+      setError(copy.fileEmpty);
+      return;
+    }
+    clearResult();
+    setInput(text);
+    setFileName(name);
+    setNotice(copy.loaded);
+  }
+
+  function readLegacyKorean() {
+    if (!legacyFile) return;
+    const { bytes, name } = legacyFile;
+    restartOperation();
+    const reading = decodeImportedText(bytes, true);
+    if (reading.kind === 'decoded') acceptText(reading.text, name);
+    else setError(copy.fileUnreadable);
+  }
+
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || fenceInner !== undefined) return;
+    if (busy || legacyFile || fenceInner !== undefined) return;
     try {
       checkDocxInput(input);
       const inner = docxMarkdownFence(input);
@@ -185,6 +204,16 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         {fileName && <p className="mt-2 break-all text-sm">{copy.sourceFile}: <bdi>{fileName}</bdi></p>}
         <p id="docx-help" className="mt-2 text-sm">{copy.help}</p>
         <p id="docx-drop-help" className="mt-1 text-sm">{copy.drop}</p>
+        {legacyFile && <div className="guide-note mt-3 grid gap-2" aria-labelledby="docx-legacy-notice">
+          <p id="docx-legacy-notice" className="break-all text-sm" role="status"><bdi>{legacyFile.name}</bdi>: {copy.legacyNotice}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="guide-button guide-button-primary" onClick={readLegacyKorean}>{copy.legacyChoose}</button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => {
+              restartOperation();
+              setNotice(copy.cancelled);
+            }}>{copy.cancel}</button>
+          </div>
+        </div>}
       </div>
       <div>
         <label htmlFor="docx-source" className="mb-2 block text-sm font-semibold">{copy.input}</label>
@@ -200,7 +229,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
           }} />
       </div>
       <div className="flex flex-wrap items-center gap-3">
-        <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
+        <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !!legacyFile || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
           {copy.convert}
         </button>
         {busy && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
@@ -222,7 +251,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
       {!input && <div className="guide-note grid gap-2" aria-labelledby="docx-example-heading">
         <h2 id="docx-example-heading">{copy.exampleHeading}</h2>
         <p>{copy.exampleHelp}</p>
-        <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!busy}
+        <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!busy || !!legacyFile}
           onClick={() => startConversion(copy.example, copy.exampleFilename, true)}>{copy.exampleButton}</button>
         {ready?.isExample && <a className="guide-button guide-button-secondary w-fit" href={ready.url} download={ready.name}>
           {copy.exampleDownload}
