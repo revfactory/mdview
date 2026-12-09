@@ -764,7 +764,7 @@ export default function Home() {
             )}
             <div className={`flex-1 min-h-0 ${viewMode === 'split' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
               {activeDocumentId ? (
-                (isLoading || documentKind === null) ? (
+                isLoading ? (
                   <div className="flex flex-col items-center justify-center h-full gap-3">
                     <div className="w-6 h-6 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
                     <div className="text-sm text-[var(--color-text-muted)]">
@@ -839,6 +839,10 @@ export default function Home() {
                     </p>
                     <textarea aria-label="페이지 분할 전 복구 원문" readOnly value={content} className="min-h-24 flex-1 resize-none rounded border border-[var(--color-border)] p-3 font-mono text-sm" />
                   </div>
+                ) : documentKind === null ? (
+                  <p role="status" className="p-4 text-sm text-[var(--color-text-muted)]">
+                    문서를 확인하는 중입니다. 계속 열리지 않으면 문서 목록에서 다시 선택해 주세요.
+                  </p>
                 ) : viewMode === 'wysiwyg' ? (
                   isChunked ? (
                     <PaginatedEditor
