@@ -5,8 +5,8 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 import '../markdown-to-pdf/print.css';
 
-const title = '한글 HWP·HWPX를 PDF로 저장 | MDView';
-const description = '한글 HWP 또는 HWPX 파일의 본문과 기본 표를 미리 본 뒤 브라우저 인쇄에서 PDF로 저장하세요. 프로그램 설치나 파일 업로드가 필요 없습니다.';
+const title = '한글 HWP·HWPX 뷰어 및 PDF 저장 | MDView';
+const description = '한글 HWP·HWPX 파일을 브라우저에서 열고 본문과 기본 표를 읽으세요. 설치·업로드 없이 열고 필요한 경우에만 PDF로 저장할 수 있습니다.';
 const alternates = localizedAlternates('hancomToPdf', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -28,9 +28,9 @@ export default function HancomPrintPage() {
     <main id="hancom-pdf-content" className="guide-container guide-main">
       <header className="guide-hero guide-article-hero md-print-screen">
         <p className="guide-eyebrow">설치·가입·문서 업로드 없이</p>
-        <h1>한글 HWP·HWPX를 PDF로 저장</h1>
-        <p className="guide-lead">한글 파일을 열어 본문과 기본 표를 확인한 뒤 인쇄 창에서 PDF로 저장하세요.
-          편집기에 등록하거나 문서를 서버로 보내지 않습니다.</p>
+        <h1>한글 HWP·HWPX 뷰어 및 PDF 저장</h1>
+        <p className="guide-lead">한글 파일을 열어 본문과 기본 표를 바로 읽으세요. PDF 저장은 선택 사항입니다.
+          편집기에 등록하거나 문서를 서버로 보내지 않으며, 원본 서식을 그대로 재현하는 뷰어는 아닙니다.</p>
       </header>
       <HancomPrintConverter locale="ko" />
       <section className="guide-section mt-9 md-print-screen">

@@ -32,6 +32,7 @@ export default function ToolsPage() {
           <p className="guide-eyebrow">설치·가입·업로드 없이 브라우저에서</p>
           <h1>문서 변환 도구</h1>
           <p className="guide-lead">하려는 작업을 검색하거나, 가지고 있는 파일과 받고 싶은 형식을 골라 보세요.</p>
+          <Link href="/tools/hwp-to-pdf#hancom-print-file" prefetch={false} className="guide-button guide-button-secondary">한글 파일 바로 읽기</Link>
         </header>
         <ToolFinder />
       </main>

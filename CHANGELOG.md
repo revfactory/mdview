@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.257] - 2026-12-09
+
+### Added
+- Korean and English tool discovery now offers direct local HWP/HWPX reading. Users can preview text and basic tables without printing, clear the preview from the tab, or choose PDF export on the same existing page.
+
 ## [0.3.256] - 2026-12-09
 
 ### Fixed

@@ -51,7 +51,7 @@ const tools = [
     items: [
       [localePaths.pdfToWord.en, 'PDF to Word', 'Convert selected pages of a text PDF to an editable .docx.'],
       [localePaths.pdfBatchToWord.en, 'Batch PDF to Word', 'Convert up to ten PDFs with selectable text to editable .docx files in one ZIP.'],
-      [localePaths.hancomToPdf.en, 'HWP or HWPX to PDF', 'Preview one Hancom document and save its text and basic tables as PDF from the print dialog.'],
+      [localePaths.hancomToPdf.en, 'HWP and HWPX viewer · Save as PDF', 'Read text and basic tables from one Hancom document. Save as PDF only if needed.'],
       [localePaths.wordToHancom.en, 'Word to Hancom HWPX', 'Convert one Word .docx to editable HWPX for Hancom Office.' ],
       [localePaths.hancomToWord.en, 'HWP or HWPX to Word', 'Convert one Hancom file to an editable .docx.'],
       [localePaths.hancomBatchToWord.en, 'Batch HWP or HWPX to Word', 'Convert up to ten Hancom files to editable .docx files.'],
@@ -73,6 +73,7 @@ export default function EnglishHome() {
           <a href="#to-markdown" className="guide-button guide-button-primary">Get Markdown</a>
           <a href="#from-markdown" className="guide-button guide-button-secondary">Make Excel, Word or PDF</a>
           <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom files</a>
+          <Link href={localePaths.hancomToPdf.en + '#hancom-print-file'} prefetch={false} className="guide-button guide-button-secondary">Read an HWP or HWPX file</Link>
         </nav>
       </header>
       <ToolFavoritesProvider locale="en" entries={favoritesCatalog}>

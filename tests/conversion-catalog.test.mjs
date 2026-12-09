@@ -167,3 +167,13 @@ test('Korean catalog routes photo-to-Word requests to image OCR, without promisi
   assert.deepEqual(routes('사진 → Word', '', 'text'), ['/tools/image-to-text']);
   assert.match(findConversionTools('image', 'docx')[0].description, /인식 신뢰도가 충분하면/);
 });
+
+test('Korean Hancom reading queries reach the local preview, not a file conversion', () => {
+  for (const query of ['한글 뷰어', '온라인 HWP·HWPX 뷰어', 'hwpx 파일 열기', '한글 문서를 읽기', 'hwp 미리 보기']) {
+    assert.deepEqual(searchConversionTools(query).map(x => x.route), ['/tools/hwp-to-pdf'], query);
+  }
+  assert.deepEqual(searchConversionTools('한글 뷰어', 'docx'), []);
+  assert.deepEqual(searchConversionTools('한글 뷰어', '', 'docx'), []);
+  assert.deepEqual(searchConversionTools('hwp → word').map(x => x.route), ['/tools/hwp-to-docx', '/tools/hwp-batch-to-docx']);
+  assert.deepEqual(searchConversionTools('한컴 뷰어 원본 서식'), []);
+});

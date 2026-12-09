@@ -5,8 +5,8 @@ import { HancomPrintConverter } from '@/components/growth/hancom-print-converter
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../../(ko)/tools/markdown-to-pdf/print.css';
 
-const title = 'HWP and HWPX to PDF | MDView';
-const description = 'Open a Korean Hancom HWP or HWPX document, preview the text and basic tables, and save as PDF from your browser’s print dialog. No upload or installation.';
+const title = 'HWP and HWPX Viewer and PDF Export | MDView';
+const description = 'Open a Korean HWP or HWPX file and read its text and basic tables in your browser. Save as PDF only if needed. No upload or installation.';
 const alternates = localizedAlternates('hancomToPdf', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -19,8 +19,8 @@ export default function EnglishHancomPdfPage() {
     <EnglishToolShell koHref={localePaths.hancomToPdf.ko} print>
       <header className="guide-hero guide-article-hero md-print-screen">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
-        <h1>Convert HWP or HWPX to PDF</h1>
-        <p className="guide-lead">Open a Korean Hancom document, check its text and basic tables, then choose Save as PDF in the print dialog. No account or software installation required.</p>
+        <h1>HWP and HWPX viewer and PDF export</h1>
+        <p className="guide-lead">Open a Korean Hancom document to read its text and basic tables. Saving as PDF is optional. No account or software installation required. The preview does not reproduce the original layout.</p>
       </header>
       <HancomPrintConverter locale="en" />
       <section className="guide-section mt-9 md-print-screen">
