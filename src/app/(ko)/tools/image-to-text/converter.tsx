@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type 
 import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
-import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, imageOcrName, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
+import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
 import { isImageOcrConfident } from '@/lib/pdf-scan-document';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
@@ -51,6 +51,11 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (active.current) return;
     const picked = transferImage(data);
     if (!picked || !picked.size || picked.size > IMAGE_OCR_MAX_BYTES) {
+      const onlyFile = data.files.length === 1 ? data.files[0] : undefined;
+      if (!picked && onlyFile && suggestsHeifPhoto(onlyFile)) {
+        setError(new ImageInputError('heif').localized(locale));
+        return;
+      }
       setError(source === 'paste'
         ? t('Paste one PNG, JPG, or still WebP image up to 12 MiB. If that does not work, choose a file.', 'PNG·JPG·정지 WebP 이미지 한 장(12 MB 이하)을 복사해 붙여넣으세요. 안 되면 파일을 선택하세요.')
         : t('Drop one PNG, JPG, or still WebP image up to 12 MiB.', 'PNG·JPG·정지 WebP 이미지 한 장(12 MB 이하)을 끌어다 놓으세요.'));
@@ -103,7 +108,11 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
       if (confident) analytics.imageOcrReady(source);
     } catch (reason) {
-      if (active.current === run) setError(describeImageOcrError(reason, locale));
+      if (active.current === run) {
+        const error = reason instanceof ImageInputError && reason.code === 'type' && suggestsHeifPhoto(file)
+          ? new ImageInputError('heif') : reason;
+        setError(describeImageOcrError(error, locale));
+      }
     } finally {
       if (active.current === run) {
         clearTimeout(run.timer);
@@ -132,9 +141,17 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <form className="grid gap-4" onSubmit={submit}>
         <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
           <label className="grid gap-1">{t('PNG, JPG, or still WebP image', 'PNG·JPG·정지 WebP 이미지')}
-            <input ref={chooser} className={field} type="file" accept={IMAGE_OCR_ACCEPT}
+            <input ref={chooser} className={field} type="file" accept={IMAGE_OCR_ACCEPT} aria-describedby="image-ocr-heif-help"
               onChange={event => select(event.currentTarget.files?.[0], 'file')} />
           </label>
+          <p id="image-ocr-heif-help" className="text-sm">
+            {t('If you cannot choose your HEIC or HEIF photo, export a JPEG copy on your device. ',
+              'HEIC·HEIF 사진이 선택되지 않으면 기기에서 JPEG 복사본을 만들어 다시 선택하세요. ')}
+            <a className="guide-editor-link" href={t('https://support.apple.com/en-gb/guide/iphone/iph61c20afe1/27/ios/27',
+              'https://support.apple.com/ko-kr/guide/iphone/iph61c20afe1/27/ios/27')}>
+              {t('Export with Preview on iPhone (Apple)', 'iPhone 미리보기에서 내보내기 (Apple)')}
+            </a>
+          </p>
           <label className="grid gap-1">{t('Paste a screenshot or drop a file', '스크린샷 붙여넣기 또는 파일 끌어놓기')}
             <textarea className={field + ' resize-none border-dashed'} rows={2} value="" inputMode="none"
               aria-describedby="image-ocr-transfer-help" placeholder={t('Paste or drop an image here', '이 칸에 이미지 붙여넣기 또는 끌어놓기')}

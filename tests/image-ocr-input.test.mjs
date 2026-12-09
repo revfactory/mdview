@@ -13,7 +13,7 @@ function load(path, deps = {}) {
   vm.runInNewContext(outputText, { exports, require: key => deps[key] });
   return exports;
 }
-const { imageOcrType, imageOcrName, transferImage, ImageInputError } = load('../src/lib/image-ocr-input.ts', {
+const { imageOcrType, imageOcrName, suggestsHeifPhoto, transferImage, ImageInputError } = load('../src/lib/image-ocr-input.ts', {
   './embedded-raster': load('../src/lib/embedded-raster.ts'),
 });
 function png(w, h) {
@@ -65,7 +65,7 @@ test('paste and drop accept one local PNG/JPG and never inspect text or URLs', (
 });
 
 test('image input error kinds keep Korean defaults and provide English recovery', () => {
-  const labels = { size: /12 MiB/, rotation: /rotation/, bounds: /16 megapixels/, type: /valid PNG, JPG, or still WebP/, animated: /Animated WebP/, decodedBounds: /smaller file/ };
+  const labels = { size: /12 MiB/, rotation: /rotation/, bounds: /16 megapixels/, heif: /Export a JPEG copy/, type: /valid PNG, JPG, or still WebP/, animated: /Animated WebP/, decodedBounds: /smaller file/ };
   for (const [code, hint] of Object.entries(labels)) {
     const error = new ImageInputError(code);
     assert.match(error.localized('en'), hint);
@@ -119,4 +119,22 @@ test('WebP rejects animated, inconsistent, truncated and oversized files before 
   const malformed = riff(vp8l(5, 5));
   new DataView(malformed).setUint32(16, 0xffffffff, true);
   check(malformed, 'type');
+});
+
+
+test('HEIC hints never change the raster accept list or transfer allowlist', () => {
+  for (const file of [
+    { type: 'image/heic', name: 'photo' },
+    { type: 'image/heif-sequence', name: 'photo' },
+    { type: 'application/octet-stream', name: 'photo.HEIF' },
+    { type: '', name: 'photo.HeIc' },
+  ]) {
+    assert.equal(suggestsHeifPhoto(file), true);
+    assert.equal(transferImage({ files: [file] }), undefined);
+  }
+  const validJpeg = { type: 'image/jpeg', name: 'photo.heic' };
+  assert.equal(suggestsHeifPhoto(validJpeg), false);
+  assert.equal(transferImage({ files: [validJpeg] }), validJpeg);
+  assert.equal(suggestsHeifPhoto({ type: 'image/svg+xml', name: 'photo.heic' }), false);
+  assert.throws(() => imageOcrType(new TextEncoder().encode('....ftypheic').buffer), { code: 'type' });
 });

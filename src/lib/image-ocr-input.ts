@@ -15,7 +15,14 @@ export function transferImage(data: Pick<DataTransfer, 'files'>): File | undefin
     || (['', 'application/octet-stream'].includes(file.type) && /\.(png|jpe?g|webp)$/i.test(file.name)))) return file;
 }
 
+// Metadata is used only for choosing guidance after rejection, never to allow decoding.
+export function suggestsHeifPhoto(file: Pick<File, 'name' | 'type'>) {
+  return /^image\/hei[cf](?:-sequence)?$/i.test(file.type)
+    || (['', 'application/octet-stream'].includes(file.type) && /\.hei[cf]$/i.test(file.name));
+}
+
 const imageInputErrors = {
+  heif: ['HEIC·HEIF는 직접 열 수 없습니다. 기기에서 JPEG 복사본으로 내보낸 뒤 다시 선택하세요. 이전 결과는 그대로입니다.', 'HEIC and HEIF cannot be opened directly. Export a JPEG copy on your device, then choose it here. Any previous result is unchanged.'],
   size: ['12 MB 이하의 PNG·JPG·정지 WebP 이미지를 선택하세요.', 'Choose a PNG, JPG, or still WebP image up to 12 MiB.'],
   rotation: ['지원하는 회전 각도를 선택하세요.', 'Choose a supported rotation angle.'],
   bounds: ['최대 1,600만 화소, 가로·세로 각각 8,192픽셀 이내의 이미지를 선택하세요.', 'Choose an image up to 16 megapixels and 8,192 pixels on either side.'],

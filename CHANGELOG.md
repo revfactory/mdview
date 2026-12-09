@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.254] - 2026-12-09
+
+### Fixed
+- Image OCR now offers Korean and English recovery instructions for HEIC/HEIF photos. It links to on-device JPEG export beside the file picker and explains how to recover when an unsupported photo is offered, without clearing the last result or enabling HEIC/HEIF decoding.
+
 ## [0.3.253] - 2026-12-09
 
 ### Fixed

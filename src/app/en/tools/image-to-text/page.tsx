@@ -26,7 +26,7 @@ export default function EnglishImageToText() {
       <ImageTextConverter locale="en" />
       <section className="guide-section">
         <h2>Get a clearer result</h2>
-        <p>Crop around the text and adjust the rotation. OCR can miss handwriting, faint characters, columns or tables. Compare important numbers with the original. If your photo is HEIC, export it as JPG first. For animated WebP, save the frame you need as a still image.</p>
+        <p>Crop around the text and adjust the rotation. OCR can miss handwriting, faint characters, columns or tables. Compare important numbers with the original. For animated WebP, save the frame you need as a still image.</p>
         <p>Have a PDF instead? <Link href={localePaths.scannedPdfToMarkdown.en} className="guide-editor-link">Extract text from scanned PDF pages</Link>.</p>
       </section>
     </EnglishToolShell>
