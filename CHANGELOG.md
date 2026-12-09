@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.260] - 2026-12-09
+
+### Changed
+- The Korean homepage prepares visual editing while you review a valid single Markdown file, instead of waiting for confirmation to start loading the editor. The file is still saved only when you confirm.
+
 ## [0.3.259] - 2026-12-09
 
 ### Changed
