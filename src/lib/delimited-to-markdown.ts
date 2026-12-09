@@ -1,4 +1,6 @@
-export const TABLE_MAX_BYTES = 256 * 1024;
+import { TABLE_MAX_BYTES } from './table-file-limits';
+export { TABLE_MAX_BYTES } from './table-file-limits';
+
 export const TABLE_MAX_RECORDS = 501;
 export const TABLE_MAX_COLUMNS = 50;
 const maxMarkdownChars = 2 * 1024 * 1024;

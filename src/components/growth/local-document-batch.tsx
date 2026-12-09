@@ -273,6 +273,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   // The home drop zone validates the batch before opening this modal.
   const stagedDrop = mixedMarkdown && droppedFiles !== undefined;
   const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
+  const stagedSingle = stagedDrop && files.length === 1;
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
   const [notice, setNotice] = useState('');
@@ -432,7 +433,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       const recovered = items.filter(item => 'output' in item && item.output.kind === 'markdown' &&
         (!markdown || item.output.warning)).length;
       let archiveBlob: Blob | undefined;
-      if (nativeCount + recovered > 0) {
+      if (!stagedSingle && nativeCount + recovered > 0) {
         setNotice(ui('Preparing the ZIP…', '결과 ZIP을 만드는 중입니다.'));
         try {
           const { zipHwpWordBatch } = await import('@/lib/hwp-word-batch');
@@ -447,7 +448,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
         if ('error' in item) return item;
         const { bytes, ...entry } = item.output;
         const type = entry.kind === 'docx' ? DOCX_MIME : entry.kind === 'hwpx' ? 'application/hwp+zip' : 'text/markdown;charset=utf-8';
-        const editable = !en && markdown && !entry.warning && entry.kind === 'markdown' &&
+        const editable = !stagedDrop && !en && markdown && !entry.warning && entry.kind === 'markdown' &&
           !(mixedMarkdown && isMixedMarkdownSource(item.file));
         const blob = editable ? new File([bytes], entry.name, { type }) : new Blob([bytes], { type });
         if (blob instanceof File) editorFiles.push(blob);
@@ -571,7 +572,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
       </ul>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{ui(wordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{stagedSingle ? '마크다운으로 변환' : ui(wordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
         {busy && <button type="button" className="guide-button guide-button-secondary" disabled={stopRequested}
           onClick={() => {
             job.current?.abort();
@@ -676,7 +677,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                 {ui('Original Markdown included without conversion.', '기존 마크다운의 내용은 변환하지 않고 포함했습니다.')}
               </p>}
               {row.advisory && (!en || docxMarkdownEn || (mixedMarkdown && /\.(?:docx|csv|tsv)$/i.test(row.file))) && <p className="text-sm">{row.advisory}</p>}
-              <a href={row.url} download={row.name} className="guide-button guide-button-secondary justify-self-start"
+              <a href={row.url} download={row.name} className={`guide-button ${stagedSingle ? "guide-button-primary" : "guide-button-secondary"} justify-self-start`}
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
             {mixedMarkdown && /\.pdf$/i.test(row.file) && (!('error' in row) || row.error === 'no-text') && (
@@ -702,7 +703,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
             )}
           </li>)}
         </ol>
-        {mixedMarkdown && output.nativeCount > 0 && <CopyMixedToolLink locale={locale} />}
+        {mixedMarkdown && !stagedSingle && output.nativeCount > 0 && <CopyMixedToolLink locale={locale} />}
       </section>}
     </form>
   );

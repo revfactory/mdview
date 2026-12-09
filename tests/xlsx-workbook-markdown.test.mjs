@@ -10,7 +10,8 @@ function moduleUrl(path, resolve = source => source) {
   return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
 }
 const limitsModule = moduleUrl('../src/lib/markdown-xlsx-limits.ts');
-const csvModule = moduleUrl('../src/lib/delimited-to-markdown.ts');
+const fileLimitsModule = moduleUrl('../src/lib/table-file-limits.ts');
+const csvModule = moduleUrl('../src/lib/delimited-to-markdown.ts', s => s.replaceAll('./table-file-limits', fileLimitsModule));
 const { workbookToMarkdown, XLSX_ALL_SHEET_LIMIT } = await import(moduleUrl('../src/lib/xlsx-workbook-markdown.ts',
   s => s.replace('./delimited-to-markdown', csvModule).replace('./markdown-xlsx-limits', limitsModule)));
 const sheet = (name, csv, attributes = {}) => ({ name, csv, rows: csv.split('\n').length, columns: csv.split('\n', 1)[0].split(',').length, range: 'A1:A2', merged: false, missingFormulas: 0, ...attributes });

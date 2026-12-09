@@ -136,7 +136,7 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
   './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
   './mixed-markdown-source': load('mixed-markdown-source'),
-  './delimited-to-markdown': load('delimited-to-markdown'),
+  './delimited-to-markdown': load('delimited-to-markdown', { './table-file-limits': load('table-file-limits') }),
   './text-import-encoding': load('text-import-encoding'),
 });
 const wordData = (markdown, omitted = []) => ({ markdown, omitted, addedTableHeaders: false });
