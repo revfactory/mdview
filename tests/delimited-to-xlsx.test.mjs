@@ -55,3 +55,17 @@ test('reject ragged records and Excel character or cell limits without making a 
   await assert.rejects(delimitedToXlsx('x\uD800', 'csv'), { code: 'characters' });
   await assert.rejects(delimitedToXlsx('x\n'.repeat(502), 'csv'), { code: 'records' });
 });
+
+test('copied cells preserve trailing blanks, quoted multiline text and leading zeros in an XLSX', async () => {
+  const clipboard = '코드\t메모\t수식처럼 보이는 값\t끝\n00123\t"첫 줄\n둘째 줄"\t=2+2\t\n00\t"""인용"""\t+031\t';
+  const out = await delimitedToXlsx(clipboard, 'tsv');
+  assert.deepEqual(out.rows, [
+    ['코드', '메모', '수식처럼 보이는 값', '끝'],
+    ['00123', '첫 줄\n둘째 줄', '=2+2', ''],
+    ['00', '"인용"', '+031', ''],
+  ]);
+  const body = await xml(out.bytes);
+  assert.match(body, /<dimension ref="A1:D3"\/>/);
+  assert.match(body, /<c r="C3" t="inlineStr"><is><t xml:space="preserve">\+031<\/t>/);
+  assert.doesNotMatch(body, /<f[\s>]/);
+});
