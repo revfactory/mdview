@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.270] - 2026-12-10
+
+### Added
+- Paste copied spreadsheet cells or CSV text directly into the Korean or English CSV-to-Excel tool and download an .xlsx without saving an intermediate file. Switching inputs or a failed conversion keeps the last download, labeled as a previous result.
+
 ## [0.3.269] - 2026-12-10
 
 ### Added
