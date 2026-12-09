@@ -14,12 +14,13 @@ interface MarkdownImportProps {
   initialFile?: File;
   initialFiles?: readonly File[];
   onBatchOpen?: () => void;
+  onPreviewReady?: (length: number) => void;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
   onBatchSave: (entries: readonly MarkdownBatchEntry[]) => Promise<void>;
 }
 
-export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, onBatchOpen, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
+export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, onBatchOpen, onPreviewReady, onClose, onImportComplete, onBatchSave }: MarkdownImportProps) {
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [content, setContent] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
@@ -42,6 +43,12 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
     mountedRef.current = true;
     return () => { mountedRef.current = false; };
   }, []);
+
+  useEffect(() => {
+    if (open && !startInBatch && !batchOpen && selectedFile && content && !isReading) {
+      onPreviewReady?.(content.length);
+    }
+  }, [open, startInBatch, batchOpen, selectedFile, content, isReading, onPreviewReady]);
 
   const handleClose = useCallback(() => {
     // Closing cannot cancel an already-started write. Keep its result visible.

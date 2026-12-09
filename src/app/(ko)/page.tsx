@@ -44,7 +44,7 @@ import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
 import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
 import { saveMarkdownBatch } from '@/db/markdown-batch-import';
-import { createImportedDocument } from '@/lib/import-document';
+import { createImportedDocument, IMPORT_CHUNK_THRESHOLD } from '@/lib/import-document';
 import { chunkDocument } from '@/lib/chunk-document';
 import { pdfCoverageNotice, type PdfMarkdownResult } from '@/lib/pdf-to-markdown';
 
@@ -58,7 +58,8 @@ function VisualEditorLoading() {
   return <p role="status" className="p-4 text-sm text-[var(--color-text-muted)]">편집기를 불러오는 중입니다.</p>;
 }
 
-const Editor = dynamic(() => import('@/components/features/editor/editor').then(module => module.Editor),
+const loadVisualEditor = () => import('@/components/features/editor/editor').then(module => module.Editor);
+const Editor = dynamic(loadVisualEditor,
   { ssr: false, loading: VisualEditorLoading });
 const PaginatedEditor = dynamic(() => import('@/components/features/editor/paginated-editor').then(module => module.PaginatedEditor),
   { ssr: false, loading: VisualEditorLoading });
@@ -612,6 +613,13 @@ export default function Home() {
     [openImportedDocument, hwpImportSource]
   );
 
+  const prepareHomeMarkdownEditor = useCallback((length: number) => {
+    if (length <= IMPORT_CHUNK_THRESHOLD && useUIStore.getState().viewMode === 'wysiwyg') {
+      // A valid preview shows intent. The normal editor mount still owns loading and error handling.
+      void loadVisualEditor().catch(() => {});
+    }
+  }, []);
+
   const handleMdImportComplete = useCallback(
     async (importedContent: string, title: string) => {
       const { chunkCount } = await openImportedDocument(importedContent, title);
@@ -970,6 +978,7 @@ export default function Home() {
         initialFile={mdImport?.initialFile}
         initialFiles={mdImport?.initialFiles}
         onBatchOpen={() => analytics.startAction('import-markdown-batch', mdImportSource ?? 'direct')}
+        onPreviewReady={mdImportSource === 'home' ? prepareHomeMarkdownEditor : undefined}
         onClose={() => setMdImport(null)}
         onImportComplete={handleMdImportComplete}
         onBatchSave={handleMdBatchSave}
