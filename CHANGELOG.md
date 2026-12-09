@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.252] - 2026-12-09
+
+### Fixed
+- The Korean and English single-file Word-to-Markdown converters now explain when detected tracked changes were omitted and how to review a copy in Word before converting again. The guidance appears even when no body text can be extracted, while earlier downloads and source files are left intact. Tracked changes themselves remain excluded.
+
 ## [0.3.251] - 2026-12-09
 
 ### Fixed

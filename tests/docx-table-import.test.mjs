@@ -27,7 +27,10 @@ const source = readFileSync(new URL('../src/lib/docx-to-markdown.ts', import.met
 const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const { docxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
 async function convert(t, before, after, options) {
-  const root = el('document', [el('body', [...(before ? [p(before)] : []), el('tbl', t), ...(after ? [p(after)] : [])])]);
+  return convertBody([...(before ? [p(before)] : []), el('tbl', t), ...(after ? [p(after)] : [])], options);
+}
+async function convertBody(blocks, options) {
+  const root = el('document', [el('body', blocks)]);
   const previous = globalThis.DOMParser;
   globalThis.DOMParser = class {
     parseFromString(which) {
@@ -209,4 +212,16 @@ test('Word strike preserves combined and neighboring actual runs, but not disabl
   assert.match(hwpx.markdown, /가격 00123/);
   assert.doesNotMatch(new Marked({ gfm: true }).parse(hwpx.markdown), /<del>/);
   assert.ok(hwpx.omitted.includes('format'));
+});
+
+test('empty Word content carries a revision hint without changing the empty error code', async () => {
+  const inserted = el('ins', [el('r', [el('t', [], 'pending insertion')])]);
+  const deleted = el('del', [el('r', [el('delText', [], 'pending deletion')])]);
+  const tracked = el('p', [inserted, deleted]);
+  const active = await convertBody([p('Keep 00123'), tracked]);
+  assert.deepEqual(active, { markdown: 'Keep 00123\n', omitted: ['revision'], addedTableHeaders: false });
+  await assert.rejects(convertBody([tracked]), { message: 'DOCX_EMPTY', hasOmittedRevisions: true });
+  await assert.rejects(convertBody([p('  ')]), { message: 'DOCX_EMPTY', hasOmittedRevisions: false });
+  const resolved = await convertBody([p('Keep 00123'), p('Accepted sentence')]);
+  assert.deepEqual(resolved, { markdown: 'Keep 00123\n\nAccepted sentence\n', omitted: [], addedTableHeaders: false });
 });
