@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.271] - 2026-12-10
+
+### Added
+- Choose a PowerPoint, Excel, CSV, or TSV file from the Korean first-visit home screen without drag and drop. Confirm conversion to Markdown and download one .md file without uploading or adding a document to the editor.
+
 ## [0.3.270] - 2026-12-10
 
 ### Added
