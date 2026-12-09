@@ -9,8 +9,11 @@ import type { HwpWordWorkerResult } from '@/lib/hwp-word-result';
 import { HwpWordInputError, hwpWordFileDetails } from '@/lib/hwp-word-input';
 
 type FileDetails = ReturnType<typeof hwpWordFileDetails>;
-type Selection = { file: File; details: FileDetails };
-type Output = { kind: 'docx' | 'markdown'; url: string; name: string; hasFallback: boolean };
+type Selection = { id: number; file: File; details: FileDetails };
+type Output = {
+  kind: 'docx' | 'markdown'; url: string; name: string; hasFallback: boolean;
+  selectionId: number; sourceName: string; format: FileDetails['format'];
+};
 
 export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
@@ -21,7 +24,8 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const [notice, setNotice] = useState('');
   const job = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
-  const downloadCounted = useRef(false);
+  const countedUrl = useRef<string | null>(null);
+  const nextSelectionId = useRef(0);
 
   useEffect(() => () => {
     const pending = job.current;
@@ -29,13 +33,6 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     pending?.abort();
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
   }, []);
-
-  function clearOutput() {
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
-    downloadCounted.current = false;
-    setOutput(undefined);
-  }
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -46,8 +43,7 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       const pending = job.current;
       job.current = null;
       pending?.abort();
-      clearOutput();
-      setSelection({ file, details });
+      setSelection({ id: ++nextSelectionId.current, file, details });
       setStage(undefined);
       setError('');
       setNotice(t('파일을 선택했습니다.', 'File selected.'));
@@ -58,10 +54,15 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     }
   }
 
-  function makeOutput(data: Blob, kind: Output['kind'], name: string, hasFallback = false) {
+  function makeOutput(source: Selection, data: Blob, kind: Output['kind'], name: string, hasFallback = false) {
     const url = URL.createObjectURL(data);
+    const previous = objectUrl.current;
     objectUrl.current = url;
-    setOutput({ kind, url, name, hasFallback });
+    setOutput({
+      kind, url, name, hasFallback,
+      selectionId: source.id, sourceName: source.file.name, format: source.details.format,
+    });
+    if (previous) URL.revokeObjectURL(previous);
   }
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -70,7 +71,6 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     const { file, details } = selection;
     const controller = new AbortController();
     job.current = controller;
-    clearOutput();
     setError('');
     setNotice('');
     setStage('reading');
@@ -83,12 +83,12 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         ? { kind: 'complex-table' } : await buildHwpWord(parsed.content, controller.signal, locale);
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
-        makeOutput(new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
+        makeOutput(selection, new Blob([result.bytes], { type: DOCX_MIME }), 'docx', details.docxName,
           result.hasFallback || parsed.warnings.length > 0);
         setNotice(t('변환이 완료되었습니다. Word 파일을 받을 수 있습니다.', 'Conversion complete. Your Word document is ready.'));
         analytics.hwpWordReady(details.format);
       } else if (result.kind === 'complex-table') {
-        makeOutput(new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
+        makeOutput(selection, new Blob([parsed.content], { type: 'text/markdown;charset=utf-8' }), 'markdown', details.markdownName);
         setError(t('지원하지 않는 복잡한 표가 있어 Word 파일을 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.', 'A complex table could not be converted to Word. You can still download the extracted Markdown.'));
       } else if (result.kind === 'empty') {
         setError(t('읽을 수 있는 본문이 없습니다. 문서가 그림으로만 되어 있다면 이 도구로 변환할 수 없습니다.', 'No readable text was found. This tool cannot convert documents made only of images.'));
@@ -130,16 +130,24 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           {t('Word로 변환', 'Convert to Word')}
         </button>
         {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
-        {output && <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
-          onClick={() => {
-            if (output.kind !== 'docx' || !selection || downloadCounted.current) return;
-            downloadCounted.current = true;
-            analytics.hwpWordDownload(selection.details.format);
-          }}>{output.kind === 'docx' ? t('Word 파일 받기 (.docx)', 'Download Word (.docx)') : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}</a>}
       </div>
       <p role="status" className="text-sm">{stage === 'reading' ? t('한글 파일을 읽는 중…', 'Reading the Hancom file…') : stage === 'writing' ? t('Word 파일을 만드는 중…', 'Creating the Word document…') : notice}</p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
-      {output?.hasFallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be converted to text or omitted. Compare the result with your original.')}</p>}
+      {output && <div className="grid min-w-0 justify-items-start gap-2">
+        <p id="hwp-word-output-source" className="min-w-0 break-all text-sm">
+          {t('마지막 변환 결과의 원본:', 'Source of the last result:')} {output.sourceName}
+        </p>
+        {selection && output.selectionId !== selection.id && <p className="text-sm">
+          {t('새로 선택한 파일의 결과가 아닙니다. 이전 파일의 다운로드는 그대로 사용할 수 있습니다.', 'This is not the newly selected file. The previous download is still available.')}
+        </p>}
+        <a className="guide-button guide-button-secondary" aria-describedby="hwp-word-output-source" href={output.url} download={output.name}
+          onClick={() => {
+            if (output.kind !== 'docx' || countedUrl.current === output.url) return;
+            countedUrl.current = output.url;
+            analytics.hwpWordDownload(output.format);
+          }}>{output.kind === 'docx' ? t('Word 파일 받기 (.docx)', 'Download Word (.docx)') : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}</a>
+        {output.hasFallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be converted to text or omitted. Compare the result with your original.')}</p>}
+      </div>}
     </form>
   );
 }
