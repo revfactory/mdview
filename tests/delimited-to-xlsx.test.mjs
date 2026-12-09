@@ -13,7 +13,7 @@ const moduleUrl = (name, imports = {}) => {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
   }).outputText).toString('base64');
 };
-const delimited = moduleUrl('delimited-to-markdown');
+const delimited = moduleUrl('delimited-to-markdown', { './table-file-limits': moduleUrl('table-file-limits') });
 const xlsx = moduleUrl('markdown-table-to-xlsx', {
   jszip: import.meta.resolve('jszip'), marked: import.meta.resolve('marked'),
   './markdown-xlsx-limits': moduleUrl('markdown-xlsx-limits'),

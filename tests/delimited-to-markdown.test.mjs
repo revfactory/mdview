@@ -4,7 +4,11 @@ import { test } from 'node:test';
 import { marked } from 'marked';
 import ts from 'typescript';
 
-const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8');
+const limits = readFileSync(new URL('../src/lib/table-file-limits.ts', import.meta.url), 'utf8');
+const limitsJs = ts.transpileModule(limits, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const limitsUrl = 'data:text/javascript;base64,' + Buffer.from(limitsJs).toString('base64');
+const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8')
+  .replaceAll('./table-file-limits', limitsUrl);
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
 const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 

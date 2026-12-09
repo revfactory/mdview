@@ -22,6 +22,7 @@ function render() {
     '@/components/ui/error-boundary': { ErrorBoundary: ({ children }) => children },
     '@/components/ui/modal': { Modal: () => null },
     '@/lib/docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
+    '@/lib/table-file-limits': { TABLE_MAX_BYTES: 256 * 1024, XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
     '@/components/ui/button': { Button: ({children}) => React.createElement('button', null, children) },
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
@@ -59,5 +60,6 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.ok(page.querySelector('details#qa-paste'));
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하/);
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /여러 개를 함께 놓을 수 있습니다.*최대 50개/);
-  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /CSV·TSV를 포함한 여러 파일.*최대 10개, 전체 50 MiB/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /여러 형식은 함께 변환할 수 있습니다.*최대 10개, 전체 50 MiB/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /PowerPoint\(\.pptx\)·Excel\(\.xlsx\)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다/);
 });

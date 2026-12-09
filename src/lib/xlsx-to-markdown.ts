@@ -1,7 +1,8 @@
 import { openBoundedOfficeArchive } from './docx-package';
 import { TABLE_MAX_BYTES, TABLE_MAX_COLUMNS, TABLE_MAX_RECORDS } from './delimited-to-markdown';
 
-export const XLSX_FILE_LIMIT = 8 * 1024 * 1024;
+import { XLSX_FILE_LIMIT } from './table-file-limits';
+export { XLSX_FILE_LIMIT } from './table-file-limits';
 const metaLimit = 128 * 1024;
 const sheetLimit = 2 * 1024 * 1024;
 // A plain inline-string cell has six markup markers (c, is, t and their close tags).

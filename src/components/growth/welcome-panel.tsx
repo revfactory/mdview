@@ -11,6 +11,7 @@ import { analytics } from '@/lib/analytics';
 import type { EntryAction } from '@/lib/entry-actions';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { DOCX_MAX_BYTES } from '@/lib/docx-package';
+import { TABLE_MAX_BYTES, XLSX_FILE_LIMIT } from '@/lib/table-file-limits';
 import { HWP_BATCH_MAX_FILE_BYTES, HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
@@ -103,8 +104,18 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       if (!error) onDropPdf(file);
       return;
     }
+    const tableOrSlides = /\.(pptx|xlsx|csv|tsv)$/i.exec(file.name)?.[1].toLowerCase();
+    if (tableOrSlides) {
+      const max = tableOrSlides === 'pptx' ? DOCX_MAX_BYTES : tableOrSlides === 'xlsx' ? XLSX_FILE_LIMIT : TABLE_MAX_BYTES;
+      const limit = tableOrSlides === 'pptx' ? '16 MiB' : tableOrSlides === 'xlsx' ? '8 MiB' : '256 KiB';
+      const error = file.size === 0 ? '비어 있는 파일은 변환할 수 없습니다.'
+        : file.size > max ? `${tableOrSlides.toUpperCase()} 파일은 ${limit}까지 놓을 수 있습니다.` : '';
+      setDropError(error);
+      if (!error) setImportModal({ kind: 'mixed', files: [file] });
+      return;
+    }
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
-      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx) 파일을 놓을 수 있습니다.');
+      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), PPTX, XLSX, CSV·TSV 파일을 놓을 수 있습니다.');
       return;
     }
     if (file.size > homeDropMax) {
@@ -150,7 +161,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
-        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">한글·PDF·Word·PowerPoint·Excel·CSV·TSV를 포함한 여러 파일은 마크다운으로 일괄 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Link href="/tools/pdf-to-markdown" prefetch={false}
@@ -198,13 +209,13 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
           </Suspense>
         </Modal>, document.body)}
       {importModal?.kind === 'mixed' && createPortal(
-        <Modal open title="여러 파일을 마크다운으로 변환" size="lg" onClose={closeImport}>
+        <Modal open title={importModal.files.length === 1 ? "파일을 마크다운으로 변환" : "여러 파일을 마크다운으로 변환"} size="lg" onClose={closeImport}>
           <ErrorBoundary fallback={<div role="alert" className="space-y-2">
-            <p>일괄 변환 도구를 불러오지 못했습니다. 원본 파일은 바뀌지 않았습니다.</p>
+            <p>마크다운 변환 도구를 불러오지 못했습니다. 원본 파일은 바뀌지 않았습니다.</p>
             <Link href="/tools/mixed-batch-to-markdown" target="_blank" rel="noopener noreferrer" prefetch={false}
-              className="text-[var(--color-accent)] underline">일괄 변환 도구를 새 탭에서 열고 파일 다시 선택하기</Link>
+              className="text-[var(--color-accent)] underline">변환 도구를 새 탭에서 열고 파일 다시 선택하기</Link>
           </div>}>
-            <Suspense fallback={<p role="status">일괄 변환 도구를 불러오는 중입니다…</p>}>
+            <Suspense fallback={<p role="status">마크다운 변환 도구를 불러오는 중입니다…</p>}>
               <WelcomeMixedConverter files={importModal.files} />
             </Suspense>
           </ErrorBoundary>

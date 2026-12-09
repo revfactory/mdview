@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.268] - 2026-12-10
+
+### Added
+- Drop one Excel (.xlsx), PowerPoint (.pptx), CSV, or TSV file onto the Korean home page to convert it to Markdown without selecting it again. Confirm the conversion, then download the individual result without a ZIP. Existing editor imports and multi-file conversion remain available.
+
 ## [0.3.267] - 2026-12-10
 
 ### Fixed
