@@ -41,7 +41,7 @@ export function renderSpannedWordTable(
 export async function convertWordToHwpx(file: File, signal: AbortSignal): Promise<WordHwpxResult> {
   wordHwpxDetails(file);
   const { markdown, omitted } = await convertDocxFile(file, signal, {
-    strictContent: true, renderRectangularTable: renderRectangularWordTable, renderSpannedTable: renderSpannedWordTable,
+    strictContent: true, preserveStrikethrough: false, renderRectangularTable: renderRectangularWordTable, renderSpannedTable: renderSpannedWordTable,
   });
   signal.throwIfAborted();
   if (omitted.some(kind => kind === 'objects' || kind === 'revision' || kind === 'table')) {

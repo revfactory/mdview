@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.251] - 2026-12-09
+
+### Fixed
+- Word-to-Markdown conversion now preserves directly applied single and double strikethrough as Markdown strikethrough, including text in simple tables. The Word-to-HWPX path keeps its previous plain-text output for strikethrough and now notes the formatting limit. Hidden text and tracked revisions stay excluded.
+
 ## [0.3.250] - 2026-12-09
 
 ### Fixed

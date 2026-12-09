@@ -189,3 +189,24 @@ test('Markdown batches can preserve multi-paragraph cells without relaxing stric
   assert.ok(onlyTable(partial.markdown));
   assert.deepEqual(partial.omitted, ['objects', 'format']);
 });
+
+test('Word strike preserves combined and neighboring actual runs, but not disabled or hidden formatting', async () => {
+  const props = (...p) => el('rPr', p);
+  const value = t => el('t', [], t);
+  const line = el('p', [
+    el('r', [props(el('strike')), value('가격 00123 ')]),
+    el('r', [props(el('dstrike'), el('b')), value('<old>|~~')]),
+    el('r', [props(el('strike')), el('br'), value('변경됨')]),
+    el('r', [props(el('strike', [], '', { val: '0' })), value(' 현재')]),
+    el('r', [props(el('strike'), el('vanish')), value('숨김 글자')]),
+  ]);
+  const rows = [row([el('tc', [line])]), row([c('완료')])];
+  const result = await convert(rows, '', '');
+  const html = new Marked({ gfm: true }).parse(result.markdown);
+  assert.match(html, /<del>가격 00123 <strong>&lt;old&gt;\|~~<\/strong><\/del> <del>변경됨<\/del> 현재/);
+  assert.doesNotMatch(html, /숨김 글자|<old>/);
+  const hwpx = await convert(rows, '', '', { preserveStrikethrough: false });
+  assert.match(hwpx.markdown, /가격 00123/);
+  assert.doesNotMatch(new Marked({ gfm: true }).parse(hwpx.markdown), /<del>/);
+  assert.ok(hwpx.omitted.includes('format'));
+});
