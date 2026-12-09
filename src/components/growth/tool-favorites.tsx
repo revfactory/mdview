@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { createContext, useCallback, useContext, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import type { ToolLocale } from '@/lib/locale-paths';
+import { toolCatalogPaths, type ToolLocale } from '@/lib/locale-paths';
 import { parseToolFavorites, toggleToolFavorite, TOOL_FAVORITES_LIMIT } from '@/lib/tool-favorites';
 
 type FavoriteEntry = { route: string; title: string };
@@ -17,13 +17,14 @@ const Favorites = createContext<FavoritesContext | null>(null);
 const getServerSnapshot = () => '';
 const UPDATE_EVENT = 'mdview:tool-favorites-change';
 
-export function ToolFavoritesProvider({ locale, entries, children }: {
-  locale: ToolLocale; entries: readonly FavoriteEntry[]; children: ReactNode;
+export function ToolFavoritesProvider({ locale, entries, allowedRoutes, children }: {
+  locale: ToolLocale; entries: readonly FavoriteEntry[]; allowedRoutes?: readonly string[]; children: ReactNode;
 }) {
   const key = `mdview:tool-favorites:${locale}:v1`;
   const [message, setMessage] = useState('');
   const byRoute = new Map(entries.map(({ route, title }) => [route, title]));
-  const allowed = new Set(byRoute.keys());
+  // A single-result control renders one label but must preserve the full catalog.
+  const allowed = new Set(allowedRoutes ?? byRoute.keys());
   const subscribe = useCallback((notify: () => void) => {
     function onStorage(event: StorageEvent) {
       if (event.key === key || event.key === null) notify();
@@ -94,7 +95,7 @@ export function ToolFavoritesPanel() {
   const id = useId();
   const en = locale === 'en';
   return (
-    <aside className="guide-section guide-note grid min-w-0 gap-2" aria-labelledby={id}>
+    <aside id="favorite-tools" className="guide-section guide-note grid min-w-0 gap-2" aria-labelledby={id}>
       <h2 ref={heading} id={id} tabIndex={-1}>{en ? 'Favorite tools' : '즐겨찾는 변환 도구'}</h2>
       <p className="text-sm">
         {en ? 'Save the tools you use most. Favorites stay in this browser for this catalog.'
@@ -110,5 +111,21 @@ export function ToolFavoritesPanel() {
       </ul>}
       <p role="status" aria-atomic="true" className="text-sm empty:sr-only">{message}</p>
     </aside>
+  );
+}
+
+export function ToolFavoriteShortcut({ route }: { route: string }) {
+  const { locale, message } = useFavorites();
+  const en = locale === 'en';
+  return (
+    <div className="grid gap-1" data-result-tool-favorite>
+      <div className="flex flex-wrap items-center gap-2">
+        <ToolFavoriteButton route={route} />
+        <Link href={toolCatalogPaths[locale] + '#favorite-tools'} prefetch={false} className="guide-editor-link">
+          {en ? 'View favorite tools' : '즐겨찾는 도구 보기'}
+        </Link>
+      </div>
+      <p role="status" aria-atomic="true" className="text-sm empty:sr-only">{message}</p>
+    </div>
   );
 }

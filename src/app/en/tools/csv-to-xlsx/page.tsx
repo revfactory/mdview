@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
 import { DelimitedXlsxConverter } from '@/components/growth/delimited-xlsx-converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
@@ -21,7 +22,7 @@ export default function EnglishCsvToXlsxPage() {
         <h1>Convert CSV or TSV to Excel</h1>
         <p className="guide-lead">Turn a comma-, semicolon-, or tab-separated file into a single Excel worksheet. Every cell stays as text so codes like 00123 and dates are not reinterpreted.</p>
       </header>
-      <DelimitedXlsxConverter locale="en" />
+      <DelimitedXlsxConverter locale="en" favorite={<ResultToolFavorite tool="csvToXlsx" locale="en" />} />
       <section className="guide-section mt-9">
         <h2>Keep leading zeros and in-cell line breaks</h2>
         <p>Keep the first row, empty cells and quoted line breaks. Even a value starting with = is stored as text, not a formula. If a record has the wrong number of columns, the converter points to the record instead of shifting or filling cells.</p>

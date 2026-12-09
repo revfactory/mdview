@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
 import { DocxConverter } from '@/components/growth/docx-converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
@@ -22,7 +23,7 @@ export default function EnglishMarkdownToWord() {
         <h1>Convert Markdown to Word</h1>
         <p className="guide-lead">Paste your Markdown or choose a file. Download an editable .docx with headings, lists, and tables you can keep working on in Word.</p>
       </header>
-      <DocxConverter locale="en" />
+      <DocxConverter locale="en" favorite={<ResultToolFavorite tool="markdownToWord" locale="en" />} />
       <section className="guide-section mt-9">
         <h2>What formatting carries over?</h2>
         <p>Headings, bold and italic text, numbered and bulleted lists, simple tables, quotes, and code blocks. Images, links, and HTML are shown as text, not embedded or run.</p>

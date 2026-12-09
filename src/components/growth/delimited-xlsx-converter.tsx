@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { readCsvFileTable, TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
@@ -16,7 +16,7 @@ function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: Del
   return { file, bytes, text: csv?.text ?? text, delimiter: csv?.delimiter ?? format, preamble: csv?.hasPreamble ?? false, encoding };
 }
 
-export function DelimitedXlsxConverter({ locale }: { locale: ToolLocale }) {
+export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocale; favorite?: ReactNode }) {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [source, setSource] = useState<Source>();
   const [format, setFormat] = useState<TableDelimiter>('csv');
@@ -201,6 +201,7 @@ export function DelimitedXlsxConverter({ locale }: { locale: ToolLocale }) {
         <p className="break-all"><bdi>{result.name}</bdi> · {t(`${result.rows}행 × ${result.columns}열`, `${result.rows} rows × ${result.columns} columns`)}</p>
         <a className="guide-button guide-button-primary w-fit" href={result.url} download={result.name}
           aria-describedby={previous ? 'csv-xlsx-previous' : undefined}>{previous ? t('이전 .xlsx 다운로드', 'Download previous .xlsx') : t('.xlsx 다운로드', 'Download .xlsx')}</a>
+        {!previous && favorite}
       </div>}
     </section>
   );

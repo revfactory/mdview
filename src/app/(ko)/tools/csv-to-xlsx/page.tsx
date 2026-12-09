@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
 import { DelimitedXlsxConverter } from '@/components/growth/delimited-xlsx-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -32,7 +33,7 @@ export default function CsvToXlsxPage() {
           <h1>CSV·TSV를 엑셀로 변환</h1>
           <p className="guide-lead">쉼표·세미콜론·탭으로 구분된 파일을 엑셀 워크시트 하나로 받으세요. 00123 같은 코드와 날짜 문자열이 바뀌지 않도록 모든 셀을 텍스트로 저장합니다.</p>
         </header>
-        <DelimitedXlsxConverter locale="ko" />
+        <DelimitedXlsxConverter locale="ko" favorite={<ResultToolFavorite tool="csvToXlsx" locale="ko" />} />
         <section className="guide-section mt-9">
           <h2>앞자리 0과 셀 안의 줄바꿈을 보존합니다</h2>
           <p>첫 행도 원래 자리에 남습니다. 큰따옴표 안의 줄바꿈과 빈 셀을 보존하고, =로 시작하는 값도 수식이 아닌 글자로 저장합니다. 행마다 열 수가 다르면 임의로 셀을 밀거나 채우지 않고 확인할 레코드를 알려드립니다.</p>
