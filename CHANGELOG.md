@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.259] - 2026-12-09
+
+### Changed
+- The Korean homepage loads its visual editor components only when needed, cutting the JavaScript shipped up front to first-time visitors and source-only users.
+
 ## [0.3.258] - 2026-12-09
 
 ### Added
