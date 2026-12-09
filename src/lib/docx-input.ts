@@ -33,7 +33,7 @@ export function docxMarkdownFence(input: string): string | undefined {
   }
 }
 
-export function markdownExportFilename(name: string | undefined, extension: 'docx' | 'html') {
+export function markdownExportFilename(name: string | undefined, extension: 'docx' | 'html' | 'md') {
   const clean = (name ?? '').replace(DOCX_FILE_PATTERN, '').normalize('NFC')
     .replace(/[\p{C}<>:"/\\|?*]/gu, '_').trim().replace(/^[. ]+|[. ]+$/g, '');
   // Limit bytes as well as glyphs: long Korean names can exceed a 255-byte
