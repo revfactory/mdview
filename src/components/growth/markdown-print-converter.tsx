@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { ViewerCopyControl } from './viewer-copy-control';
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { markdownPreviewHtml } from '@/lib/markdown-preview-html';
@@ -71,6 +72,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     : '파일을 UTF-8 또는 BOM이 있는 UTF-16으로 저장한 뒤 다시 선택해 주세요. 기존 입력은 그대로 두었습니다.';
   const textLimitError = english ? 'Split the text into UTF-8 parts of up to 256 KB and try again.' : 'UTF-8 기준 256 KB 이하로 나누어 다시 시도해 주세요.';
   const [input, setInput] = useState('');
+  const [viewerExampleSelected, setViewerExampleSelected] = useState(false);
   const [ready, setReady] = useState<PrintDocument>();
   const [sourceFilename, setSourceFilename] = useState<string>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
@@ -219,6 +221,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         if (replacement) {
           setInput(replacement.text);
           setSourceFilename(replacement.name);
+          setViewerExampleSelected(false);
         }
         setReady(data);
         // Do not reset the language on a rejected replacement. Only a new
@@ -256,14 +259,15 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
           </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
             <textarea className={control + ' min-h-40 resize-y font-mono'} value={input}
-              onChange={event => { reset(); setSourceFilename(undefined); setInput(event.currentTarget.value); }}
+              onChange={event => { reset(); setSourceFilename(undefined); setViewerExampleSelected(false); setInput(event.currentTarget.value); }}
               aria-describedby="md-print-input-limit" placeholder={english ? "# Meeting summary" : "# 회의 요약"} />
           </label>
-          <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Your input is not stored or uploaded.' : 'UTF-8 기준 최대 256 KB. 입력은 브라우저에 저장하거나 서버로 보내지 않습니다.'}</p>
+          <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Typing, previewing and printing do not save or upload your input.' : 'UTF-8 기준 최대 256 KB입니다. 입력·미리보기·인쇄만으로는 저장하거나 업로드하지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
             <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
             {viewer && !input.trim() && !status && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
               const sample = viewerExample[locale];
+              setViewerExampleSelected(true);
               setInput(sample);
               prepareText(sample);
             }}>{english ? 'Try an example' : '예제로 미리보기'}</button>}
@@ -331,6 +335,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
             {viewer && <p id="md-html-download-help" className="text-sm">{english
               ? 'The HTML file opens offline. Links are text and images use alternative text, just like the preview.'
               : 'HTML 파일은 오프라인에서 열 수 있습니다. 미리보기처럼 링크와 이미지는 글자로 표시합니다.'}</p>}
+            {viewer && !viewerExampleSelected && <ViewerCopyControl
+              content={input} filename={sourceFilename} locale={locale} disabled={!!status || !!fence} />}
             {htmlError && <p role="alert">{htmlError}</p>}
             {printError && <p role="alert">{printError}</p>}
           </div>

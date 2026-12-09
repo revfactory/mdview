@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.264] - 2026-12-10
+
+### Added
+- The Korean and English Markdown viewers can explicitly save a separate editable copy of the Markdown source in the browser's document list. Previewing alone still saves nothing; the original file and the currently edited document are unchanged.
+
 ## [0.3.263] - 2026-12-09
 
 ### Fixed
