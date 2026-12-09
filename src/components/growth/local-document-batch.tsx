@@ -11,7 +11,7 @@ import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
-import { isMixedMarkdownSource } from '@/lib/mixed-markdown-source';
+import { isMixedMarkdownConvertible, isMixedMarkdownSource } from '@/lib/mixed-markdown-source';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
 
@@ -235,7 +235,9 @@ const BUNDLE_FILENAME = 'MDView-Markdown-Bundle.md';
 type EditorTarget = 'files' | 'bundle';
 type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; hasConversion: boolean; recovered: number; editorFiles: File[]; editorBundle?: File; sample: boolean };
 
-export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { direction: Direction; locale?: ToolLocale }) {
+export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedFiles }: {
+  direction: Direction; locale?: ToolLocale; droppedFiles?: readonly File[];
+}) {
   const hwpWord = direction === 'hwp-word';
   const hwpWordEn = locale === 'en' && hwpWord;
   const pdfWordEn = locale === 'en' && direction === 'pdf-word';
@@ -268,7 +270,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
   const [dragging, setDragging] = useState(false);
   const dropZone = useRef<HTMLDivElement | null>(null);
   const appendInput = useRef<HTMLInputElement>(null);
-  const [files, setFiles] = useState<File[]>([]);
+  // The home drop zone validates the batch before opening this modal.
+  const stagedDrop = mixedMarkdown && droppedFiles !== undefined;
+  const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
   const [notice, setNotice] = useState('');
@@ -375,7 +379,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
         : ui('Keep the total under 50 MiB. Your selection is unchanged.', '파일 합계는 50 MB 이하로 선택하세요. 기존 선택은 유지했습니다.'));
       return;
     }
-    if (mixedMarkdown && !next.some(file => isMixedMarkdownSource(file.name) || /\.(?:hwp|hwpx|pdf|docx|pptx|xlsx|csv|tsv)$/i.test(file.name))) {
+    if (mixedMarkdown && !next.some(file => isMixedMarkdownSource(file.name) || isMixedMarkdownConvertible(file.name))) {
       setError(ui('Choose at least one supported file. Your selection is unchanged.', '한글(.hwp·.hwpx), PDF, Word(.docx), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV 또는 마크다운(.md·.markdown) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.'));
       return;
     }
@@ -618,7 +622,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko' }: { dire
             locale={en ? 'en' : 'ko'} label={ui('Copy Markdown bundle', '마크다운 묶음 복사')} disabled={busy || editorSaving} />}
         </div>}
         {output.bundleTooLarge && <p className="text-sm">{ui('The bundle would exceed 2 MiB. Download the ZIP or individual files instead.', '한 파일로 묶을 수 있는 2 MiB를 넘었습니다. ZIP이나 개별 파일로 받으세요.')}</p>}
-        {!en && output.editorFiles.length > 0 && <div className="grid gap-2">
+        {!en && !stagedDrop && output.editorFiles.length > 0 && <div className="grid gap-2">
           <p id={editorNote} className="text-sm">
             누락이 감지되지 않은 변환 결과만 이 브라우저의 문서 목록에 새 문서로 추가합니다. 현재 편집 중인 문서는 바뀌지 않습니다.
             {output.editorBundle && ' 파일별로 추가하거나 다운로드와 동일한 묶음을 문서 하나로 추가할 수 있습니다.'}

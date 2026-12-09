@@ -6,13 +6,15 @@ import { createPortal } from 'react-dom';
 import { ArrowRight, FilePlus2, FileText, FolderOpen, FileType2, Image as ImageIcon, ScanText } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
+import { ErrorBoundary } from '@/components/ui/error-boundary';
 import { analytics } from '@/lib/analytics';
 import type { EntryAction } from '@/lib/entry-actions';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { DOCX_MAX_BYTES } from '@/lib/docx-package';
-import { HWP_BATCH_MAX_FILE_BYTES } from '@/lib/hwp-batch';
+import { HWP_BATCH_MAX_FILE_BYTES, HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
+import { isMixedMarkdownConvertible } from '@/lib/mixed-markdown-source';
 import { PasteMarkdownForm } from './paste-markdown-form';
 
 interface WelcomePanelProps {
@@ -25,6 +27,7 @@ interface WelcomePanelProps {
 }
 const homeDropMax = 8 * 1024 * 1024;
 const WelcomeDocxConverter = lazy(() => import('./welcome-docx-converter'));
+const WelcomeMixedConverter = lazy(() => import('./welcome-mixed-converter'));
 const guides = [
   { href: '/tools/markdown-viewer', title: '마크다운 파일 미리보기', description: '편집기에 저장하지 않고 제목·표·코드 확인하기' },
   { href: '/guides/hwp-to-markdown', title: 'HWP·HWPX → 마크다운', description: '한글 파일을 열고, 편집 가능한 문서로 정리하기' },
@@ -42,9 +45,9 @@ const ocrTools = [
 export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropMarkdownBatch, onDropPdf, onDropHwp }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
-  const [wordImport, setWordImport] = useState<{ file?: File } | null>(null);
+  const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | null>(null);
   const [wordSaving, setWordSaving] = useState(false);
-  const closeWord = useCallback(() => setWordImport(null), []);
+  const closeImport = useCallback(() => setImportModal(null), []);
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
@@ -54,8 +57,21 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       setDropError('폴더 대신 파일을 놓아 주세요.');
       return;
     }
-    if (drop.kind !== 'files') return;
+    if (drop.kind !== 'files' || importModal) return;
     if (drop.files.length > 1) {
+      if (drop.files.some(file => isMixedMarkdownConvertible(file.name))) {
+        try {
+          validateHwpBatch(drop.files);
+        } catch (error) {
+          setDropError(error instanceof HwpBatchLimitError && error.code === 'count'
+            ? '여러 형식의 문서는 한 번에 10개까지 놓을 수 있습니다.'
+            : '여러 형식의 문서는 합계 50 MiB까지 놓을 수 있습니다.');
+          return;
+        }
+        setDropError('');
+        setImportModal({ kind: 'mixed', files: drop.files });
+        return;
+      }
       try {
         validateMarkdownBatchFiles(drop.files);
       } catch (error) {
@@ -78,7 +94,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       const error = file.size === 0 ? '비어 있는 Word 파일은 열 수 없습니다.'
         : file.size > DOCX_MAX_BYTES ? 'Word 파일은 16 MiB까지 바로 놓을 수 있습니다.' : '';
       setDropError(error);
-      if (!error) setWordImport({ file });
+      if (!error) setImportModal({ kind: 'word', file });
       return;
     }
     if (isPdfFileName(file.name)) {
@@ -134,6 +150,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
         {dropError && <p role="alert" className="mt-1 text-sm text-[var(--color-danger)]">{dropError}</p>}
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">한글·PDF·Word·PowerPoint·Excel·CSV·TSV를 포함한 여러 파일은 마크다운으로 일괄 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
       </div>
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Link href="/tools/pdf-to-markdown" prefetch={false}
@@ -144,7 +161,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
           className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           <span><span className="whitespace-nowrap">한글·PDF·Word</span>{' '}<span className="whitespace-nowrap">일괄 변환</span></span>
         </Link>
-        <button type="button" aria-haspopup="dialog" onClick={() => { setDropError(''); setWordImport({}); }}
+        <button type="button" aria-haspopup="dialog" onClick={() => { setDropError(''); setImportModal({ kind: 'word' }); }}
           className="inline-flex min-h-11 min-w-0 cursor-pointer items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           Word(.docx) 열기
         </button>
@@ -174,11 +191,23 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       <div className="mt-3 grid gap-3 sm:grid-cols-2">{guides.map((guide) => (
         <Link key={guide.href} href={guide.href} className="group rounded-xl border border-[var(--color-border)] p-4 transition-colors hover:bg-[var(--color-surface)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"><h3 className="flex items-center justify-between gap-2 text-sm font-medium">{guide.title}<ArrowRight className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" /></h3><p className="mt-2 text-xs leading-6 text-[var(--color-text-secondary)]">{guide.description}</p></Link>
       ))}</div>
-      {wordImport && createPortal(
-        <Modal open title="Word 문서를 마크다운으로 열기" size="lg" dismissible={!wordSaving} onClose={closeWord}>
+      {importModal?.kind === 'word' && createPortal(
+        <Modal open title="Word 문서를 마크다운으로 열기" size="lg" dismissible={!wordSaving} onClose={closeImport}>
           <Suspense fallback={<p role="status">Word 변환 도구를 불러오는 중입니다.</p>}>
-            <WelcomeDocxConverter initialFile={wordImport.file} onOpeningChange={setWordSaving} />
+            <WelcomeDocxConverter initialFile={importModal.file} onOpeningChange={setWordSaving} />
           </Suspense>
+        </Modal>, document.body)}
+      {importModal?.kind === 'mixed' && createPortal(
+        <Modal open title="여러 파일을 마크다운으로 변환" size="lg" onClose={closeImport}>
+          <ErrorBoundary fallback={<div role="alert" className="space-y-2">
+            <p>일괄 변환 도구를 불러오지 못했습니다. 원본 파일은 바뀌지 않았습니다.</p>
+            <Link href="/tools/mixed-batch-to-markdown" target="_blank" rel="noopener noreferrer" prefetch={false}
+              className="text-[var(--color-accent)] underline">일괄 변환 도구를 새 탭에서 열고 파일 다시 선택하기</Link>
+          </div>}>
+            <Suspense fallback={<p role="status">일괄 변환 도구를 불러오는 중입니다…</p>}>
+              <WelcomeMixedConverter files={importModal.files} />
+            </Suspense>
+          </ErrorBoundary>
         </Modal>, document.body)}
     </section>
   );

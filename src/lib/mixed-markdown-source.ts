@@ -1,8 +1,13 @@
 export const MIXED_MARKDOWN_SOURCE_MAX = 1024 * 1024;
+const CONVERTIBLE_EXTENSION = /\.(?:hwp|hwpx|pdf|docx|pptx|xlsx|csv|tsv)$/i;
 const EXTENSION = /\.(?:md|markdown)$/i;
 
 export function isMixedMarkdownSource(name: string): boolean {
   return EXTENSION.test(name);
+}
+
+export function isMixedMarkdownConvertible(name: string): boolean {
+  return CONVERTIBLE_EXTENSION.test(name);
 }
 
 /** Never normalize or re-encode the original bytes. Only validate plain UTF-8 text. */
