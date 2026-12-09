@@ -1,13 +1,14 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { reserveBatchOutputName } from '@/lib/hwp-batch';
 import { hancomPrintFileError, hancomPrintTextError } from '@/lib/hancom-print-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { PrintDocument, PrintReply } from '@/lib/markdown-print-input';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
 
-type Preview = { name: string; document: PrintDocument; limitations: boolean };
+type Preview = { name: string; markdown: string; document: PrintDocument; limitations: boolean };
 
 function preparePreview(source: string, signal: AbortSignal) {
   return new Promise<PrintReply>((resolve, reject) => {
@@ -43,6 +44,36 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const job = useRef<AbortController | null>(null);
+  const [downloadError, setDownloadError] = useState('');
+  const download = useRef<{ preview: Preview; url: string } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (download.current && download.current.preview === preview) {
+        URL.revokeObjectURL(download.current.url);
+        download.current = null;
+      }
+    };
+  }, [preview]);
+
+  function downloadMarkdown() {
+    if (!preview) return;
+    setDownloadError('');
+    try {
+      if (download.current?.preview !== preview) {
+        const url = URL.createObjectURL(new Blob([preview.markdown], { type: 'text/markdown;charset=utf-8' }));
+        if (download.current) URL.revokeObjectURL(download.current.url);
+        download.current = { preview, url };
+      }
+      const link = document.createElement('a');
+      link.href = download.current.url;
+      link.download = reserveBatchOutputName(preview.name, new Set());
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); }
+    } catch {
+      setDownloadError(t('마크다운을 내려받지 못했습니다. 미리보기는 그대로입니다.', 'Could not download the Markdown file. The preview is still available.'));
+    }
+  }
 
   useEffect(() => () => {
     const pending = job.current;
@@ -84,7 +115,8 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         setStatus('');
         return;
       }
-      setPreview({ name: file.name, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
+      setDownloadError('');
+      setPreview({ name: file.name, markdown: result.content, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
       setStatus(t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
       if (job.current !== controller) return;
@@ -140,10 +172,16 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         <p className="break-all text-sm">{t('미리보기 원본: ', 'Preview of: ')}<bdi>{preview.name}</bdi></p>
         {preview.limitations && <p className="guide-note">{t('그림, 링크 또는 일부 서식을 유지하지 못했습니다. 미리보기와 원본을 비교해 주세요.', 'Pictures, links, or some formatting could not be preserved. Compare the preview with the original.')}</p>}
         <p>{t('인쇄 창에서 ‘PDF로 저장’을 선택하세요. 버튼을 누르면 바로 파일이 내려받아지는 것은 아닙니다.', 'Choose “Save as PDF” in the print dialog. The button does not download a file directly.')}</p>
-        <button className="guide-button guide-button-primary" type="button" disabled={busy} onClick={() => {
-          try { window.print(); }
-          catch { setError(t('인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.', 'Could not open the print dialog. Use your browser’s Print menu.')); }
-        }}>{t('인쇄 창 열기', 'Open print dialog')}</button>
+        <div className="flex flex-wrap gap-2">
+          <button className="guide-button guide-button-primary" type="button" disabled={busy} onClick={() => {
+            try { window.print(); }
+            catch { setError(t('인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.', 'Could not open the print dialog. Use your browser’s Print menu.')); }
+          }}>{t('인쇄 창 열기', 'Open print dialog')}</button>
+          <button className="guide-button guide-button-secondary" type="button" onClick={downloadMarkdown}
+            aria-describedby="hancom-markdown-download-help">{t('마크다운 (.md) 받기', 'Download Markdown (.md)')}</button>
+        </div>
+        <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 .md로 받습니다. 파일을 다시 선택할 필요는 없습니다.', 'Download the text and basic tables of the file shown here as .md. No need to select the file again.')}</p>
+        {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
       </div>
       <article className="md-print-paper">{renderPrintElements(preview.document.nodes, false)}</article>
       <details className="md-print-screen mt-3">
@@ -152,6 +190,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
           <a className="guide-button guide-button-secondary" href="#hancom-print-file">{t('다른 파일 열기', 'Open another file')}</a>
           <button type="button" className="guide-button guide-button-secondary" disabled={busy} onClick={() => {
             setPreview(undefined);
+            setDownloadError('');
             setError('');
             setStatus(t('이 탭에서 미리보기를 지웠습니다.', 'The preview was cleared from this tab.'));
             document.getElementById('hancom-print-file')?.focus();
