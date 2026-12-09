@@ -764,7 +764,7 @@ export default function Home() {
             )}
             <div className={`flex-1 min-h-0 ${viewMode === 'split' ? 'overflow-hidden' : 'overflow-y-auto'}`}>
               {activeDocumentId ? (
-                isLoading ? (
+                (isLoading || documentKind === null) ? (
                   <div className="flex flex-col items-center justify-center h-full gap-3">
                     <div className="w-6 h-6 border-2 border-[var(--color-accent)] border-t-transparent rounded-full animate-spin" />
                     <div className="text-sm text-[var(--color-text-muted)]">
