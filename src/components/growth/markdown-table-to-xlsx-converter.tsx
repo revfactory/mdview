@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type DragEvent } from 'react';
 import { analytics } from '@/lib/analytics';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { MarkdownWorksheet, TableExportProblem } from '@/lib/markdown-table-to-xlsx';
@@ -47,6 +48,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     : sheet.rows.length + '행·' + sheet.columns + '열';
   const [source, setSource] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const [unwrapped, setUnwrapped] = useState<string>();
   const [result, setResult] = useState<Result>();
@@ -76,10 +78,27 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setSource(text);
   }
 
-  async function open(event: ChangeEvent<HTMLInputElement>) {
-    const file = event.target.files?.[0];
-    event.target.value = '';
-    if (!file) return;
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file && !busy) void openFile(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    if (busy) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setUnwrapped(undefined);
+      setError(t('Drop one Markdown or text file, not a folder.', '폴더가 아닌 마크다운 또는 텍스트 파일 하나를 놓으세요.') + inputKept);
+      return;
+    }
+    void openFile(selection.files[0]);
+  }
+
+  async function openFile(file: File) {
     setUnwrapped(undefined);
     if (!/\.(md|markdown|txt)$/i.test(file.name)) {
       setError(t('Choose an .md, .markdown, or .txt file.', '.md, .markdown, .txt 파일을 선택하세요.') + inputKept);
@@ -96,6 +115,10 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       const decoded = decodeImportedText(await file.arrayBuffer());
       if (id !== generation.current) return;
       if (decoded.kind !== 'decoded') throw new Error('Invalid text encoding');
+      if (!decoded.text.trim()) {
+        setError(t('This file has no text.', '파일에 텍스트가 없습니다.') + inputKept);
+        return;
+      }
       if (markdownExceedsXlsxInputLimit(decoded.text)) {
         setError(errors.inputSize + inputKept);
         return;
@@ -156,8 +179,28 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
 
   return (
     <section className="guide-section grid min-w-0 gap-4" aria-labelledby="md-table-title">
-      <h2 id="md-table-title">{t('Paste Markdown tables or open a file', '마크다운 표 붙여넣기 또는 파일 열기')}</h2>
+      <h2 id="md-table-title">{t('Open a file or paste Markdown tables', '파일 열기 또는 마크다운 표 붙여넣기')}</h2>
       <form className="grid gap-4" onSubmit={convert}>
+        <div data-dragging={dragging}
+          className="grid min-w-0 gap-2 rounded-lg border border-dashed border-[var(--color-border)] p-3 data-[dragging=true]:border-[var(--color-accent)]"
+          onDragOver={event => {
+            if (!hasLocalFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
+            if (!busy) setDragging(true);
+          }}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+          }} onDrop={drop}>
+          <label htmlFor="md-table-file" className="font-semibold">{t('Open a Markdown file', '마크다운 파일 열기')}</label>
+          <input id="md-table-file" type="file" accept=".md,.markdown,.txt" onChange={choose} disabled={busy}
+            aria-describedby="md-table-file-encoding md-table-limits"
+            className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+          <p id="md-table-file-encoding" className="text-sm">{t(
+            'Choose or drop one .md, .markdown, or .txt file. Use UTF-8 or UTF-16 with a BOM. Both the file and its decoded UTF-8 text must fit within 256 KiB.',
+            '.md, .markdown, .txt 파일 하나를 선택하거나 이곳에 놓으세요. UTF-8 또는 BOM이 있는 UTF-16을 지원하며 원본 파일과 읽은 텍스트(UTF-8 기준)는 각각 최대 256 KB입니다.',
+          )}</p>
+        </div>
         <div>
           <label htmlFor="md-table-source" className="block font-semibold">{t('Markdown source', '마크다운 표 원문')}</label>
           <textarea id="md-table-source" rows={8} spellCheck={false} value={source}
@@ -179,16 +222,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
               else { setUnwrapped(undefined); setError(errors.inputSize); }
             }} />
           {(!source || source === sample) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
-        </div>
-        <div>
-          <label htmlFor="md-table-file" className="block font-semibold">{t('Or open a Markdown file', '또는 마크다운 파일 열기')}</label>
-          <input id="md-table-file" type="file" accept=".md,.markdown,.txt" onChange={open}
-            aria-describedby="md-table-file-encoding md-table-limits"
-            className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-          <p id="md-table-file-encoding" className="mt-2 text-sm">{t(
-            '.md, .markdown, or .txt in UTF-8 or UTF-16 with a BOM. Both the file and its decoded UTF-8 text must fit within 256 KiB.',
-            '.md, .markdown, .txt · UTF-8 또는 BOM이 있는 UTF-16 · 원본 파일과 읽은 텍스트(UTF-8 기준) 각각 최대 256 KB',
-          )}</p>
         </div>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
         <button type="submit" disabled={busy} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
