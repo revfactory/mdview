@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.255] - 2026-12-09
+
+### Fixed
+- The Korean and English Markdown-table-to-Excel tools now open a single Markdown or text file by drag and drop as well as through the file picker. Empty or whitespace-only replacement files, including BOM-only files, leave the previous input and workbook available.
+
 ## [0.3.254] - 2026-12-09
 
 ### Fixed
