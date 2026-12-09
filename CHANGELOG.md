@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.256] - 2026-12-09
+
+### Fixed
+- The Korean and English Hancom-to-Word converters now keep the last download available if a replacement file cannot be converted or is canceled. Results are labeled with their original file so a previous Word or Markdown download is not confused with the new selection.
+
 ## [0.3.255] - 2026-12-09
 
 ### Fixed
