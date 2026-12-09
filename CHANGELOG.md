@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.261] - 2026-12-09
+
+### Added
+- The Korean and English Markdown-to-Word tools offer explicit Windows Korean (CP949) decoding for a single file that cannot be read as UTF-8. A canceled or unsuccessful retry keeps the previous source and download.
+
 ## [0.3.260] - 2026-12-09
 
 ### Changed

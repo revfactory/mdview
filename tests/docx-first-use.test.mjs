@@ -101,8 +101,34 @@ test('single-file UTF-16 import and rejected replacements preserve content until
     assert.equal(name(), 'april.md');
     assert.ok(state.some(value => typeof value === 'string' && error.test(value)));
   }
-  edit('# April revised');
+  // A legacy file must wait for a deliberate choice and keep the active UTF-16 input meanwhile.
+  const chooseLegacy = async () => {
+    const file = new File([Uint8Array.of(0xc7, 0xd1, 0xb1, 0xdb)], 'legacy.txt');
+    find(render(), 'input').props.onChange({ currentTarget: { files: [file], value: file.name } });
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  function findButton(node, label) {
+    if (!node) return;
+    if (node.type === 'button' && node.props.children === label) return node;
+    for (const child of React.Children.toArray(node.props?.children)) {
+      const hit = findButton(child, label);
+      if (hit) return hit;
+    }
+  }
+  await chooseLegacy();
+  assert.equal(source().props.value, '# April');
   assert.equal(name(), 'april.md');
+  assert.ok(findButton(render(), 'Convert to Word').props.disabled);
+  findButton(render(), 'Cancel').props.onClick();
+  assert.equal(name(), 'april.md');
+  assert.equal(findButton(render(), 'Open as Windows Korean (CP949)'), undefined);
+  await chooseLegacy();
+  findButton(render(), 'Open as Windows Korean (CP949)').props.onClick();
+  assert.equal(source().props.value, '한글');
+  assert.equal(name(), 'legacy.txt');
+
+  edit('# April revised');
+  assert.equal(name(), 'legacy.txt');
   edit('  ');
   assert.equal(name(), undefined);
   edit('# December');
