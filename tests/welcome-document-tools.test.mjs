@@ -19,6 +19,7 @@ function render() {
   const mocks = {
     'next/link': ({ children, href }) => React.createElement('a', { href }, children),
     'lucide-react': Object.fromEntries(['ArrowRight', 'FilePlus2', 'FileText', 'FolderOpen', 'FileType2', 'Image', 'ScanText'].map(n => [n, Icon])),
+    '@/components/ui/error-boundary': { ErrorBoundary: ({ children }) => children },
     '@/components/ui/modal': { Modal: () => null },
     '@/lib/docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
     '@/components/ui/button': { Button: ({children}) => React.createElement('button', null, children) },
@@ -26,6 +27,7 @@ function render() {
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
     '@/lib/markdown-batch-import': { MARKDOWN_BATCH_LIMITS: { count: 50 } },
+    '@/lib/mixed-markdown-source': {},
     '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
@@ -57,4 +59,5 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   assert.ok(page.querySelector('details#qa-paste'));
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하/);
   assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /여러 개를 함께 놓을 수 있습니다.*최대 50개/);
+  assert.match(page.querySelector('[data-welcome-markdown-drop]').textContent, /CSV·TSV를 포함한 여러 파일.*최대 10개, 전체 50 MiB/);
 });

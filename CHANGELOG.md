@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.262] - 2026-12-09
+
+### Added
+- Drop multiple files such as Word, PDF, CSV, and Markdown together on the Korean welcome page to review and convert them without selecting them again. Conversion starts only when requested, stays in the browser, and supports up to 10 files and 50 MiB total. The existing Markdown-only editor import is unchanged.
+
 ## [0.3.261] - 2026-12-09
 
 ### Added
