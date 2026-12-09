@@ -5,7 +5,7 @@ import { DocxImportConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = 'Word 마크다운 변환 (.docx → .md) | MDView';
-const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 .md로 받거나 편집기에서 바로 열 수 있습니다.';
+const description = 'Word .docx 문서의 제목, 본문, 굵게·기울임·취소선과 간단한 표를 마크다운(.md)으로 변환합니다. 가입이나 파일 업로드 없이 .md로 받거나 편집기에서 바로 열 수 있습니다.';
 const alternates = localizedAlternates('wordToMarkdown', 'ko');
 const url = alternates.canonical;
 export const metadata: Metadata = {
@@ -37,7 +37,7 @@ export default function DocxImportPage() {
         <DocxImportConverter />
         <section className="guide-section mt-9">
           <h2>어떤 서식이 옮겨지나요?</h2>
-          <p>본문, 기본 제목, 직접 적용한 굵게·기울임과 병합이 없는 단순 표를 옮깁니다. 제목 행이 없는 표는 열 이름을 추가하고 원래 첫 행을 데이터로 보존합니다.
+          <p>본문, 기본 제목, 직접 적용한 굵게·기울임·취소선과 병합이 없는 단순 표를 옮깁니다. 제목 행이 없는 표는 열 이름을 추가하고 원래 첫 행을 데이터로 보존합니다.
             연결된 주소나 외부 파일은 불러오지 않습니다. 이미지, 각주, 목록 번호, 변경 내용 추적, 페이지 꾸밈은 유지하지 않습니다.</p>
           <p>파일이 여러 개라면 <Link href="/tools/docx-batch-to-markdown" prefetch={false} className="guide-editor-link">Word 일괄 마크다운 변환</Link>에서 ZIP으로 받을 수 있습니다.</p>
           <p>한글 파일이 필요하면 <Link href="/tools/docx-to-hwpx" className="guide-editor-link">Word → 한글 HWPX 변환</Link>을 이용하세요.</p>

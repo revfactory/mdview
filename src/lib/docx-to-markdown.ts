@@ -25,6 +25,7 @@ type DocxExtractionOptions = {
   headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
   joinTableCellParagraphs?: boolean;
+  preserveStrikethrough?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
   renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
 };
@@ -115,13 +116,15 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     else if (objects.has(e.localName) || (options.strictContent && !nonContent.has(e.localName))) omit.add('objects');
     else omit.add('format');
   }
-  function run(r: Element, inlineBreak: string) {
+  function run(r: Element) {
     const prop = child(r, 'rPr');
     if (on(child(prop, 'vanish')) || on(child(prop, 'webHidden'))) {
       omit.add('format');
-      return '';
+      return;
     }
     const bold = on(child(prop, 'b')), italic = on(child(prop, 'i'));
+    const struck = on(child(prop, 'strike')) || on(child(prop, 'dstrike'));
+    if (struck && options.preserveStrikethrough === false) omit.add('format');
     let text = '';
     for (const token of r.children) {
       if (tag(token, 'rPr')) continue;
@@ -135,27 +138,46 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       if (field) continue;
       if (tag(token, 't') && !token.children.length) text += cleanText(token.textContent ?? '');
       else if (tag(token, 'tab')) text += ' ';
-      else if (tag(token, 'br') || tag(token, 'cr')) text += inlineBreak;
+      else if (tag(token, 'br') || tag(token, 'cr')) text += '\n';
       else mark(token);
     }
-    if (!text.trim()) return text;
-    visible = true;
-    // Leave whitespace outside delimiters and do not span hard line breaks.
-    const w = bold && italic ? '***' : bold ? '**' : italic ? '*' : '';
-    return w ? text.split(inlineBreak).map(line => line.replace(/^(\s*)(\S(?:.*\S)?)(\s*)$/, '$1' + w + '$2' + w + '$3')).join(inlineBreak) : text;
+    if (text.trim()) visible = true;
+    const emphasis = bold && italic ? '***' : bold ? '**' : italic ? '*' : '';
+    return { text, emphasis, strike: struck && options.preserveStrikethrough !== false };
   }
+  const wrap = (value: string, delimiter: string) => delimiter
+    ? value.replace(/^(\s*)(\S(?:.*\S)?)(\s*)$/, '$1' + delimiter + '$2' + delimiter + '$3')
+    : value;
   function paragraph(p: Element, inlineBreak = '  \n') {
     const prop = child(p, 'pPr');
-    let text = '';
+    const output: string[] = [];
+    let strike = false;
+    let pending: string[] = [];
+    const flush = () => {
+      if (pending.length) output.push(wrap(pending.join(''), strike ? '~~' : ''));
+      pending = [];
+    };
+    const append = (r: Element) => {
+      const part = run(r);
+      if (!part || !part.text) return;
+      if (part.strike !== strike) { flush(); strike = part.strike; }
+      const lines = part.text.split('\n');
+      for (const [i, line] of lines.entries()) {
+        if (i > 0) { flush(); output.push(inlineBreak); }
+        pending.push(wrap(line, part.emphasis));
+      }
+    };
     for (const token of p.children) {
       if (tag(token, 'pPr') || tag(token, 'bookmarkStart') || tag(token, 'bookmarkEnd') ||
         tag(token, 'proofErr')) continue;
-      if (tag(token, 'r')) text += run(token, inlineBreak);
+      if (tag(token, 'r')) append(token);
       else if (tag(token, 'hyperlink')) {
         omit.add('format'); // Keep the label; never read the destination.
-        for (const r of all(token, 'r')) text += run(r, inlineBreak);
+        for (const r of all(token, 'r')) append(r);
       } else mark(token);
     }
+    flush();
+    const text = output.join('');
     const value = text.trim().split('\n').map(literalLine).join('\n');
     if (!value) return '';
     const style = child(prop, 'pStyle')?.getAttributeNS(ns, 'val') ?? '';
