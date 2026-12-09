@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.269] - 2026-12-10
+
+### Added
+- After a successful CSV-to-Excel or Markdown-to-Word conversion, save the tool to your existing Korean or English browser favorites directly from the result. The shortcut saves only the tool link, not the file or its contents. Examples and previous results do not show the shortcut.
+
 ## [0.3.268] - 2026-12-10
 
 ### Added

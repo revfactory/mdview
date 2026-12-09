@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
 import { GUIDE_SITE_URL } from '@/lib/guides';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -34,7 +35,7 @@ export default function DocxPage() {
           <p className="guide-lead">ChatGPT 답변, 회의록, 보고서 초안을 붙여넣거나 .md 파일을 여세요.
             Word에서 제목, 표와 본문을 계속 편집할 수 있는 .docx 파일로 받습니다. 원문은 서버로 보내지 않습니다.</p>
         </header>
-        <DocxConverter />
+        <DocxConverter locale="ko" favorite={<ResultToolFavorite tool="markdownToWord" locale="ko" />} />
         <section className="guide-section mt-9">
           <h2>어떤 서식이 유지되나요?</h2>
           <p>제목, 굵게·기울임, 번호·글머리 목록, 기본 표, 인용, 코드 블록을 옮깁니다. 이미지와 링크는 글자로 표시하고, HTML은 실행하지 않습니다.

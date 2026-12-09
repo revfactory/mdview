@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
@@ -10,7 +10,7 @@ const field = 'block w-full rounded-lg border border-[var(--color-border)] bg-[v
 type Ready = { url: string; name: string; hasFallback: boolean };
 type WorkerResult = { bytes: ArrayBuffer; hasFallback: boolean } | { error: string };
 
-export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
+export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale; favorite?: ReactNode } = {}) {
   const copy = docxConverterMessages[locale];
   const [input, setInput] = useState('');
   const [fileName, setFileName] = useState<string>();
@@ -255,6 +255,7 @@ export function DocxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
         {ready && previous && <button className="guide-button guide-button-secondary" type="button"
           onClick={clearResult}>{copy.discardPrevious}</button>}
       </div>
+      {ready && !previous && favorite}
       {ready && previous && <p id="docx-previous-result" className="guide-note text-sm break-all">{copy.previousResult} <bdi>{ready.name}</bdi></p>}
       <p className="text-sm" role="status">{busy === 'reading' ? copy.reading : busy === 'converting' ? copy.converting : notice}</p>
       {fenceInner !== undefined && <div className="guide-note grid gap-2" aria-labelledby="docx-fence-choice">

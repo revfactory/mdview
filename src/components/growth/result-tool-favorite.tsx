@@ -1,0 +1,25 @@
+import { conversionTools } from '@/lib/conversion-catalog';
+import { localePaths, type ToolLocale } from '@/lib/locale-paths';
+import { ToolFavoritesProvider, ToolFavoriteShortcut } from './tool-favorites';
+
+const titles = {
+  csvToXlsx: { ko: 'CSV·TSV → 엑셀', en: 'CSV or TSV to Excel' },
+  markdownToWord: { ko: '마크다운 → Word', en: 'Markdown to Word' },
+} as const;
+
+export function ResultToolFavorite({ tool, locale }: {
+  tool: keyof typeof titles;
+  locale: ToolLocale;
+}) {
+  const route = localePaths[tool][locale];
+  // Only routes (not catalog descriptions) are passed to the client. Use the
+  // same complete allowlist as the catalog when preserving earlier choices.
+  const allowedRoutes = locale === 'ko'
+    ? conversionTools.map(value => value.route)
+    : Object.values(localePaths).flatMap(value => value.en === '/en' ? [] : [value.en]);
+  return (
+    <ToolFavoritesProvider locale={locale} entries={[{ route, title: titles[tool][locale] }]} allowedRoutes={allowedRoutes}>
+      <ToolFavoriteShortcut route={route} />
+    </ToolFavoritesProvider>
+  );
+}

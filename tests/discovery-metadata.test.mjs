@@ -23,7 +23,8 @@ function load(path, overrides = {}) {
 // CSS are inert: these tests do not simulate Next's head rendering or a crawl.
 const guideModule = load('../src/lib/guides.ts');
 const localeModule = load('../src/lib/locale-paths.ts');
-const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a' };
+const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
+  '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' }, };
 const notFound = new Error('not found');
 const { PdfGuideExample } = load('../src/app/(ko)/guides/pdf-guide-example.tsx', {
   '@/lib/analytics': { analytics: { pdfExampleComplete() { throw new Error('static rendering must not emit a completion'); } } },
@@ -704,5 +705,26 @@ test('CSV-to-Excel canonicals are explicitly paired in both directions', () => {
       ko: site + '/tools/csv-to-xlsx', en: site + '/en/tools/csv-to-xlsx',
       'x-default': site + '/tools/csv-to-xlsx',
     });
+  }
+});
+
+test('direct-result favorites keep the complete allowed route collection in both languages', () => {
+  const conversionCatalog = load('../src/lib/conversion-catalog.ts');
+  const { ResultToolFavorite } = load('../src/components/growth/result-tool-favorite.tsx', {
+    ...guideImports, '@/lib/conversion-catalog': conversionCatalog,
+    './tool-favorites': { ToolFavoritesProvider: 'div', ToolFavoriteShortcut: 'aside' },
+  });
+  const enCatalog = [...elements(enHome.default())].find(el => el.props.locale === 'en' && Array.isArray(el.props.entries));
+  assert.ok(enCatalog);
+  const expected = {
+    en: Array.from(enCatalog.props.entries, el => el.route).sort(),
+    ko: Array.from(conversionCatalog.conversionTools, el => el.route).sort(),
+  };
+  for (const locale of ['ko','en']) {
+    for (const tool of ['csvToXlsx','markdownToWord']) {
+      const { props } = ResultToolFavorite({ locale, tool });
+      assert.deepEqual(Array.from(props.allowedRoutes).sort(), expected[locale]);
+      assert.deepEqual(Array.from(props.entries, el => el.route), [localeModule.localePaths[tool][locale]]);
+    }
   }
 });
