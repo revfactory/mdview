@@ -85,7 +85,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         return;
       }
       setPreview({ name: file.name, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
-      setStatus(t('새 인쇄 미리보기가 준비되었습니다.', 'The new print preview is ready.'));
+      setStatus(t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
       if (job.current !== controller) return;
       setError(t('파일을 읽거나 인쇄 미리보기를 만들지 못했습니다. 암호가 없고 정상적으로 열리는 한글 파일인지 확인해 주세요.', 'Could not read the file or prepare a print preview. Check that it opens normally and is not password-protected.'));
@@ -129,7 +129,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {busy && <button className="guide-button guide-button-secondary" type="button" onClick={cancel}>{t('취소', 'Cancel')}</button>}
-        {preview && <a href="#hancom-print-result" className="guide-editor-link">{t('인쇄 미리보기로 이동', 'Go to the print preview')}</a>}
+        {preview && <a href="#hancom-print-result" className="guide-editor-link">{t('본문으로 이동', 'Go to document text')}</a>}
       </div>
       <p role="status" className="text-sm">{status}</p>
       {error && <p role="alert" className="guide-note">{error}{preview && t(' 이전 미리보기는 바뀌지 않았습니다.', ' The previous preview has not changed.')}</p>}
@@ -146,6 +146,18 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         }}>{t('인쇄 창 열기', 'Open print dialog')}</button>
       </div>
       <article className="md-print-paper">{renderPrintElements(preview.document.nodes, false)}</article>
+      <details className="md-print-screen mt-3">
+        <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
+        <div className="mt-2 flex flex-wrap gap-2">
+          <a className="guide-button guide-button-secondary" href="#hancom-print-file">{t('다른 파일 열기', 'Open another file')}</a>
+          <button type="button" className="guide-button guide-button-secondary" disabled={busy} onClick={() => {
+            setPreview(undefined);
+            setError('');
+            setStatus(t('이 탭에서 미리보기를 지웠습니다.', 'The preview was cleared from this tab.'));
+            document.getElementById('hancom-print-file')?.focus();
+          }}>{t('미리보기 지우기', 'Clear preview')}</button>
+        </div>
+      </details>
     </section>}
   </>;
 }

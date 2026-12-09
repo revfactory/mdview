@@ -142,6 +142,12 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const direction = directed(tokens);
   if (direction && isMarkdownToHtml(direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
+  const hancomReadQuery = meaningful(tokens.join(' ').replace(viewerPrivacy, '').split(' '));
+  if (!direction && hancomReadQuery.some(token => hancom.split(' ').includes(token))
+    && hancomReadQuery.some(isReading)
+    && hasAll(hancomReadQuery, [hancom, 'korean and or local locally only', ...markdownReadActions].join(' '))) {
+    return entries.filter(entry => entry.route === localePaths.hancomToPdf.en);
+  }
   const obsidianRoute = direction && obsidianToWordRoute(direction);
   if (obsidianRoute) return entries.filter(entry => entry.route === obsidianRoute);
   if (direction && isHancomToObsidian(direction)) {

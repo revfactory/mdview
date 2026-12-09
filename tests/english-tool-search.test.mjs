@@ -221,3 +221,12 @@ test('CSV bulk and mixed-file tasks go to the batch tool while plain CSV goes to
   assert.deepEqual(routes('CSV and PDF to Markdown'), ['mixed-batch-to-markdown']);
   assert.deepEqual(routes('TSV to Markdown'), ['csv-to-markdown']);
 });
+
+test('English Hancom reading queries reach the private preview without hijacking conversions', () => {
+  for (const query of ['HWP viewer', 'Open an HWPX file in my browser', 'read HWP or HWPX without uploading my file', 'view Korean HWP without saving my file']) {
+    assert.deepEqual(routes(query), ['hwp-to-pdf'], query);
+  }
+  assert.deepEqual(routes('HWP to PDF'), ['hwp-to-pdf']);
+  assert.deepEqual(routes('HWP to Word'), ['hwp-to-docx']);
+  assert.deepEqual(routes('read HWP without losing images'), []);
+});
