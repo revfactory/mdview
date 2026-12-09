@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.263] - 2026-12-09
+
+### Fixed
+- The Korean and English Word-to-HWPX converters keep the last usable download until the next conversion produces a result. A failed or canceled replacement no longer discards the prior HWPX or recovered Markdown, and the previous result is labeled separately from the selected file.
+
 ## [0.3.262] - 2026-12-09
 
 ### Added

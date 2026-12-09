@@ -5,8 +5,8 @@ import type { ToolLocale } from '@/lib/locale-paths';
 import { analytics } from '@/lib/analytics';
 import { WORD_HWPX_MIME, wordHwpxDetails } from '@/lib/word-to-hwpx-input';
 
-type Selection = { file: File; names: ReturnType<typeof wordHwpxDetails> };
-type Output = { kind: 'hwpx' | 'markdown'; href: string; name: string };
+type Selection = { id: number; file: File; names: ReturnType<typeof wordHwpxDetails> };
+type Output = { kind: 'hwpx' | 'markdown'; href: string; name: string; selectionId: number; formatWarning: boolean };
 
 function describe(error: unknown, english: boolean) {
   const t = (ko: string, en: string) => english ? en : ko;
@@ -28,7 +28,8 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
-  const [formatWarning, setFormatWarning] = useState(false);
+  const nextSelection = useRef(0);
+  const previousOutput = output !== undefined && output.selectionId !== selection?.id;
   const job = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const clicked = useRef(false);
@@ -40,14 +41,6 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
     objectUrl.current = null;
   }, []);
 
-  function clearOutput() {
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
-    clicked.current = false;
-    setOutput(undefined);
-    setFormatWarning(false);
-  }
-
   function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -57,8 +50,7 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       job.current?.abort();
       job.current = null;
       setBusy(false);
-      clearOutput();
-      setSelection({ file, names });
+      setSelection({ id: ++nextSelection.current, file, names });
       setNotice('');
       setError('');
     } catch (problem) {
@@ -69,10 +61,9 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
   async function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selection || job.current) return;
-    const { file, names } = selection;
+    const { id: selectionId, file, names } = selection;
     const controller = new AbortController();
     job.current = controller;
-    clearOutput();
     setBusy(true);
     setError('');
     setNotice(t('Word 파일을 변환하는 중입니다.', 'Converting your Word file…'));
@@ -80,17 +71,24 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       const { convertWordToHwpx } = await import('@/lib/word-to-hwpx');
       const result = await convertWordToHwpx(file, controller.signal);
       if (job.current !== controller) return;
-      if (result.kind === 'hwpx') {
-        const href = URL.createObjectURL(new Blob([result.bytes], { type: WORD_HWPX_MIME }));
-        objectUrl.current = href;
-        setOutput({ kind: 'hwpx', href, name: names.hwpx });
-        setFormatWarning(result.hasFormattingLimits);
+      const isHwpx = result.kind === 'hwpx';
+      const nextBlob = isHwpx ? new Blob([result.bytes], { type: WORD_HWPX_MIME })
+        : new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' });
+      // Selection, cancellation and failed decoding must not revoke the last
+      // usable download. Replace it only after a new result has its own URL.
+      const href = URL.createObjectURL(nextBlob);
+      const oldUrl = objectUrl.current;
+      objectUrl.current = href;
+      clicked.current = false;
+      setOutput({
+        kind: result.kind, href, name: isHwpx ? names.hwpx : names.markdown,
+        selectionId, formatWarning: isHwpx && result.hasFormattingLimits,
+      });
+      if (oldUrl) URL.revokeObjectURL(oldUrl);
+      if (isHwpx) {
         setNotice(t('변환이 완료되었습니다. 한글 파일을 받을 수 있습니다.', 'Your HWPX is ready to download.'));
         analytics.docxHwpxReady();
       } else {
-        const href = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
-        objectUrl.current = href;
-        setOutput({ kind: 'markdown', href, name: names.markdown });
         setNotice('');
         setError(result.reason === 'size'
           ? t('본문이 변환 한도를 넘어 HWPX를 만들지 않았습니다. 읽어낸 내용을 마크다운으로 받을 수 있습니다.', 'The content exceeds the conversion limit. No HWPX was created. Download the extracted Markdown instead.')
@@ -131,9 +129,12 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       </form>
       <p role="status">{notice}</p>
       {error && <p className="guide-note" role="alert">{error}</p>}
-      {output && <div className="grid gap-3">
+      {output && <section className="grid gap-3" aria-labelledby="word-hwpx-result">
+        <h3 id="word-hwpx-result" className="font-semibold">
+          {previousOutput ? t('이전 변환 결과', 'Previous conversion result') : t('변환 결과', 'Conversion result')}
+        </h3>
         <p className="break-all font-semibold">{output.name}</p>
-        {formatWarning && <p className="guide-note">{t('링크 주소, 목록 번호 등 일부 서식은 옮기지 못했습니다. 결과를 원본과 비교해 주세요.', 'Some formatting, such as link destinations or list numbering, could not be carried over. Compare the result with the original.')}</p>}
+        {output.formatWarning && <p className="guide-note">{t('링크 주소, 목록 번호 등 일부 서식은 옮기지 못했습니다. 결과를 원본과 비교해 주세요.', 'Some formatting, such as link destinations or list numbering, could not be carried over. Compare the result with the original.')}</p>}
         <a className="guide-button guide-button-primary justify-self-start" href={output.href} download={output.name}
           onClick={() => {
             if (output.kind === 'hwpx' && !clicked.current) {
@@ -141,7 +142,7 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
               analytics.docxHwpxDownload();
             }
           }}>{output.kind === 'hwpx' ? t('한글 .hwpx 다운로드', 'Download HWPX') : t('읽어낸 .md 다운로드', 'Download extracted Markdown')}</a>
-      </div>}
+      </section>}
     </section>
   );
 }
