@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.258] - 2026-12-09
+
+### Added
+- The Korean and English HWP/HWPX viewer now downloads extracted text and simple tables as a Markdown file without reselecting the document or opening print. A failed or canceled replacement leaves the previous preview and download available.
+
 ## [0.3.257] - 2026-12-09
 
 ### Added
