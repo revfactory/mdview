@@ -1,5 +1,5 @@
 import { DOCX_MAX_BYTES, openBoundedOfficeArchive } from './docx-package';
-import { checkedPptxRange, PPTX_MAX_SLIDES, PPTX_MAX_SOURCE_SLIDES, type PptxSlideRange } from './pptx-slide-range';
+import { checkedPptxRange, checkedPptxSlideList, PPTX_MAX_SLIDES, PPTX_MAX_SOURCE_SLIDES, type PptxSlideSelection } from './pptx-slide-range';
 
 export const PPTX_MAX_BYTES = DOCX_MAX_BYTES;
 const maxSlideXml = 256 * 1024;
@@ -240,8 +240,10 @@ async function readSpeakerNotes(path: string, ns: Convention, read: ReadNotesPar
   return bodies.length ? paragraphs(bodies[0], ns) : [];
 }
 
-export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', requested?: PptxSlideRange, includeNotes = false) {
-  const range = requested && { ...checkedPptxRange(requested) };
+export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', requested?: PptxSlideSelection, includeNotes = false) {
+  const range = requested && !('slides' in requested) ? { ...checkedPptxRange(requested) } : undefined;
+  const selectedSlides = requested && 'slides' in requested ? checkedPptxSlideList(requested).slides : undefined;
+  const selected = selectedSlides && new Set(selectedSlides);
   if (!/\.pptx$/i.test(file.name)) fail('PPTX_TYPE');
   if (!file.size || file.size > PPTX_MAX_BYTES) fail('PPTX_LIMIT');
   signal?.throwIfAborted();
@@ -273,8 +275,8 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
   if (!ns) fail();
   const list = children(one(deck, ns.p, 'sldIdLst')!, ns.p, 'sldId');
   if (list.length > PPTX_MAX_SOURCE_SLIDES) fail('PPTX_LIMIT');
-  if (range && range.end > list.length) fail('PPTX_RANGE_OUTSIDE');
-  if (!range && list.length > PPTX_MAX_SLIDES) fail('PPTX_RANGE_REQUIRED');
+  if ((range?.end ?? selectedSlides?.at(-1) ?? 0) > list.length) fail('PPTX_RANGE_OUTSIDE');
+  if (!range && !selected && list.length > PPTX_MAX_SLIDES) fail('PPTX_RANGE_REQUIRED');
   const links = await part(presentationRels);
   if (!is(links, packageRels, 'Relationships')) fail();
   const relations = new Map<string, Element>();
@@ -300,7 +302,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     if (!archive.hasPart(path)) fail();
     usedParts.add(path);
     // Resolve package relationships without reading any unselected slide XML.
-    if (range && (index + 1 < range.start || index + 1 > range.end)) continue;
+    if ((selected && !selected.has(index + 1)) || (range && (index + 1 < range.start || index + 1 > range.end))) continue;
     const slide = await part(path, maxSlideXml);
     if (!is(slide, ns.p, 'sld')) fail();
     if (!explicitBoolean(slide, 'show', true)) { hidden++; continue; }
@@ -336,5 +338,5 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     sections.push(section);
   }
   if (!sections.length) fail(notesSkipped ? 'PPTX_NOTES_UNREADABLE' : skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(omittedVisuals > 0 ? { omittedVisuals, omittedVisualSlides } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(selectedSlides ? { selectedSlides } : {}), ...(omittedVisuals > 0 ? { omittedVisuals, omittedVisualSlides } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
 }

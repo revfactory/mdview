@@ -318,3 +318,30 @@ test('reports visual omissions once per selected visible slide in presentation o
   const textOnly = await convert(archive, undefined, 'en', {start:2,end:2});
   assert.equal(textOnly.omittedVisualSlides,undefined);
 });
+
+test('chosen slide numbers can be non-contiguous and only read those parts in source order', async () => {
+  const archive = parts([slide([shape('FIRST-PRIVATE')]), slide([shape('SECOND 00123')]),
+    slide([shape('THIRD-PRIVATE')]), slide([shape('HIDDEN-PRIVATE')], { show: '0' }), slide([shape('FIFTH')])]);
+  const read = [];
+  const out = await convert(archive, undefined, 'en', { slides: [5, 2, 4, 2] }, item => read.push(item));
+  assert.deepEqual(out.selectedSlides, [2, 4, 5]);
+  assert.equal(out.hidden, 1);
+  assert.equal(out.markdown, '## Slide 2\n\nSECOND 00123\n\n## Slide 5\n\nFIFTH\n');
+  assert.deepEqual(read.filter(p => /^ppt\/slides\//.test(p)), [2, 4, 5].map(n => 'ppt/slides/slide' + n + '.xml'));
+  await assert.rejects(convert(archive, undefined, 'en', { slides: [2, 6] }), { message: 'PPTX_RANGE_OUTSIDE' });
+  await assert.rejects(convert(archive, undefined, 'en', { slides: [NaN] }), { message: 'PPTX_RANGE_INVALID' });
+  const longDeck = parts(Array.from({length: 102}, (_, i) => slide([shape('Page ' + (i + 1))])));
+  const longOut = await convert(longDeck, undefined, 'en', { slides: [102, 2] });
+  assert.deepEqual(longOut.selectedSlides, [2, 102]);
+  assert.match(longOut.markdown, /## Slide 102/);
+});
+
+test('slide number lists merge overlaps, keep source order and reject bad or oversized selections', async () => {
+  const { parsePptxSlideList } = await import(rangeModule);
+  assert.deepEqual(parsePptxSlideList('7, 2, 5 – 7, 2').slides, [2, 5, 6, 7]);
+  assert.deepEqual(parsePptxSlideList(' 5 ').slides, [5]);
+  assert.equal(parsePptxSlideList('1-100, 25-40').slides.length, 100);
+  for (const request of ['', '7-2', '0,5', '1,501', '1-100, 400', '1,', '2e1', '2.5', '2;5', '7,'.repeat(450)]) {
+    assert.throws(() => parsePptxSlideList(request), { message: 'PPTX_RANGE_INVALID' }, request);
+  }
+});

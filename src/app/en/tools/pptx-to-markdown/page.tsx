@@ -24,7 +24,7 @@ export default function EnglishPptxToMarkdown() {
       <PptxImportConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>What gets converted?</h2>
-        <p>Select a range to extract just part of a long presentation without splitting the file first. Original slide numbers are preserved, and hidden slides within the range are skipped.</p>
+        <p>Select consecutive slides or enter separate numbers such as 2, 5–7. The download follows the original order, skips hidden slides, and needs no separate PowerPoint file.</p>
         <p>Slide numbers follow the original file. Text boxes follow their order in the file, not their position on the slide. Layout, styling, link destinations, charts, images, and items marked hidden are not carried over.</p>
         <p>Bullets set in the text box become Markdown lists. Numbered, picture, and slide-master-only bullets are extracted as text only.</p>
         <p>Speaker notes are off by default. After choosing a file, enable Include speaker notes and convert again to add the notes under each visible slide. Notes from hidden slides are never included.</p>

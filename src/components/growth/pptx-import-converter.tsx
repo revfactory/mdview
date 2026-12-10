@@ -8,7 +8,7 @@ import { localePaths } from '@/lib/locale-paths';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
-import { parsePptxRange, type PptxSlideRange } from '@/lib/pptx-slide-range';
+import { parsePptxRange, parsePptxSlideList, PPTX_MAX_SLIDE_LIST_LENGTH, type PptxSlideSelection } from '@/lib/pptx-slide-range';
 
 type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string };
 
@@ -18,8 +18,8 @@ function errorText(code: string, english: boolean) {
     if (code === 'PPTX_NOTES_UNREADABLE') return 'The speaker notes could not be read, and these slides have no other convertible content.';
     if (code === 'PPTX_TYPE') return 'Choose a PowerPoint .pptx file. .ppt and .pptm are not supported.';
     if (code === 'PPTX_RANGE_REQUIRED') return 'This deck has over 100 slides. Enter a range of up to 100 below without choosing the file again.';
-    if (code === 'PPTX_RANGE_INVALID') return 'Enter ascending slide numbers from 1 to 500, selecting at most 100 slides.';
-    if (code === 'PPTX_RANGE_OUTSIDE') return 'The range goes past the end of this presentation. Check the last slide number.';
+    if (code === 'PPTX_RANGE_INVALID') return 'Use original slide numbers from 1 to 500 and select up to 100 slides. For separate slides, try 2, 5–7.';
+    if (code === 'PPTX_RANGE_OUTSIDE') return 'One or more slide numbers are beyond the end of this presentation. Check the numbers.';
     if (code === 'PPTX_LIMIT') return 'Check the 16 MB and 500-slide source limits. If a slide is too complex, simplify the presentation and try again.';
     if (code === 'PPTX_EMPTY') return 'No visible slide text or supported tables found. The converter does not read text inside images or hidden slides.';
     if (code === 'PPTX_TABLES_UNSUPPORTED') return 'No slide text was found, and the tables could not be converted. Empty, merged, and oversized tables are skipped.';
@@ -30,8 +30,8 @@ function errorText(code: string, english: boolean) {
   if (code === 'PPTX_DROP_COUNT') return '폴더나 여러 파일 대신 PowerPoint .pptx 파일 하나만 놓아 주세요.';
   if (code === 'PPTX_TYPE') return 'PowerPoint의 .pptx 파일을 선택하세요. .ppt·.pptm은 지원하지 않습니다.';
   if (code === 'PPTX_RANGE_REQUIRED') return '100장이 넘는 자료입니다. 파일을 다시 선택할 필요 없이 아래에서 최대 100장 범위를 지정해 주세요.';
-  if (code === 'PPTX_RANGE_INVALID') return '1~500 사이의 슬라이드 번호를 작은 값부터 입력하고 한 번에 최대 100장을 선택해 주세요.';
-  if (code === 'PPTX_RANGE_OUTSIDE') return '지정한 범위가 마지막 슬라이드를 넘습니다. 끝 번호를 확인해 주세요.';
+  if (code === 'PPTX_RANGE_INVALID') return '1~500 사이의 원본 번호를 입력하고 최대 100장을 선택하세요. 떨어진 슬라이드는 2, 5–7처럼 입력하세요.';
+  if (code === 'PPTX_RANGE_OUTSIDE') return '자료의 마지막 슬라이드를 넘는 번호가 있습니다. 슬라이드 번호를 확인해 주세요.';
   if (code === 'PPTX_LIMIT') return '16 MB·원본 500장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 간소화해 주세요.';
   if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 글자나 표가 없습니다. 이미지에 들어 있는 글자와 숨긴 슬라이드는 읽지 않습니다.';
   if (code === 'PPTX_TABLES_UNSUPPORTED') return '옮길 수 있는 글자가 없고, 표도 변환할 수 없었습니다. 병합한 셀이나 큰 표, 비어 있는 표는 옮기지 않습니다.';
@@ -52,6 +52,8 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   const [source, setSource] = useState<File>();
   const [includeNotes, setIncludeNotes] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
+  const [selectionMode, setSelectionMode] = useState<'range' | 'list'>('range');
+  const [slideNumbers, setSlideNumbers] = useState('');
   const [first, setFirst] = useState('');
   const [last, setLast] = useState('');
   const [notice, setNotice] = useState('');
@@ -119,15 +121,15 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   function submit(event: FormEvent) {
     event.preventDefault();
     if (!source || current.current || locked.current) return;
-    let range: PptxSlideRange | undefined;
+    let selection: PptxSlideSelection | undefined;
     if (chooseRange) {
-      try { range = parsePptxRange(first, last); }
+      try { selection = selectionMode === 'list' ? parsePptxSlideList(slideNumbers) : parsePptxRange(first, last); }
       catch { setError('PPTX_RANGE_INVALID'); return; }
     }
-    void convert(source, range, includeNotes);
+    void convert(source, selection, includeNotes);
   }
 
-  async function convert(file: File, range?: PptxSlideRange, withNotes = false) {
+  async function convert(file: File, selection?: PptxSlideSelection, withNotes = false) {
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -139,9 +141,10 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     setNotice(t('PowerPoint 슬라이드를 읽는 중입니다.', 'Reading PowerPoint slides…'));
     try {
       const { pptxToMarkdown } = await import('@/lib/pptx-to-markdown');
-      const data = await pptxToMarkdown(file, job.signal, locale, range, withNotes);
+      const data = await pptxToMarkdown(file, job.signal, locale, selection, withNotes);
+      const { range, selectedSlides } = data;
       if (!live()) return;
-      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : '') + (data.notesIncluded ? '-with-notes' : '') + '.md';
+      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : selectedSlides ? '-selected-slides' : '') + (data.notesIncluded ? '-with-notes' : '') + '.md';
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       const old = objectUrl.current;
       objectUrl.current = url;
@@ -195,21 +198,40 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
         <label className="flex min-h-11 w-fit items-center gap-2">
           <input type="checkbox" checked={chooseRange} disabled={busy || opening}
             onChange={event => { changeSelection(); setChooseRange(event.currentTarget.checked); }} />
-          {t('슬라이드 범위 지정', 'Choose a slide range')}
+          {t('슬라이드 지정', 'Choose specific slides')}
         </label>
         {chooseRange && <fieldset aria-describedby="pptx-range-help" className="grid gap-2" disabled={busy || opening}>
           <legend className="font-semibold">{t('원본 번호 (첫 슬라이드부터 1)', 'Original slide numbers (starting at 1)')}</legend>
-          <div className="flex flex-wrap gap-3">
-            <label className="grid gap-1 text-sm">{t('시작 번호', 'First slide')}
-              <input id="pptx-first-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
-                inputMode="numeric" maxLength={5} value={first} onChange={event => { changeSelection(); setFirst(event.currentTarget.value); }} />
+          <label className="grid gap-1 text-sm">{t('슬라이드 지정 방식', 'Selection method')}
+            <select id="pptx-slide-selection-mode" className="min-h-11 w-fit rounded-lg border p-2 text-base"
+              value={selectionMode} onChange={event => {
+                changeSelection();
+                setSelectionMode(event.currentTarget.value === 'list' ? 'list' : 'range');
+              }}>
+              <option value="range">{t('연속 범위', 'Consecutive range')}</option>
+              <option value="list">{t('떨어진 번호', 'Separate slide numbers')}</option>
+            </select>
+          </label>
+          {selectionMode === 'list' ? <>
+            <label className="grid gap-1 text-sm">{t('원본 슬라이드 번호', 'Original slide numbers')}
+              <input id="pptx-slide-numbers" className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-base"
+                maxLength={PPTX_MAX_SLIDE_LIST_LENGTH} placeholder="2, 5–7" value={slideNumbers}
+                onChange={event => { changeSelection(); setSlideNumbers(event.currentTarget.value); }} />
             </label>
-            <label className="grid gap-1 text-sm">{t('끝 번호', 'Last slide')}
-              <input id="pptx-last-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
-                inputMode="numeric" maxLength={5} value={last} onChange={event => { changeSelection(); setLast(event.currentTarget.value); }} />
-            </label>
-          </div>
-          <p id="pptx-range-help" className="text-sm">{t('한 번에 최대 100장을 지정합니다. 끝을 비우면 시작 번호의 한 장만 옮깁니다.', 'Select up to 100 slides. Leave the last slide blank to convert just the first one you entered.')}</p>
+            <p id="pptx-range-help" className="text-sm">{t('예: 2, 5–7. 최대 100장을 원본 순서로 옮기며 중복 번호는 한 번만 처리합니다.', 'For example: 2, 5–7. Up to 100 slides, in the original order, with duplicates removed.')}</p>
+          </> : <>
+            <div className="flex flex-wrap gap-3">
+              <label className="grid gap-1 text-sm">{t('시작 번호', 'First slide')}
+                <input id="pptx-first-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
+                  inputMode="numeric" maxLength={5} value={first} onChange={event => { changeSelection(); setFirst(event.currentTarget.value); }} />
+              </label>
+              <label className="grid gap-1 text-sm">{t('끝 번호', 'Last slide')}
+                <input id="pptx-last-slide" className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
+                  inputMode="numeric" maxLength={5} value={last} onChange={event => { changeSelection(); setLast(event.currentTarget.value); }} />
+              </label>
+            </div>
+            <p id="pptx-range-help" className="text-sm">{t('한 번에 최대 100장을 지정합니다. 끝을 비우면 시작 번호의 한 장만 옮깁니다.', 'Select up to 100 slides. Leave the last slide blank to convert just the first one you entered.')}</p>
+          </>}
         </fieldset>}
         {source && <>
           <label className="flex min-h-11 w-fit items-center gap-2">
@@ -228,7 +250,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
             'Adds speaker notes from the selected file to the download. Review before sharing. Resets when you choose another file.')}</p>
         </>}
         {(chooseRange || (source && stale && !busy)) && <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit"
-          disabled={!source || busy || opening}>{chooseRange ? t('지정한 범위 변환', 'Convert selected slides') : t('전체 슬라이드 변환', 'Convert all slides')}</button>}
+          disabled={!source || busy || opening}>{chooseRange ? t('지정한 슬라이드 변환', 'Convert selected slides') : t('전체 슬라이드 변환', 'Convert all slides')}</button>}
       </form>
       <p role="status">{notice}</p>
       {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
@@ -249,6 +271,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
         {stale && <p className="guide-note">{t('아래는 이전 파일 또는 이전 범위의 결과입니다.', 'The result below is from the previous file or slide range.')}</p>}
+        {result.selectedSlides && <p className="break-words text-sm">{t('지정한 원본 슬라이드:', 'Requested original slides:')} {result.selectedSlides.join(', ')}</p>}
         {result.range && <p className="text-sm">{t('선택한 원본 슬라이드:', 'Selected original slides:')} {result.range.start}–{result.range.end}</p>}
         <p className="text-sm">{t(`슬라이드 ${result.count}장의 내용을 옮겼습니다.`, `Converted ${result.count} slide${result.count === 1 ? '' : 's'}.`)}
           {result.hidden > 0 && t(` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.`, ` Hidden slides excluded: ${result.hidden}.`)}

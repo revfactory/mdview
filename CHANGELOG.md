@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.292] - 2026-12-11
+
+### Added
+- Convert non-consecutive PowerPoint slides to Markdown by entering numbers such as 2, 5–7. Duplicates are removed, original order is preserved, and hidden slides stay excluded.
+
 ## [0.3.291] - 2026-12-11
 
 ### Added
