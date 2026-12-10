@@ -18,7 +18,7 @@ const xlsx = moduleUrl('markdown-table-to-xlsx', {
   jszip: import.meta.resolve('jszip'), marked: import.meta.resolve('marked'),
   './markdown-xlsx-limits': moduleUrl('markdown-xlsx-limits'),
 });
-const { delimitedToXlsx } = await import(moduleUrl('delimited-to-xlsx', {
+const { delimitedToXlsx, resolvePastedXlsxDelimiter } = await import(moduleUrl('delimited-to-xlsx', {
   './delimited-to-markdown': delimited, './markdown-table-to-xlsx': xlsx,
 }));
 const xml = async bytes => (await JSZip.loadAsync(bytes, { checkCRC32: true })).file('xl/worksheets/sheet1.xml').async('string');
@@ -68,4 +68,24 @@ test('copied cells preserve trailing blanks, quoted multiline text and leading z
   assert.match(body, /<dimension ref="A1:D3"\/>/);
   assert.match(body, /<c r="C3" t="inlineStr"><is><t xml:space="preserve">\+031<\/t>/);
   assert.doesNotMatch(body, /<f[\s>]/);
+});
+
+test('clipboard auto detects a unique table without flattening CSV or losing zeros', async () => {
+  for (const [text, expected, row] of [
+    ['id,note,tail\r\n00123,"first, second",\r\n', 'csv', ['00123', 'first, second', '']],
+    ['id;amount;tail\n00123;1,25;\n', 'semicolon', ['00123', '1,25', '']],
+    ['id\tnote\ttail\n00123\t"first; second"\t\n', 'tsv', ['00123', 'first; second', '']],
+  ]) {
+    const format = resolvePastedXlsxDelimiter(text);
+    assert.equal(format, expected);
+    assert.deepEqual((await delimitedToXlsx(text, format)).rows.at(-1), row);
+  }
+  assert.equal(resolvePastedXlsxDelimiter('00123\n00456'), 'tsv');
+});
+
+test('clipboard auto asks for a manual choice rather than guessing ambiguous or quoted-only separators', () => {
+  assert.equal(resolvePastedXlsxDelimiter('A,B;C\n00123,X;Y'), undefined);
+  assert.equal(resolvePastedXlsxDelimiter('"first, last"'), undefined);
+  assert.throws(() => resolvePastedXlsxDelimiter('A,B,C\n00123,X'), { code: 'shape', record: 2 });
+  assert.throws(() => resolvePastedXlsxDelimiter('a\u0000,b;c'), { code: 'control' });
 });
