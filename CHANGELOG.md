@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.281] - 2026-12-10
+
+### Added
+- Drop one Word .docx file directly into the Korean or English Word-to-HWPX converter, or use the file picker as before. Conversion still waits for confirmation, and an invalid drop or unsuccessful retry keeps the earlier download available.
+
 ## [0.3.280] - 2026-12-10
 
 ### Added

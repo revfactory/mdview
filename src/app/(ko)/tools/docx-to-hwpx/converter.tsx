@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { analytics } from '@/lib/analytics';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { WORD_HWPX_MIME, wordHwpxDetails } from '@/lib/word-to-hwpx-input';
 
 type Selection = { id: number; file: File; names: ReturnType<typeof wordHwpxDetails> };
@@ -26,6 +27,7 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
   const [selection, setSelection] = useState<Selection>();
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const nextSelection = useRef(0);
@@ -44,7 +46,10 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
   function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (file) selectFile(file);
+  }
+
+  function selectFile(file: File) {
     try {
       const names = wordHwpxDetails(file);
       job.current?.abort();
@@ -56,6 +61,19 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
     } catch (problem) {
       setError(describe(problem, english));
     }
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDragging(false);
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(t('폴더나 여러 파일 대신 Word .docx 파일 하나를 놓아 주세요. 기존 선택과 결과는 그대로 두었습니다.',
+        'Drop one Word .docx file, not a folder or multiple files. Your previous selection and result were kept.'));
+      return;
+    }
+    selectFile(selection.files[0]);
   }
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -111,9 +129,24 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
     <section className="guide-section grid gap-4" aria-labelledby="word-hwpx-title">
       <h2 id="word-hwpx-title">{t('Word 파일 선택', 'Choose a Word file')}</h2>
       <form onSubmit={convert} aria-busy={busy} className="grid gap-3">
-        <label className="sr-only" htmlFor="word-hwpx-file">{t('변환할 Word 파일', 'Word file to convert')}</label>
-        <input id="word-hwpx-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          onChange={select} aria-describedby="word-hwpx-limits" className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+        <div data-word-hwpx-drop
+          className={`rounded-lg border border-dashed p-3 ${dragging ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+          onDragOver={event => {
+            if (!hasLocalFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'copy';
+            setDragging(true);
+          }}
+          onDragLeave={event => {
+            if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
+          }}
+          onDrop={drop}>
+          <label className="sr-only" htmlFor="word-hwpx-file">{t('변환할 Word 파일', 'Word file to convert')}</label>
+          <input id="word-hwpx-file" type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+            onChange={select} aria-describedby="word-hwpx-limits word-hwpx-drop-help"
+            className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
+          <p id="word-hwpx-drop-help" className="mt-2 text-sm">{t('Word 파일을 여기에 끌어놓거나 파일 선택 버튼을 이용하세요.', 'Drop a Word file here or use the file picker.')}</p>
+        </div>
         <p id="word-hwpx-limits" className="text-sm">{t('.docx 파일 한 개 · 최대 16 MB · 변환할 본문 최대 256 KB', 'One .docx file · up to 16 MB · up to 256 KB of convertible content')}</p>
         {selection && <p className="break-all text-sm">{t('선택한 파일: ', 'Selected file: ')}<bdi>{selection.file.name}</bdi></p>}
         <div className="flex flex-wrap gap-3">
