@@ -1435,6 +1435,27 @@ function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowe
   return parts.join('');
 }
 
+// Track the outer spans, not cell paragraphs/tables already inside a span.
+function hwpxBlockSpans(xml: string) {
+  type Block = { start: number; end: number; opening: string };
+  const spans = { p: [] as Block[], tbl: [] as Block[] };
+  const depth = { p: 0, tbl: 0 };
+  const starts = { p: { start: 0, opening: '' }, tbl: { start: 0, opening: '' } };
+  const tokens = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<(\/?)hp:(p|tbl)(?=[\s/>])(?:[^'"<>]|"[^"<]*"|'[^'<]*')*>/g;
+  for (const match of xml.matchAll(tokens)) {
+    const block = match[2] as keyof typeof spans | undefined;
+    if (!block || match[0].endsWith('/>')) continue;
+    if (match[1]) {
+      if (depth[block] > 0 && --depth[block] === 0) {
+        spans[block].push({ ...starts[block], end: match.index + match[0].length });
+      }
+    } else if (depth[block]++ === 0) {
+      starts[block] = { start: match.index, opening: match[0] };
+    }
+  }
+  return spans;
+}
+
 function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>,
   outlineLevels: ReadonlyMap<string, number>, tableStructure?: Pick<ParsedHwp, 'hasNestedTables'>): string {
   const lines: string[] = [];
@@ -1443,23 +1464,28 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
   let lastIndex = 0;
   const segments: { type: 'text' | 'table'; content: string }[] = [];
 
-  // Find all table positions using balanced tag finder
-  const tablePositions = findBalancedTags(xml, 'hp:tbl');
-
-  // Build segments
-  for (const tp of tablePositions) {
-    // Track nesting before the existing Markdown parser flattens cell content.
-    if (tableStructure && !tableStructure.hasNestedTables && /<hp:tbl(?=[\s>/])/.test(tp.content.slice(1))) {
+  const { p: paragraphs, tbl: tablePositions } = hwpxBlockSpans(xml);
+  let paragraphIndex = 0;
+  let prefix = '';
+  for (const table of tablePositions) {
+    // Tables can sit inside a paragraph/run. Wrap each adjacent fragment so
+    // the paragraph reader keeps its text and outline properties in place.
+    while (paragraphIndex < paragraphs.length && paragraphs[paragraphIndex].end <= table.start) paragraphIndex++;
+    const paragraph = paragraphs[paragraphIndex];
+    const crossesTable = paragraph && paragraph.start < table.start && table.end < paragraph.end;
+    const content = xml.slice(table.start, table.end);
+    if (tableStructure && !tableStructure.hasNestedTables && /<hp:tbl(?=[\s>/])/.test(content.slice(1))) {
       tableStructure.hasNestedTables = true;
     }
-    if (tp.start > lastIndex) {
-      segments.push({ type: 'text', content: xml.substring(lastIndex, tp.start) });
+    if (table.start > lastIndex) {
+      segments.push({ type: 'text', content: prefix + xml.slice(lastIndex, table.start) + (crossesTable ? '</hp:p>' : '') });
     }
-    segments.push({ type: 'table', content: tp.content });
-    lastIndex = tp.end;
+    segments.push({ type: 'table', content });
+    prefix = crossesTable ? paragraph.opening : '';
+    lastIndex = table.end;
   }
   if (lastIndex < xml.length) {
-    segments.push({ type: 'text', content: xml.substring(lastIndex) });
+    segments.push({ type: 'text', content: prefix + xml.slice(lastIndex) });
   }
 
   for (const segment of segments) {
@@ -1521,6 +1547,8 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
       }
 
       if (parsedRows.length > 0) {
+        // A Markdown table must be separated from the preceding prose.
+        if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
         // Also detect complexity by cell count vs expected grid
         if (!hasComplexMerge) {
           const maxCols = Math.max(...parsedRows.map(r =>
