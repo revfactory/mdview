@@ -281,7 +281,27 @@ test('HWPX nested tables do not split or duplicate surrounding paragraphs', asyn
   const doc = domino.createDocument(marked.parse(content, { gfm: true }));
   assert.equal(hasNestedTables, true);
   assert.equal(doc.querySelectorAll('table').length, 1, content);
-  assert.match(doc.querySelector('table').textContent, /바깥셀안쪽셀바깥셀끝/);
+  assert.match(doc.querySelector('table').textContent, /바깥셀 안쪽셀 바깥셀끝/);
   for (const label of ['최상위 앞', '최상위 뒤', '다음 독립 문단']) assert.equal(content.split(label).length, 2, content);
   assert.match(content, /최상위 앞[\s\S]+안쪽셀[\s\S]+최상위 뒤[\s\S]+다음 독립 문단/);
+});
+
+test('HWPX nested cell values appear once and their spans do not reshape the outer row', async () => {
+  const cell = (body, attrs = '') => `<hp:tc><hp:subList>${inlineHwpxParagraph(body)}</hp:subList>${attrs}</hp:tc>`;
+  const row = (cells) => `<hp:tr>${cells.join('')}</hp:tr>`;
+  const inner = `<hp:tbl>${row([cell(inlineHwpxText('00123'), '<hp:cellSpan colSpan="2" rowSpan="1"/>')])}${row([cell(inlineHwpxText('00456')), cell(inlineHwpxText('00789'))])}</hp:tbl>`;
+  const outer = `<hp:tbl>${row([cell(inlineHwpxText('설명 ')+inner+inlineHwpxText(' 참고')),cell(inlineHwpxText('이웃'))])}${row([cell(inlineHwpxText('다음')),cell(inlineHwpxText('마지막'))])}</hp:tbl>`;
+  const file = await inlineHwpxFixture(inlineHwpxParagraph(outer));
+  for (const batchTextOnly of [false, true]) {
+    const { content, hasNestedTables } = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly });
+    const output = domino.createDocument(marked.parse(content, { gfm: true }));
+    const rows = Array.from(output.querySelectorAll('tr'), tr => Array.from(tr.cells));
+    assert.deepEqual(rows.map(cells => cells.length), [2, 2], content);
+    assert.equal(rows[0][0].colSpan, 1);
+    assert.equal(rows[0][1].textContent, '이웃');
+    assert.equal(rows[1][1].textContent, '마지막');
+    assert.match(rows[0][0].textContent, /설명 +00123 +00456 +00789 +참고/);
+    for (const label of ['00123', '00456', '00789']) assert.equal(content.split(label).length, 2, content);
+    assert.equal(hasNestedTables, batchTextOnly);
+  }
 });

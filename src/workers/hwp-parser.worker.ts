@@ -1392,6 +1392,7 @@ function findBalancedTags(xml: string, tagName: string): { start: number; end: n
             end: endPos,
             content: xml.substring(startPos, endPos),
           });
+          openPattern.lastIndex = endPos;
         }
         searchPos = nextClose + closeTag.length;
       }
@@ -1399,6 +1400,26 @@ function findBalancedTags(xml: string, tagName: string): { start: number; end: n
   }
 
   return results;
+}
+
+// Nested tables are still flattened into their containing cell. Keep
+// their text/pictures there, but don't let inner cell spans shape the outer grid.
+function hwpxCellBodies(xml: string): { textBody: string; geometryBody: string } {
+  if (!/<hp:tbl(?=[\s>])/.test(xml)) return { textBody: xml, geometryBody: xml };
+  const nestedTables = hwpxBlockSpans(xml).tbl;
+  const text: string[] = [];
+  const geometry: string[] = [];
+  let start = 0;
+  for (const nested of nestedTables) {
+    const surrounding = xml.slice(start, nested.start);
+    text.push(surrounding, '<hp:t> </hp:t>', xml.slice(nested.start, nested.end).replace(/<\/hp:tc>/g, '</hp:tc><hp:t> </hp:t>'));
+    geometry.push(surrounding, ' ');
+    start = nested.end;
+  }
+  const tail = xml.slice(start);
+  text.push(tail);
+  geometry.push(tail);
+  return { textBody: text.join(''), geometryBody: geometry.join('') };
 }
 
 /**
@@ -1413,7 +1434,7 @@ function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowe
   let foundImage = false;
   const flushText = () => {
     const escaped = escapeHtml(decodeXmlText(text));
-    if (escaped) parts.push(`<p>${escaped}</p>`);
+    if (escaped.trim()) parts.push(`<p>${escaped}</p>`);
     text = '';
   };
   for (const match of xml.matchAll(tokens)) {
@@ -1511,9 +1532,9 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
           // Extract attributes from the opening <hp:tc ...> tag
           const tcOpenMatch = tcContent.match(/^<hp:tc([^>]*)>/);
           const tcAttrs = tcOpenMatch ? tcOpenMatch[1] : '';
-          const tcBody = tcContent;
-          const cellText = extractHwpxText(tcBody);
-          const imageHtml = renderHwpxCellImages(tcBody, imageMap, cellImageUrls);
+          const { textBody, geometryBody } = hwpxCellBodies(tcContent);
+          const cellText = extractHwpxText(textBody);
+          const imageHtml = renderHwpxCellImages(textBody, imageMap, cellImageUrls);
           if (imageHtml) hasCellImages = true;
 
           // Parse colspan/rowspan from <hp:cellAddr> or <hp:cellSpan> or tc attributes
@@ -1527,15 +1548,15 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
           if (rowspanMatch) rowspan = parseInt(rowspanMatch[1], 10);
 
           // Also check for <hp:cellSpan> inside the tc body
-          const cellSpanMatch = tcBody.match(/<hp:cellSpan[^>]*\bcol\s*=\s*["']?(\d+)["']?[^>]*\brow\s*=\s*["']?(\d+)["']?/);
+          const cellSpanMatch = geometryBody.match(/<hp:cellSpan[^>]*\bcol\s*=\s*["']?(\d+)["']?[^>]*\brow\s*=\s*["']?(\d+)["']?/);
           if (cellSpanMatch) {
             colspan = parseInt(cellSpanMatch[1], 10) || 1;
             rowspan = parseInt(cellSpanMatch[2], 10) || 1;
           }
 
           // Check for colSpan/rowSpan attributes in <hp:cellAddr> or similar elements
-          const spanAttrMatch = tcBody.match(/colSpan\s*=\s*["']?(\d+)["']?/);
-          const rSpanAttrMatch = tcBody.match(/rowSpan\s*=\s*["']?(\d+)["']?/);
+          const spanAttrMatch = geometryBody.match(/colSpan\s*=\s*["']?(\d+)["']?/);
+          const rSpanAttrMatch = geometryBody.match(/rowSpan\s*=\s*["']?(\d+)["']?/);
           if (spanAttrMatch) colspan = parseInt(spanAttrMatch[1], 10) || 1;
           if (rSpanAttrMatch) rowspan = parseInt(rSpanAttrMatch[1], 10) || 1;
 
