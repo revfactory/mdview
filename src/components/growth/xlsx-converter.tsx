@@ -17,7 +17,7 @@ import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } fr
 type Scope = 'single' | 'selected' | 'all';
 type Output = DelimitedMarkdownResult & { url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
-function errorText(err: unknown, copy: Copy): string {
+function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (err instanceof XlsxSheetConversionError) {
     if (err.cause instanceof Error && err.cause.message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
     return copy.sheetError(err.position, errorText(err.cause, copy));
@@ -34,7 +34,7 @@ function errorText(err: unknown, copy: Copy): string {
   if (message === 'XLSX_HIDDEN') return copy.hiddenError;
   if (message === 'XLSX_EMPTY') return copy.emptyError;
   if (err instanceof DelimitedTableError && err.code === 'columns') return copy.columnsError;
-  if (err instanceof DelimitedTableError && err.code === 'records') return copy.recordsError;
+  if (err instanceof DelimitedTableError && err.code === 'records') return explicitRange ? copy.rangeRecordsError : copy.recordsError;
   if (err instanceof DelimitedTableError && err.code === 'control') return copy.controlError;
   if (message === 'DOCX_BROWSER') return copy.browserError;
   return copy.fallbackError;
@@ -167,7 +167,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setStatus(scope === 'single' ? copy.ready : copy.readyWorkbook);
       analytics.xlsxMarkdownReady();
     } catch (err) {
-      if (job.current === controller) setError(errorText(err, copy));
+      if (job.current === controller) setError(errorText(err, copy, scope === 'single' && !!cellRange.trim()));
     } finally { finish(controller); }
   }
 
@@ -273,7 +273,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <p role="status">{busy ? copy.loading : status}</p>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {output && <div className="grid min-w-0 gap-3">
-        {stale && <p className="guide-note">{copy.previous}</p>}
+        {stale && <p id="xlsx-previous-result" className="guide-note">{copy.previous}</p>}
         <p className="break-all text-sm" data-xlsx-result-source>{copy.resultWorkbook} <bdi>{output.sourceName}</bdi></p>
         {output.workbook
           ? <p className="break-all font-semibold">{copy.converted(output.workbook.converted)}{output.workbook.empty > 0 && copy.empty(output.workbook.empty)}{output.workbook.singleRow > 0 && copy.single(output.workbook.singleRow)}</p>
@@ -296,7 +296,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.markdown.length > 12000 && <p className="text-sm">{copy.truncation}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href={output.url} download={output.workbook?.scope === "selected" ? "selected-sheets.md" : output.workbook ? "workbook.md" : "table.md"} className="guide-button guide-button-primary">{copy.download}</a>
+          <a href={output.url} download={output.workbook?.scope === "selected" ? "selected-sheets.md" : output.workbook ? "workbook.md" : "table.md"} className={stale ? "guide-button guide-button-secondary" : "guide-button guide-button-primary"}
+            aria-describedby={stale ? "xlsx-previous-result" : undefined}>{stale ? copy.previousDownload(output.range) : copy.download}</a>
           {!english && <button type="button" disabled={busy || stale || opening}
             onClick={() => { if (!job.current && !stale) void openInEditor(output); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="xlsx-edit-storage">

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.294] - 2026-12-11
+
+### Fixed
+- Explain how to export a single selected Excel row as data, and clearly label retained downloads from a previous conversion with their original cell range when available.
+
 ## [0.3.293] - 2026-12-11
 
 ### Added
