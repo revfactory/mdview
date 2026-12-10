@@ -11,7 +11,7 @@ const messages = {
   format: '.md 또는 .markdown 파일이 아닙니다.',
   size: '파일당 256KB 제한을 넘었습니다.',
   empty: '변환할 내용이 없는 파일입니다.',
-  encoding: 'UTF-8 마크다운 파일로 저장한 뒤 다시 시도하세요.',
+  encoding: '파일 인코딩을 읽지 못했거나 지원하지 않는 문자가 있습니다. 텍스트를 확인한 뒤 UTF-8로 다시 저장해 주세요.',
   'output-limit': '전체 HWPX 출력 용량을 초과했습니다.',
   unreadable: '변환하지 못했습니다. 개별 변환으로 파일을 확인해 주세요.',
 };
@@ -121,8 +121,9 @@ export function HwpxBatchConverter() {
     <section className="guide-note" aria-labelledby="batch-title">
       <h2 id="batch-title">마크다운 파일 여러 개 변환하기</h2>
       <p id="batch-limits">최대 {HWPX_BATCH_MAX_FILES}개 · 파일당 {HWPX_BATCH_MAX_FILE_BYTES / 1024}KB · 전체 {toMB(HWPX_BATCH_MAX_INPUT_BYTES)}MB</p>
+      <p id="batch-encoding">UTF-8 또는 BOM(인코딩 표시)이 있는 UTF-16 마크다운 파일을 읽습니다.</p>
       <label className="mt-4 block text-sm font-bold" htmlFor="hwpx-batch-files">마크다운 파일 선택</label>
-      <input id="hwpx-batch-files" type="file" multiple accept=".md,.markdown" aria-describedby="batch-limits"
+      <input id="hwpx-batch-files" type="file" multiple accept=".md,.markdown" aria-describedby="batch-limits batch-encoding"
         className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
         disabled={running} onChange={event => {
           const selected = Array.from(event.currentTarget.files ?? []);

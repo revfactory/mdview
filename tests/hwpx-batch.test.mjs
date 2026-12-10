@@ -9,7 +9,8 @@ function moduleUrl(name, rewrite = source => source) {
   return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
 }
 const { convertHwpxBatch, checkHwpxBatch, HWPX_BATCH_MAX_FILE_BYTES, HWPX_BATCH_MAX_OUTPUT_BYTES } =
-  await import(moduleUrl('hwpx-batch', js => js.replace("'./hwp-batch'", JSON.stringify(moduleUrl('hwp-batch')))));
+  await import(moduleUrl('hwpx-batch', js => js.replace("'./hwp-batch'", JSON.stringify(moduleUrl('hwp-batch')))
+    .replace("'./text-import-encoding'", JSON.stringify(moduleUrl('text-import-encoding')))));
 const file = (name, contents) => new File([contents], name);
 const output = () => new ArrayBuffer(41);
 
@@ -59,4 +60,26 @@ test('canceling never returns a partial ZIP result or runs later files', async (
     return output();
   }, { signal: controller.signal }), { name: 'AbortError' });
   assert.deepEqual(calls, ['a']);
+});
+
+
+test('reverse batch accepts marked UTF-16 in either byte order and rejects uncertain or invalid encodings per file', async () => {
+  const text = '# 한글 제목\r\n\r\n| 코드 | 값 |\r\n| --- | --- |\r\n| 00123 | 가나다 |';
+  const littleEndian = Buffer.from(text, 'utf16le');
+  const inputs = [
+    file('le.md', Buffer.concat([Buffer.from([0xff, 0xfe]), littleEndian])),
+    file('be.markdown', Buffer.concat([Buffer.from([0xfe, 0xff]), Buffer.from(littleEndian).swap16()])),
+    file('no-marker.md', littleEndian),
+    file('truncated.md', Uint8Array.of(0xff, 0xfe, 0x23)),
+    file('utf32.md', Uint8Array.of(0xff, 0xfe, 0, 0, 0x23, 0, 0, 0)),
+    file('unpaired-surrogate.md', Uint8Array.of(0xfe, 0xff, 0xd8, 0x00)),
+    file('xml-control.md', Uint8Array.of(0xff, 0xfe, 0x23, 0, 0x03, 0)),
+    file('last.md', '정상 0007'),
+  ];
+  const generated = [];
+  const items = await convertHwpxBatch(inputs, async markdown => { generated.push(markdown); return output(); });
+  assert.deepEqual(items.map(item => item.outputName ?? item.error), [
+    'le.hwpx', 'be.hwpx', 'encoding', 'encoding', 'encoding', 'encoding', 'encoding', 'last.hwpx',
+  ]);
+  assert.deepEqual(generated, [text, text, '정상 0007']);
 });
