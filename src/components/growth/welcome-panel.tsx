@@ -15,7 +15,7 @@ import { TABLE_MAX_BYTES, XLSX_FILE_LIMIT } from '@/lib/table-file-limits';
 import { HWP_BATCH_MAX_FILE_BYTES, HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
-import { isMixedMarkdownConvertible } from '@/lib/mixed-markdown-source';
+import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
 import { PasteMarkdownForm } from './paste-markdown-form';
 
 interface WelcomePanelProps {
@@ -50,6 +50,24 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
   const [wordSaving, setWordSaving] = useState(false);
   const closeImport = useCallback(() => setImportModal(null), []);
   const tablePicker = useRef<HTMLInputElement>(null);
+  const mixedPicker = useRef<HTMLInputElement>(null);
+  function stageMixedFiles(files: File[]) {
+    if (!files.length || importModal) return;
+    try {
+      validateHwpBatch(files);
+    } catch (error) {
+      setDropError(error instanceof HwpBatchLimitError && error.code === 'count'
+        ? '여러 문서는 한 번에 10개까지 선택할 수 있습니다.'
+        : '여러 문서는 합계 50 MiB까지 선택할 수 있습니다.');
+      return;
+    }
+    if (!files.some(file => isMixedMarkdownConvertible(file.name) || isMixedMarkdownSource(file.name))) {
+      setDropError('한글·PDF·Word·PowerPoint·엑셀·CSV·TSV·마크다운 중 지원하는 파일을 하나 이상 선택해 주세요.');
+      return;
+    }
+    setDropError('');
+    setImportModal({ kind: 'mixed', files });
+  }
   function stageTableOrSlides(file: File) {
     const format = /\.(pptx|xlsx|csv|tsv)$/i.exec(file.name)?.[1].toLowerCase();
     if (!format) return false;
@@ -73,16 +91,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
     if (drop.kind !== 'files' || importModal) return;
     if (drop.files.length > 1) {
       if (drop.files.some(file => isMixedMarkdownConvertible(file.name))) {
-        try {
-          validateHwpBatch(drop.files);
-        } catch (error) {
-          setDropError(error instanceof HwpBatchLimitError && error.code === 'count'
-            ? '여러 형식의 문서는 한 번에 10개까지 놓을 수 있습니다.'
-            : '여러 형식의 문서는 합계 50 MiB까지 놓을 수 있습니다.');
-          return;
-        }
-        setDropError('');
-        setImportModal({ kind: 'mixed', files: drop.files });
+        stageMixedFiles(drop.files);
         return;
       }
       try {
@@ -190,6 +199,18 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
           className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           <span><span className="whitespace-nowrap">한글·PDF·Word</span>{' '}<span className="whitespace-nowrap">일괄 변환</span></span>
         </Link>
+        <button type="button" data-welcome-mixed-pick aria-describedby="welcome-mixed-picker-help"
+          onClick={() => { if (!importModal) mixedPicker.current?.click(); }}
+          className="inline-flex min-h-11 min-w-0 cursor-pointer items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
+          여러 문서 바로 선택
+        </button>
+        <span id="welcome-mixed-picker-help" className="sr-only">한글·PDF·Word 등 최대 10개, 합계 50 MiB까지 선택할 수 있습니다. 선택 후 변환 여부를 확인할 수 있습니다.</span>
+        <input ref={mixedPicker} type="file" hidden multiple accept={MIXED_MARKDOWN_ACCEPT} data-welcome-mixed-input
+          onChange={event => {
+            const files = Array.from(event.currentTarget.files ?? []);
+            event.currentTarget.value = '';
+            stageMixedFiles(files);
+          }} />
         <button type="button" aria-haspopup="dialog" onClick={() => { setDropError(''); setImportModal({ kind: 'word' }); }}
           className="inline-flex min-h-11 min-w-0 cursor-pointer items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           Word(.docx) 열기

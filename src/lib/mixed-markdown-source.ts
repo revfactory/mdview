@@ -1,3 +1,4 @@
+export const MIXED_MARKDOWN_ACCEPT = '.hwp,.hwpx,.pdf,.docx,.pptx,.xlsx,.csv,.tsv,.md,.markdown,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const MIXED_MARKDOWN_SOURCE_MAX = 1024 * 1024;
 const CONVERTIBLE_EXTENSION = /\.(?:hwp|hwpx|pdf|docx|pptx|xlsx|csv|tsv)$/i;
 const EXTENSION = /\.(?:md|markdown)$/i;

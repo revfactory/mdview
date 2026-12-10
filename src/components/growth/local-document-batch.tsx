@@ -11,7 +11,7 @@ import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
-import { isMixedMarkdownConvertible, isMixedMarkdownSource } from '@/lib/mixed-markdown-source';
+import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
 import { replaceMixedPdf } from '@/lib/mixed-pdf-replacement';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
@@ -126,7 +126,7 @@ const profiles = {
   'mixed-markdown': {
     id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
     input: '한글·PDF·Word·PPTX·엑셀·CSV·TSV·마크다운', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
-    accept: '.hwp,.hwpx,.pdf,.docx,.pptx,.xlsx,.csv,.tsv,.md,.markdown,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', inputMb: 25,
+    accept: MIXED_MARKDOWN_ACCEPT, inputMb: 25,
     zip: 'MDView-Mixed-Markdown.zip',
     issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV, 마크다운 .md·.markdown을 선택할 수 있습니다.',
       size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·PPTX 16 MiB, XLSX 8 MiB, CSV·TSV 256 KiB, 마크다운 1 MiB)를 초과했습니다.',
