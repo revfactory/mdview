@@ -73,3 +73,20 @@ test('bounded Office reader exposes only selected parts, reports presence and en
   job.abort();
   await assert.rejects(restricted.readXml('xl/worksheets/sheet7.xml', 64, job.signal), { name: 'AbortError' });
 });
+
+test('list XML is fixed, bounded and optional even if unavailable or invalid', async () => {
+  const rels = 'word/_rels/document.xml.rels';
+  const numbering = 'word/numbering.xml';
+  const opts = {compression: 'DEFLATE'};
+  const good = await archive({[rels]: '<Relationships/>', [numbering]: '<numbering/>'}, opts);
+  assert.equal((await readDocxParts(good)).listParts, undefined);
+  assert.deepEqual((await readDocxParts(good, undefined, true)).listParts, {
+    documentRelationshipsXml: '<Relationships/>', numberingXml: '<numbering/>',
+  });
+  for (const value of [null, 'x'.repeat(256 * 1024 + 1), new Uint8Array([0xff])]) {
+    const zip = await archive({[rels]: '<Relationships/>', [numbering]: value}, opts);
+    const result = await readDocxParts(zip, undefined, true);
+    assert.equal(result.listParts, undefined);
+    assert.equal(result.documentXml, parts['word/document.xml']);
+  }
+});

@@ -11,6 +11,9 @@ const officeTypes = new Set([
   'http://purl.oclc.org/ooxml/officeDocument/relationships/officeDocument',
 ]);
 const mainType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
+const numberingType = 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml';
+const numberingRelations = new Set([...officeTypes].map(type => type.replace(/officeDocument$/, 'numbering')));
+const simpleBulletGlyphs = new Set(['•', '\uf0b7', '◦', '▪']);
 const maxOutput = 1024 * 1024;
 
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
@@ -26,6 +29,7 @@ type DocxExtractionOptions = {
   strictContent?: boolean;
   joinTableCellParagraphs?: boolean;
   preserveStrikethrough?: boolean;
+  preserveSimpleBullets?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
   renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
 };
@@ -77,7 +81,8 @@ export async function convertDocxFile(file: File, signal?: AbortSignal, options?
 }
 
 export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, options: DocxExtractionOptions = {}): Promise<DocxMarkdownResult> {
-  const { contentTypesXml, relationshipsXml, documentXml } = await readDocxParts(buffer, signal);
+  const { contentTypesXml, relationshipsXml, documentXml, listParts } =
+    await readDocxParts(buffer, signal, options.preserveSimpleBullets !== false);
   signal?.throwIfAborted();
   const types = parse(contentTypesXml);
   const rels = parse(relationshipsXml);
@@ -99,6 +104,64 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const child = (e: Element | undefined, name: string) => e && [...e.children].find(c => tag(c, name));
   const all = (e: Element, name: string) => [...e.children].filter(c => tag(c, name));
   const on = (e: Element | undefined) => !!e && !['false', '0', 'off'].includes(e.getAttributeNS(ns, 'val') ?? '');
+  const val = (e?: Element) => e?.getAttributeNS(ns, 'val') ?? '';
+  const hasNumericId = (value: string) => /^(?:0|[1-9][0-9]{0,8})$/.test(value);
+
+  function flatBulletDefinitions() {
+    const result = new Set<string>();
+    if (!listParts) return result;
+    const declarations = [...types.children].filter(e => e.namespaceURI === typeNs && e.localName === 'Override' &&
+      e.getAttribute('PartName')?.toLowerCase() === '/word/numbering.xml');
+    if (declarations.length !== 1 || declarations[0].getAttribute('PartName') !== '/word/numbering.xml' ||
+        declarations[0].getAttribute('ContentType') !== numberingType) return result;
+    try {
+      const docRels = parse(listParts.documentRelationshipsXml);
+      if (docRels.namespaceURI !== relNs || docRels.localName !== 'Relationships') return result;
+      const numberingRel = [...docRels.children].filter(e => e.namespaceURI === relNs && e.localName === 'Relationship' &&
+        numberingRelations.has(e.getAttribute('Type') ?? ''));
+      if (numberingRel.length !== 1 ||
+          !['', 'Internal'].includes(numberingRel[0].getAttribute('TargetMode') ?? '') ||
+          !['numbering.xml', '/word/numbering.xml'].includes(numberingRel[0].getAttribute('Target') ?? '')) return result;
+      const defs = parse(listParts.numberingXml);
+      if (!tag(defs, 'numbering')) return result;
+      const abstracts = new Map<string, boolean>();
+      for (const def of all(defs, 'abstractNum')) {
+        const id = def.getAttributeNS(ns, 'abstractNumId') ?? '';
+        if (!hasNumericId(id)) continue;
+        const levels = all(def, 'lvl').filter(level => level.getAttributeNS(ns, 'ilvl') === '0');
+        const level = levels[0];
+        const format = level && all(level, 'numFmt');
+        const marker = level && all(level, 'lvlText');
+        const bullet = !abstracts.has(id) && levels.length === 1 &&
+          !child(def, 'numStyleLink') && !child(def, 'styleLink') && !child(level, 'lvlPicBulletId') &&
+          format.length === 1 && val(format[0]) === 'bullet' &&
+          marker.length === 1 && simpleBulletGlyphs.has(val(marker[0]));
+        abstracts.set(id, bullet);
+      }
+      const seen = new Set<string>();
+      for (const num of all(defs, 'num')) {
+        const id = num.getAttributeNS(ns, 'numId') ?? '';
+        if (!hasNumericId(id) || id === '0') continue;
+        if (seen.has(id)) { result.delete(id); continue; }
+        seen.add(id);
+        const bindings = all(num, 'abstractNumId');
+        if (bindings.length !== 1 || !abstracts.get(val(bindings[0]))) continue;
+        // A start override by itself does not change an unnumbered bullet.
+        // An overridden level might supply a different glyph or list type.
+        const overrides = all(num, 'lvlOverride');
+        if (overrides.some(o => o.children.length !== 1 || !tag(o.children[0], 'startOverride') ||
+            !hasNumericId(val(o.children[0])) ||
+            !/^[0-8]$/.test(o.getAttributeNS(ns, 'ilvl') ?? ''))) continue;
+        result.add(id);
+      }
+      return result;
+    } catch {
+      // An invalid optional part cannot hide readable main-document text.
+      return result;
+    }
+  }
+
+  const bulletDefinitions = flatBulletDefinitions();
   const bodies = all(doc, 'body');
   if (bodies.length !== 1) badDocument();
   const omit = new Set<Omitted>();
@@ -148,7 +211,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const wrap = (value: string, delimiter: string) => delimiter
     ? value.replace(/^(\s*)(\S(?:.*\S)?)(\s*)$/, '$1' + delimiter + '$2' + delimiter + '$3')
     : value;
-  function paragraph(p: Element, inlineBreak = '  \n') {
+  function paragraph(p: Element, inlineBreak = '  \n', simpleBullet = false) {
     const prop = child(p, 'pPr');
     const output: string[] = [];
     let strike = false;
@@ -184,7 +247,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const named = /^Heading([1-6])$/i.exec(style)?.[1];
     const explicit = child(prop, 'outlineLvl')?.getAttributeNS(ns, 'val') ?? '';
     const depth = named ? Number(named) : /^[0-5]$/.test(explicit) ? Number(explicit) + 1 : 0;
-    if (child(prop, 'numPr')) omit.add('format'); // Never invent bullets or numbering.
+    if (child(prop, 'numPr') && !simpleBullet) omit.add('format');
     return depth && inlineBreak !== ' ' ? '#'.repeat(depth) + ' ' + value : value;
   }
   // Only the HWPX target uses this shape. In normal Markdown, merged
@@ -291,8 +354,34 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     if (added > maxOutput) throw new Error('DOCX_SIZE');
     blocks.push(line);
   }
-  for (const e of bodies[0].children) {
-    if (tag(e, 'p')) add(paragraph(e));
+  function bulletId(p: Element) {
+    const prop = child(p, 'pPr');
+    const numbering = child(prop, 'numPr');
+    if (!numbering || !prop || all(prop, 'numPr').length !== 1 || numbering.children.length !== 2 ||
+        child(prop, 'outlineLvl') || /^Heading[1-6]$/i.test(val(child(prop, 'pStyle')))) return '';
+    const id = val(child(numbering, 'numId'));
+    return val(child(numbering, 'ilvl')) === '0' && bulletDefinitions.has(id) ? id : '';
+  }
+  const children = [...bodies[0].children];
+  function hasDirectNumbering(p: Element) {
+    return tag(p, 'p') && !!child(child(p, 'pPr'), 'numPr');
+  }
+  for (let i = 0; i < children.length;) {
+    const e = children[i++];
+    if (hasDirectNumbering(e) && bulletDefinitions.size) {
+      const run = [e];
+      while (i < children.length && hasDirectNumbering(children[i])) run.push(children[i++]);
+      const id = bulletId(e);
+      if (id && run.every(p => bulletId(p) === id)) {
+        const items = run.map(p => paragraph(p, '  \n', true));
+        if (items.every(Boolean)) {
+          add(items.map(text => '- ' + text.replace(/\n/g, '\n  ')).join('\n'));
+          continue;
+        }
+      }
+      // Keep mixed, nested, numbered, and ambiguous groups as readable text.
+      for (const p of run) add(paragraph(p));
+    } else if (tag(e, 'p')) add(paragraph(e));
     else if (tag(e, 'tbl')) add(table(e));
     else if (!tag(e, 'sectPr')) mark(e);
   }
