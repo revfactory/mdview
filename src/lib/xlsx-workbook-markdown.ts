@@ -17,14 +17,21 @@ function heading(name: string, locale: 'ko' | 'en') {
   return '## ' + plain.replace(/[!-/:-@\[-`{-~]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false) {
-  if (book.sheets.length > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
+export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false, selected?: readonly number[]) {
+  if ((selected?.length ?? book.sheets.length) > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
+  const indices = selected ?? book.sheets.map((_, index) => index);
+  const included = new Set(indices);
+  if (selected && (!selected.length || included.size !== selected.length ||
+    selected.some(index => !Number.isInteger(index) || index < 0 || index >= book.sheets.length))) {
+    throw new Error('XLSX_SELECTION');
+  }
   const encoder = new TextEncoder();
   const sections: string[] = [];
   const shapes: { bytes: number; rows: number; columns: number }[] = [];
   let bytes = 0, empty = 0, missingFormulas = 0, normalizedWhitespaceCells = 0, singleRow = 0;
   let merged = false, omittedVisuals = 0, zeroPadded = 0;
   for (const [index, { name }] of book.sheets.entries()) {
+    if (!included.has(index)) continue;
     signal?.throwIfAborted();
     const data = await book.load(index, signal, keepZeroPadding).catch((error: unknown) => {
       signal?.throwIfAborted();
