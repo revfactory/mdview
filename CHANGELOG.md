@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.275] - 2026-12-10
+
+### Added
+- In the Korean and English Excel-to-Markdown tools, choose the visible worksheets you need and download them in one document in the workbook's original order. The existing one-sheet and all-visible-sheet modes are unchanged; selected sheets must meet the same safety and size limits.
+
 ## [0.3.274] - 2026-12-10
 
 ### Added

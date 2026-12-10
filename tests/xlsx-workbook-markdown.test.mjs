@@ -128,3 +128,36 @@ test('the leading-zero option is opt-in for each sheet and reports only changed 
   assert.equal(padded.zeroPadded, 2);
   assert.deepEqual(seen, [[0, signal, false], [1, signal, false], [0, signal, true], [1, signal, true]]);
 });
+
+test('selected worksheets follow workbook order and never read omitted sheets', async () => {
+  const book = fixture([
+    sheet('첫째', 'code\n0007'),
+    { name: 'Private', error: 'XLSX_HIDDEN' },
+    sheet('Last', 'code\n0020'),
+    ...Array.from({ length: 10 }, (_, index) => sheet('Unused ' + index, 'secret\n0009')),
+  ]);
+  const calls = [], load = book.load;
+  book.load = async index => { calls.push(index); return load(index); };
+  const result = await workbookToMarkdown(book, true, undefined, 'en', false, [2, 0]);
+  assert.deepEqual(calls, [0, 2]);
+  assert.equal(result.converted, 2);
+  assert.match(result.markdown, /^## 첫째[\s\S]*0007[\s\S]*## Last[\s\S]*0020/);
+  assert.doesNotMatch(result.markdown, /Private|Unused|secret|0009/);
+  await assert.rejects(workbookToMarkdown(book, true), { message: 'XLSX_WORKBOOK_LIMIT' });
+});
+
+test('selected mode rejects empty, duplicate, invalid and excessive selections before reading', async () => {
+  const book = fixture(Array(13).fill(sheet('Unselected', 'code\n0007')));
+  book.load = async () => assert.fail('invalid selection must not read a sheet');
+  for (const selected of [[], [0, 0], [-1], [0.5], [13], [NaN]]) {
+    await assert.rejects(workbookToMarkdown(book, true, undefined, 'en', false, selected), { message: 'XLSX_SELECTION' });
+  }
+  await assert.rejects(workbookToMarkdown(book, true, undefined, 'en', false, Array.from({ length: 13 }, (_, i) => i)),
+    { message: 'XLSX_WORKBOOK_LIMIT' });
+});
+
+test('an invalid selected sheet is reported at its original visible position without partial export', async () => {
+  const book = fixture([sheet('Start', 'code\n0007'), sheet('Omitted', 'code\n0009'), { name: 'Rejected', error: 'XLSX_HIDDEN' }]);
+  await assert.rejects(workbookToMarkdown(book, true, undefined, 'en', false, [2, 0]),
+    e => e.message === 'XLSX_SHEET' && e.position === 3 && e.cause.message === 'XLSX_HIDDEN');
+});

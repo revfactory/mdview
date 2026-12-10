@@ -14,7 +14,8 @@ import { markdownXlsxLimitReport, type MarkdownXlsxLimitReport } from '@/lib/mar
 import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
-type Output = DelimitedMarkdownResult & { url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number } };
+type Scope = 'single' | 'selected' | 'all';
+type Output = DelimitedMarkdownResult & { url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy): string {
   if (err instanceof XlsxSheetConversionError) {
@@ -22,6 +23,7 @@ function errorText(err: unknown, copy: Copy): string {
     return copy.sheetError(err.position, errorText(err.cause, copy));
   }
   const message = err instanceof Error ? err.message : '';
+  if (message === 'XLSX_SELECTION') return copy.selectionError;
   if (message === 'XLSX_WORKBOOK_LIMIT') return copy.workbookLimit;
   if (message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
   if (message === 'XLSX_TYPE') return copy.typeError;
@@ -46,7 +48,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [source, setSource] = useState<{ book: XlsxWorkbook; name: string }>();
   const workbook = source?.book;
   const [sheet, setSheet] = useState(0);
-  const [allSheets, setAllSheets] = useState(false);
+  const [scope, setScope] = useState<Scope>('single');
+  const [selected, setSelected] = useState<readonly number[]>([]);
   const [header, setHeader] = useState(true);
   const [keepZeroPadding, setKeepZeroPadding] = useState(false);
   const [output, setOutput] = useState<Output>();
@@ -118,7 +121,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       if (job.current !== controller) return;
       setSource({ book, name: file.name });
       setSheet(0);
-      setAllSheets(false);
+      setScope('single');
+      setSelected([]);
       setKeepZeroPadding(false);
       setStale(true);
       setStatus(copy.opened);
@@ -130,13 +134,15 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   async function convert() {
     if (!source || job.current || locked.current) return;
     const { book: workbook, name: sourceName } = source;
+    if (scope === 'selected' && !selected.length) return;
     const controller = restart();
     try {
       let result: Omit<Output, 'url' | 'sourceName'>;
-      if (allSheets) {
-        const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding);
-        const name = copy.workbookTitle;
-        result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow } };
+      if (scope !== 'single') {
+        const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding,
+          scope === 'selected' ? selected : undefined);
+        const name = scope === 'selected' ? copy.selectedTitle : copy.workbookTitle;
+        result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow, scope } };
       } else {
         const data = await workbook.load(sheet, controller.signal, keepZeroPadding);
         if (job.current !== controller) return;
@@ -154,7 +160,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       discardSavedResult();
       setOutput({ ...result, sourceName, url: next });
       setStale(false);
-      setStatus(allSheets ? copy.readyWorkbook : copy.ready);
+      setStatus(scope === 'single' ? copy.ready : copy.readyWorkbook);
       analytics.xlsxMarkdownReady();
     } catch (err) {
       if (job.current === controller) setError(errorText(err, copy));
@@ -187,15 +193,43 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       </div>
       <XlsxConverterExample locale={locale} />
       {workbook && <form className="grid justify-items-start gap-3" onSubmit={event => { event.preventDefault(); void convert(); }}>
-        {workbook.sheets.length > 1 && <label className="flex items-center gap-2 py-2">
-          <input type="checkbox" checked={allSheets} disabled={busy || opening || workbook.sheets.length > XLSX_ALL_SHEET_LIMIT}
-            aria-describedby="xlsx-all-limits"
-            onChange={event => { if (locked.current) return; clearOpenError(); setAllSheets(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.all}
-        </label>}
-        {workbook.sheets.length > 1 && <p id="xlsx-all-limits" className="text-sm">
-          {copy.allLimits}
-        </p>}
-        {!allSheets && <>
+        {workbook.sheets.length > 1 && <>
+          <label htmlFor="xlsx-scope" className="font-semibold">{copy.scope}</label>
+          <select id="xlsx-scope" value={scope} disabled={busy || opening} aria-describedby="xlsx-all-limits"
+            className="w-full max-w-md rounded-lg border border-[var(--color-border)] p-2 text-base"
+            onChange={event => {
+              if (locked.current) return;
+              const value = event.target.value;
+              if (value !== 'single' && value !== 'selected' && (value !== 'all' || workbook.sheets.length > XLSX_ALL_SHEET_LIMIT)) return;
+              clearOpenError(); setScope(value); setStale(true); setError(''); setStatus('');
+            }}>
+            <option value="single">{copy.one}</option>
+            <option value="selected">{copy.selected}</option>
+            <option value="all" disabled={workbook.sheets.length > XLSX_ALL_SHEET_LIMIT}>{copy.all}</option>
+          </select>
+          <p id="xlsx-all-limits" className="text-sm">{copy.allLimits}</p>
+        </>}
+        {scope === 'selected' && <fieldset className="grid min-w-0 w-full max-w-md gap-1 rounded-lg border border-[var(--color-border)] p-3"
+          disabled={busy || opening} aria-describedby="xlsx-selection-count">
+          <legend className="font-semibold">{copy.sheetSelection}</legend>
+          <p id="xlsx-selection-count" role="status" className="text-sm">{copy.selectionCount(selected.length)}</p>
+          {workbook.sheets.map(({ name }, index) => {
+            const checked = selected.includes(index);
+            return <label className="flex min-h-11 items-center gap-2" key={index}>
+              <input type="checkbox" value={index} checked={checked} disabled={!checked && selected.length >= XLSX_ALL_SHEET_LIMIT}
+                onChange={event => {
+                  if (locked.current || job.current) return;
+                  const include = event.target.checked;
+                  setSelected(current => include
+                    ? current.length < XLSX_ALL_SHEET_LIMIT && !current.includes(index) ? [...current, index] : current
+                    : current.filter(item => item !== index));
+                  clearOpenError(); setStale(true); setError(''); setStatus('');
+                }} />
+              <bdi className="min-w-0 break-all">{name}</bdi>
+            </label>;
+          })}
+        </fieldset>}
+        {scope === 'single' && <>
         <label htmlFor="xlsx-sheet" className="font-semibold">{copy.sheet}</label>
         <select id="xlsx-sheet" value={sheet} disabled={busy || opening}
           className="max-w-full rounded-lg border border-[var(--color-border)] p-2 text-base"
@@ -213,7 +247,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             onChange={event => { if (locked.current) return; clearOpenError(); setKeepZeroPadding(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepZeros}
         </label>
         <p id="xlsx-keep-zeros-help" className="text-sm">{copy.zerosHelp}</p>
-        <button type="submit" disabled={busy || opening} className="guide-button guide-button-primary disabled:opacity-50">{allSheets ? copy.runAll : copy.run}</button>
+        <button type="submit" disabled={busy || opening || (scope === 'selected' && !selected.length)}
+          className="guide-button guide-button-primary disabled:opacity-50">{scope === 'all' ? copy.runAll : scope === 'selected' ? copy.runSelected : copy.run}</button>
       </form>}
       {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start"
         onClick={() => {
@@ -248,7 +283,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.markdown.length > 12000 && <p className="text-sm">{copy.truncation}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href={output.url} download={output.workbook ? "workbook.md" : "table.md"} className="guide-button guide-button-primary">{copy.download}</a>
+          <a href={output.url} download={output.workbook?.scope === "selected" ? "selected-sheets.md" : output.workbook ? "workbook.md" : "table.md"} className="guide-button guide-button-primary">{copy.download}</a>
           {!english && <button type="button" disabled={busy || stale || opening}
             onClick={() => { if (!job.current && !stale) void openInEditor(output); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="xlsx-edit-storage">
