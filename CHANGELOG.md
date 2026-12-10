@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.279] - 2026-12-10
+
+### Fixed
+- When pasting a table to convert to Excel, detect tabs, commas, or semicolons rather than treating pasted CSV as a single column. Ask for an explicit choice when more than one separator fits, and keep previous downloads on failed retries. File uploads are unchanged.
+
 ## [0.3.278] - 2026-12-10
 
 ### Added
