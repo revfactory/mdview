@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.282] - 2026-12-10
+
+### Added
+- Convert up to ten Word DOCX files to Hancom HWPX through the English batch tool, with individual files or a ZIP. Find it through English tool search or the single-file converter.
+
 ## [0.3.281] - 2026-12-10
 
 ### Added
