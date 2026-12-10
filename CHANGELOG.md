@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.289] - 2026-12-11
+
+### Fixed
+- Word-to-Markdown preserves saved field values such as dates and cross-references, including in tables. It does not evaluate field instructions or follow links.
+
 ## [0.3.288] - 2026-12-11
 
 ### Added

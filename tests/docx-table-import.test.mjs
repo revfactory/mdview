@@ -281,3 +281,51 @@ test('style-only, nested, numbered, overridden or ambiguous lists never become f
   const styleOnly = el('p', [el('pPr', [wp('pStyle', 'ListBullet')]), ...p('Plain text').children]);
   assert.equal((await convertBody([styleOnly], {}, {})).markdown, 'Plain text\n');
 });
+
+const fieldMark = type => el('fldChar', [], '', { fldCharType: type });
+const wordRun = (...parts) => el('r', parts);
+const wordText = text => el('t', [], text);
+const fieldInstruction = code => el('instrText', [], code);
+
+test('Word field results stay readable without interpreting field codes or destinations', async () => {
+  const crossReference = el('p', [
+    wordRun(wordText('See '), fieldMark('begin'), fieldInstruction('REF hidden_anchor')),
+    wordRun(wordText('non-result content')),
+    wordRun(fieldMark('separate'), wordText('Appendix 00123')),
+    wordRun(fieldMark('end'), wordText(' for details.')),
+  ]);
+  const simple = el('p', [wordRun(wordText('Updated: ')), el('fldSimple', [
+    wordRun(wordText('2026-12-11')),
+  ], '', { instr: 'DATE hidden_switch' })]);
+  const markdown = 'See Appendix 00123 for details.\n\nUpdated: 2026-12-11\n';
+  for (const strictContent of [false, true]) {
+    const result = await convertBody([crossReference, simple], { strictContent });
+    assert.equal(result.markdown, markdown);
+    assert.deepEqual(result.omitted, [strictContent ? 'objects' : 'format']);
+  }
+});
+
+test('nested Word field results only appear when all enclosing results are visible', async () => {
+  const result = await convertBody([el('p', [
+    wordRun(fieldMark('begin'), fieldInstruction('IF internal'), fieldMark('begin'), fieldInstruction('REF excluded'),
+      fieldMark('separate'), wordText('hidden nested result'), fieldMark('end')),
+    wordRun(fieldMark('separate'), wordText('Total '), fieldMark('begin'), fieldInstruction('REF sum'),
+      fieldMark('separate'), wordText('00456'), fieldMark('end'), fieldMark('end')),
+    wordRun(wordText(' remains.')),
+  ]), el('p', [
+    wordRun(fieldMark('begin'), fieldInstruction('no current result'), wordText('not visible'), fieldMark('end')),
+    wordRun(wordText('After.')),
+  ])]);
+  assert.equal(result.markdown, 'Total 00456 remains.\n\nAfter.\n');
+  assert.deepEqual(result.omitted, ['format']);
+});
+
+test('a Word table cell containing only a cached field result is not blank', async () => {
+  const date = el('fldSimple', [wordRun(wordText('2026-12-11'))], '', { instr: 'DATE' });
+  const result = await convert([
+    row([c('ID'), c('Due date')], true),
+    row([c('00123'), el('tc', [el('p', [date])])]),
+  ], null, null, { headerLocale: 'en' });
+  assert.match(result.markdown, /\| 00123 \| 2026-12-11 \|/);
+  assert.deepEqual(result.omitted, ['format']);
+});
