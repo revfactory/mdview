@@ -121,11 +121,12 @@ function matchesSide(input: readonly string[], text: string) {
   return input.every(token => words.includes(token));
 }
 
-const obsidianWordBatch = ['여러', '여러개', '일괄', '묶음', 'zip', 'batch', 'multiple'];
+const batchMarkers = ['여러', '여러개', '일괄', '묶음', 'zip', 'batch', 'multiple'];
+const withoutBatchMarkers = (tokens: readonly string[]) => tokens.filter(token => !batchMarkers.includes(token));
 function obsidianWordRoute(from: readonly string[], to: readonly string[]) {
   if (!from.some(token => token === '옵시디언' || token === 'obsidian')) return;
-  const input = from.filter(token => !obsidianWordBatch.includes(token));
-  const output = to.filter(token => !obsidianWordBatch.includes(token));
+  const input = withoutBatchMarkers(from);
+  const output = withoutBatchMarkers(to);
   if (!output.length || !matchesSide(input, '옵시디언 obsidian 노트 메모 마크다운 markdown md')
     || !matchesSide(output, outcomeSearchAliases.docx)) return;
   return from.length !== input.length || to.length !== output.length
@@ -154,7 +155,15 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     return base.filter(tool => sources.includes(tool.from) && toolOutcomes(tool).includes('text'));
   }
 
-  const directional = value.split(/(?:→|->|\bto\b|에서)/u);
+  const explicitDirection = value.split(/(?:→|->|\bto\b|에서)/u);
+  // A Korean sentence may use object and destination particles instead of
+  // an arrow. Only fall back to this form for explicit batch tasks below.
+  const batchSentence = explicitDirection.length === 1 &&
+    value.trim().match(/^(.+?[을를])\s+(.+?(?:으로|로))(?:\s+(일괄|묶음))?(?:\s+(?:변환(?:하기)?|저장(?:하기)?|바꾸기))?$/u);
+  const sentenceDirection = batchSentence && [batchSentence[1], batchSentence[2] + ' ' + (batchSentence[3] ?? '')];
+  const directional = sentenceDirection && sentenceDirection.some(side =>
+    searchTokens(side.replace(/여러\s+개/gu, '여러개')).some(token => batchMarkers.includes(token)))
+    ? sentenceDirection : explicitDirection;
   if (directional.length === 2) {
     const [from, to] = directional.map(side => searchTokens(side.replace(/여러\s+개/gu, '여러개')));
     const obsidianRoute = obsidianWordRoute(from, to);
@@ -174,19 +183,27 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
           supportedOutputs.some(type => toolOutcomes(tool).includes(type) &&
             matchesSide(to, outcomeSearchAliases[type])));
       }
-      const markdownWordBatchMarkers = ['여러', '여러개', '일괄', '묶음', 'zip', 'batch', 'multiple'];
-      const withoutBatchMarkers = (tokens: string[]) => tokens.filter(token => !markdownWordBatchMarkers.includes(token));
-      const fromFormat = withoutBatchMarkers(from), toFormat = withoutBatchMarkers(to);
-      if (fromFormat.length && toFormat.length && matchesSide(fromFormat, sourceSearchAliases.markdown)
-        && matchesSide(toFormat, outcomeSearchAliases.docx)) {
-        const batch = from.length !== fromFormat.length || to.length !== toFormat.length;
-        return base.filter(tool => tool.route === (batch ? '/tools/markdown-batch-to-docx' : '/tools/markdown-to-docx'));
-      }
       if (from.some(token => token === 'csv' || token === 'tsv')
         && matchesSide(from, 'csv tsv pdf word docx 혼합 묶음 여러 여러개 일괄')
         && matchesSide(to, '마크다운 markdown md zip')
         && (to.includes('zip') || from.some(token => ['pdf', 'word', 'docx', '혼합', '묶음', '여러', '여러개', '일괄'].includes(token)))) {
         return base.filter(tool => tool.from === 'mixed-documents');
+      }
+      const fromFormat = withoutBatchMarkers(from), toFormat = withoutBatchMarkers(to);
+      const batch = from.length !== fromFormat.length || to.length !== toFormat.length;
+      if (batch && fromFormat.length && toFormat.length) {
+        return base.filter(tool => {
+          const offersZip = tool.to.endsWith('-zip') || tool.route === '/tools/hwp-batch' ||
+            tool.route === '/tools/markdown-to-hwpx-batch';
+          const sourceTerms = tool.from === 'pdf' ? '텍스트 pdf' : sourceSearchAliases[tool.from];
+          return offersZip && tool.from !== 'mixed-documents' &&
+            (tool.from !== 'pdf' || fromFormat.includes('pdf')) && matchesSide(fromFormat, sourceTerms) &&
+            toolOutcomes(tool).some(type => matchesSide(toFormat, outcomeSearchAliases[type]));
+        });
+      }
+      if (fromFormat.length && toFormat.length && matchesSide(fromFormat, sourceSearchAliases.markdown)
+        && matchesSide(toFormat, outcomeSearchAliases.docx)) {
+        return base.filter(tool => tool.route === '/tools/markdown-to-docx');
       }
       const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||
@@ -196,13 +213,13 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     }
   }
   const tokens = searchTokens(value);
-  if (directional.length === 1 && tokens.some(token => token === '옵시디언' || token === 'obsidian')) {
+  if (explicitDirection.length === 1 && tokens.some(token => token === '옵시디언' || token === 'obsidian')) {
     const work = searchTokens(value.replace(/여러\s+개/gu, '여러개'));
     const pivot = work.findIndex(token => matchesSide([token], outcomeSearchAliases.docx));
     const route = pivot > 0 && obsidianWordRoute(work.slice(0, pivot), work.slice(pivot));
     if (route) return base.filter(tool => tool.route === route);
   }
-  if (directional.length === 1 && tokens.length === 2 && ['csv', 'tsv'].includes(tokens[0])
+  if (explicitDirection.length === 1 && tokens.length === 2 && ['csv', 'tsv'].includes(tokens[0])
     && matchesSide([tokens[1]], outcomeSearchAliases.xlsx)) {
     return base.filter(tool => tool.route === '/tools/csv-to-xlsx');
   }
