@@ -37,7 +37,7 @@ const batch = load('../src/app/(ko)/tools/hwp-batch/page.tsx', {
   ...guideImports, './converter': { HwpBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
 const reverseBatch = load('../src/app/(ko)/tools/markdown-to-hwpx-batch/page.tsx', {
-  'next/link': 'a', './converter': { HwpxBatchConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, './converter': { HwpxBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
 const docx = load('../src/app/(ko)/tools/markdown-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/docx-converter': { DocxConverter: 'section' }, '../../guides/guides.css': {},
@@ -155,6 +155,9 @@ const enHancom = load('../src/app/en/tools/hwp-batch-to-docx/page.tsx', englishP
 const enHancomMarkdown = load('../src/app/en/tools/hwp-batch-to-markdown/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/hwp-batch/converter': { HwpBatchConverter: 'section' },
 });
+const enMarkdownHwpxBatch = load('../src/app/en/tools/markdown-batch-to-hwpx/page.tsx', {
+  ...englishPageImports, '@/app/(ko)/tools/markdown-to-hwpx-batch/converter': { HwpxBatchConverter: 'section' },
+});
 const enMixed = load('../src/app/en/tools/mixed-batch-to-markdown/page.tsx', englishPageImports);
 const enViewer = load('../src/app/en/tools/markdown-viewer/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
 const enPdf = load('../src/app/en/tools/markdown-to-pdf/page.tsx', { ...englishPageImports, '@/components/growth/markdown-print-converter': { MarkdownPrintConverter: 'section' }, '../../../(ko)/tools/markdown-to-pdf/print.css': {} });
@@ -215,6 +218,7 @@ const pages = [
   { path: '/tools', metadata: tools.metadata },
   { path: '/tools/hwp-batch', metadata: batch.metadata },
   { path: '/tools/markdown-to-hwpx-batch', metadata: reverseBatch.metadata },
+  { path: '/en/tools/markdown-batch-to-hwpx', metadata: enMarkdownHwpxBatch.metadata },
   { path: '/tools/markdown-to-docx', metadata: docx.metadata },
   { path: '/tools/markdown-batch-to-docx', metadata: markdownWordBatch.metadata },
   { path: '/tools/hwp-to-pdf', metadata: hancomPrint.metadata },
@@ -743,4 +747,29 @@ test('batch Word-to-HWPX is equivalent in both languages and linked from the sin
   assert.ok([...elements(wordHwpxBatch.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
   assert.equal(enWordHwpxBatch.default().props.koHref, pair.ko);
   assert.ok([...elements(enWordHwpx.default())].some(node => node.props.href === pair.en));
+});
+
+
+test('Markdown-to-HWPX batch search finds the bilingual converter without promising HWP or ZIP input', () => {
+  const { markdownBatchToHancom: pair, hancomBatchToMarkdown } = localeModule.localePaths;
+  for (const [locale, page] of [['ko', reverseBatch], ['en', enMarkdownHwpxBatch]]) {
+    assert.equal(page.metadata.alternates.canonical, absolute(pair[locale]));
+    assert.deepEqual({ ...page.metadata.alternates.languages }, {
+      ko: absolute(pair.ko), en: absolute(pair.en), 'x-default': absolute(pair.ko),
+    });
+    assert.ok([...elements(page.default())].some(node => node.props.locale === locale));
+  }
+  assert.ok([...elements(reverseBatch.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+  assert.equal(enMarkdownHwpxBatch.default().props.koHref, pair.ko);
+  assert.ok([...elements(enHancomMarkdown.default())].some(node => node.props.href === pair.en));
+  assert.ok([...elements(enMarkdownHwpxBatch.default())].some(node => node.props.href === hancomBatchToMarkdown.en));
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  const routes = query => Array.from(searchEnglishTools(finder.props.entries, query), entry => entry.route);
+  for (const q of ['Markdown to HWPX', 'multiple .md files to Hancom HWPX ZIP', 'Markdown to editable HWPX without uploading']) {
+    assert.deepEqual(routes(q), [pair.en], q);
+  }
+  for (const q of ['Markdown to HWP', 'ZIP to HWPX', 'Markdown to ZIP', 'TXT to HWPX', 'Markdown to PDF', 'HWPX to Markdown', 'merge Markdown into one HWPX']) {
+    assert.ok(!routes(q).includes(pair.en), q);
+  }
 });

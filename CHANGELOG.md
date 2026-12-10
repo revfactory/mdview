@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.287] - 2026-12-11
+
+### Added
+- Convert up to ten Markdown files to editable Hancom HWPX in English, with individual downloads or a ZIP. The converter is available from English search and keeps files in the browser.
+
 ## [0.3.286] - 2026-12-10
 
 ### Fixed

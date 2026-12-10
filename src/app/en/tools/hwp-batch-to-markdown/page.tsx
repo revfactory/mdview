@@ -33,6 +33,7 @@ export default function EnglishHancomBatchMarkdown() {
         <p>The converter extracts body text and supported tables, not pictures or the original page layout. Review complex tables and other formatting against the originals before using the results. Files and results stay in this tab unless you download them; the converter does not add documents to the editor.</p>
         <p>Older HWPML files cannot be converted here, even if the filename ends in .hwp. If the file opens in Hancom Office, use Save As to make an HWPX copy. Changing only the extension does not convert the file.</p>
         <p>If your files came from Hancom cloud storage in a ZIP, unzip them on your device first and choose the individual .hwp or .hwpx files.</p>
+        <p>Need to turn Markdown back into a Hancom document? <Link href={localePaths.markdownBatchToHancom.en} className="guide-editor-link">Convert Markdown to HWPX</Link>.</p>
         <p>Have PDFs or Office files too? <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">Convert mixed file types</Link>. Need editable Word files? <Link href={localePaths.hancomBatchToWord.en} className="guide-editor-link">Convert HWP or HWPX to Word</Link>.</p>
       </section>
     </EnglishToolShell>
