@@ -1,5 +1,5 @@
 import { imageOcrType, ImageInputError, IMAGE_OCR_MAX_BYTES, IMAGE_OCR_MAX_PIXELS, IMAGE_OCR_MAX_SIDE } from './image-ocr-input';
-import { ocrClient, ScanWorkerError } from './local-ocr-worker';
+import { ocrClient, ScanWorkerError, type OcrLanguage } from './local-ocr-worker';
 import { scanRasterScale } from './pdf-scan-output';
 
 export function describeImageOcrError(error: unknown, locale: 'ko' | 'en' = 'ko') {
@@ -12,7 +12,7 @@ export function describeImageOcrError(error: unknown, locale: 'ko' | 'en' = 'ko'
     : '이미지를 읽지 못했습니다. 원본이 열리는지 확인하거나 더 작은 PNG·JPG·정지 WebP로 저장해 다시 시도해 주세요.';
 }
 
-export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, signal: AbortSignal, onRecognize: () => void) {
+export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, language: OcrLanguage, signal: AbortSignal, onRecognize: () => void) {
   signal.throwIfAborted();
   if (!file.size || file.size > IMAGE_OCR_MAX_BYTES) throw new ImageInputError('size');
   if (![0, 90, 180, 270].includes(rotation)) throw new ImageInputError('rotation');
@@ -52,7 +52,7 @@ export async function recognizeImage(file: File, rotation: 0 | 90 | 180 | 270, s
   }
   signal.throwIfAborted();
   onRecognize();
-  const engine = ocrClient(signal);
+  const engine = ocrClient(signal, language);
   try {
     const result = await engine.recognize(png);
     signal.throwIfAborted();
