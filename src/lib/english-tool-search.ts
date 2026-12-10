@@ -43,7 +43,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
   [localePaths.markdownBatchToHancom.en]: {
-    from: [markdown, ...batchModifiers].join(' '),
+    from: [markdown, 'paste pasted copy copied text', ...batchModifiers].join(' '),
     to: ['hancom hangul hwpx editable office', ...markdownWordBatchMarkers].join(' '),
   },
   [localePaths.markdownBatchToWord.en]: {
