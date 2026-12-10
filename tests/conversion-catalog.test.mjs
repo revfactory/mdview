@@ -198,3 +198,25 @@ test('copying a table to Excel finds paste-enabled XLSX without masking other fo
     assert.ok(!routes(unsupported).includes('/tools/csv-to-xlsx'), unsupported);
   }
 });
+
+test('directional Korean batch requests reach an existing ZIP workflow, not a single-file or reversed tool', () => {
+  const hit = (query, source, outcome) => searchConversionTools(query, source, outcome).map(x => x.route);
+  for (const [query, path] of [
+    ['PDF → Word ZIP', 'pdf-batch-to-docx'],
+    ['텍스트 PDF 여러 개를 Word로 일괄 변환', 'pdf-batch-to-docx'],
+    ['여러 PDF → 한글', 'pdf-batch-to-hwpx'],
+    ['PDF에서 마크다운 ZIP으로 저장', 'pdf-batch-to-markdown'],
+    ['Word 파일을 한글로 일괄 변환', 'docx-batch-to-hwpx'],
+    ['한글 파일 여러 개를 워드로 변환', 'hwp-batch-to-docx'],
+    ['DOCX → 마크다운 일괄', 'docx-batch-to-markdown'],
+    ['여러 HWPX → 마크다운 ZIP', 'hwp-batch'],
+    ['마크다운 파일 여러 개를 한글로 변환', 'markdown-to-hwpx-batch'],
+  ]) assert.deepEqual(hit(query), ['/tools/' + path], query);
+  for (const query of ['PDF → ZIP', '스캔 PDF → Word ZIP', '여러 doc → HWPX', '워드 → PDF ZIP', 'CSV → 엑셀 ZIP', '텍스트 → Word ZIP']) {
+    assert.deepEqual(hit(query), [], query);
+  }
+  assert.deepEqual(hit('PDF → Word ZIP', 'scan', 'docx'), []);
+  assert.deepEqual(hit('PDF → Word ZIP', 'pdf', 'hwpx'), []);
+  assert.deepEqual(hit('PDF → Word ZIP', 'pdf', 'docx'), ['/tools/pdf-batch-to-docx']);
+  assert.deepEqual(hit('PDF → Word'), ['/tools/pdf-to-docx', '/tools/pdf-batch-to-docx']);
+});

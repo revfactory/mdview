@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.284] - 2026-12-10
+
+### Fixed
+- Korean tool search finds the correct batch ZIP converter for explicit multi-file requests, including natural phrases such as “PDF 여러 개를 Word로 일괄 변환”. Filters, single-file paths, and unsupported formats stay distinct.
+
 ## [0.3.283] - 2026-12-10
 
 ### Fixed
