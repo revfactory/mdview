@@ -21,6 +21,7 @@ export default function EnglishWordToHwpxPage() {
         <h1>Convert Word to Hancom HWPX</h1>
         <p className="guide-lead">Choose one Word .docx file and download an editable .hwpx for Hancom Office. The original and the result stay on your device.</p>
       </header>
+      <p className="mb-4 text-sm">Have several files? <Link href={localePaths.wordBatchToHancom.en} prefetch={false} className="guide-editor-link">Batch convert Word to HWPX</Link>.</p>
       <WordHwpxConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>What carries over?</h2>

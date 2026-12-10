@@ -117,7 +117,7 @@ test('Hancom batch modifiers can follow the format, but cannot replace it', () =
   ]) assert.deepEqual(routes(query), ['hwp-batch-to-docx'], query);
   for (const query of [
     'HWPX to batch', 'HWPX to batch PDF', 'HWPX to editable batch', 'HWPX to Word and PDF batch',
-    'Word to HWPX batch', 'HWP to Word without losing images',
+    'Word to batch', 'HWP to Word without losing images',
   ]) assert.deepEqual(routes(query), [], query);
   assert.deepEqual(routes('HWPX to editable Word'), ['hwp-to-docx']);
   assert.deepEqual(routes('HWPX to DOCX ZIP'), ['hwp-batch-to-docx']);
@@ -212,7 +212,7 @@ test('finds the optional presentation notes export without suggesting another ou
 
 test('finds Word to Hancom HWPX without routing the obsolete HWP format or the reverse task', () => {
   assert.deepEqual(routes('Word to HWPX'), ['docx-to-hwpx']);
-  assert.deepEqual(routes('batch Word to HWPX'), []);
+  assert.deepEqual(routes('batch Word to HWPX'), ['docx-batch-to-hwpx']);
   assert.deepEqual(routes('Microsoft Word to editable HWPX'), ['docx-to-hwpx']);
   assert.deepEqual(routes('DOCX to Hancom Office'), ['docx-to-hwpx']);
   assert.deepEqual(routes('DOCX to .hwp'), []);
@@ -244,4 +244,12 @@ test('explicit table paste to Excel opens the paste-enabled tool, not another co
     assert.ok(!routes(unsupported).includes('csv-to-xlsx'), unsupported);
   }
   assert.deepEqual(Array.from(searchEnglishTools(entries.filter(e => e.route !== locales.localePaths.csvToXlsx.en), 'paste table to Excel')), []);
+});
+
+test('batch Word-to-HWPX queries go to the English batch flow without taking over single or reverse searches', () => {
+  assert.deepEqual(routes('batch convert Word to HWPX'), ['docx-batch-to-hwpx']);
+  assert.deepEqual(routes('multiple DOCX files to Hancom HWPX ZIP without uploading'), ['docx-batch-to-hwpx']);
+  assert.deepEqual(routes('DOCX to HWPX'), ['docx-to-hwpx']);
+  assert.deepEqual(routes('bulk HWPX to Word'), ['hwp-batch-to-docx']);
+  assert.deepEqual(routes('batch DOC to HWP'), []);
 });

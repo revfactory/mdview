@@ -63,6 +63,9 @@ const tools = load('../src/app/(ko)/tools/page.tsx', {
 const wordHwpxBatch = load('../src/app/(ko)/tools/docx-batch-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
+const enWordHwpxBatch = load('../src/app/en/tools/docx-batch-to-hwpx/page.tsx', {
+  ...guideImports, '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' }, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' },
+});
 const wordHwpx = load('../src/app/(ko)/tools/docx-to-hwpx/page.tsx', {
   ...guideImports, './converter': { WordHwpxConverter: 'section' }, '../../guides/guides.css': {},
 });
@@ -221,6 +224,7 @@ const pages = [
   { path: '/tools/docx-to-hwpx', metadata: wordHwpx.metadata },
   { path: '/en/tools/docx-to-hwpx', metadata: enWordHwpx.metadata },
   { path: '/tools/docx-batch-to-hwpx', metadata: wordHwpxBatch.metadata },
+  { path: '/en/tools/docx-batch-to-hwpx', metadata: enWordHwpxBatch.metadata },
   { path: '/tools/markdown-viewer', metadata: markdownViewer.metadata },
   { path: '/tools/markdown-to-pdf', metadata: markdownPrint.metadata },
   { path: '/tools/pptx-to-markdown', metadata: pptx.metadata },
@@ -727,4 +731,16 @@ test('direct-result favorites keep the complete allowed route collection in both
       assert.deepEqual(Array.from(props.entries, el => el.route), [localeModule.localePaths[tool][locale]]);
     }
   }
+});
+
+test('batch Word-to-HWPX is equivalent in both languages and linked from the single English converter', () => {
+  const pair = localeModule.localePaths.wordBatchToHancom;
+  for (const [locale, page] of [['ko', wordHwpxBatch], ['en', enWordHwpxBatch]]) {
+    assert.equal(page.metadata.alternates.canonical, site + pair[locale]);
+    assert.deepEqual({ ...page.metadata.alternates.languages }, { ko: site + pair.ko, en: site + pair.en, 'x-default': site + pair.ko });
+  }
+  assert.ok([...elements(enWordHwpxBatch.default())].some(node => node.props.direction === 'word-hwpx' && node.props.locale === 'en'));
+  assert.ok([...elements(wordHwpxBatch.default())].some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+  assert.equal(enWordHwpxBatch.default().props.koHref, pair.ko);
+  assert.ok([...elements(enWordHwpx.default())].some(node => node.props.href === pair.en));
 });

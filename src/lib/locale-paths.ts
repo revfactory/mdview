@@ -17,6 +17,7 @@ export const localePaths = {
   hancomBatchToWord: { ko: '/tools/hwp-batch-to-docx', en: '/en/tools/hwp-batch-to-docx' },
   mixedToMarkdown: { ko: '/tools/mixed-batch-to-markdown', en: '/en/tools/mixed-batch-to-markdown' },
   wordBatchToMarkdown: { ko: '/tools/docx-batch-to-markdown', en: '/en/tools/docx-batch-to-markdown' },
+  wordBatchToHancom: { ko: '/tools/docx-batch-to-hwpx', en: '/en/tools/docx-batch-to-hwpx' },
   wordToHancom: { ko: '/tools/docx-to-hwpx', en: '/en/tools/docx-to-hwpx' },
   wordToMarkdown: { ko: '/tools/docx-to-markdown', en: '/en/tools/docx-to-markdown' },
   pptxToMarkdown: { ko: '/tools/pptx-to-markdown', en: '/en/tools/pptx-to-markdown' },

@@ -28,6 +28,10 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
   [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg webp', to: [markdown, text, word, 'editable'].join(' '), task: 'ocr extract recognize picture' },
   [localePaths.wordBatchToMarkdown.en]: { from: word + ' batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
+  [localePaths.wordBatchToHancom.en]: {
+    from: [word, 'microsoft', ...batchModifiers].join(' '),
+    to: ['hancom hangul hwpx editable office zip', ...batchModifiers].join(' '),
+  },
   [localePaths.wordToHancom.en]: { from: word + ' microsoft', to: 'hancom hangul hwpx editable office', task: 'korean format export' },
   [localePaths.wordToMarkdown.en]: { from: word, to: markdown, task: 'extract paragraph headings tables' },
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
@@ -183,6 +187,13 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
       && query.some(token => token === 'csv' || token === 'tsv')
       && !query.some(token => ['mixed', 'batch', 'zip', 'combine', 'pdf', 'word', 'docx', 'xlsx', 'pptx', 'hwp', 'hwpx'].includes(token))) return false;
     const vocabulary = terms[entry.route];
+    if (entry.route === localePaths.wordBatchToHancom.en) {
+      const input = direction?.from ?? query;
+      const target = direction?.to ?? query;
+      if (!input.some(token => token === 'word' || token === 'docx')
+        || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))
+        || ![...input, ...target].some(token => batchOrZipMarkers.has(token))) return false;
+    }
     if (entry.route === localePaths.markdownBatchToWord.en) {
       const target = direction?.to ?? query;
       const input = direction?.from ?? query;

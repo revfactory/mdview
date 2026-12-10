@@ -54,6 +54,7 @@ const tools = [
       [localePaths.pdfBatchToWord.en, 'Batch PDF to Word', 'Convert up to ten PDFs with selectable text to editable .docx files in one ZIP.'],
       [localePaths.hancomToPdf.en, 'HWP and HWPX viewer · Save as PDF', 'Read text and basic tables from one Hancom document. Save as PDF only if needed.'],
       [localePaths.wordToHancom.en, 'Word to Hancom HWPX', 'Convert one Word .docx to editable HWPX for Hancom Office.' ],
+      [localePaths.wordBatchToHancom.en, 'Batch Word to Hancom HWPX', 'Convert up to ten .docx files to editable HWPX and download a ZIP.'],
       [localePaths.hancomToWord.en, 'HWP or HWPX to Word', 'Convert one Hancom file to an editable .docx.'],
       [localePaths.hancomBatchToWord.en, 'Batch HWP or HWPX to Word', 'Convert up to ten Hancom files to editable .docx files.'],
     ],
