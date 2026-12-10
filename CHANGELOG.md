@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.276] - 2026-12-10
+
+### Added
+- In the Korean and English mixed-file converter, replace one PDF with reviewed OCR Markdown without reselecting the other files. A valid replacement updates only that slot and waits for explicit reconversion; a canceled or invalid selection keeps the previous results.
+
 ## [0.3.275] - 2026-12-10
 
 ### Added

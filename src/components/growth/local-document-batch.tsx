@@ -12,6 +12,7 @@ import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { isMixedMarkdownConvertible, isMixedMarkdownSource } from '@/lib/mixed-markdown-source';
+import { replaceMixedPdf } from '@/lib/mixed-pdf-replacement';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
 
@@ -270,6 +271,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   const [dragging, setDragging] = useState(false);
   const dropZone = useRef<HTMLDivElement | null>(null);
   const appendInput = useRef<HTMLInputElement>(null);
+  const convertButton = useRef<HTMLButtonElement>(null);
   // The home drop zone validates the batch before opening this modal.
   const stagedDrop = mixedMarkdown && droppedFiles !== undefined;
   const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
@@ -390,6 +392,44 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       ? ui(`Added ${next.length} files. Selected: ${selection.length}. Convert to get new results.`, `${next.length}개를 추가해 총 ${selection.length}개를 선택했습니다. 새 결과를 받으려면 다시 변환하세요.`)
       : ui(`Files selected: ${selection.length}.`, `${selection.length}개 파일을 선택했습니다.`));
     setError('');
+  }
+
+  async function replacePdf(event: ChangeEvent<HTMLInputElement>, index: number) {
+    const replacement = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (!replacement || !mixedMarkdown || stagedDrop || !output || output.sample ||
+      job.current || editorJob.current || output.rows[index]?.file !== files[index]?.name) return;
+
+    const controller = new AbortController();
+    job.current = controller;
+    setBusy(true);
+    setStopRequested(false);
+    setError('');
+    setNotice(ui('Checking the replacement Markdown…', '교체할 마크다운 파일을 확인하는 중입니다.'));
+    try {
+      const next = await replaceMixedPdf(files, index, replacement, controller.signal);
+      if (job.current !== controller || controller.signal.aborted) return;
+      clearOutput();
+      setFiles(next);
+      setNotice(ui('Replaced only that PDF in the selection. Convert again to get the updated downloads.',
+        '선택 목록에서 해당 PDF만 교체했습니다. 새 결과를 받으려면 다시 변환하세요.'));
+      requestAnimationFrame(() => convertButton.current?.focus());
+    } catch (problem) {
+      if (job.current === controller && !controller.signal.aborted) {
+        setNotice('');
+        setError(problem instanceof HwpBatchLimitError
+          ? ui('Keep the batch under 50 MiB. Your selection and previous results are unchanged.',
+            '파일 합계는 50 MiB 이하여야 합니다. 선택과 이전 결과는 그대로입니다.')
+          : ui('Choose a non-empty UTF-8 Markdown file (.md or .markdown) up to 1 MiB. Your selection and previous results are unchanged.',
+            'UTF-8로 저장한 1 MiB 이하의 비어 있지 않은 .md 또는 .markdown 파일을 선택하세요. 선택과 이전 결과는 그대로입니다.'));
+      }
+    } finally {
+      if (job.current === controller) {
+        job.current = null;
+        setBusy(false);
+        setStopRequested(false);
+      }
+    }
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
@@ -572,7 +612,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
         {files.map((file, i) => <li key={i} className="break-all"><bdi>{file.name}</bdi></li>)}
       </ul>}
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{stagedSingle ? '마크다운으로 변환' : ui(wordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
+        <button ref={convertButton} type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy || editorSaving}>{stagedSingle ? '마크다운으로 변환' : ui(wordEn ? 'Convert files to Word' : 'Convert files to Markdown', profile.target + ' 일괄 변환')}</button>
         {busy && <button type="button" className="guide-button guide-button-secondary" disabled={stopRequested}
           onClick={() => {
             job.current?.abort();
@@ -688,8 +728,18 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                   className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
                 {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR for the affected pages. This result stays here.',
                   '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}</p>
-                {!output.sample && <p>{ui('To put the recovered text in your bundle, download the OCR Markdown. If you scanned only some pages, first combine that text with the text from the other pages and check it against the entire PDF. Then use the main file picker to select the other files and the reviewed .md instead of this PDF, and convert again. Save any downloads you need first. Do not use “Add more files,” which keeps the original PDF.',
-                  '복구한 글자를 묶음에 넣으려면 인식 결과를 .md로 받으세요. 일부 페이지만 인식했다면 나머지 페이지의 텍스트와 합친 뒤 PDF 전체와 비교하세요. 필요한 결과를 먼저 다운로드한 다음, 위의 파일 선택에서 이 PDF 대신 확인한 .md와 나머지 파일을 함께 선택해 다시 변환하세요. ‘파일 더 추가’를 누르면 원본 PDF가 남습니다.')}</p>}
+                {!output.sample && !stagedDrop && <>
+                  <p id={profile.id + '-replace-help-' + i}>{ui(
+                    'Check the Markdown against the entire PDF before replacing it. This replaces the whole PDF in the batch, not just some pages. Download any results you want to keep first.',
+                    '교체하기 전에 마크다운을 PDF 전체와 비교하세요. 일부 페이지가 아니라 이 PDF 전체를 대신합니다. 필요한 기존 결과는 먼저 다운로드하세요.',
+                  )}</p>
+                  <label className="grid gap-1 font-semibold">{ui('Replace this PDF with reviewed Markdown', '이 PDF를 검토한 마크다운으로 교체')}
+                    <input type="file" accept=".md,.markdown" data-mixed-pdf-replacement
+                      aria-describedby={profile.id + '-replace-help-' + i} disabled={busy || editorSaving}
+                      className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
+                      onChange={event => { void replacePdf(event, i); }} />
+                  </label>
+                </>}
               </div>
             )}
             {mixedMarkdown && /\.(?:csv|tsv)$/i.test(row.file) && ('error' in row || row.warning) && (
