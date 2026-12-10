@@ -23,6 +23,7 @@ export const localePaths = {
   pptxToMarkdown: { ko: '/tools/pptx-to-markdown', en: '/en/tools/pptx-to-markdown' },
   imageToText: { ko: '/tools/image-to-text', en: '/en/tools/image-to-text' },
   scannedPdfToMarkdown: { ko: '/tools/scanned-pdf-to-markdown', en: '/en/tools/scanned-pdf-to-markdown' },
+  pdfToHancom: { ko: '/tools/pdf-to-hwpx', en: '/en/tools/pdf-to-hwpx' },
   pdfToWord: { ko: '/tools/pdf-to-docx', en: '/en/tools/pdf-to-docx' },
   pdfBatchToWord: { ko: '/tools/pdf-batch-to-docx', en: '/en/tools/pdf-batch-to-docx' },
   pdfBatchToMarkdown: { ko: '/tools/pdf-batch-to-markdown', en: '/en/tools/pdf-batch-to-markdown' },

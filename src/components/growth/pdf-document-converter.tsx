@@ -23,9 +23,10 @@ const targets = {
 type Output = { kind: 'native' | 'partial' | 'markdown'; url: string; name: string; fallback: boolean };
 type Stage = { phase: 'reading'; done: number; total: number } | { phase: 'writing' };
 
-export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'; locale?: 'ko' | 'en' } | { format: 'hwpx'; locale?: 'ko' }) {
+export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof typeof targets; locale?: 'ko' | 'en' }) {
   const target = targets[format];
   const label = target.name;
+  const englishLabel = format === 'hwpx' ? 'HWPX' : 'Word';
   const english = locale === 'en';
   const t = (ko: string, en: string) => english ? en : ko;
   const [file, setFile] = useState<File>();
@@ -134,7 +135,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
         recovery(true);
         setShowOcr(true);
         setError(coverage + t(` ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택하거나 스캔 PDF 글자 인식을 이용하세요.`,
-          ' No Word file was created. Choose pages with selectable text or try scanned PDF OCR.'));
+          ` No ${englishLabel} file was created. Choose pages with selectable text or try scanned PDF OCR.`));
         return;
       }
       setStage({ phase: 'writing' });
@@ -148,15 +149,15 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
         makeOutput(new Blob([result.bytes], { type: target.mime }), 'native', name.replace(/\.md$/, `.${format}`), result.hasFallback);
-        setNotice(t(`변환이 완료되었습니다. ${label} 파일을 받을 수 있습니다.`, 'Your Word file is ready to download.'));
+        setNotice(t(`변환이 완료되었습니다. ${label} 파일을 받을 수 있습니다.`, `Your ${englishLabel} file is ready to download.`));
         target.ready();
       } else {
         recovery(false);
         setError(result.kind === 'limit'
           ? t(`${label}로 옮길 본문이 너무 크거나 복잡합니다. 페이지 범위를 줄이거나 읽어낸 마크다운을 받으세요.`,
-            'The extracted text is too large or complex for Word export. Choose fewer pages or download the Markdown.')
+            `The extracted text is too large or complex for ${englishLabel} export. Choose fewer pages or download the Markdown.`)
           : t(`${label} 파일을 만들지 못했습니다. 다시 시도하거나 읽어낸 마크다운을 받으세요.`,
-            'Could not create the Word file. Try again or download the extracted Markdown.'));
+            `Could not create the ${englishLabel} file. Try again or download the extracted Markdown.`));
       }
     } catch (problem) {
       if (job.current !== controller) return;
@@ -174,7 +175,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
   }
 
   return (
-    <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t(`PDF ${label} 변환`, 'PDF to Word converter')}>
+    <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t(`PDF ${label} 변환`, `PDF to ${englishLabel} converter`)}>
       <div data-pdf-document-drop className="rounded-lg border border-dashed border-[var(--color-border)] p-3"
         onDragOver={event => {
           if (!hasLocalFiles(event.dataTransfer)) return;
@@ -213,7 +214,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
         </fieldset>
       )}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>{t(`${label}로 변환`, 'Convert to Word')}</button>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>{t(`${label}로 변환`, `Convert to ${englishLabel}`)}</button>
         {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {output && (
           <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
@@ -223,7 +224,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
             target.download();
           }}>
             {!outputIsCurrent && t('이전 결과: ', 'Previous result: ')}
-            {output.kind === 'native' ? t(`${label} 파일 받기 (.${format})`, 'Download Word file (.docx)')
+            {output.kind === 'native' ? t(`${label} 파일 받기 (.${format})`, `Download ${englishLabel} file (.${format})`)
               : output.kind === 'partial' ? t('일부 내용만 받기 (.md)', 'Download partial text (.md)')
               : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}
           </a>
@@ -235,7 +236,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: 'docx'
       <p role="status" className="text-sm">
         {stage?.phase === 'reading' ? stage.total ? t(`PDF 읽는 중… ${stage.done}/${stage.total}페이지`, `Reading PDF… ${stage.done}/${stage.total} pages`)
           : t('PDF를 여는 중…', 'Opening the PDF…')
-          : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, 'Creating the Word file…') : notice}
+          : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, `Creating the ${englishLabel} file…`) : notice}
       </p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
       {(showOcr || (english && outputIsCurrent && output?.kind === 'native')) && <p className="text-sm">

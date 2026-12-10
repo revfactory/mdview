@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.290] - 2026-12-11
+
+### Added
+- Find and use the PDF-to-HWPX converter in English. Choose a PDF with selectable text or select pages, then download editable Hancom HWPX without uploading the source.
+
 ## [0.3.289] - 2026-12-11
 
 ### Fixed
