@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.288] - 2026-12-11
+
+### Added
+- Paste Markdown directly into the Korean or English HWPX converter to download one editable document without saving an input file first. File selection and batch ZIP downloads remain available.
+
 ## [0.3.287] - 2026-12-11
 
 ### Added

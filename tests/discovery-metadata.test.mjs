@@ -24,7 +24,8 @@ function load(path, overrides = {}) {
 const guideModule = load('../src/lib/guides.ts');
 const localeModule = load('../src/lib/locale-paths.ts');
 const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
-  '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' }, };
+  '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' },
+  '@/components/growth/hwpx-paste-converter': { HwpxPasteConverter: 'section' }, };
 const notFound = new Error('not found');
 const { PdfGuideExample } = load('../src/app/(ko)/guides/pdf-guide-example.tsx', {
   '@/lib/analytics': { analytics: { pdfExampleComplete() { throw new Error('static rendering must not emit a completion'); } } },
@@ -766,10 +767,33 @@ test('Markdown-to-HWPX batch search finds the bilingual converter without promis
   const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
   const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
   const routes = query => Array.from(searchEnglishTools(finder.props.entries, query), entry => entry.route);
-  for (const q of ['Markdown to HWPX', 'multiple .md files to Hancom HWPX ZIP', 'Markdown to editable HWPX without uploading']) {
+  for (const q of ['Markdown to HWPX', 'paste Markdown text to HWPX', 'multiple .md files to Hancom HWPX ZIP', 'Markdown to editable HWPX without uploading']) {
     assert.deepEqual(routes(q), [pair.en], q);
   }
-  for (const q of ['Markdown to HWP', 'ZIP to HWPX', 'Markdown to ZIP', 'TXT to HWPX', 'Markdown to PDF', 'HWPX to Markdown', 'merge Markdown into one HWPX']) {
+  for (const q of ['Markdown to HWP', 'ZIP to HWPX', 'Markdown to ZIP', 'TXT to HWPX', 'Markdown to PDF', 'HWPX to Markdown', 'merge Markdown into one HWPX', 'paste HTML to HWPX']) {
     assert.ok(!routes(q).includes(pair.en), q);
+  }
+});
+
+
+test('both Markdown-to-HWPX pages link to a separate paste input without changing file mode', () => {
+  for (const [page, locale] of [[reverseBatch, 'ko'], [enMarkdownHwpxBatch, 'en']]) {
+    const nodes = [...elements(page.default())];
+    assert.ok(nodes.some(node => node.props.href === '#paste-markdown'));
+    assert.equal(nodes.filter(node => node.props.locale === locale).length, 2);
+  }
+  const { HwpxPasteConverter } = load('../src/components/growth/hwpx-paste-converter.tsx', {
+    '@/lib/hwpx-batch': { HWPX_BATCH_MAX_FILE_BYTES: 256 * 1024 },
+    '@/lib/hwpx-batch-browser': {},
+  });
+  for (const [locale, label] of [['ko', '붙여넣은 텍스트를 HWPX로 변환'], ['en', 'Convert pasted text to HWPX']]) {
+    const out = renderToStaticMarkup(HwpxPasteConverterElement(locale));
+    assert.ok(out.includes(label));
+    assert.match(out, /<textarea[^>]*id="hwpx-paste-input"/);
+    assert.match(out, /<button[^>]+disabled=""/);
+    assert.doesNotMatch(out, /<a[^>]+download=/);
+  }
+  function HwpxPasteConverterElement(locale) {
+    return require('react').createElement(HwpxPasteConverter, { locale });
   }
 });
