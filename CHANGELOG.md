@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.272] - 2026-12-10
+
+### Fixed
+- Keep the last downloadable workbook in the Korean and English Markdown-table-to-Excel tool while editing or converting new input. The previous result is labeled, can be cleared without changing the input, and is only replaced after a successful conversion.
+
 ## [0.3.271] - 2026-12-10
 
 ### Added

@@ -34,7 +34,7 @@ const EN_ERRORS: Record<TableExportProblem, string> = {
   rowCount: 'Each table can have up to 501 rows including the header. Split the table by rows.',
   characters: 'Excel cannot store a character in this file. Remove control or invalid characters from the input.',
 };
-type Result = { url: string; sheets: MarkdownWorksheet[]; fromFence: boolean };
+type Result = { url: string; sheets: MarkdownWorksheet[]; fromFence: boolean; source: string; sourceName?: string; example: boolean };
 const short = (text: string) => text.length > 120 ? text.slice(0, 120) + '…' : text;
 
 export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
@@ -47,6 +47,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     ? sheet.rows.length + ' rows × ' + sheet.columns + ' columns'
     : sheet.rows.length + '행·' + sheet.columns + '열';
   const [source, setSource] = useState('');
+  const [sourceName, setSourceName] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
@@ -54,6 +55,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [result, setResult] = useState<Result>();
   const [sheetIndex, setSheetIndex] = useState(0);
   const active = result?.sheets[sheetIndex];
+  const previous = !!result && (busy || result.source !== source || result.sourceName !== sourceName);
   const generation = useRef(0);
   const url = useRef<string | null>(null);
 
@@ -69,13 +71,13 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setSheetIndex(0);
   }
 
-  function update(text: string) {
+  function update(text: string, name?: string) {
     generation.current++;
     setBusy(false);
     setError('');
     setUnwrapped(undefined);
-    if (source !== text) clearResult();
     setSource(text);
+    setSourceName(name);
   }
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -123,7 +125,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
         setError(errors.inputSize + inputKept);
         return;
       }
-      update(decoded.text);
+      update(decoded.text, file.name);
     } catch {
       if (id === generation.current) setError(t('Could not read this file. Save it as UTF-8 or UTF-16 with a BOM and try again.', '파일을 읽지 못했습니다. UTF-8 또는 BOM이 있는 UTF-16으로 저장한 뒤 다시 시도하세요.') + inputKept);
     } finally {
@@ -141,7 +143,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     const id = ++generation.current;
     setError('');
     setUnwrapped(undefined);
-    clearResult();
     setBusy(true);
     let recovery: ((value: string) => string | undefined) | undefined;
     try {
@@ -153,8 +154,11 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       const download = URL.createObjectURL(new Blob([data.bytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
       }));
+      const old = url.current;
       url.current = download;
-      setResult({ url: download, sheets: data.sheets, fromFence });
+      if (old) URL.revokeObjectURL(old);
+      setSheetIndex(0);
+      setResult({ url: download, sheets: data.sheets, fromFence, source, sourceName, example: !sourceName && source === sample });
       if (source !== sample) analytics.markdownTableXlsxReady();
     } catch (problem) {
       if (id === generation.current) {
@@ -221,12 +225,12 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
               if (!markdownExceedsXlsxInputLimit(event.target.value)) update(event.target.value);
               else { setUnwrapped(undefined); setError(errors.inputSize); }
             }} />
-          {(!source || source === sample) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
+          {(!source || source === sample) && (!result || result.example) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
         </div>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
         <button type="submit" disabled={busy} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
       </form>
-      <p role="status">{busy ? t('Working…', '처리 중입니다.') : result && active ? (result.sheets.length > 1
+      <p role="status">{busy ? t('Working…', '처리 중입니다.') : result && active && !previous ? (result.sheets.length > 1
         ? t(result.sheets.length + ' tables converted to ' + result.sheets.length + ' sheets.', '표 ' + result.sheets.length + '개를 시트 ' + result.sheets.length + '개로 변환했습니다.')
         : t(dimensions(active) + ' converted.', dimensions(active) + '을 변환했습니다.')) + t(' Ready to download.', ' 다운로드할 수 있습니다.') : ''}</p>
       {error && <div className="guide-note grid gap-2">
@@ -238,6 +242,13 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       {result && active && (
         <div className="grid min-w-0 gap-3">
           <h3 className="font-semibold">{t('Preview worksheet cells', '셀 내용 미리보기')}</h3>
+          {previous && <p id="md-table-previous" className="guide-note">
+            {t('This workbook is from the previous conversion, not the current input.', '아래 엑셀 파일은 현재 입력이 아니라 이전 변환 결과입니다.')}
+          </p>}
+          <p className="break-all text-sm">
+            {result.sourceName ? <>{t('Converted file: ', '변환한 파일: ')}<bdi>{result.sourceName}</bdi></>
+              : result.example ? t('Example result', '예제 결과') : t('Converted text input', '변환한 텍스트 입력')}
+          </p>
           {result.fromFence && <p className="text-sm">{t('The workbook uses the tables inside the block. Your original Markdown was not changed.', '코드 블록 안의 표만 옮겼습니다. 마크다운 원문은 바뀌지 않았습니다.')}</p>}
           {result.sheets.length > 1 && <div className="grid justify-items-start gap-2">
             <label htmlFor="md-table-sheet" className="font-semibold">{t('Worksheet to preview', '미리 볼 시트')}</label>
@@ -253,7 +264,14 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
               <tbody>{active.rows.slice(1, 6).map((row, i) => <tr key={i}>{row.slice(0, 8).map((cell, j) => <td key={j} className="border p-2">{short(cell)}</td>)}</tr>)}</tbody>
             </table>
           </div>
-          <a href={result.url} download="markdown-table.xlsx" className="guide-button guide-button-primary justify-self-start">{t('Download .xlsx', '.xlsx 다운로드')}</a>
+          <div className="flex flex-wrap gap-2">
+            <a href={result.url} download="markdown-table.xlsx" aria-describedby={previous ? 'md-table-previous' : undefined}
+              className="guide-button guide-button-primary justify-self-start">
+              {previous ? t('Download previous .xlsx', '이전 .xlsx 다운로드') : t('Download .xlsx', '.xlsx 다운로드')}
+            </a>
+            {previous && !busy && <button type="button" onClick={clearResult}
+              className="guide-button guide-button-secondary">{t('Clear previous result', '이전 결과 지우기')}</button>}
+          </div>
         </div>
       )}
     </section>
