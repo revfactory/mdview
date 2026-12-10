@@ -1,9 +1,12 @@
 // Bounded OPC/ZIP32 validation, without extracting to disk. Callers explicitly
-// select which parts may be inflated. The Word reader selects three fixed parts.
+// select which parts may be inflated. The Word reader can also opt in to two
+// fixed list definition parts; it never follows arbitrary relationship targets.
 export const DOCX_MAX_BYTES = 16 * 1024 * 1024;
 const contentTypes = '[Content_Types].xml';
 const body = 'word/document.xml';
 const rootRels = '_rels/.rels';
+const documentRels = 'word/_rels/document.xml.rels';
+const numbering = 'word/numbering.xml';
 const maxEntries = 1024;
 const xmlLimits = { [contentTypes]: 128 * 1024, [rootRels]: 64 * 1024, [body]: 2 * 1024 * 1024 } as const;
 type PartName = keyof typeof xmlLimits;
@@ -173,14 +176,36 @@ export function openBoundedOfficeArchive(buffer: ArrayBuffer, isPart: (name: str
   };
 }
 
-export async function readDocxParts(buffer: ArrayBuffer, signal?: AbortSignal) {
+type DocxParts = {
+  contentTypesXml: string;
+  relationshipsXml: string;
+  documentXml: string;
+  listParts?: { documentRelationshipsXml: string; numberingXml: string };
+};
+
+export async function readDocxParts(buffer: ArrayBuffer, signal?: AbortSignal, includeNumbering = false): Promise<DocxParts> {
   signal?.throwIfAborted();
-  const archive = openBoundedOfficeArchive(buffer, name => Object.hasOwn(xmlLimits, name));
+  const archive = openBoundedOfficeArchive(buffer, name => Object.hasOwn(xmlLimits, name) ||
+    (includeNumbering && (name === documentRels || name === numbering)));
   if (archive.hasPart('word/vbaproject.bin')) invalid();
   const read = (name: PartName) => archive.readXml(name, xmlLimits[name], signal);
-  return {
+  const required = {
     contentTypesXml: await read(contentTypes),
     relationshipsXml: await read(rootRels),
     documentXml: await read(body),
   };
+  if (!includeNumbering || !archive.hasPart(documentRels) || !archive.hasPart(numbering)) return required;
+  try {
+    return {
+      ...required,
+      listParts: {
+        documentRelationshipsXml: await archive.readXml(documentRels, 64 * 1024, signal),
+        numberingXml: await archive.readXml(numbering, 256 * 1024, signal),
+      },
+    };
+  } catch {
+    signal?.throwIfAborted();
+    // Formatting metadata is optional. Main-document validation is unchanged.
+    return required;
+  }
 }

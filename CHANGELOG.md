@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.278] - 2026-12-10
+
+### Added
+- Word-to-Markdown preserves confirmed flat Word bullet lists in supported single-file and batch conversions. Numbered, nested, and unconfirmed lists keep their readable text rather than guessing their structure. Word-to-HWPX behavior is unchanged.
+
 ## [0.3.277] - 2026-12-10
 
 ### Fixed

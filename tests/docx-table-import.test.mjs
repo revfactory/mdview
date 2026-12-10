@@ -20,25 +20,48 @@ const rels = el('Relationships', [el('Relationship', [], '', {Type: Office, Targ
 const p = text => el('p', [el('r', [el('t', [], text)])]);
 const c = (text, props = []) => el('tc', [el('tcPr', props), p(text)]);
 const row = (cells, header) => el('tr', [...(header ? [el('trPr', [el('tblHeader')])] : []), ...cells]);
+const numberingTypes = el('Types', [...types.children, el('Override', [], '', {
+  PartName: '/word/numbering.xml',
+  ContentType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml',
+}, Types)], '', {}, Types);
+const binding = (target = 'numbering.xml', targetMode = '') => el('Relationships', [el('Relationship', [], '', {
+  Type: Office.replace(/officeDocument$/, 'numbering'), Target: target, TargetMode: targetMode,
+}, Rels)], '', {}, Rels);
+const wp = (name, val) => el(name, [], '', {val});
+const numberedParagraph = (text, id = '1', level = '0') => el('p', [
+  el('pPr', [el('numPr', [wp('ilvl', level), wp('numId', id)])]), ...p(text).children,
+]);
+function bulletDefinitions({format = 'bullet', marker = '•', levelExtras = [], numExtras = [], duplicates = false} = {}) {
+  const abstract = el('abstractNum', [
+    el('lvl', [wp('numFmt', format), wp('lvlText', marker), ...levelExtras], '', {ilvl: '0'}),
+  ], '', {abstractNumId: '0'});
+  const num = el('num', [wp('abstractNumId', '0'), ...numExtras], '', {numId: '1'});
+  return el('numbering', [abstract, num, ...(duplicates ? [num] : [])]);
+}
 const source = readFileSync(new URL('../src/lib/docx-to-markdown.ts', import.meta.url), 'utf8').replace(
   "import { DOCX_MAX_BYTES, readDocxParts } from './docx-package';",
-  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async () => ({ contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body' });",
+  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async (_buffer, _signal, includeNumbering) => ({ contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body', ...(includeNumbering && globalThis.mdviewTestListParts ? {listParts: {documentRelationshipsXml: 'listRelations', numberingXml: 'numbering'}} : {}) });",
 );
 const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const { docxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
 async function convert(t, before, after, options) {
   return convertBody([...(before ? [p(before)] : []), el('tbl', t), ...(after ? [p(after)] : [])], options);
 }
-async function convertBody(blocks, options) {
+async function convertBody(blocks, options, listParts) {
   const root = el('document', [el('body', blocks)]);
   const previous = globalThis.DOMParser;
+  globalThis.mdviewTestListParts = !!listParts;
   globalThis.DOMParser = class {
     parseFromString(which) {
-      return { documentElement: ({types, rels, body: root})[which], doctype: null, getElementsByTagNameNS: () => [] };
+      return { documentElement: ({
+        types: listParts && listParts.mime !== false ? numberingTypes : types,
+        rels, body: root, listRelations: listParts?.binding ?? binding(),
+        numbering: listParts?.definitions ?? bulletDefinitions(),
+      })[which], doctype: null, getElementsByTagNameNS: () => [] };
     }
   };
   try { return await docxToMarkdown(new ArrayBuffer(0), undefined, options); }
-  finally { globalThis.DOMParser = previous; }
+  finally { globalThis.DOMParser = previous; delete globalThis.mdviewTestListParts; }
 }
 const onlyTable = (md) => new Marked({gfm: true}).lexer(md).find(x => x.type === 'table');
 
@@ -224,4 +247,37 @@ test('empty Word content carries a revision hint without changing the empty erro
   await assert.rejects(convertBody([p('  ')]), { message: 'DOCX_EMPTY', hasOmittedRevisions: false });
   const resolved = await convertBody([p('Keep 00123'), p('Accepted sentence')]);
   assert.deepEqual(resolved, { markdown: 'Keep 00123\n\nAccepted sentence\n', omitted: [], addedTableHeaders: false });
+});
+
+test('explicit flat Word bullets become one Markdown list with the original order and text', async () => {
+  const result = await convertBody([
+    p('Checklist'), numberedParagraph('00123 김유리'), numberedParagraph('00456 Ready'), p('Unchanged'),
+  ], {strictContent: true}, {});
+  assert.equal(result.markdown, 'Checklist\n\n- 00123 김유리\n- 00456 Ready\n\nUnchanged\n');
+  assert.deepEqual(result.omitted, []);
+  const list = new Marked({gfm: true}).lexer(result.markdown).find(t => t.type === 'list');
+  assert.equal(list.ordered, false);
+  assert.deepEqual(list.items.map(item => item.text), ['00123 김유리', '00456 Ready']);
+});
+
+test('style-only, nested, numbered, overridden or ambiguous lists never become flat bullets', async () => {
+  const source = [numberedParagraph('First'), numberedParagraph('Second')];
+  for (const [blocks, options, lists] of [
+    [source, {}, undefined],
+    [source, {preserveSimpleBullets: false}, {}],
+    [source, {}, {mime: false}],
+    [source, {}, {binding: binding('numbering.xml', 'External')}],
+    [source, {}, {binding: binding('unexpected.xml')}],
+    [source, {}, {definitions: bulletDefinitions({format: 'decimal', marker: '%1.'})}],
+    [source, {}, {definitions: bulletDefinitions({levelExtras: [wp('lvlPicBulletId', '0')]})}],
+    [source, {}, {definitions: bulletDefinitions({numExtras: [el('lvlOverride', [el('lvl')], '', {ilvl: '0'})]})}],
+    [source, {}, {definitions: bulletDefinitions({duplicates: true})}],
+    [[numberedParagraph('First'), numberedParagraph('Second', '1', '1')], {}, {}],
+  ]) {
+    const result = await convertBody(blocks, options, lists);
+    assert.equal(result.markdown, 'First\n\nSecond\n');
+    assert.deepEqual(result.omitted, ['format']);
+  }
+  const styleOnly = el('p', [el('pPr', [wp('pStyle', 'ListBullet')]), ...p('Plain text').children]);
+  assert.equal((await convertBody([styleOnly], {}, {})).markdown, 'Plain text\n');
 });
