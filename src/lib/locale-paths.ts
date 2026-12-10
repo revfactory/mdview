@@ -30,6 +30,7 @@ export const localePaths = {
   markdownViewer: { ko: '/tools/markdown-viewer', en: '/en/tools/markdown-viewer' },
   markdownToPdf: { ko: '/tools/markdown-to-pdf', en: '/en/tools/markdown-to-pdf' },
   markdownToWord: { ko: '/tools/markdown-to-docx', en: '/en/tools/markdown-to-docx' },
+  markdownBatchToHancom: { ko: '/tools/markdown-to-hwpx-batch', en: '/en/tools/markdown-batch-to-hwpx' },
   markdownBatchToWord: { ko: '/tools/markdown-batch-to-docx', en: '/en/tools/markdown-batch-to-docx' },
 } as const;
 

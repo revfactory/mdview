@@ -42,6 +42,10 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx csv tsv' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
+  [localePaths.markdownBatchToHancom.en]: {
+    from: [markdown, ...batchModifiers].join(' '),
+    to: ['hancom hangul hwpx editable office', ...markdownWordBatchMarkers].join(' '),
+  },
   [localePaths.markdownBatchToWord.en]: {
     from: [markdownFiles, ...batchModifiers].join(' '),
     to: [word, 'editable', ...markdownWordBatchMarkers].join(' '),
@@ -193,6 +197,11 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
       if (!input.some(token => token === 'word' || token === 'docx')
         || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))
         || ![...input, ...target].some(token => batchOrZipMarkers.has(token))) return false;
+    }
+    if (entry.route === localePaths.markdownBatchToHancom.en) {
+      const input = direction?.from ?? query;
+      const target = direction?.to ?? query;
+      if (!input.some(isMarkdown) || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))) return false;
     }
     if (entry.route === localePaths.markdownBatchToWord.en) {
       const target = direction?.to ?? query;
