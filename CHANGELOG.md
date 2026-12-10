@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.283] - 2026-12-10
+
+### Fixed
+- Batch Markdown-to-HWPX accepts UTF-16 Markdown files with a byte-order mark, in either byte order, without guessing damaged or unmarked encodings. Other files still convert if one fails.
+
 ## [0.3.282] - 2026-12-10
 
 ### Added

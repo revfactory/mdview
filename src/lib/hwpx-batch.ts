@@ -1,4 +1,5 @@
 import { reserveBatchOutputName } from './hwp-batch';
+import { decodeImportedText } from './text-import-encoding';
 
 export const HWPX_BATCH_MAX_FILES = 10;
 export const HWPX_BATCH_MAX_FILE_BYTES = 256 * 1024;
@@ -35,7 +36,6 @@ export async function convertHwpxBatch(
   const { signal, onProgress } = options;
   const items: HwpxBatchItem[] = [];
   const used = new Set<string>();
-  const decoder = new TextDecoder('utf-8', { fatal: true });
   let remaining = HWPX_BATCH_MAX_OUTPUT_BYTES;
   for (const file of files) {
     signal?.throwIfAborted();
@@ -48,12 +48,11 @@ export async function convertHwpxBatch(
         const data = await file.arrayBuffer();
         signal?.throwIfAborted();
         if (data.byteLength !== file.size) throw new Error('unexpected file size');
-        let markdown: string | undefined;
-        try { markdown = decoder.decode(data); } catch { /* Invalid UTF-8; do not guess an encoding. */ }
-        if (markdown === undefined || XML_FORBIDDEN_CONTROLS.test(markdown)) item = { fileName, error: 'encoding' };
-        else if (!markdown.trim()) item = { fileName, error: 'empty' };
+        const decoded = decodeImportedText(data);
+        if (decoded.kind !== 'decoded' || XML_FORBIDDEN_CONTROLS.test(decoded.text)) item = { fileName, error: 'encoding' };
+        else if (!decoded.text.trim()) item = { fileName, error: 'empty' };
         else {
-          const buffer = await generate(markdown, signal);
+          const buffer = await generate(decoded.text, signal);
           signal?.throwIfAborted();
           if (!buffer.byteLength) item = { fileName, error: 'unreadable' };
           else if (buffer.byteLength > remaining) item = { fileName, error: 'output-limit' };
