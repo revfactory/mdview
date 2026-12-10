@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.280] - 2026-12-10
+
+### Added
+- On the Korean welcome screen, choose several Hancom, PDF, Word, or other supported documents with the native file picker and convert them to Markdown without leaving the page. Conversion waits for confirmation, stays local, and uses the same ten-file and 50 MiB batch limits.
+
 ## [0.3.279] - 2026-12-10
 
 ### Fixed

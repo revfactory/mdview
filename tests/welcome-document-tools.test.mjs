@@ -8,6 +8,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 const require = createRequire(import.meta.url);
+const mixedSource = readFileSync(new URL('../src/lib/mixed-markdown-source.ts', import.meta.url), 'utf8');
+const mixedExports = {};
+new Function('exports', ts.transpileModule(mixedSource, { compilerOptions: {
+  target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+} }).outputText)(mixedExports);
 const file = new URL('../src/components/growth/welcome-panel.tsx', import.meta.url);
 function render() {
   const source = readFileSync(file, 'utf8');
@@ -28,7 +33,7 @@ function render() {
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
     '@/lib/markdown-batch-import': { MARKDOWN_BATCH_LIMITS: { count: 50 } },
-    '@/lib/mixed-markdown-source': {},
+    '@/lib/mixed-markdown-source': mixedExports,
     '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
@@ -74,6 +79,23 @@ test('first visit exposes a dedicated accessible single-file picker for tables a
   assert.equal(input?.getAttribute('type'), 'file');
   assert.equal(input?.getAttribute('accept'), '.pptx,.xlsx,.csv,.tsv');
   assert.equal(input?.hasAttribute('multiple'), false);
+  assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
+  assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
+});
+
+test('first visit can select several local documents without relying on desktop drag and drop', () => {
+  const page = render();
+  const pick = page.querySelector('button[data-welcome-mixed-pick]');
+  const input = page.querySelector('input[data-welcome-mixed-input]');
+  assert.equal(pick?.textContent.trim(), '여러 문서 바로 선택');
+  assert.equal(pick?.getAttribute('type'), 'button');
+  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /최대 10개, 합계 50 MiB/);
+  assert.equal(input?.getAttribute('type'), 'file');
+  assert.equal(input?.hasAttribute('multiple'), true);
+  const accepts = input?.getAttribute('accept').split(',');
+  for (const extension of ['.hwp', '.hwpx', '.pdf', '.docx', '.pptx', '.xlsx', '.csv', '.tsv', '.md', '.markdown']) {
+    assert.ok(accepts.includes(extension));
+  }
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
   assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
 });
