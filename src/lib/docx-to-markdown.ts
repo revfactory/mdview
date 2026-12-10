@@ -167,7 +167,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const omit = new Set<Omitted>();
   const blocks: string[] = [];
   let added = 0;
-  let field = 0;
+  // Complex fields have an instruction phase and an optional cached result.
+  // Count unresolved enclosing fields so a nested result cannot escape them.
+  const fieldResults: boolean[] = [];
+  let hiddenFieldCount = 0;
   let visible = false;
   let addedTableHeaders = false;
 
@@ -181,10 +184,8 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   }
   function run(r: Element) {
     const prop = child(r, 'rPr');
-    if (on(child(prop, 'vanish')) || on(child(prop, 'webHidden'))) {
-      omit.add('format');
-      return;
-    }
+    const hiddenRun = on(child(prop, 'vanish')) || on(child(prop, 'webHidden'));
+    if (hiddenRun) omit.add('format');
     const bold = on(child(prop, 'b')), italic = on(child(prop, 'i'));
     const struck = on(child(prop, 'strike')) || on(child(prop, 'dstrike'));
     if (struck && options.preserveStrikethrough === false) omit.add('format');
@@ -194,11 +195,22 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       if (tag(token, 'fldChar')) {
         omit.add(options.strictContent ? 'objects' : 'format');
         const type = token.getAttributeNS(ns, 'fldCharType');
-        if (type === 'begin') field++;
-        if (type === 'end') field = Math.max(0, field - 1);
+        if (type === 'begin') {
+          fieldResults.push(false);
+          hiddenFieldCount++;
+        } else if (type === 'separate' && fieldResults.at(-1) === false) {
+          fieldResults[fieldResults.length - 1] = true;
+          hiddenFieldCount--;
+        } else if (type === 'end' && fieldResults.pop() === false) {
+          hiddenFieldCount--;
+        }
         continue;
       }
-      if (field) continue;
+      if (hiddenRun || hiddenFieldCount > 0) continue;
+      if (tag(token, 'instrText')) {
+        omit.add(options.strictContent ? 'objects' : 'format');
+        continue;
+      }
       if (tag(token, 't') && !token.children.length) text += cleanText(token.textContent ?? '');
       else if (tag(token, 'tab')) text += ' ';
       else if (tag(token, 'br') || tag(token, 'cr')) text += '\n';
@@ -237,6 +249,16 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       else if (tag(token, 'hyperlink')) {
         omit.add('format'); // Keep the label; never read the destination.
         for (const r of all(token, 'r')) append(r);
+      } else if (tag(token, 'fldSimple')) {
+        // A simple field wraps its visible cached runs. Do not read its
+        // instruction attribute or resolve any relationship.
+        omit.add(options.strictContent ? 'objects' : 'format');
+        for (const cached of token.children) {
+          if (tag(cached, 'r')) append(cached);
+          else if (tag(cached, 'hyperlink')) {
+            for (const r of all(cached, 'r')) append(r);
+          } else mark(cached);
+        }
       } else mark(token);
     }
     flush();
