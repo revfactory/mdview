@@ -5,6 +5,7 @@ import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
+import { IMAGE_OCR_MAX_EDIT_LENGTH, prepareImageOcrCorrection } from '@/lib/image-ocr-edit';
 import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
 import type { OcrLanguage } from '@/lib/local-ocr-worker';
 import { isImageOcrConfident } from '@/lib/pdf-scan-document';
@@ -26,6 +27,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
+  const [draft, setDraft] = useState<string>();
+  const [editStatus, setEditStatus] = useState('');
+  const [editError, setEditError] = useState('');
+  const editing = draft !== undefined;
   const [copyStatus, setCopyStatus] = useState('');
   const active = useRef<Run | null>(null);
   const outputUrl = useRef<string | null>(null);
@@ -43,6 +48,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     stop();
     if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
   }, []);
+
+  useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
   function select(file: File | undefined, source: ImageInputSource) {
     setSelection(file ? { file, source } : undefined);
@@ -81,7 +88,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selection || active.current) return;
+    if (!selection || active.current || editing) return;
     const { file, source } = selection;
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
@@ -107,6 +114,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       const url = URL.createObjectURL(new Blob([scanTextBlock(recognized.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
       if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
       outputUrl.current = url;
+      setEditStatus('');
+      setEditError('');
       setResult({ text: recognized.text, url, name: imageOcrName(file.name), confidence: recognized.confidence, language });
       const confident = isImageOcrConfident(recognized.confidence);
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
@@ -126,8 +135,32 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     }
   }
 
+  function finishEdit(apply: boolean) {
+    if (!result || draft === undefined || active.current) return;
+    if (apply) {
+      const correction = prepareImageOcrCorrection(draft);
+      if (correction.kind !== 'ready') {
+        setEditError(correction.kind === 'empty'
+          ? t('Enter at least one character before applying. Your previous result is unchanged.', '글자를 입력한 뒤 적용하세요. 이전 결과는 그대로입니다.')
+          : t('Keep the correction within 150,000 characters. Your previous result is unchanged.', '수정한 글자를 15만 자 이내로 줄여 주세요. 이전 결과는 그대로입니다.'));
+        return;
+      }
+      if (correction.text !== result.text) {
+        const url = URL.createObjectURL(new Blob([scanTextBlock(correction.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
+        if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
+        outputUrl.current = url;
+        // Preserve OCR confidence: manual edits do not unlock Word export.
+        setResult({ ...result, text: correction.text, url });
+      }
+    }
+    setDraft(undefined);
+    setEditError('');
+    setEditStatus(apply ? t('Corrections applied to the result.', '수정한 글자를 반영했습니다.')
+      : t('Changes discarded. Your previous result is unchanged.', '수정을 취소했습니다. 이전 결과는 그대로입니다.'));
+  }
+
   async function copyText() {
-    if (!result) return;
+    if (!result || editing) return;
     try {
       await navigator.clipboard.writeText(result.text);
       if (outputUrl.current === result.url && !active.current) setCopyStatus(t('Text copied.', '글자를 복사했습니다.'));
@@ -184,8 +217,9 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
               <option value={0}>{t('None', '없음')}</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
             </select>
           </label>
-          <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!selection}>{t('Extract text', '글자 인식 시작')}</button>
+          <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!selection || editing}>{t('Extract text', '글자 인식 시작')}</button>
         </fieldset>
+        {editing && <p className="text-sm">{t('Apply or discard your edits below before starting a new recognition.', '아래에서 수정을 적용하거나 취소한 뒤 새 인식을 시작하세요.')}</p>}
         {!!stage && <button className="guide-button guide-button-secondary w-fit" type="button" onClick={() => {
           stop();
           setStage('');
@@ -199,16 +233,39 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <h2 id="image-ocr-result">{t('Last recognized result', '마지막 인식 결과')}</h2>
       <p className="break-all">{result.name}</p>
       <p className="text-sm">{t('Recognition language: ', '인식에 사용한 언어: ')}{languageLabel(result.language)}</p>
-      <div className="flex flex-wrap gap-3">
-        <button className="guide-button guide-button-secondary" type="button" disabled={!!stage} onClick={() => void copyText()}>{t('Copy text', '글자 복사')}</button>
-        <a className="guide-button guide-button-primary" href={result.url} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>
+      <div hidden={editing}>
+        <div className="flex flex-wrap gap-3">
+          <button className="guide-button guide-button-secondary" type="button" disabled={!!stage} onClick={() => void copyText()}>{t('Copy text', '글자 복사')}</button>
+          <a className="guide-button guide-button-primary" href={result.url} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>
+        </div>
+        <p role="status">{copyStatus}</p>
       </div>
-      <p role="status">{copyStatus}</p>
-      <label className="grid gap-1">{t('Recognized text', '인식한 글자')}
-        <textarea ref={textBox} className={field + ' min-h-48 font-mono'} value={result.text} readOnly />
+      <label className="grid gap-1">
+        {editing ? t('Correct the recognized text', '인식한 글자 수정') : t('Recognized text', '인식한 글자')}
+        <textarea ref={textBox} className={field + ' min-h-48 font-mono'} value={draft ?? result.text} readOnly={!editing}
+          maxLength={IMAGE_OCR_MAX_EDIT_LENGTH} onChange={event => {
+            if (editing) { setDraft(event.currentTarget.value); setEditError(''); }
+          }} />
       </label>
-      <ImageWordExport key={result.url} text={result.text} confidence={result.confidence}
-        markdownName={result.name} locale={locale} recognizing={!!stage} />
+      <div className="mt-3 flex flex-wrap gap-2">
+        {editing ? <>
+          <button className="guide-button guide-button-primary" type="button" onClick={() => finishEdit(true)}>
+            {t('Apply corrections', '수정 적용')}
+          </button>
+          <button className="guide-button guide-button-secondary" type="button" onClick={() => finishEdit(false)}>
+            {t('Discard changes', '수정 취소')}
+          </button>
+        </> : <button className="guide-button guide-button-secondary disabled:opacity-50" type="button" disabled={!!stage}
+          onClick={() => { setDraft(result.text); setCopyStatus(''); setEditStatus(''); }}>
+          {t('Edit recognized text', '인식한 글자 수정')}
+        </button>}
+      </div>
+      <p role="status" className="text-sm">{editStatus}</p>
+      {editError && <p role="alert" className="text-sm">{editError}</p>}
+      <div hidden={editing}>
+        <ImageWordExport key={result.url} text={result.text} confidence={result.confidence}
+          markdownName={result.name} locale={locale} recognizing={!!stage || editing} />
+      </div>
     </section>}
   </>;
 }

@@ -30,7 +30,7 @@ export default function ImageTextPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">한글·영어 OCR · 이미지 업로드 없음</p>
         <h1>이미지에서 글자 추출하기</h1>
-        <p className="guide-lead">사진을 선택하거나 스크린샷을 붙여넣어 글자를 복사하거나 마크다운(.md)으로 받으세요. 인식 신뢰도가 충분하면 편집 가능한 Word 파일로도 받을 수 있습니다.</p>
+        <p className="guide-lead">사진을 선택하거나 스크린샷을 붙여넣어 글자를 인식하세요. 필요한 부분을 바로 수정하고 복사하거나 마크다운(.md)으로 받으세요. 인식 신뢰도가 충분하면 편집 가능한 Word 파일로도 받을 수 있습니다.</p>
         <p>PNG·JPG·정지 WebP, 12 MB 이하, 최대 1,600만 화소(가로·세로 각각 8,192픽셀)를 지원합니다. 첫 변환 때 인식 도구를 내려받지만 이미지나 글자는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
       </header>
       <ImageTextConverter />
