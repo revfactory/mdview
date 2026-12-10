@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.291] - 2026-12-11
+
+### Added
+- Correct text recognized from a photo or screenshot before copying or downloading it. Edits stay in the browser, and low-confidence recognition still does not produce a Word file.
+
 ## [0.3.290] - 2026-12-11
 
 ### Added
