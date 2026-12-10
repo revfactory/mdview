@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.286] - 2026-12-10
+
+### Fixed
+- HWPX-to-Markdown no longer repeats rows and values from a table inside another table. Inner values remain readable in their containing cell without changing outer cell spans.
+
 ## [0.3.285] - 2026-12-10
 
 ### Fixed
