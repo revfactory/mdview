@@ -23,6 +23,8 @@ function errorText(err: unknown, copy: Copy): string {
     return copy.sheetError(err.position, errorText(err.cause, copy));
   }
   const message = err instanceof Error ? err.message : '';
+  if (message === 'XLSX_RANGE') return copy.cellRangeError;
+  if (message === 'XLSX_RANGE_EMPTY') return copy.cellRangeEmpty;
   if (message === 'XLSX_SELECTION') return copy.selectionError;
   if (message === 'XLSX_WORKBOOK_LIMIT') return copy.workbookLimit;
   if (message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
@@ -50,6 +52,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [sheet, setSheet] = useState(0);
   const [scope, setScope] = useState<Scope>('single');
   const [selected, setSelected] = useState<readonly number[]>([]);
+  const [cellRange, setCellRange] = useState('');
   const [header, setHeader] = useState(true);
   const [keepZeroPadding, setKeepZeroPadding] = useState(false);
   const [output, setOutput] = useState<Output>();
@@ -121,6 +124,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       if (job.current !== controller) return;
       setSource({ book, name: file.name });
       setSheet(0);
+      setCellRange('');
       setScope('single');
       setSelected([]);
       setKeepZeroPadding(false);
@@ -144,7 +148,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         const name = scope === 'selected' ? copy.selectedTitle : copy.workbookTitle;
         result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow, scope } };
       } else {
-        const data = await workbook.load(sheet, controller.signal, keepZeroPadding);
+        const data = await workbook.load(sheet, controller.signal, keepZeroPadding, cellRange);
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || copy.tableTitle;
@@ -233,9 +237,18 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         <label htmlFor="xlsx-sheet" className="font-semibold">{copy.sheet}</label>
         <select id="xlsx-sheet" value={sheet} disabled={busy || opening}
           className="max-w-full rounded-lg border border-[var(--color-border)] p-2 text-base"
-          onChange={event => { if (locked.current) return; clearOpenError(); setSheet(Number(event.target.value)); setStale(true); setError(''); setStatus(''); }}>
+          onChange={event => { if (locked.current) return; clearOpenError(); setSheet(Number(event.target.value)); setCellRange(''); setStale(true); setError(''); setStatus(''); }}>
           {workbook.sheets.map(({ name }, i) => <option key={i} value={i}>{name}</option>)}
         </select>
+        <label htmlFor="xlsx-cell-range" className="font-semibold">{copy.cellRange}</label>
+        <input id="xlsx-cell-range" type="text" className="w-full max-w-md rounded-lg border p-2 text-base"
+          value={cellRange} maxLength={40} placeholder="B2:D20" autoComplete="off" spellCheck={false}
+          disabled={busy || opening} aria-describedby="xlsx-cell-range-help"
+          onChange={event => {
+            if (locked.current) return;
+            clearOpenError(); setCellRange(event.currentTarget.value); setStale(true); setError(''); setStatus('');
+          }} />
+        <p id="xlsx-cell-range-help" className="text-sm">{copy.cellRangeHelp}</p>
         </>}
         <label className="flex items-center gap-2 py-2">
           <input type="checkbox" checked={header} disabled={busy || opening}
