@@ -78,7 +78,22 @@ function columnName(column: number) {
   }
   return name;
 }
-export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean) => Promise<SheetTable> };
+const columnNumber = (letters: string) => [...letters].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+
+export function parseXlsxCellRange(raw: string) {
+  if (raw.length > 40) fail('XLSX_RANGE');
+  const text = raw.trim();
+  if (!text) return;
+  const match = /^\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6})(?:\s*:\s*\$?([A-Za-z]{1,3})\$?([1-9]\d{0,6}))?$/.exec(text);
+  if (!match) return fail('XLSX_RANGE');
+  const firstCol = columnNumber(match[1].toUpperCase()), lastCol = columnNumber((match[3] ?? match[1]).toUpperCase());
+  const firstRow = Number(match[2]), lastRow = Number(match[4] ?? match[2]);
+  if (lastCol < firstCol || lastRow < firstRow || lastCol > 16384 || lastRow > 1048576
+    || lastCol - firstCol + 1 > TABLE_MAX_COLUMNS || lastRow - firstRow + 1 > TABLE_MAX_RECORDS) fail('XLSX_RANGE');
+  return { firstRow, firstCol, lastRow, lastCol };
+}
+
+export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean, cellRange?: string) => Promise<SheetTable> };
 
 export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
   if (!/\.xlsx$/i.test(file.name)) fail('XLSX_TYPE');
@@ -194,7 +209,8 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
 
   return {
     sheets: sheets.map(({ name }) => ({ name })),
-    async load(index, abort, keepZeroPadding = false) {
+    async load(index, abort, keepZeroPadding = false, cellRange = '') {
+      const bounds = parseXlsxCellRange(cellRange);
       const sheet = sheets[index];
       if (!sheet || !Number.isInteger(index)) fail();
       const ns = n.sheet;
@@ -227,7 +243,12 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
           const ref = /^([A-Z]{1,3})([1-9]\d{0,6})$/.exec(attr(cell, 'r'));
           const rowNumber = ref ? Number(ref[2]) : 0;
           if (!ref || !rowNumber || (row.hasAttribute('r') && attr(row, 'r') !== ref[2])) fail();
-          const colNumber = [...ref[1]].reduce((v, c) => v * 26 + c.charCodeAt(0) - 64, 0);
+          const colNumber = columnNumber(ref[1]);
+          if (bounds) {
+            if (rowNumber > 1048576 || colNumber > 16384) fail();
+            // Never read values/formulas or shared-string entries for cells outside the requested rectangle.
+            if (rowNumber < bounds.firstRow || rowNumber > bounds.lastRow || colNumber < bounds.firstCol || colNumber > bounds.lastCol) continue;
+          }
           let text = value ? literal(value) : '';
           if (formula && !text) missingFormulas++;
           const cellType = attr(cell, 't');
@@ -267,7 +288,8 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
           if (lastRow - firstRow + 1 > TABLE_MAX_RECORDS || lastCol - firstCol + 1 > TABLE_MAX_COLUMNS) fail('XLSX_LIMIT');
         }
       }
-      if (!lastRow) fail('XLSX_EMPTY');
+      if (!lastRow) fail(bounds ? 'XLSX_RANGE_EMPTY' : 'XLSX_EMPTY');
+      if (bounds) ({ firstRow, firstCol, lastRow, lastCol } = bounds);
       const csv = Array.from({ length: lastRow - firstRow + 1 }, (_, r) => {
         const row = cells.get(firstRow + r);
         return Array.from({ length: lastCol - firstCol + 1 }, (_, c) =>

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.293] - 2026-12-11
+
+### Added
+- Export an Excel cell range such as B2:D20 to Markdown without copying the cells or converting the entire sheet. The original workbook is unchanged.
+
 ## [0.3.292] - 2026-12-11
 
 ### Added
