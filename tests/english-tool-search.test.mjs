@@ -233,3 +233,15 @@ test('English Hancom reading queries reach the private preview without hijacking
   assert.deepEqual(routes('HWP to Word'), ['hwp-to-docx']);
   assert.deepEqual(routes('read HWP without losing images'), []);
 });
+
+test('explicit table paste to Excel opens the paste-enabled tool, not another converter', () => {
+  for (const query of ['paste a table into Excel', 'copy cells to .xlsx', 'pasted TSV to Excel without uploading', 'paste table to xlsx online', 'copied rows to workbook']) {
+    assert.deepEqual(routes(query), ['csv-to-xlsx'], query);
+  }
+  assert.deepEqual(routes('paste Excel cells to Markdown'), ['csv-to-markdown']);
+  assert.deepEqual(routes('markdown tables into xlsx'), ['markdown-table-to-xlsx']);
+  for (const unsupported of ['paste an HTML table into Excel', 'paste an image into Excel', 'paste a table into an Excel formula', 'paste tables into XLSX ZIP', 'paste a table to Google Sheets']) {
+    assert.ok(!routes(unsupported).includes('csv-to-xlsx'), unsupported);
+  }
+  assert.deepEqual(Array.from(searchEnglishTools(entries.filter(e => e.route !== locales.localePaths.csvToXlsx.en), 'paste table to Excel')), []);
+});

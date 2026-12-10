@@ -97,6 +97,18 @@ function isSpreadsheetPaste({ from, to }: Direction) {
     && hasAll(from, 'excel google sheets paste pasted copy copied cell cells range');
 }
 
+// Only plain text tables are supported here, not HTML, images, formulas or
+// remote spreadsheets. Markdown tables use their own distinct converter.
+function isPastedTableToExcel({ from, to }: Direction) {
+  const actions = 'paste pasted copy copied';
+  const cells = 'table tables cell cells row rows range csv tsv';
+  return from.some(token => actions.split(' ').includes(token))
+    && from.some(token => cells.split(' ').includes(token))
+    && hasAll(from, actions + ' ' + cells + ' text plain')
+    && to.some(token => ['excel', 'xlsx', 'workbook'].includes(token))
+    && hasAll(to, excel);
+}
+
 // Obsidian is a destination for the downloaded Markdown, not another export format.
 function isHancomToObsidian({ from, to }: Direction) {
   const hancomFormats = hancom.split(' ');
@@ -153,6 +165,9 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   if (obsidianRoute) return entries.filter(entry => entry.route === obsidianRoute);
   if (direction && isHancomToObsidian(direction)) {
     return entries.filter(entry => entry.route === localePaths.hancomBatchToMarkdown.en);
+  }
+  if (direction && isPastedTableToExcel(direction)) {
+    return entries.filter(entry => entry.route === localePaths.csvToXlsx.en);
   }
   if (direction && isSpreadsheetPaste(direction)) {
     return entries.filter(entry => entry.route === localePaths.csvToMarkdown.en);

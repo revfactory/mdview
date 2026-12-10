@@ -54,7 +54,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'xlsx', route: '/tools/markdown-table-to-xlsx', target: '엑셀 (.xlsx)', title: '마크다운 표 → 엑셀', description: '마크다운 표를 편집 가능한 엑셀 파일로 받습니다.' },
   { from: 'excel', to: 'markdown', route: '/tools/xlsx-to-markdown', target: '마크다운 (.md)', title: '엑셀 → 마크다운', description: '엑셀 파일에서 원하는 시트를 선택해 마크다운 표로 받습니다.' },
   { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
-  { from: 'csv', to: 'xlsx', route: '/tools/csv-to-xlsx', target: '엑셀 (.xlsx)', title: 'CSV·TSV → 엑셀', description: '파일을 엑셀로 변환하고 앞자리 0과 셀 안 줄바꿈을 텍스트로 보존합니다.' },
+  { from: 'csv', to: 'xlsx', route: '/tools/csv-to-xlsx', target: '엑셀 (.xlsx)', title: 'CSV·TSV → 엑셀', description: 'CSV·TSV 파일을 열거나 복사한 표를 붙여넣어 엑셀로 변환합니다. 앞자리 0과 셀 안 줄바꿈은 텍스트로 보존합니다.' },
   { from: 'pptx', to: 'markdown', route: '/tools/pptx-to-markdown', target: '마크다운 (.md)', title: 'PowerPoint → 마크다운', description: '슬라이드 제목·본문·기본 표와 선택한 발표자 노트를 순서대로 읽습니다.' },
   { from: 'image', to: 'ocr-image', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)·Word (.docx)', title: '이미지 글자 인식 (OCR)', description: '사진이나 화면 캡처에서 글자를 읽고, 인식 신뢰도가 충분하면 편집 가능한 Word로도 받습니다.' },
 ] as const satisfies readonly Tool[];
@@ -138,6 +138,10 @@ export const TOOL_SEARCH_MAX_LENGTH = 100;
 export function searchConversionTools(query: string, source = '', outcome = '') {
   const base = findConversionTools(source, outcome);
   const value = query.slice(0, TOOL_SEARCH_MAX_LENGTH).normalize('NFKC').toLowerCase();
+  const pastedTableToExcel = /^(?:(?:복사한|붙여\s*넣은)\s+(?:표|셀|csv|tsv)(?:를|을)?|(?:표|셀|csv|tsv)(?:를|을)?\s+(?:붙여\s*넣기|붙여\s*넣어|복사))(?:\s*(?:→|->)\s*|\s+)(?:엑셀|excel|\.?xlsx)(?:으로|로)?(?:\s+(?:변환(?:하기)?|저장(?:하기)?|만들기))?$/u;
+  if (pastedTableToExcel.test(value.trim())) {
+    return base.filter(tool => tool.route === '/tools/csv-to-xlsx');
+  }
   const hancomRead = /^(?:(?:한글|한컴|hwp(?:x)?)(?:\s*(?:·|\/|또는)\s*hwp(?:x)?)?\s*(?:파일|문서)?\s*(?:을|를)?\s*(?:뷰어|열기|읽기|미리\s*보기)|(?:뷰어|열기|읽기|미리\s*보기)\s*(?:한글|한컴|hwp(?:x)?))$/u;
   if (hancomRead.test(value.trim().replace(/^온라인\s+/u, ''))) {
     return base.filter(tool => tool.route === '/tools/hwp-to-pdf');
@@ -156,6 +160,12 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     const obsidianRoute = obsidianWordRoute(from, to);
     if (obsidianRoute) return base.filter(tool => tool.route === obsidianRoute);
     if (from.length && to.length) {
+      if (from.some(token => ['마크다운', 'markdown', 'md'].includes(token))
+        && from.some(token => ['표', 'table', 'tables'].includes(token))
+        && matchesSide(from, '마크다운 markdown md 표 table tables')
+        && matchesSide(to, outcomeSearchAliases.xlsx)) {
+        return base.filter(tool => tool.route === '/tools/markdown-table-to-xlsx');
+      }
       // These are download sources, not formats or cloud integration targets.
       // Offer only local HWP/HWPX conversion when the output is explicit.
       if (/^(?:한컴독스|한컴오피스\s*클라우드)$/u.test(directional[0].trim())) {

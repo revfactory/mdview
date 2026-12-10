@@ -184,3 +184,17 @@ test('CSV and TSV can be found as an Excel output without reversing the task', (
   assert.deepEqual(searchConversionTools('TSV → XLSX').map(x => x.route), ['/tools/csv-to-xlsx']);
   assert.deepEqual(findConversionTools('excel', 'xlsx'), []);
 });
+
+test('copying a table to Excel finds paste-enabled XLSX without masking other formats', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(tool => tool.route);
+  for (const query of ['복사한 표를 엑셀로', '표 붙여넣기 엑셀', '붙여넣은 CSV → XLSX', '셀을 붙여넣어 엑셀로 변환', '복사한 표 XLSX로 저장']) {
+    assert.deepEqual(routes(query), ['/tools/csv-to-xlsx'], query);
+  }
+  assert.deepEqual(routes('복사한 표를 엑셀로', 'pdf', 'xlsx'), []);
+  assert.deepEqual(routes('복사한 표를 엑셀로', 'csv', 'markdown'), []);
+  assert.deepEqual(routes('마크다운 표 → 엑셀'), ['/tools/markdown-table-to-xlsx']);
+  assert.deepEqual(routes('엑셀 → csv'), []);
+  for (const unsupported of ['복사한 HTML 표를 엑셀로', '여러 파일을 붙여넣어 엑셀 ZIP']) {
+    assert.ok(!routes(unsupported).includes('/tools/csv-to-xlsx'), unsupported);
+  }
+});

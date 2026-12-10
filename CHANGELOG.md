@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.273] - 2026-12-10
+
+### Fixed
+- Find the pasted-table-to-Excel tool using natural Korean or English catalog searches. Exact Markdown-table tasks still go to the separate Markdown-table converter, and Korean searches now recognize that phrasing too. Search stays in the browser.
+
 ## [0.3.272] - 2026-12-10
 
 ### Fixed
