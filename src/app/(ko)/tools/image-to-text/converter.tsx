@@ -6,17 +6,21 @@ import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
+import type { OcrLanguage } from '@/lib/local-ocr-worker';
 import { isImageOcrConfident } from '@/lib/pdf-scan-document';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 type Run = { controller: AbortController; timer: number };
 type Selected = { file: File; source: ImageInputSource };
-type Result = { text: string; url: string; name: string; confidence: number };
+type Result = { text: string; url: string; name: string; confidence: number; language: OcrLanguage };
 
 export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
   const [selection, setSelection] = useState<Selected>();
+  const [language, setLanguage] = useState<OcrLanguage>('mixed');
+  const languageLabel = (value: OcrLanguage) => value === 'eng' ? t('English only', '영어만')
+    : value === 'kor' ? t('Korean only', '한국어만') : t('Korean and English', '한국어와 영어');
   const [rotation, setRotation] = useState<ScanRotation>(0);
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
@@ -92,7 +96,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     setCopyStatus('');
     setStage(t('Opening the image…', '이미지를 여는 중…'));
     try {
-      const recognized = await recognizeImage(file, rotation, controller.signal, () => {
+      const recognized = await recognizeImage(file, rotation, language, controller.signal, () => {
         if (active.current === run) setStage(t('Recognizing text in the image…', '이미지 속 글자를 인식하는 중…'));
       });
       if (active.current !== run) return;
@@ -103,7 +107,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       const url = URL.createObjectURL(new Blob([scanTextBlock(recognized.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
       if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
       outputUrl.current = url;
-      setResult({ text: recognized.text, url, name: imageOcrName(file.name), confidence: recognized.confidence });
+      setResult({ text: recognized.text, url, name: imageOcrName(file.name), confidence: recognized.confidence, language });
       const confident = isImageOcrConfident(recognized.confidence);
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
       if (confident) analytics.imageOcrReady(source);
@@ -161,6 +165,20 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             {t('Paste a screenshot here with Ctrl+V (⌘V on Mac). If your browser cannot paste images, choose a file instead.', '캡처한 이미지를 이 칸에 Ctrl+V(맥은 ⌘V)로 붙여넣을 수 있습니다. 브라우저에서 붙여넣을 수 없다면 파일을 선택하세요.')}
           </p>
           <p role="status" className="break-all">{selection ? t('Selected image: ', '선택한 이미지: ') + (selection.file.name || t('Clipboard image', '클립보드 이미지')) : ''}</p>
+          <label className="grid gap-1">{t('Text language in the image', '이미지 속 글자의 언어')}
+            <select className={field} value={language} aria-describedby="image-ocr-language-help" onChange={event => {
+              const value = event.currentTarget.value;
+              if (value === 'eng' || value === 'kor' || value === 'mixed') setLanguage(value);
+            }}>
+              <option value="mixed">{languageLabel('mixed')}</option>
+              <option value="eng">{languageLabel('eng')}</option>
+              <option value="kor">{languageLabel('kor')}</option>
+            </select>
+          </label>
+          <p id="image-ocr-language-help" className="text-sm">{t(
+            'Choose one language to download only its recognition data. Keep both if the image mixes languages.',
+            '한 언어만 고르면 해당 인식 데이터만 받습니다. 두 언어가 섞여 있으면 기본 선택을 유지하세요.',
+          )}</p>
           <label className="grid gap-1">{t('Additional rotation (clockwise)', '추가 회전 (시계 방향)')}
             <select className={field} value={rotation} onChange={event => setRotation(Number(event.currentTarget.value) as ScanRotation)}>
               <option value={0}>{t('None', '없음')}</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
@@ -180,6 +198,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     {result && <section className="guide-section" aria-labelledby="image-ocr-result">
       <h2 id="image-ocr-result">{t('Last recognized result', '마지막 인식 결과')}</h2>
       <p className="break-all">{result.name}</p>
+      <p className="text-sm">{t('Recognition language: ', '인식에 사용한 언어: ')}{languageLabel(result.language)}</p>
       <div className="flex flex-wrap gap-3">
         <button className="guide-button guide-button-secondary" type="button" disabled={!!stage} onClick={() => void copyText()}>{t('Copy text', '글자 복사')}</button>
         <a className="guide-button guide-button-primary" href={result.url} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>

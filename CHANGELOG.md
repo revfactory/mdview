@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.274] - 2026-12-10
+
+### Added
+- Choose English-only, Korean-only, or both when extracting text from a screenshot or photo in the Korean and English tools. Single-language mode loads only its recognition data; mixed remains the default, and a failed retry keeps the previous result and its language label.
+
 ## [0.3.273] - 2026-12-10
 
 ### Fixed

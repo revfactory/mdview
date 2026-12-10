@@ -1,8 +1,10 @@
 export class ScanWorkerError extends Error {}
+export type OcrLanguage = 'mixed' | 'kor' | 'eng';
+
 type Recognized = { text: string; confidence: number };
 
-export function ocrClient(signal: AbortSignal) {
-  const worker = new Worker('/ocr-v7/relay.mjs', { type: 'module' });
+export function ocrClient(signal: AbortSignal, language: OcrLanguage = 'mixed') {
+  const worker = new Worker('/ocr-v7/relay.mjs?mode=2', { type: 'module' });
   let pending: { resolve(value: Recognized): void; reject(reason: unknown): void } | undefined;
   let disposed = false;
   const close = (reason: unknown = new ScanWorkerError()) => {
@@ -39,7 +41,7 @@ export function ocrClient(signal: AbortSignal) {
       if (disposed || pending) throw new ScanWorkerError();
       return new Promise((resolve, reject) => {
         pending = { resolve, reject };
-        try { worker.postMessage({ kind: 'recognize', png }); }
+        try { worker.postMessage({ kind: 'recognize', png, language }); }
         catch { close(); }
       });
     },

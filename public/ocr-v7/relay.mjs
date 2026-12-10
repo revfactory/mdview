@@ -3,6 +3,7 @@ import Tesseract from './runtime/tesseract.esm.min.js';
 const root = new URL('./runtime/', import.meta.url);
 const asset = name => new URL(name, root).href;
 let engine;
+let engineLanguage;
 let busy = false;
 
 function fail() {
@@ -16,10 +17,19 @@ self.onmessage = async event => {
   const request = event.data;
   if (!request || request.kind !== 'recognize' || busy || !(request.png instanceof Blob)
     || request.png.type !== 'image/png' || request.png.size < 1 || request.png.size > 20 * 1024 * 1024) return;
+  // Do not turn user input into a path or let a later request change the
+  // language of an already initialized engine. Old clients omit the mode.
+  const language = request.language === undefined ? 'mixed' : request.language;
+  const languages = language === 'eng' ? ['eng'] : language === 'kor' ? ['kor']
+    : language === 'mixed' ? ['kor', 'eng'] : null;
+  if (!languages || (engine && engineLanguage !== language)) {
+    fail();
+    return;
+  }
   busy = true;
   try {
     if (!engine) {
-      engine = await Tesseract.createWorker(['kor', 'eng'], 1, {
+      engine = await Tesseract.createWorker(languages, 1, {
         workerPath: asset('worker.min.js'),
         corePath: asset('core'),
         langPath: asset('lang'),
@@ -27,6 +37,7 @@ self.onmessage = async event => {
         workerBlobURL: false,
         errorHandler: fail,
       });
+      engineLanguage = language;
       await engine.setParameters({ tessedit_pageseg_mode: '6' });
     }
     const result = await engine.recognize(request.png);
