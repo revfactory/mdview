@@ -179,7 +179,7 @@ test('English Hancom PDF searches keep direction, browser printing and single-fi
     'HWP or HWPX to PDF', 'PDF from a Hangul document',
   ]) assert.deepEqual(routes(query), ['hwp-to-pdf'], query);
   for (const query of [
-    'PDF to HWPX', 'batch HWPX to PDF', 'print to PDF', 'HWP to PDF without losing layout',
+    'PDF to HWP', 'batch HWPX to PDF', 'print to PDF', 'HWP to PDF without losing layout',
   ]) assert.deepEqual(routes(query), [], query);
 });
 

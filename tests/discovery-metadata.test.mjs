@@ -102,7 +102,7 @@ const pdfWord = load('../src/app/(ko)/tools/pdf-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
 const pdfHwpx = load('../src/app/(ko)/tools/pdf-to-hwpx/page.tsx', {
-  ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/lib/locale-paths': localeModule, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
 const pdfHwpxBatch = load('../src/app/(ko)/tools/pdf-batch-to-hwpx/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
@@ -174,6 +174,9 @@ const enMarkdownWordBatch = load('../src/app/en/tools/markdown-batch-to-docx/pag
   ...englishPageImports, ...markdownWordBatchImports,
 });
 const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.tsx', englishPageImports);
+const enPdfHwpx = load('../src/app/en/tools/pdf-to-hwpx/page.tsx', {
+  ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' },
+});
 const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' } });
 const enImageOcr = load('../src/app/en/tools/image-to-text/page.tsx', {
@@ -207,6 +210,7 @@ const pages = [
   { path: '/en/tools/pdf-batch-to-docx', metadata: enPdfWordBatch.metadata },
   { path: '/en/tools/pdf-batch-to-markdown', metadata: enPdfMarkdownBatch.metadata },
   { path: '/en/tools/pdf-to-docx', metadata: enPdfWord.metadata },
+  { path: '/en/tools/pdf-to-hwpx', metadata: enPdfHwpx.metadata },
   { path: '/en/tools/markdown-viewer', metadata: enViewer.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
@@ -795,5 +799,30 @@ test('both Markdown-to-HWPX pages link to a separate paste input without changin
   }
   function HwpxPasteConverterElement(locale) {
     return require('react').createElement(HwpxPasteConverter, { locale });
+  }
+});
+
+test('English PDF to editable Hancom HWPX is discoverable without advertising unsupported scan, batch or HWP output', () => {
+  const pair = localeModule.localePaths.pdfToHancom;
+  const newPage = enPdfHwpx;  for (const [page, locale] of [[newPage, 'en'], [pdfHwpx, 'ko']]) {
+    assert.equal(page.metadata.alternates.canonical, site + pair[locale]);
+    assert.deepEqual({ ...page.metadata.alternates.languages }, {
+      ko: site + pair.ko, en: site + pair.en, 'x-default': site + pair.ko,
+    });
+  }
+  const ko = [...elements(pdfHwpx.default())];
+  assert.ok(ko.some(node => node.props.href === pair.en && node.props.hrefLang === 'en'));
+  const en = [...elements(newPage.default())];
+  assert.ok(en.some(node => node.props.koHref === pair.ko));
+  assert.ok(en.some(node => node.type === 'section' && node.props.format === 'hwpx' && node.props.locale === 'en'));
+  assert.ok(en.some(node => node.props.href === localeModule.localePaths.scannedPdfToMarkdown.en));
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  const routes = query => Array.from(searchEnglishTools(finder.props.entries, query), entry => entry.route);
+  for (const query of ['PDF to HWPX', 'PDF to editable Hancom HWPX without uploading', 'PDF to Korean Hangul HWPX']) {
+    assert.deepEqual(routes(query), [pair.en], query);
+  }
+  for (const query of ['scan PDF to HWPX', 'PDF to HWP', 'batch PDF to HWPX', 'PDF to HWPX ZIP', 'Word to HWPX', 'PDF to Word']) {
+    assert.ok(!routes(query).includes(pair.en), query);
   }
 });

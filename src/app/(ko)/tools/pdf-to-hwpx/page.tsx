@@ -1,15 +1,15 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { GUIDE_SITE_URL } from '@/lib/guides';
+import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
 
 const title = 'PDF를 한글 HWPX로 변환 (.pdf → .hwpx) | MDView';
 const description = '텍스트 PDF의 본문과 지원되는 표를 편집 가능한 한컴오피스 한글 파일로 받으세요. 필요한 페이지만 골라 설치, 가입, 파일 업로드 없이 변환합니다.';
-const url = `${GUIDE_SITE_URL}/tools/pdf-to-hwpx`;
+const alternates = localizedAlternates('pdfToHancom', 'ko');
 export const metadata: Metadata = {
-  title, description, alternates: { canonical: url },
-  openGraph: { title, description, url, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  title, description, alternates,
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
   twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
@@ -21,6 +21,7 @@ export default function PdfHwpxPage() {
         <nav className="guide-container guide-navigation" aria-label="주요 메뉴">
           <Link className="guide-brand" href="/">MDView</Link>
           <Link className="guide-editor-link" href="/tools">다른 변환 도구 ↗</Link>
+          <a className="guide-editor-link" href={localePaths.pdfToHancom.en} hrefLang="en">English</a>
         </nav>
       </header>
       <main id="pdf-hwpx-content" className="guide-container guide-main">
