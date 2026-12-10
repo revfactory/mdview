@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.285] - 2026-12-10
+
+### Fixed
+- HWPX-to-Markdown preserves text before, between, and after tables within the same paragraph in both single and batch conversion.
+
 ## [0.3.284] - 2026-12-10
 
 ### Fixed

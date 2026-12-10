@@ -243,3 +243,45 @@ test('batch HWPX ignores pictures in comments, CDATA and unused resources', asyn
   assert.match(result.content, /본문만 있는 문서/);
   assert.equal(result.omittedPictures, undefined);
 });
+
+const inlineHwpxText = (text) => `<hp:run><hp:t>${text}</hp:t></hp:run>`;
+const inlineHwpxTable = (value) => `<hp:tbl><hp:tr><hp:tc><hp:subList><hp:p>${inlineHwpxText(value)}</hp:p></hp:subList></hp:tc></hp:tr></hp:tbl>`;
+const inlineHwpxParagraph = (body) => `<hp:p paraPrIDRef="0">${body}</hp:p>`;
+
+async function inlineHwpxFixture(xml) {
+  const zip = new JSZip();
+  zip.file('Contents/section0.xml', xml);
+  return zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' });
+}
+
+test('HWPX keeps text before, between, and after two tables in a single paragraph', async () => {
+  const file = await inlineHwpxFixture(
+    inlineHwpxParagraph(inlineHwpxText('독립 앞 문단')) +
+    inlineHwpxParagraph(inlineHwpxText('첫 표의 설명') + inlineHwpxTable('00123') +
+      inlineHwpxText('두 표 사이 설명') + inlineHwpxTable('00456') + inlineHwpxText('둘째 표 뒤 설명')) +
+    inlineHwpxParagraph(inlineHwpxText('독립 뒤 문단')));
+  for (const batchTextOnly of [false, true]) {
+    const { content } = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly });
+    const doc = domino.createDocument(marked.parse(content, { gfm: true }));
+    assert.deepEqual(Array.from(doc.body.children, el => [el.tagName, el.textContent.trim()]), [
+      ['P', '독립 앞 문단\n첫 표의 설명'], ['TABLE', '00123'], ['P', '두 표 사이 설명'],
+      ['TABLE', '00456'], ['P', '둘째 표 뒤 설명\n독립 뒤 문단'],
+    ]);
+  }
+});
+
+test('HWPX nested tables do not split or duplicate surrounding paragraphs', async () => {
+  const nested = `<hp:tbl><hp:tr><hp:tc><hp:subList>${inlineHwpxParagraph(
+    inlineHwpxText('바깥셀') + inlineHwpxTable('안쪽셀') + inlineHwpxText('바깥셀끝')
+  )}</hp:subList></hp:tc></hp:tr></hp:tbl>`;
+  const file = await inlineHwpxFixture(inlineHwpxParagraph(
+    inlineHwpxText('최상위 앞') + nested + inlineHwpxText('최상위 뒤')) +
+    inlineHwpxParagraph(inlineHwpxText('다음 독립 문단')));
+  const { content, hasNestedTables } = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly: true });
+  const doc = domino.createDocument(marked.parse(content, { gfm: true }));
+  assert.equal(hasNestedTables, true);
+  assert.equal(doc.querySelectorAll('table').length, 1, content);
+  assert.match(doc.querySelector('table').textContent, /바깥셀안쪽셀바깥셀끝/);
+  for (const label of ['최상위 앞', '최상위 뒤', '다음 독립 문단']) assert.equal(content.split(label).length, 2, content);
+  assert.match(content, /최상위 앞[\s\S]+안쪽셀[\s\S]+최상위 뒤[\s\S]+다음 독립 문단/);
+});
