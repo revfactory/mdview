@@ -276,6 +276,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   const stagedDrop = mixedMarkdown && droppedFiles !== undefined;
   const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
   const stagedSingle = stagedDrop && files.length === 1;
+  const canReplacePdf = mixedMarkdown && !stagedSingle;
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
   const [notice, setNotice] = useState('');
@@ -397,7 +398,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   async function replacePdf(event: ChangeEvent<HTMLInputElement>, index: number) {
     const replacement = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!replacement || !mixedMarkdown || stagedDrop || !output || output.sample ||
+    if (!replacement || !canReplacePdf || !output || output.sample ||
       job.current || editorJob.current || output.rows[index]?.file !== files[index]?.name) return;
 
     const controller = new AbortController();
@@ -728,7 +729,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                   className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
                 {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR for the affected pages. This result stays here.',
                   '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}</p>
-                {!output.sample && !stagedDrop && <>
+                {!output.sample && canReplacePdf && <>
                   <p id={profile.id + '-replace-help-' + i}>{ui(
                     'Check the Markdown against the entire PDF before replacing it. This replaces the whole PDF in the batch, not just some pages. Download any results you want to keep first.',
                     '교체하기 전에 마크다운을 PDF 전체와 비교하세요. 일부 페이지가 아니라 이 PDF 전체를 대신합니다. 필요한 기존 결과는 먼저 다운로드하세요.',

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.277] - 2026-12-10
+
+### Fixed
+- In the Korean home page's mixed-file drop dialog, replace a scanned PDF with reviewed Markdown without reselecting the other files. Canceling the picker or choosing invalid Markdown leaves the previous ZIP available. Single-file conversion and the dedicated tool are unchanged.
+
 ## [0.3.276] - 2026-12-10
 
 ### Added
