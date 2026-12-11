@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.301] - 2026-12-11
+
+### Added
+- Opt in to clickable HTTPS hyperlinks when converting a single Markdown document to Word in Korean or English. The default stays plain text, and relative, file, and other unsupported links are not activated.
+
 ## [0.3.300] - 2026-12-11
 
 ### Added

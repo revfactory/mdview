@@ -26,7 +26,7 @@ export default function EnglishMarkdownToWord() {
       <DocxConverter locale="en" favorite={<ResultToolFavorite tool="markdownToWord" locale="en" />} />
       <section className="guide-section mt-9">
         <h2>What formatting carries over?</h2>
-        <p>Headings, bold and italic text, numbered and bulleted lists, simple tables, quotes, and code blocks. Images, links, and HTML are shown as text, not embedded or run.</p>
+        <p>Headings, bold and italic text, numbered and bulleted lists, simple tables, quotes, and code blocks. You can opt in to keep clickable HTTPS links. Other links, images, and HTML stay as text, not embedded or run.</p>
         <p>Review math, footnotes, and complex layouts in the downloaded document. Your input text and file stay in your browser.</p>
         <p>For an Obsidian note, open your vault folder in Finder or File Explorer and select the note’s .md file. Vault links and attachments are not included.</p>
         <p>Have more than one Markdown file? Use <Link href={localePaths.markdownBatchToWord.en} className="guide-editor-link">batch Markdown to Word</Link>.</p>

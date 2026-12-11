@@ -11,6 +11,8 @@ const DECL = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
 const MAX_DEPTH = 30;
 const MAX_NODES = 18_000;
 const MAX_XML = 4 * 1024 * 1024;
+const MAX_WEB_LINKS = 256;
+const MAX_WEB_LINK_LENGTH = 2048;
 const PAGE_TEXT_WIDTH = 9026; // A4 width minus left/right 1440 dxa margins.
 
 function xml(text: string) {
@@ -30,6 +32,20 @@ function textEntities(text: string) {
   });
 }
 
+/** A click-only Word hyperlink is opt-in; never fetch resources or create active file/command links. */
+function httpsTarget(raw: string): string | undefined {
+  if (raw.length > MAX_WEB_LINK_LENGTH) return;
+  const value = textEntities(raw);
+  if (!/^https:\/\/[^/]/i.test(value) || /[\s\p{C}\\]/u.test(value)) return;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.href.length > MAX_WEB_LINK_LENGTH) return;
+    return url.href;
+  } catch { return; }
+}
+
+function xmlAttribute(text: string) { return xml(text).replace(/"/g, '&quot;'); }
+
 function run(text: string, props = '') {
   if (!text) return '';
   const parts = text.split(/([\n\t])/).filter(Boolean).map(piece => piece === '\n' ? '<w:br/>'
@@ -38,8 +54,8 @@ function run(text: string, props = '') {
 }
 
 const codeFont = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>';
-type Format = { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean };
-const runProps = (f: Format) => (f.code ? codeFont : '') + (f.bold ? '<w:b/>' : '')
+type Format = { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; link?: boolean };
+const runProps = (f: Format) => (f.link ? '<w:rStyle w:val="MDViewWebLink"/>' : '') + (f.code ? codeFont : '') + (f.bold ? '<w:b/>' : '')
   + (f.italic ? '<w:i/>' : '') + (f.strike ? '<w:strike/>' : '');
 const paragraph = (runs: string, props = '') =>
   `<w:p>${props ? `<w:pPr>${props}</w:pPr>` : ''}${runs}</w:p>`;
@@ -58,14 +74,15 @@ function numbering(lists: NumberList[]) {
     `<w:num w:numId="${list.id}"><w:abstractNumId w:val="${Number(list.ordered)}"/><w:lvlOverride w:ilvl="${list.level}"><w:startOverride w:val="${list.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
 }
 
-function styles(proofingLocale: 'ko' | 'en') {
+function styles(proofingLocale: 'ko' | 'en', includeWebLink: boolean) {
   const language = proofingLocale === 'en' ? 'en-US' : 'ko-KR';
+  const linkStyle = includeWebLink ? '<w:style w:type="character" w:styleId="MDViewWebLink"><w:name w:val="MDView Web Link"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' : '';
   const headings = [34, 29, 26, 24, 22, 22].map((size, i) =>
     `<w:style w:type="paragraph" w:styleId="Heading${i + 1}"><w:name w:val="heading ${i + 1}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="240" w:after="100"/><w:outlineLvl w:val="${i}"/></w:pPr><w:rPr><w:b/><w:sz w:val="${size}"/></w:rPr></w:style>`);
-  return `${DECL}<w:styles xmlns:w="${WORD}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:lang w:val="${language}" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>${headings.join('')}<w:style w:type="paragraph" w:styleId="MDViewCode"><w:name w:val="MDView Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:fill="F1F5F9"/><w:spacing w:before="80" w:after="80"/></w:pPr><w:rPr>${codeFont}<w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="MDViewQuote"><w:name w:val="MDView Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="94A3B8"/></w:pBdr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/></w:rPr></w:style></w:styles>`;
+  return `${DECL}<w:styles xmlns:w="${WORD}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:lang w:val="${language}" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>${headings.join('')}<w:style w:type="paragraph" w:styleId="MDViewCode"><w:name w:val="MDView Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:fill="F1F5F9"/><w:spacing w:before="80" w:after="80"/></w:pPr><w:rPr>${codeFont}<w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="MDViewQuote"><w:name w:val="MDView Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="94A3B8"/></w:pBdr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>${linkStyle}</w:styles>`;
 }
 
-export async function markdownToDocx(input: string, { hwpTables = false, proofingLocale = 'ko' }: { hwpTables?: boolean; proofingLocale?: 'ko' | 'en' } = {}) {
+export async function markdownToDocx(input: string, { hwpTables = false, proofingLocale = 'ko', keepWebLinks = false }: { hwpTables?: boolean; proofingLocale?: 'ko' | 'en'; keepWebLinks?: boolean } = {}) {
   checkDocxInput(input);
   if (!input.trim()) throw new Error('empty');
   const tokens = marked.lexer(input.replace(/^\uFEFF/, ''), { gfm: true });
@@ -77,6 +94,7 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
     hwpTablesByToken.set(token, result);
   });
   const lists: NumberList[] = [];
+  const links = new Map<string, string>();
   const body: string[] = [];
   let nodes = 0;
   let bodySize = 0;
@@ -96,9 +114,19 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
         case 'strong': return inline((item as Tokens.Strong).tokens, depth + 1, { ...f, bold: true });
         case 'em': return inline((item as Tokens.Em).tokens, depth + 1, { ...f, italic: true });
         case 'del': return inline((item as Tokens.Del).tokens, depth + 1, { ...f, strike: true });
-        case 'link':
+        case 'link': {
+          const link = item as Tokens.Link;
+          const target = keepWebLinks && !f.link ? httpsTarget(link.href) : undefined;
+          if (target && (links.has(target) || links.size < MAX_WEB_LINKS)) {
+            const label = inline(link.tokens, depth + 1, { ...f, link: true });
+            if (!label) return '';
+            const id = links.get(target) ?? `rId${links.size + 3}`;
+            links.set(target, id);
+            return `<w:hyperlink r:id="${id}">${label}</w:hyperlink>`;
+          }
           hasFallback = true;
-          return inline((item as Tokens.Link).tokens, depth + 1, f);
+          return inline(link.tokens, depth + 1, f);
+        }
         case 'image': {
           hasFallback = true;
           const alt = textEntities((item as Tokens.Image).text);
@@ -229,9 +257,11 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
   const zip = new JSZip();
   zip.file('[Content_Types].xml', `${DECL}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${BASE_TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${BASE_TYPE}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${BASE_TYPE}.numbering+xml"/></Types>`);
   zip.file('_rels/.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/officeDocument" Target="word/document.xml"/></Relationships>`);
-  zip.file('word/_rels/document.xml.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OFFICE_REL}/numbering" Target="numbering.xml"/></Relationships>`);
-  zip.file('word/styles.xml', styles(proofingLocale));
+  const webRels = Array.from(links, ([target, id]) =>
+    `<Relationship Id="${id}" Type="${OFFICE_REL}/hyperlink" Target="${xmlAttribute(target)}" TargetMode="External"/>`).join('');
+  zip.file('word/_rels/document.xml.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OFFICE_REL}/numbering" Target="numbering.xml"/>${webRels}</Relationships>`);
+  zip.file('word/styles.xml', styles(proofingLocale, links.size > 0));
   zip.file('word/numbering.xml', numbering(lists));
-  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="${WORD}"><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`);
+  zip.file('word/document.xml', `${DECL}<w:document xmlns:w="${WORD}"${links.size ? ` xmlns:r="${OFFICE_REL}"` : ''}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`);
   return { bytes: await zip.generateAsync({ type: 'arraybuffer', compression: 'DEFLATE' }), hasFallback };
 }
