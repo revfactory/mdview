@@ -305,3 +305,26 @@ test('HWPX nested cell values appear once and their spans do not reshape the out
     assert.equal(hasNestedTables, batchTextOnly);
   }
 });
+
+test('HWPX manual breaks render in prose while remaining within the same table cell', async () => {
+  const file = await inlineHwpxFixture(
+    inlineHwpxParagraph(inlineHwpxText('첫 줄<hp:lineBreak />둘째 줄 00123')) +
+    inlineHwpxParagraph(inlineHwpxTable('셀 첫 줄<hp:lineBreak/>셀 둘째 줄')) +
+    inlineHwpxParagraph(inlineHwpxText('표 뒤 &lt;hp:lineBreak/&gt; 문자')));
+  for (const batchTextOnly of [false, true]) {
+    const { content } = await runWorker('hwp-parser', { type: 'parse', file, batchTextOnly });
+    assert.match(content, /첫 줄 {2}\n둘째 줄 00123/);
+    assert.match(content, /\| 셀 첫 줄 셀 둘째 줄 \|/);
+    assert.doesNotMatch(content, /<hp:lineBreak\s*\/>/);
+    const parsed = domino.createDocument(marked.parse(content, { gfm: true }));
+    assert.equal(parsed.querySelectorAll('p br').length, 1);
+    assert.equal(parsed.querySelector('th').textContent, '셀 첫 줄 셀 둘째 줄');
+    assert.match(parsed.body.textContent, /표 뒤 <hp:lineBreak\/> 문자/);
+  }
+});
+
+test('HWPX image cell text flattens manual breaks without altering the image or its position', async () => {
+  const { content } = await pictureTable('| 머리 | 열 |\n| --- | --- |\n| 그림자리 | 이웃 |',
+    '<hp:t>캡션 앞<hp:lineBreak/>캡션 뒤</hp:t>' + imageTag + '<hp:t>사진 끝</hp:t>');
+  assert.ok(content.includes(`<td><p>캡션 앞 캡션 뒤</p><img src="${imageData}" alt="이미지"><p>사진 끝</p></td>`), content);
+});
