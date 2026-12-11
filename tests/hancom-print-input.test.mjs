@@ -45,3 +45,11 @@ test('Hancom print validation returns English feedback without changing limits',
   assert.match(hancomPrintTextError('한'.repeat(87382), false, 'en'), /too large/);
   assert.equal(hancomPrintTextError('# Doc', false, 'en'), undefined);
 });
+
+test('read-only Hancom candidates still must have text within the exact byte limit', () => {
+  const source = '<table>\n<tr><td colspan="2">Title</td></tr>\n</table>';
+  assert.match(hancomPrintTextError(source, true, 'en'), /cannot print/);
+  assert.equal(hancomPrintTextError(source, true, 'en', true), undefined);
+  assert.match(hancomPrintTextError(' ', true, 'en', true), /No printable text/);
+  assert.match(hancomPrintTextError('한'.repeat(90000), true, 'en', true), /too large/);
+});

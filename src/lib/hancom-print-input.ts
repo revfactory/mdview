@@ -8,14 +8,18 @@ export function hancomPrintFileError(file: Pick<File, 'name' | 'size'>, locale: 
   if (file.size > HWP_BATCH_MAX_FILE_BYTES) return locale === 'en' ? 'Choose a file of 20 MB or less.' : '20 MB 이하의 파일을 선택해 주세요.';
 }
 
-export function hancomPrintTextError(markdown: string, hasNestedTables: boolean, locale: ToolLocale = 'ko') {
+export function hancomNeedsTableReading(markdown: string, hasNestedTables: boolean) {
+  return hasNestedTables || /^[ \t]{0,3}<table(?:[ \t]|>)/im.test(markdown);
+}
+
+export function hancomPrintTextError(markdown: string, hasNestedTables: boolean, locale: ToolLocale = 'ko', readOnly = false) {
   if (!markdown.trim()) return locale === 'en' ? 'No printable text was found.' : '인쇄할 본문을 찾지 못했습니다.';
   if (markdown.length > PRINT_INPUT_MAX || new TextEncoder().encode(markdown).length > PRINT_INPUT_MAX) {
     return locale === 'en' ? 'The extracted text is too large. Split the source document and try again.' : '읽어낸 본문이 너무 큽니다. 파일을 나누거나 편집기에서 필요한 부분만 인쇄해 주세요.';
   }
   // The HWP/HWPX worker uses a standalone HTML table for merged cells.
   // Never print raw markup or silently flatten a table that needs structure.
-  if (hasNestedTables || /^[ \t]{0,3}<table(?:[ \t]|>)/im.test(markdown)) {
+  if (!readOnly && hancomNeedsTableReading(markdown, hasNestedTables)) {
     return locale === 'en' ? 'This tool cannot print tables with merged cells or nested tables. Open the original in Hancom Office and export it as PDF.' : '병합 셀이나 표 안의 표를 그대로 인쇄할 수 없습니다. 한글 프로그램에서 원본을 열어 PDF로 저장해 주세요.';
   }
 }

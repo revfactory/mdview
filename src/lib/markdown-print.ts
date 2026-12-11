@@ -17,11 +17,70 @@ const entityText = (text: string) =>
     return n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '\ufffd';
   });
 
-export function prepareMarkdownPrint(input: string): PrintReply {
+// The text-only HWPX extractor emits this restricted table syntax for
+// merged cells. Translate it directly to inert nodes, never to a DOM or
+// general-purpose HTML. Any unrecognized markup or ambiguous span fails closed.
+function readHancomTable(raw: string, depth: number, visit: (depth: number) => void): PrintNode {
+  let offset = 0;
+  const token = /[ \t\n]*(<table>|<tr>|<\/table>|<\/tr>|<td(?: colspan="([1-9][0-9]?)")?(?: rowspan="([1-9][0-9]{0,2})")?>)/y;
+  const rows: { tag: 'tr'; children: PrintNode[] }[] = [];
+  const covered: number[] = [];
+  let lastCovered = 0;
+  function next() {
+    token.lastIndex = offset;
+    const match = token.exec(raw);
+    if (!match) throw new Error('Unsupported extracted table');
+    offset = token.lastIndex;
+    return match;
+  }
+  if (next()[1] !== '<table>') throw new Error('Unsupported extracted table');
+  visit(depth + 1); // tbody
+  for (let start = next(); start[1] !== '</table>'; start = next()) {
+    if (start[1] !== '<tr>' || rows.length >= 501) throw new Error('Unsupported extracted row');
+    visit(depth + 2);
+    const rowIndex = rows.length;
+    const children: PrintNode[] = [];
+    let column = 0;
+    for (let cell = next(); cell[1] !== '</tr>'; cell = next()) {
+      if (!cell[1].startsWith('<td')) throw new Error('Unsupported extracted cell');
+      const colSpan = Number(cell[2] ?? 1), rowSpan = Number(cell[3] ?? 1);
+      while ((covered[column] ?? 0) > rowIndex) column++;
+      if (column + colSpan > 20 || rowIndex + rowSpan > 501) throw new Error('Extracted table span limit');
+      for (let i = column; i < column + colSpan; i++) {
+        if ((covered[i] ?? 0) > rowIndex) throw new Error('Overlapping extracted table cells');
+        covered[i] = rowIndex + rowSpan;
+      }
+      column += colSpan;
+      lastCovered = Math.max(lastCovered, rowIndex + rowSpan);
+      visit(depth + 3);
+      const end = raw.indexOf('</td>', offset);
+      if (end < 0) throw new Error('Unclosed extracted cell');
+      const content = raw.slice(offset, end);
+      // A bounded exact break is the only markup inside a cell.
+      const parts = content.split('<br>');
+      if (parts.some(text => text.includes('<'))) throw new Error('Unsupported extracted cell contents');
+      const text: PrintNode[] = [];
+      for (let i = 0; i < parts.length; i++) {
+        if (i) { visit(depth + 4); text.push({ tag: 'br', children: [] }); }
+        if (parts[i]) { visit(depth + 4); text.push(entityText(parts[i])); }
+      }
+      children.push({ tag: 'td', children: text,
+        ...(colSpan > 1 ? { colSpan } : {}), ...(rowSpan > 1 ? { rowSpan } : {}) });
+      offset = end + 5;
+    }
+    if (!children.length && !covered.some(end => end > rowIndex)) throw new Error('Empty extracted row');
+    rows.push({ tag: 'tr', children });
+  }
+  if (!rows.length || lastCovered > rows.length || raw.slice(offset).trim()) throw new Error('Incomplete extracted table');
+  return { tag: 'table', children: [{ tag: 'tbody', children: rows }] };
+}
+
+export function prepareMarkdownPrint(input: string, hancomReadOnly = false): PrintReply {
   if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) return { error: 'limit' };
   const cleaned = input.replace(/^\uFEFF/, '');
   if (!cleaned.trim()) return { error: 'empty' };
   let hasFallback = false;
+  let extractedTables = 0;
   let count = 0;
   const limit = new RangeError('print document limit');
   const visit = (depth: number) => {
@@ -114,6 +173,16 @@ export function prepareMarkdownPrint(input: string): PrintReply {
           result.push(node('imagePlaceholder', alt ? [alt] : []));
           break;
         }
+        case 'html':
+          if (hancomReadOnly && !inline && /^[ \t]{0,3}<table(?:[ \t]|>)/i.test(token.raw)) {
+            result.push(readHancomTable(token.raw, depth, visit));
+            extractedTables++;
+            break;
+          }
+          // Ordinary Markdown still never turns source HTML into elements.
+          hasFallback = true;
+          result.push(inline ? token.raw : node('p', [token.raw]));
+          break;
         default:
           hasFallback = true;
           // Includes raw HTML. React renders this as literal text, never as markup.
@@ -124,6 +193,7 @@ export function prepareMarkdownPrint(input: string): PrintReply {
   }
   try {
     const nodes = walk(lexer.lexer(cleaned), 0);
+    if (hancomReadOnly && !extractedTables) return { error: 'invalid' };
     return nodes.length ? { nodes, hasFallback } : { error: 'empty' };
   } catch (error) {
     return { error: error === limit || error instanceof RangeError ? 'limit' : 'invalid' };

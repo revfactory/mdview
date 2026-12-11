@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.317] - 2026-12-12
+
+### Added
+- Open supported HWPX documents with merged table cells in a searchable read-only preview in Korean and English. Keep cell and row relationships without enabling printing or downloads for this preview; ordinary print previews are unchanged.
+
 ## [0.3.316] - 2026-12-12
 
 ### Fixed
