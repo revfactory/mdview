@@ -11,7 +11,7 @@ function load(name, rewrite = source => source) {
   return `data:text/javascript;base64,${Buffer.from(js).toString('base64')}`;
 }
 const inputUrl = load('docx-input');
-const { checkDocxInput, DOCX_MAX_INPUT, docxFilename, docxMarkdownFence } = await import(inputUrl);
+const { checkDocxInput, DOCX_MAX_INPUT, docxFilename, docxMarkdownFence, docxBodyWithoutFrontMatter } = await import(inputUrl);
 const { markdownToDocx } = await import(load('markdown-to-docx', source => source
   .replace("'./docx-input'", JSON.stringify(inputUrl))
   .replace("'./hwp-docx-table-grid'", JSON.stringify(load('hwp-docx-table-grid')))
@@ -234,4 +234,31 @@ test('caps distinct external relationships while keeping the extra link labels r
   assert.doesNotMatch(rels,/\/257"/);
   assert.match(await zip.file('word/document.xml').async('string'),/Link label 257/);
   assert.equal(result.hasFallback,true);
+});
+
+
+test('recognizes a bounded leading YAML-style metadata block without changing the source or body', () => {
+  const source = '\uFEFF---\r\ntitle: 초안\r\ntags:\r\n- internal\r\n작성자: 사람\r\n---  \r\n\r\n# Body\r\n';
+  assert.equal(docxBodyWithoutFrontMatter(source), '\r\n# Body\r\n');
+  assert.equal(docxBodyWithoutFrontMatter('---\n# comment\nx: |\n  block text\n...\nbody'), 'body');
+  for (const value of [
+    '\n---\nkey: value\n---\nbody',
+    '---\nnormal paragraph\n---\nbody',
+    '---\nNote: prose\nordinary body text\n---\nnext',
+    '---\nkey: value\nbody without close',
+    '---\nkey: value\n---\n  ',
+    '---\n---\nbody',
+    '\x60\x60\x60md\n---\nkey: value\n---\nbody\n\x60\x60\x60',
+    '---\nkey: ' + 'x'.repeat(9000) + '\n---\nbody',
+  ]) assert.equal(docxBodyWithoutFrontMatter(value), undefined, value.slice(0,40));
+});
+
+test('Word keeps metadata by default, while the explicitly selected body does not contain it', async () => {
+  const source = '---\ntitle: META-ONLY\n---\n\n# 본문\n\n| 번호 |\n| --- |\n| 00123 |\n';
+  const render = async input => (await JSZip.loadAsync((await markdownToDocx(input)).bytes)).file('word/document.xml').async('string');
+  assert.match(await render(source), /META-ONLY/);
+  const body = await render(docxBodyWithoutFrontMatter(source));
+  assert.doesNotMatch(body, /META-ONLY/);
+  assert.match(body, /본\uBB38/);
+  assert.match(body, /00123/);
 });

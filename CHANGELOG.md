@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.310] - 2026-12-12
+
+### Added
+- Optionally leave leading YAML-style metadata, such as Obsidian properties, out of a single Markdown-to-Word export in Korean or English. The default keeps the original input, and the option never edits the source or changes batch export.
+
 ## [0.3.309] - 2026-12-12
 
 ### Fixed

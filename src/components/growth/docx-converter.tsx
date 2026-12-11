@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { decodeImportedText } from '@/lib/text-import-encoding';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
-import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence } from '@/lib/docx-input';
+import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence, docxBodyWithoutFrontMatter } from '@/lib/docx-input';
 
 const field = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
 type Ready = { url: string; name: string; hasFallback: boolean };
@@ -14,6 +14,9 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
   const copy = docxConverterMessages[locale];
   const [input, setInput] = useState('');
   const [keepWebLinks, setKeepWebLinks] = useState(false);
+  const [omitFrontMatter, setOmitFrontMatter] = useState(false);
+  const metadataBody = useMemo(() => docxBodyWithoutFrontMatter(input), [input]);
+  const conversionSource = omitFrontMatter && metadataBody !== undefined ? metadataBody : input;
   const [fileName, setFileName] = useState<string>();
   const [busy, setBusy] = useState<'reading' | 'converting'>();
   const [fenceInner, setFenceInner] = useState<string>();
@@ -115,6 +118,7 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     }
     setStale(true);
     setInput(text);
+    setOmitFrontMatter(false);
     setKeepWebLinks(false);
     setFileName(name);
     setNotice(copy.loaded);
@@ -134,15 +138,18 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     if (busy || legacyFile || fenceInner !== undefined) return;
     try {
       checkDocxInput(input);
-      const inner = docxMarkdownFence(input);
+      const inner = docxMarkdownFence(conversionSource);
       if (inner !== undefined) {
         restartOperation();
         setStale(true);
         setFenceInner(inner);
         return;
       }
-    } catch { /* Report the existing localized size error in startConversion. */ }
-    startConversion(input, fileName, false);
+    } catch {
+      startConversion(input, fileName, false); // Report the localized error against the full source.
+      return;
+    }
+    startConversion(conversionSource, fileName, false);
   }
 
   function startConversion(source: string, sourceName: string | undefined, isExample: boolean) {
@@ -241,9 +248,23 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
             restartOperation();
             setStale(true);
             if (!next.trim()) { setFileName(undefined); setKeepWebLinks(false); }
+            setOmitFrontMatter(false);
             setInput(next);
           }} />
       </div>
+      {metadataBody !== undefined && <div className="grid gap-1">
+        <label className="flex items-start gap-2 text-sm font-semibold">
+          <input type="checkbox" className="mt-1" checked={omitFrontMatter}
+            disabled={!!busy || !!legacyFile || fenceInner !== undefined}
+            aria-describedby="docx-front-matter-help" onChange={event => {
+              setOmitFrontMatter(event.currentTarget.checked);
+              setStale(true);
+              setNotice('');
+            }} />
+          {copy.omitFrontMatter}
+        </label>
+        <p id="docx-front-matter-help" className="text-sm">{copy.frontMatterHelp}</p>
+      </div>}
       <div className="grid gap-1">
         <label className="flex items-start gap-2 text-sm font-semibold">
           <input className="mt-1" type="checkbox" checked={keepWebLinks} disabled={!!busy || !!legacyFile || !input.trim()}
@@ -276,7 +297,7 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
         <p id="docx-fence-choice" role="status">{copy.fenceChoice}</p>
         <div className="flex flex-wrap gap-2">
           <button type="button" className="guide-button guide-button-primary" onClick={() => startConversion(fenceInner, fileName, false)}>{copy.fenceFormat}</button>
-          <button type="button" className="guide-button guide-button-secondary" onClick={() => startConversion(input, fileName, false)}>{copy.fenceKeep}</button>
+          <button type="button" className="guide-button guide-button-secondary" onClick={() => startConversion(conversionSource, fileName, false)}>{copy.fenceKeep}</button>
         </div>
       </div>}
       {error && <p className="rounded-lg border border-red-500/50 px-3 py-2 text-sm" role="alert">{error}</p>}
