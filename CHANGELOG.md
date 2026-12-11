@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.302] - 2026-12-11
+
+### Improved
+- Find the single-file Word converter from English searches such as “Markdown to Word with clickable links”. The converter explains how to paste the original Markdown link and opt in to clickable HTTPS links.
+
 ## [0.3.301] - 2026-12-11
 
 ### Added

@@ -157,10 +157,26 @@ function isMarkdownToHtml({ from, to }: Direction) {
     && to.includes('html') && hasAll(to, 'html standalone offline');
 }
 
+// Keeping clickable links is supported only for one Markdown document, by
+// opt-in. Recognize the entire qualifier so unrelated requirements stay distinct.
+const wordLinkQualifier = / (?:with (?:clickable )?(?:(?:https|web) )?(?:hyperlinks?|links?)|(?:and )?(?:keep|preserve|retain) (?:clickable )?(?:(?:https|web) )?(?:hyperlinks?|links?)|without losing (?:(?:https|web) )?(?:hyperlinks?|links?))$/;
+
+function isMarkdownToWordWithLinks(tokens: string[]) {
+  const task = tokens.join(' ');
+  const suffix = wordLinkQualifier.exec(task);
+  if (!suffix) return false;
+  const base = directed(task.slice(0, suffix.index).split(' '));
+  return !!base && base.from.some(isMarkdown)
+    && base.to.some(token => token === 'word' || token === 'docx')
+    && hasAll(base.from, markdownFiles + ' chatgpt generated single')
+    && hasAll(base.to, word + ' editable');
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
+  if (isMarkdownToWordWithLinks(tokens)) return entries.filter(entry => entry.route === localePaths.markdownToWord.en);
   const direction = directed(tokens);
   if (direction && isMarkdownToHtml(direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
