@@ -6,8 +6,8 @@ export async function delimitedToXlsx(input: string, format: TableDelimiter) {
   return textGridToXlsx(parseRecords(input, format));
 }
 
-// Default clipboard mode must not silently flatten a table into one column.
-// Single-column pastes without a separator retain the existing TSV behavior.
+// Auto mode for clipboard and TXT must not silently flatten a separated table.
+// Single-column text without a separator keeps the existing TSV behavior.
 export function resolvePastedXlsxDelimiter(input: string): TableDelimiter | undefined {
   const separators = [['tsv', '\t'], ['csv', ','], ['semicolon', ';']] as const;
   const present = separators.filter(([, char]) => input.includes(char));

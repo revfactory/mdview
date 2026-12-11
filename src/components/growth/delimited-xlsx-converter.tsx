@@ -1,22 +1,19 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
-import { readCsvFileTable, TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
+import { defaultDelimitedXlsxFileSelection, delimitedXlsxFileInput, type DelimitedXlsxSelection as Selection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 
-type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: TableDelimiter; preamble: boolean };
+type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: Selection; preamble: boolean };
 type Input = { kind: 'file'; source: Source } | { kind: 'paste'; text: string };
-type Selection = TableDelimiter | 'auto';
 const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolon: ['세미콜론', 'semicolon'] } as const;
 type Result = { input: Input; selection: Selection; delimiter: TableDelimiter; url: string; name: string; rows: number; columns: number };
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const delimiterFor = (file: File): TableDelimiter => /\.csv$/i.test(file.name) ? 'csv' : 'tsv';
 function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: DelimitedLegacyEncoding): Source {
-  const format = delimiterFor(file);
-  const csv = format === 'csv' ? readCsvFileTable(text) : undefined;
-  return { file, bytes, text: csv?.text ?? text, delimiter: csv?.delimiter ?? format, preamble: csv?.hasPreamble ?? false, encoding };
+  return { file, bytes, encoding, ...delimitedXlsxFileInput(file.name, text) };
 }
 
 export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocale; favorite?: ReactNode }) {
@@ -25,7 +22,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
   const [pasted, setPasted] = useState('');
   const [pasteFormat, setPasteFormat] = useState<Selection>('auto');
   const [source, setSource] = useState<Source>();
-  const [format, setFormat] = useState<TableDelimiter>('csv');
+  const [format, setFormat] = useState<Selection>('csv');
   const [result, setResult] = useState<Result>();
   const [busy, setBusy] = useState<'reading' | 'writing'>();
   const [error, setError] = useState('');
@@ -99,8 +96,9 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'decoded') apply(sourceText(file, bytes, decoded.text));
       else if (decoded.kind === 'needs-encoding') {
-        setSource({ file, bytes, delimiter: delimiterFor(file), preamble: false });
-        setFormat(delimiterFor(file));
+        const delimiter = defaultDelimitedXlsxFileSelection(file.name);
+        setSource({ file, bytes, delimiter, preamble: false });
+        setFormat(delimiter);
         setRejectedReplacement(false);
         setError(t('UTF-8로 읽히지 않습니다. 저장할 때 사용한 인코딩을 선택하세요.', 'Could not read as UTF-8. Choose the encoding used to save this file.'));
       } else {
@@ -129,6 +127,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
   }
 
   const activeFormat = mode === 'paste' ? pasteFormat : format;
+  const autoAvailable = mode === 'paste' || source?.delimiter === 'auto';
   const activeText = mode === 'paste' ? pasted : source?.text;
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -222,6 +221,10 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
             <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('euc-kr')}>CP949</button>
             <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('shift_jis')}>Shift_JIS / Windows-31J</button>
           </div>}
+          {source?.delimiter === 'auto' && source.text && <p className="text-sm">{t(
+            'TXT 파일은 탭·쉼표·세미콜론 중 하나로 읽을 수 있을 때만 자동으로 열을 나눕니다. 구분 기호를 직접 선택할 수도 있습니다.',
+            'For TXT, auto-detect splits columns only when one delimiter fits: tab, comma, or semicolon. You can also choose it yourself.',
+          )}</p>}
           {source?.preamble && <p className="text-sm">{t('첫 줄 sep= 설정은 워크시트에서 제외합니다.', 'The first-line sep= setting is not included in the worksheet.')}</p>}
           {source?.text && <div className="grid gap-2">
             <label htmlFor="csv-xlsx-preview">{t('변환 전 텍스트 (처음 2,000자)', 'Source text before conversion (first 2,000 characters)')}</label>
@@ -239,8 +242,8 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
         </div>}
         <label className="flex w-fit flex-wrap items-center gap-2">{t('구분 기호', 'Delimiter')}
           <select id="csv-xlsx-delimiter" className="rounded-lg border p-2 text-base" value={activeFormat} disabled={!!busy}
-            onChange={event => { const value = event.currentTarget.value; if (value === 'auto' && mode === 'paste') { setPasteFormat('auto'); setError(''); setNotice(''); } else if (value === 'csv' || value === 'tsv' || value === 'semicolon') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
-            {mode === 'paste' && <option value="auto">{t('자동 감지', 'Auto-detect')}</option>}
+            onChange={event => { const value = event.currentTarget.value; if (value === 'auto' && autoAvailable) { if (mode === 'paste') setPasteFormat('auto'); else setFormat('auto'); setError(''); setNotice(''); } else if (value === 'csv' || value === 'tsv' || value === 'semicolon') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
+            {autoAvailable && <option value="auto">{t('자동 감지', 'Auto-detect')}</option>}
             <option value="csv">{t('쉼표 (,)', 'Comma (,)')}</option>
             <option value="tsv">{t('탭', 'Tab')}</option>
             <option value="semicolon">{t('세미콜론 (;)', 'Semicolon (;)')}</option>

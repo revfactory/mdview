@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.311] - 2026-12-12
+
+### Fixed
+- Detect tabs, commas, or semicolons in TXT files opened in the Korean or English CSV-to-Excel converter instead of assuming tabs. Ask for a delimiter when the file is ambiguous; keep manual selection, one-column text, and the existing CSV and TSV rules.
+
 ## [0.3.310] - 2026-12-12
 
 ### Added
