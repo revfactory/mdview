@@ -20,3 +20,27 @@ test('explicit XLSX selection rejects reversed, oversized, multiple and formula-
     assert.throws(() => exports.parseXlsxCellRange(s), { message: 'XLSX_RANGE' }, s);
   }
 });
+
+test('explicit XLSX rectangles outside hidden rows and inclusive column spans can be shared', () => {
+  const bounds = exports.parseXlsxCellRange('B2:D4');
+  assert.doesNotThrow(() => exports.checkXlsxRangeVisibility(bounds, ['1', '5'], [['1', '1'], ['5', '11']], false));
+  for (const n of ['2','3','4']) {
+    assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [n], [], false), { message:'XLSX_HIDDEN_RANGE' });
+  }
+  for (const span of [['1','2'], ['4','5'], ['2','4'], ['1','7']]) {
+    assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [], [span], false), { message:'XLSX_HIDDEN_RANGE' });
+  }
+});
+
+test('whole-sheet and uncertain hidden XLSX metadata stay blocked', () => {
+  const bounds = exports.parseXlsxCellRange('B2:D4');
+  assert.doesNotThrow(() => exports.checkXlsxRangeVisibility(undefined, [], [], false));
+  assert.throws(() => exports.checkXlsxRangeVisibility(undefined, ['9'], [], false), { message:'XLSX_HIDDEN' });
+  assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [], [], true), { message:'XLSX_HIDDEN' });
+  for (const n of ['', '0', '   9', '1048577']) {
+    assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [n], [], false), { message:'XLSX_HIDDEN' });
+  }
+  for (const span of [['','5'], ['5','4'], ['5','16385']]) {
+    assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [], [span], false), { message:'XLSX_HIDDEN' });
+  }
+});

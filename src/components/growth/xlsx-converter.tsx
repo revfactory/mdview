@@ -31,6 +31,7 @@ function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (message === 'XLSX_TYPE') return copy.typeError;
   if (message === 'XLSX_LIMIT' || err instanceof DelimitedTableError && err.code === 'size') return copy.sizeError;
   if (message === 'XLSX_HIDDEN_ALIAS') return copy.aliasError;
+  if (message === 'XLSX_HIDDEN_RANGE') return copy.hiddenRangeError;
   if (message === 'XLSX_HIDDEN') return copy.hiddenError;
   if (message === 'XLSX_EMPTY') return copy.emptyError;
   if (err instanceof DelimitedTableError && err.code === 'columns') return copy.columnsError;

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.308] - 2026-12-11
+
+### Improved
+- Convert an explicit visible cell range from one Excel worksheet even if unrelated rows or columns are hidden. Selections intersecting hidden cells, ambiguous visibility, and whole-sheet or batch conversion of affected sheets remain blocked.
+
 ## [0.3.307] - 2026-12-11
 
 ### Added
