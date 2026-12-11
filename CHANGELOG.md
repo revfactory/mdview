@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.313] - 2026-12-12
+
+### Fixed
+- Keep explicit single-level decimal lists and their starting numbers when converting supported PowerPoint text boxes to Markdown. Keep adjacent independent lists separate and leave mixed or inherited numbering as readable text.
+
 ## [0.3.312] - 2026-12-12
 
 ### Fixed
