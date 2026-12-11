@@ -70,6 +70,10 @@ function paragraphText(paragraph: Element, ns: Convention) {
   return out.replace(/[\u2028\u2029]/g, '\n').split(/\r\n?|\n/).map(literal).filter(Boolean).join('\n');
 }
 
+// A soft Markdown newline collapses inside a rendered paragraph. Source text
+// has already been escaped, so only the exporter can emit this hard-break marker.
+const hardBreaks = (text: string, indent = '') => text.replace(/\n/g, '\\\n' + indent);
+
 function paragraphs(body: Element, ns: Convention) {
   return children(body, ns.a, 'p').map(p => paragraphText(p, ns)).filter(Boolean);
 }
@@ -102,7 +106,7 @@ function shapeBlocks(body: Element, ns: Convention, title: boolean) {
       && marker?.length === 1 && is(marker[0], ns.a, 'buChar') && Boolean(attr(marker[0], 'char'));
     if (!text || !bullet) {
       flush();
-      if (text) blocks.push(text);
+      if (text) blocks.push(hardBreaks(text));
       continue;
     }
     // Avoid an indented code block for a list beginning at a nonzero source level.
@@ -110,7 +114,7 @@ function shapeBlocks(body: Element, ns: Convention, title: boolean) {
     const sourceLevel = Number(level);
     while (activeLevels.length && activeLevels[activeLevels.length - 1] >= sourceLevel) activeLevels.pop();
     const prefix = '  '.repeat(activeLevels.length);
-    list.push(prefix + '- ' + text.replace(/\n/g, '\n' + prefix + '  '));
+    list.push(prefix + '- ' + hardBreaks(text, prefix + '  '));
     activeLevels.push(sourceLevel);
   }
   flush();
@@ -194,7 +198,7 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
       const text = shapeBlocks(body, ns, Boolean(slideTitle));
       if (!text.length) continue;
       if (!title && slideTitle) title = text.join(' ').replace(/\n/g, ' ');
-      else blocks.push(...text);
+      else blocks.push(...(slideTitle ? text.map(block => hardBreaks(block)) : text));
     }
   }
   walk(tree, 0);
@@ -323,7 +327,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
         signal?.throwIfAborted();
         if (notes.length) {
           notesIncluded++;
-          extracted.blocks.push(locale === 'en' ? '### Speaker notes' : '### 발표자 노트', ...notes);
+          extracted.blocks.push(locale === 'en' ? '### Speaker notes' : '### 발표자 노트', ...notes.map(note => hardBreaks(note)));
         }
       } catch {
         signal?.throwIfAborted();

@@ -345,3 +345,33 @@ test('slide number lists merge overlaps, keep source order and reject bad or ove
     assert.throws(() => parsePptxSlideList(request), { message: 'PPTX_RANGE_INVALID' }, request);
   }
 });
+
+test('preserves PowerPoint line breaks in paragraphs, nested list items and selected notes', async () => {
+  const r = value => el('a:r', [el('a:t', [], {}, value)]);
+  const p = (...nodes) => el('a:p', nodes);
+  const br = el('a:br');
+  const dot = el('a:buChar', [], { char: '•' });
+  const box = shape('replace');
+  box.children[1] = el('p:txBody', [
+    p(r('First 00123'), br, r('Plain <img>')),
+    p(el('a:pPr', [dot]), r('Parent')),
+    p(el('a:pPr', [dot], { lvl: '1' }), r('Child'), br, r('Child continuation')),
+    p(r('Next paragraph')),
+  ]);
+  const notes = noteShape('replace');
+  notes.children[1] = el('p:txBody', [p(r('Note first'), br, r('Note second'))]);
+  const a = parts([slide([shape('Title\nSubtitle', { title: true }), box,
+    table([[['Cell first\nCell second'], 'Value']], {firstRow:'false'}),
+  ])]);
+  attachNotes(a, 1, 1, [notes]);
+  const out = await convert(a, undefined, 'en', undefined, undefined, true);
+  const html = marked.parse(out.markdown);
+  assert.match(html, /<h2>Slide 1 · Title Subtitle<\/h2>/);
+  assert.match(html, /<p>First 00123<br>Plain &lt;img&gt;<\/p>/);
+  assert.match(html, /<li>Parent<ul>\s*<li>Child<br>Child continuation<\/li>/);
+  assert.match(html, /<p>Next paragraph<\/p>/);
+  assert.match(html, /<td>Cell first Cell second<\/td>/);
+  assert.match(html, /<p>Note first<br>Note second<\/p>/);
+  assert.doesNotMatch(html, /<img/);
+  assert.doesNotMatch((await convert(a)).markdown, /Note first/);
+});

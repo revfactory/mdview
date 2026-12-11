@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.295] - 2026-12-11
+
+### Fixed
+- Preserve manual line breaks inside PowerPoint text boxes, bullet items, and included speaker notes in rendered Markdown, without changing slide headings or tables.
+
 ## [0.3.294] - 2026-12-11
 
 ### Fixed
