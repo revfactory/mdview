@@ -93,6 +93,33 @@ export function parseXlsxCellRange(raw: string) {
   return { firstRow, firstCol, lastRow, lastCol };
 }
 
+function concealmentFlag(e: Element, key: string) {
+  const raw = e.getAttribute(key);
+  if (raw === null || ['0', 'false'].includes(raw.trim())) return false;
+  if (['1', 'true'].includes(raw.trim())) return true;
+  return fail('XLSX_HIDDEN');
+}
+
+export function checkXlsxRangeVisibility(bounds: ReturnType<typeof parseXlsxCellRange>,
+  hiddenRows: readonly string[], hiddenColumns: readonly (readonly [string, string])[], hiddenByDefault: boolean) {
+  if (hiddenByDefault) fail('XLSX_HIDDEN');
+  if (!hiddenRows.length && !hiddenColumns.length) return;
+  if (!bounds) return fail('XLSX_HIDDEN');
+  function index(raw: string, limit: number) {
+    if (!/^[1-9]\d{0,6}$/.test(raw) || Number(raw) > limit) return fail('XLSX_HIDDEN');
+    return Number(raw);
+  }
+  for (const row of hiddenRows) {
+    const n = index(row, 1048576);
+    if (n >= bounds.firstRow && n <= bounds.lastRow) fail('XLSX_HIDDEN_RANGE');
+  }
+  for (const [min, max] of hiddenColumns) {
+    const lo = index(min, 16384), hi = index(max, 16384);
+    if (lo > hi) fail('XLSX_HIDDEN');
+    if (lo <= bounds.lastCol && hi >= bounds.firstCol) fail('XLSX_HIDDEN_RANGE');
+  }
+}
+
 export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean, cellRange?: string) => Promise<SheetTable> };
 
 export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
@@ -223,11 +250,13 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       if (!is(worksheet, ns, 'worksheet')) fail();
       const sheetData = one(worksheet, ns, 'sheetData')!;
       const rows = children(sheetData, ns, 'row');
-      // Do not silently publish cells that the workbook hides.
-      const truthy = (e: Element, field: string) => ['1', 'true'].includes(attr(e, field).trim());
-      if (rows.some(row => truthy(row, 'hidden')) ||
-        children(worksheet, ns, 'cols').some(cols => children(cols, ns, 'col').some(col => truthy(col, 'hidden'))) ||
-        children(worksheet, ns, 'sheetFormatPr').some(format => truthy(format, 'zeroHeight'))) fail('XLSX_HIDDEN');
+      // A single explicit rectangle can exclude hidden cells. Unknown
+      // visibility or a whole-sheet request stays blocked, before conversion.
+      const hiddenRows = rows.filter(row => concealmentFlag(row, 'hidden')).map(row => attr(row, 'r'));
+      const hiddenColumns = children(worksheet, ns, 'cols').flatMap(cols => children(cols, ns, 'col')
+        .filter(col => concealmentFlag(col, 'hidden')).map(col => [attr(col, 'min'), attr(col, 'max')] as const));
+      const hiddenByDefault = children(worksheet, ns, 'sheetFormatPr').some(format => concealmentFlag(format, 'zeroHeight'));
+      checkXlsxRangeVisibility(bounds, hiddenRows, hiddenColumns, hiddenByDefault);
       const cells = new Map<number, Map<number, string>>();
       let firstRow = Number.POSITIVE_INFINITY, firstCol = Number.POSITIVE_INFINITY;
       let lastRow = 0, lastCol = 0, missingFormulas = 0, seen = 0, chars = 0;
