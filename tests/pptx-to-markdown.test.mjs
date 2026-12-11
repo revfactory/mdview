@@ -375,3 +375,44 @@ test('preserves PowerPoint line breaks in paragraphs, nested list items and sele
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch((await convert(a)).markdown, /Note first/);
 });
+
+const autoNumPara = (value, {startAt, level, type = 'arabicPeriod', nextLine, extra = []} = {}) =>
+  el('a:p', [
+    el('a:pPr', [el('a:buAutoNum', [], {type, ...(startAt === undefined ? {} : {startAt})}), ...extra], level === undefined ? {} : {lvl: level}),
+    ...text(value).children,
+    ...(nextLine ? [el('a:br'), ...text(nextLine).children] : []),
+  ]);
+const numberBox = (paragraphs, {placeholder, style} = {}) => {
+  const result = shape('', {placeholder});
+  result.children[1] = el('p:txBody', [...(style ? [style] : []), ...paragraphs]);
+  return result;
+};
+test('preserves explicit simple decimal PowerPoint lists and keeps adjacent text boxes separate', async () => {
+  const data = parts([slide([
+    numberBox([autoNumPara('단계 00123', {startAt:'9', nextLine:'확인'}), autoNumPara('다음 단계')]),
+    numberBox([autoNumPara('별도 단계'), autoNumPara('다시 확인', {level:'0'})]),
+    numberBox([autoNumPara('세 번째 시작', {startAt:'4'}), autoNumPara('끝')]),
+  ])]);
+  const {markdown} = await convert(data, undefined, 'en');
+  assert.equal(markdown, '## Slide 1\n\n9. 단계 00123\\\n   확인\n10. 다음 단계\n\n1) 별도 단계\n2) 다시 확인\n\n4. 세 번째 시작\n5. 끝\n');
+  const lists = marked.lexer(markdown).filter(entry => entry.type === 'list');
+  assert.deepEqual(lists.map(list => [list.start, list.items.length]), [[9,2], [1,2], [4,2]]);
+  assert.match(marked.parse(markdown), /단계 00123<br>확인/);
+});
+
+test('preserves text without inventing numbers for mixed, inherited, restarted or nested PowerPoint lists', async () => {
+  const ordinary = autoNumPara('보존');
+  const data = parts([slide([
+    numberBox([autoNumPara('중첩', {level:'1'}), ordinary]),
+    numberBox([autoNumPara('로마 숫자', {type:'romanUcPeriod'}), ordinary]),
+    numberBox([autoNumPara('알 수 없는 시작', {startAt:'32768'}), ordinary]),
+    numberBox([autoNumPara('첫째', {startAt:'3'}), autoNumPara('중간 재시작', {startAt:'1'})]),
+    numberBox([autoNumPara('모호한 마커', {extra:[el('a:buNone')]}), ordinary]),
+    numberBox([autoNumPara('자리 표시자'), ordinary], {placeholder:'body'}),
+    numberBox([autoNumPara('상속 스타일'), ordinary], {style:el('a:lstStyle', [el('a:lvl1pPr', [el('a:buAutoNum', [], {type:'arabicPeriod', startAt:'5'})])])}),
+    numberBox([autoNumPara('시작'), text('일반 문장')]),
+  ])]);
+  const {markdown} = await convert(data);
+  assert.doesNotMatch(markdown, /^\d+[.)] /m);
+  for (const line of ['중첩','로마 숫자','알 수 없는 시작','중간 재시작','모호한 마커','자리 표시자','상속 스타일','일반 문장']) assert.ok(markdown.includes(line));
+});

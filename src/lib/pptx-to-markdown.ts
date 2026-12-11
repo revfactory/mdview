@@ -78,13 +78,46 @@ function paragraphs(body: Element, ns: Convention) {
   return children(body, ns.a, 'p').map(p => paragraphText(p, ns)).filter(Boolean);
 }
 
-/** Only preserve character bullets evidenced by the paragraph or the shape's own
- * list style. Don't infer bullets from indent or reinterpret numbered lists. */
+const bulletKinds = ['buChar', 'buNone', 'buAutoNum', 'buBlip'];
+
+// A complete, explicitly numbered decimal text box has a known sequence.
+// Leave placeholder/inherited, mixed levels, competing markers and restarts to
+// the existing text fallback instead of guessing numbers or reading masters.
+function flatNumberedShape(body: Element, ns: Convention, previous: string | undefined) {
+  const styles = children(body, ns.a, 'lstStyle');
+  if (styles.length > 1 || styles[0]?.children.length) return;
+  const items = children(body, ns.a, 'p');
+  if (!items.length) return;
+  let start = 1;
+  const texts: string[] = [];
+  for (const [index, paragraph] of items.entries()) {
+    const props = children(paragraph, ns.a, 'pPr');
+    if (props.length !== 1 || (props[0].hasAttribute('lvl') && attr(props[0], 'lvl') !== '0')) return;
+    const markers = [...props[0].children].filter(e => e.namespaceURI === ns.a && bulletKinds.includes(e.localName));
+    if (markers.length !== 1 || !is(markers[0], ns.a, 'buAutoNum') || attr(markers[0], 'type') !== 'arabicPeriod') return;
+    if (markers[0].hasAttribute('startAt')) {
+      const explicit = attr(markers[0], 'startAt');
+      if (index || !/^[1-9]\d{0,4}$/.test(explicit) || Number(explicit) > 32767) return;
+      start = Number(explicit);
+    }
+    const text = paragraphText(paragraph, ns);
+    if (!text) return;
+    texts.push(text);
+  }
+  // Blank lines alone can join two adjacent Markdown lists. Alternate the
+  // valid marker delimiter between independent boxes so each starts correctly.
+  const separator = /^\d{1,9}\. /.test(previous ?? '') ? ')' : '.';
+  return texts.map((text, index) => {
+    const marker = String(start + index) + separator + ' ';
+    return marker + hardBreaks(text, ' '.repeat(marker.length));
+  }).join('\n');
+}
+
+/** Preserve character bullets evidenced by the paragraph or its shape list style. */
 function shapeBlocks(body: Element, ns: Convention, title: boolean) {
   if (title) return paragraphs(body, ns);
   const styles = children(body, ns.a, 'lstStyle');
   const style = styles.length === 1 ? styles[0] : undefined;
-  const bulletKinds = ['buChar', 'buNone', 'buAutoNum', 'buBlip'];
   const blocks: string[] = [];
   let list: string[] = [];
   const activeLevels: number[] = [];
@@ -195,6 +228,8 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
       const owner = one(properties, ns.p, 'nvPr', false);
       const placeholder = owner && one(owner, ns.p, 'ph', false);
       const slideTitle = placeholder && ['title', 'ctrTitle'].includes(attr(placeholder, 'type'));
+      const numbered = !placeholder && flatNumberedShape(body, ns, blocks.at(-1));
+      if (numbered) { blocks.push(numbered); continue; }
       const text = shapeBlocks(body, ns, Boolean(slideTitle));
       if (!text.length) continue;
       if (!title && slideTitle) title = text.join(' ').replace(/\n/g, ' ');
