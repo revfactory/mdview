@@ -91,7 +91,7 @@ test('dedicated worker accepts only authentic parent-port conversion requests wi
   vm.runInNewContext(js, { exports: {}, self: worker, require: name => modules[name] });
   const handler = worker.onmessage;
   const correct = { isTrusted: true, origin: '', source: null, data: { source: '# Heading 한글', locale: 'ko' } };
-  for (const change of [{ isTrusted: false }, { origin: 'https://elsewhere.invalid' }, { source: {} }, { data: 1 }, { data: '# Heading' }, { data: { source: 1, locale: 'en' } }, { data: { source: '# Heading', locale: 'ja' } }]) {
+  for (const change of [{ isTrusted: false }, { origin: 'https://elsewhere.invalid' }, { source: {} }, { data: 1 }, { data: '# Heading' }, { data: { source: 1, locale: 'en' } }, { data: { source: '# Heading', locale: 'ja' } }, { data: { source: '# Heading', locale: 'en', keepWebLinks: 'yes' } }]) {
     await handler({ ...correct, ...change });
   }
   assert.deepEqual(responses, []);
@@ -181,4 +181,57 @@ test('the Word browser worker keeps its legacy Korean input and accepts explicit
     const zip = await JSZip.loadAsync(responses[i].bytes, { checkCRC32: true });
     assert.match(await zip.file('word/styles.xml').async('string'), new RegExp('w:lang w:val="' + locale + '"'));
   }
+});
+
+test('opt-in embeds only clickable HTTPS addresses without altering label formatting or default export', async () => {
+  const source = [
+    '[**공식 문서**](https://EXAMPLE.invalid/guide?x=1&y=2#part)',
+    '[같은 주소](https://example.invalid/guide?x=1&y=2#part)',
+    '', '| Docs |', '| --- |', '| [참고](https://example.invalid/another) |',
+  ].join('\n');
+  const off = await markdownToDocx(source);
+  const original = await JSZip.loadAsync(off.bytes, { checkCRC32: true });
+  assert.doesNotMatch(await original.file('word/_rels/document.xml.rels').async('string'), /TargetMode|\/hyperlink/);
+  const on = await markdownToDocx(source, { keepWebLinks: true, proofingLocale: 'en' });
+  assert.equal(on.hasFallback, false);
+  const zip = await JSZip.loadAsync(on.bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+  assert.match(body, /xmlns:r="http:\/\/schemas.openxmlformats.org\/officeDocument\/2006\/relationships"/);
+  assert.match(body, /<w:hyperlink r:id="rId3"><w:r><w:rPr><w:rStyle w:val="MDViewWebLink"\/><w:b\/><\/w:rPr>.*공식 문서/);
+  assert.equal((body.match(/r:id="rId3"/g) ?? []).length, 2);
+  assert.match(body, /<w:tc>.*<w:hyperlink r:id="rId4">.*참고/);
+  assert.equal((rels.match(/TargetMode="External"/g) ?? []).length, 2);
+  assert.match(rels, /Target="https:\/\/example.invalid\/guide\?x=1&amp;y=2#part"/);
+  assert.match(rels, /Target="https:\/\/example.invalid\/another"/);
+  assert.equal(Object.keys(zip.files).filter(k => !zip.files[k].dir).length, 6);
+});
+
+test('even opt-in keeps unsupported addresses and images inert without discarding their visible text', async () => {
+  const {bytes,hasFallback}=await markdownToDocx([
+    '[relative](notes.md) [local bookmark](#top) [unsecured](http://example.invalid)',
+    '[file](file:///tmp/note) [inline action](javascript:alert%281%29)',
+    '[credential](https://user:password@example.invalid/) [protocol relative](//example.invalid/)',
+    '![image label](https://example.invalid/never-load.png)',
+    '[very long](https://example.invalid/' + 'a'.repeat(2048) + ')',
+  ].join('\n\n'), { keepWebLinks: true });
+  assert.equal(hasFallback,true);
+  const zip=await JSZip.loadAsync(bytes,{checkCRC32:true});
+  const rels=await zip.file('word/_rels/document.xml.rels').async('string');
+  assert.doesNotMatch(rels,/External|\/hyperlink|example.invalid/);
+  const body=await zip.file('word/document.xml').async('string');
+  assert.doesNotMatch(body,/w:hyperlink|never-load.png|user:password|javascript:/);
+  for(const label of ['relative','local bookmark','unsecured','file','inline action','credential','protocol relative','image label','very long'])
+    assert.ok(body.includes(label));
+});
+
+test('caps distinct external relationships while keeping the extra link labels readable', async () => {
+  const source=Array.from({length:258},(_,i)=>`[Link label ${i}](https://example.invalid/${i})`).join('\n\n');
+  const result=await markdownToDocx(source,{keepWebLinks:true});
+  const zip=await JSZip.loadAsync(result.bytes);
+  const rels=await zip.file('word/_rels/document.xml.rels').async('string');
+  assert.equal((rels.match(/TargetMode="External"/g)??[]).length,256);
+  assert.doesNotMatch(rels,/\/257"/);
+  assert.match(await zip.file('word/document.xml').async('string'),/Link label 257/);
+  assert.equal(result.hasFallback,true);
 });

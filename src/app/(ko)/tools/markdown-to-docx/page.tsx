@@ -38,7 +38,7 @@ export default function DocxPage() {
         <DocxConverter locale="ko" favorite={<ResultToolFavorite tool="markdownToWord" locale="ko" />} />
         <section className="guide-section mt-9">
           <h2>어떤 서식이 유지되나요?</h2>
-          <p>제목, 굵게·기울임, 번호·글머리 목록, 기본 표, 인용, 코드 블록을 옮깁니다. 이미지와 링크는 글자로 표시하고, HTML은 실행하지 않습니다.
+          <p>제목, 굵게·기울임, 번호·글머리 목록, 기본 표, 인용, 코드 블록을 옮깁니다. HTTPS 링크는 옵션을 켜면 클릭할 수 있게 옮깁니다. 그 외 링크와 이미지는 글자로 표시하고 HTML은 실행하지 않습니다.
             수식, 각주, 복잡한 레이아웃은 변환 결과를 직접 확인해 주세요.</p>
           <p>한글 파일이 있다면, 마크다운을 거치지 않고 <Link href="/tools/hwp-to-docx" className="guide-editor-link">HWP·HWPX → Word 변환</Link>을 이용할 수 있습니다.</p>
           <p>Obsidian 노트도 .md 파일로 열 수 있습니다. 파일 탐색기나 Finder에서 보관함 폴더를 찾아 노트 파일만 선택하세요. 보관함 내부 링크와 첨부 파일은 연결되지 않습니다.</p>

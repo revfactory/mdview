@@ -13,6 +13,7 @@ type WorkerResult = { bytes: ArrayBuffer; hasFallback: boolean } | { error: stri
 export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale; favorite?: ReactNode } = {}) {
   const copy = docxConverterMessages[locale];
   const [input, setInput] = useState('');
+  const [keepWebLinks, setKeepWebLinks] = useState(false);
   const [fileName, setFileName] = useState<string>();
   const [busy, setBusy] = useState<'reading' | 'converting'>();
   const [fenceInner, setFenceInner] = useState<string>();
@@ -114,6 +115,7 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     }
     setStale(true);
     setInput(text);
+    setKeepWebLinks(false);
     setFileName(name);
     setNotice(copy.loaded);
   }
@@ -195,7 +197,7 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
       };
       job.onerror = () => fail(copy.startupFailed);
       job.onmessageerror = () => fail(copy.resultFailed);
-      job.postMessage({ source, locale });
+      job.postMessage({ source, locale, keepWebLinks: !isExample && keepWebLinks });
       setBusy('converting');
     } catch {
       fail(copy.unsupported);
@@ -238,9 +240,21 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
             const next = event.currentTarget.value;
             restartOperation();
             setStale(true);
-            if (!next.trim()) setFileName(undefined);
+            if (!next.trim()) { setFileName(undefined); setKeepWebLinks(false); }
             setInput(next);
           }} />
+      </div>
+      <div className="grid gap-1">
+        <label className="flex items-start gap-2 text-sm font-semibold">
+          <input className="mt-1" type="checkbox" checked={keepWebLinks} disabled={!!busy || !!legacyFile || !input.trim()}
+            aria-describedby="docx-web-link-help" onChange={event => {
+              setKeepWebLinks(event.currentTarget.checked);
+              setStale(true);
+              setNotice('');
+            }} />
+          {copy.keepWebLinks}
+        </label>
+        <p id="docx-web-link-help" className="text-sm">{copy.webLinkHelp}</p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
         <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={!!busy || !!legacyFile || !input.trim()} aria-disabled={fenceInner !== undefined || undefined}>
