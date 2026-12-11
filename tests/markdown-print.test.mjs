@@ -253,3 +253,36 @@ test('other HTML, attributes, image labels and out-of-table tags still follow in
   assert.match(html, /A&lt;em&gt;B&lt;\/em&gt;/);
   assert.doesNotMatch(html, /https?:|<(?:br|img|em)\b/);
 });
+
+test('Hancom reading accepts only explicit inert extractor tables and keeps real spans and row associations', () => {
+  const raw = [
+    'Overview', '', '<table>', '  <tr><td rowspan="2">Group</td><td colspan="2">Plan</td></tr>',
+    '  <tr><td>HWPX &lt;note&gt;</td><td>First<br>Second</td></tr>',
+    '  <tr><td>2</td><td>Pledge</td><td>Scanned PDF</td></tr>', '</table>', '', 'Final paragraph.',
+  ].join('\n');
+  const normal = prepareMarkdownPrint(raw);
+  assert.equal(normal.hasFallback, true);
+  assert(!flatten(normal.nodes).includes('table'));
+  const allowed = prepareMarkdownPrint(raw, true);
+  const table = allowed.nodes.find(n => n.tag === 'table');
+  const rows = table.children[0].children;
+  assert.equal(rows[0].children[0].rowSpan, 2);
+  assert.equal(rows[0].children[1].colSpan, 2);
+  assert.deepEqual(Array.from(flatten(rows[1].children)), ['td', 'HWPX <note>', 'td', 'First', 'br', 'Second']);
+  assert.deepEqual(Array.from(flatten(rows[2].children)), ['td', '2', 'td', 'Pledge', 'td', 'Scanned PDF']);
+  assert.equal(allowed.nodes.at(-1).children[0], 'Final paragraph.');
+});
+
+test('Hancom reading rejects unsupported table markup, bounds and unresolved spans outright', () => {
+  const tpl = body => '<table>\n' + body + '\n</table>\n';
+  for (const source of [
+    'No tables', tpl('<tr><td colspan="21">Too wide</td></tr>'),
+    tpl('<tr><td rowspan="2">Missing row</td></tr>'),
+    tpl('<tr><td>1</td><td rowspan="2">2</td></tr>\n<tr><td colspan="2">Overlaps</td></tr>'),
+    tpl('<tr><td>1' + '</td></tr>\n'.repeat(502)),
+    tpl('<tr><td class="unexpected">Literal</td></tr>'),
+    tpl('<tr><td><table><tr><td>Unsupported nested HTML</td></tr></table></td></tr>'),
+    '<table class="unknown">\n<tr><td>Not generated</td></tr>\n</table>\n',
+  ]) assert.equal(prepareMarkdownPrint(source, true).error, 'invalid', source.slice(0, 120));
+  assert.equal(prepareMarkdownPrint(tpl('<tr><td>' + '한'.repeat(90_000) + '</td></tr>'), true).error, 'limit');
+});

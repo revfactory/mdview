@@ -2,16 +2,16 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { reserveBatchOutputName } from '@/lib/hwp-batch';
-import { hancomPrintFileError, hancomPrintTextError } from '@/lib/hancom-print-input';
+import { hancomNeedsTableReading, hancomPrintFileError, hancomPrintTextError } from '@/lib/hancom-print-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { PrintDocument, PrintReply } from '@/lib/markdown-print-input';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
 import { HancomPreviewFind } from './hancom-preview-find';
 
-type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean };
+type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean; readOnly: boolean };
 
-function preparePreview(source: string, signal: AbortSignal) {
+function preparePreview(source: string, signal: AbortSignal, readOnly: boolean) {
   return new Promise<PrintReply>((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(new URL('../../workers/markdown-print.worker.ts', import.meta.url));
@@ -34,7 +34,7 @@ function preparePreview(source: string, signal: AbortSignal) {
     };
     worker.onerror = failed;
     worker.onmessageerror = failed;
-    try { worker.postMessage(source); } catch { failed(); }
+    try { worker.postMessage(readOnly ? { source, hancomReadOnly: true } : source); } catch { failed(); }
   });
 }
 
@@ -60,7 +60,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
   }, [preview]);
 
   function downloadMarkdown() {
-    if (!preview) return;
+    if (!preview || preview.readOnly) return;
     setDownloadError('');
     try {
       if (download.current?.preview !== preview) {
@@ -107,20 +107,24 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
       const { parseMixedBatchHwpFile } = await import('@/lib/hwp-batch-browser');
       const result = await parseMixedBatchHwpFile(file, signal);
       if (job.current !== controller) return;
-      const issue = hancomPrintTextError(result.content, result.hasNestedTables, locale);
+      const readOnly = /\.hwpx$/i.test(file.name) && hancomNeedsTableReading(result.content, result.hasNestedTables);
+      const issue = hancomPrintTextError(result.content, result.hasNestedTables, locale, readOnly);
       if (issue) { setError(issue); setStatus(''); return; }
-      setStatus(t('인쇄 미리보기를 만드는 중…', 'Preparing the print preview…'));
-      const document = await preparePreview(result.content, signal);
+      setStatus(readOnly ? t('읽기 전용 미리보기를 만드는 중…', 'Preparing a read-only preview…')
+        : t('인쇄 미리보기를 만드는 중…', 'Preparing the print preview…'));
+      const document = await preparePreview(result.content, signal, readOnly);
       if (job.current !== controller) return;
       if ('error' in document) {
-        setError(document.error === 'limit' ? t('본문이나 표가 너무 복잡합니다. 문서를 나누어 다시 시도해 주세요.', 'The text or tables are too complex. Split the document and try again.')
+        setError(readOnly ? t('복합 표를 안전하게 표시할 수 없습니다. 한글 프로그램에서 원본을 열어 주세요.', 'These complex tables could not be displayed. Open the original in Hancom Office.')
+          : document.error === 'limit' ? t('본문이나 표가 너무 복잡합니다. 문서를 나누어 다시 시도해 주세요.', 'The text or tables are too complex. Split the document and try again.')
           : t('인쇄할 본문을 준비하지 못했습니다.', 'Could not prepare the text for printing.'));
         setStatus('');
         return;
       }
       setDownloadError('');
-      setPreview({ id: ++previewId.current, name: file.name, markdown: result.content, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
-      setStatus(t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
+      setPreview({ id: ++previewId.current, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
+      setStatus(readOnly ? t('읽기 전용으로 본문과 표를 열었습니다.', 'The text and tables are ready to read.')
+        : t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
       if (job.current !== controller) return;
       setError(t('파일을 읽거나 인쇄 미리보기를 만들지 못했습니다. 암호가 없고 정상적으로 열리는 한글 파일인지 확인해 주세요.', 'Could not read the file or prepare a print preview. Check that it opens normally and is not password-protected.'));
@@ -147,6 +151,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
     void select(entry.files[0]);
   }
 
+  const previewTitle = preview?.readOnly ? t('읽기 전용 미리보기', 'Read-only preview') : t('인쇄 미리보기', 'Print preview');
   return <>
     <section className="guide-section md-print-screen">
       <h2>{t('한글 파일 열기', 'Open a Hancom file')}</h2>
@@ -169,11 +174,15 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
       <p role="status" className="text-sm">{status}</p>
       {error && <p role="alert" className="guide-note">{error}{preview && t(' 이전 미리보기는 바뀌지 않았습니다.', ' The previous preview has not changed.')}</p>}
     </section>
-    {preview && <section id="hancom-print-result" className="guide-section md-print-result" aria-label={t('인쇄 미리보기', 'Print preview')}>
+    {preview && <section id="hancom-print-result" className="guide-section md-print-result" aria-label={previewTitle}>
       <div className="md-print-screen">
-        <h2>{t('인쇄 미리보기', 'Print preview')}</h2>
+        <h2>{previewTitle}</h2>
         <p className="break-all text-sm">{t('미리보기 원본: ', 'Preview of: ')}<bdi>{preview.name}</bdi></p>
         {preview.limitations && <p className="guide-note">{t('그림, 링크 또는 일부 서식을 유지하지 못했습니다. 미리보기와 원본을 비교해 주세요.', 'Pictures, links, or some formatting could not be preserved. Compare the preview with the original.')}</p>}
+        {preview.readOnly ? <p className="guide-note">{t(
+          '병합 셀이 있는 표는 읽기 전용으로 보여드립니다. 인쇄·다운로드는 사용할 수 없습니다. 원본 서식이나 제출 내용은 한글 프로그램에서 확인하세요.',
+          'Tables with merged cells are shown for reading only. Printing and downloads are unavailable. Check the original layout and submission details in Hancom Office.',
+        )}</p> : <>
         <p>{t('인쇄 창에서 ‘PDF로 저장’을 선택하세요. 버튼을 누르면 바로 파일이 내려받아지는 것은 아닙니다.', 'Choose “Save as PDF” in the print dialog. The button does not download a file directly.')}</p>
         <div className="flex flex-wrap gap-2">
           <button className="guide-button guide-button-primary" type="button" disabled={busy} onClick={() => {
@@ -185,9 +194,10 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         </div>
         <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 .md로 받습니다. 파일을 다시 선택할 필요는 없습니다.', 'Download the text and basic tables of the file shown here as .md. No need to select the file again.')}</p>
         {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
+        </>}
       </div>
       <HancomPreviewFind key={`find-${preview.id}`} article={article} locale={locale} />
-      <article key={`article-${preview.id}`} id="hancom-preview-text" ref={article} className="md-print-paper">{renderPrintElements(preview.document.nodes, false)}</article>
+      <article key={`article-${preview.id}`} id="hancom-preview-text" ref={article} className={preview.readOnly ? 'md-print-paper md-print-screen' : 'md-print-paper'}>{renderPrintElements(preview.document.nodes, locale === 'en')}</article>
       <details className="md-print-screen mt-3">
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
         <div className="mt-2 flex flex-wrap gap-2">

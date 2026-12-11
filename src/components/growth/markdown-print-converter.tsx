@@ -43,7 +43,9 @@ export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: 
       case 'th': case 'td': {
         const Cell = node.tag;
         const align = node.align === 'left' || node.align === 'center' || node.align === 'right' ? node.align : undefined;
-        return <Cell key={i} data-print-align={align}>{children}</Cell>;
+        const colSpan = typeof node.colSpan === 'number' && Number.isInteger(node.colSpan) && node.colSpan >= 2 && node.colSpan <= 20 ? node.colSpan : undefined;
+        const rowSpan = typeof node.rowSpan === 'number' && Number.isInteger(node.rowSpan) && node.rowSpan >= 2 && node.rowSpan <= 501 ? node.rowSpan : undefined;
+        return <Cell key={i} data-print-align={align} colSpan={colSpan} rowSpan={rowSpan}>{children}</Cell>;
       }
       case 'hr': return <hr key={i} />;
       case 'br': return <br key={i} />;
