@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.300] - 2026-12-11
+
+### Added
+- Opt in to left-column-first reading order for clearly separated two-column PDFs in the Korean and English Markdown converter. Ambiguous layouts and pages with tagged tables keep the original extraction order.
+
 ## [0.3.299] - 2026-12-11
 
 ### Added

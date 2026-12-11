@@ -10,10 +10,10 @@ import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
-import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
+import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
-type Result = { name: string; url: string; markdown: string; coverage?: string; supportsOcr: boolean };
+type Result = { name: string; url: string; markdown: string; coverage?: string; columnNotice?: string; supportsOcr: boolean };
 type Stage = { name: string; completed: number; total?: number };
 const ScanConverter = dynamic(() => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter));
 
@@ -32,6 +32,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const passwordInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File>();
   const [selectionError, setSelectionError] = useState('');
+  const [twoColumns, setTwoColumns] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
@@ -103,7 +104,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     selectFile(drop.files[0]);
   }
 
-  async function convert(file: File, range?: PdfDirectRange, password?: string) {
+  async function convert(file: File, range?: PdfDirectRange, password?: string, useTwoColumns = twoColumns) {
     if (locked.current || scanOpen) return;
     setSelectionError('');
     setScanSource(undefined);
@@ -123,6 +124,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         range,
         locale,
         password,
+        twoColumns: useTwoColumns,
         onProgress: (completed, total) => {
           if (live()) setStage({ name: file.name, completed, total });
         },
@@ -134,7 +136,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       objectUrl.current = url;
       if (obsolete) URL.revokeObjectURL(obsolete);
       discardSavedResult();
-      setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale), supportsOcr: password === undefined });
+      setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale), columnNotice: pdfColumnNotice(data, locale), supportsOcr: password === undefined });
       setStale(false);
       setMessage(t('마크다운 파일을 받을 수 있습니다.', 'Your Markdown file is ready.'));
       if (password === undefined) offerScan(file, range);
@@ -187,6 +189,18 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
           <p id="pdf-direct-drop-hint" className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 끌어놓으세요.', 'Or drop one PDF file here.')}</p>
           {selectionError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{selectionError}{(selected || result) && t(' 이전 선택과 결과는 그대로입니다.', ' Your previous selection and result were kept.')}</p>}
         </div>
+        <label className="mt-4 flex items-center gap-2 py-2 text-sm">
+          <input type="checkbox" checked={twoColumns} disabled={scanOpen || !!stage || opening}
+            aria-describedby="pdf-column-hint" onChange={event => {
+              const next = event.currentTarget.checked;
+              setTwoColumns(next);
+              if (selected && !chooseRange && !current.current) void convert(selected, undefined, undefined, next);
+              else if (chooseRange) { setPasswordRetry(undefined); setError(undefined); setScanSource(undefined); setStale(true); clearOpenError(); }
+            }} />
+          {t('두 단 문서: 왼쪽 단부터 읽기', 'Two-column document: read the left column first')}
+        </label>
+        <p id="pdf-column-hint" className="text-sm">{t('논문처럼 좌우 단이 뚜렷한 페이지에 적용합니다. 구조를 확인한 표가 있거나 단 구분이 불분명한 페이지는 기존 변환 순서를 유지합니다.',
+          'Use for clearly separated columns, such as papers. Pages with tagged tables or ambiguous layouts keep the original extraction order.')}</p>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {
@@ -277,6 +291,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <p className="break-all text-sm">{result.name}</p>
         {!stale && !result.supportsOcr && <p className="text-sm">{t('변환한 마크다운에는 원본 PDF의 암호가 적용되지 않습니다.',
           'The downloaded Markdown is not protected by the original PDF password.')}</p>}
+        {result.columnNotice && <p className="text-sm" role="status">{result.columnNotice}</p>}
         {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
         {result.supportsOcr && !stale && !stage && !error && recovery}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}

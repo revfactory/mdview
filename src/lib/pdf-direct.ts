@@ -11,6 +11,7 @@ interface ConvertOptions {
   signal: AbortSignal;
   range?: PdfDirectRange;
   password?: string;
+  twoColumns?: boolean;
   locale?: 'ko' | 'en';
   onProgress: (completed: number, total: number) => void;
 }
@@ -54,7 +55,7 @@ export function directPdfMetaError(file: { name: string; size: number; type?: st
   return meta && t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.');
 }
 
-export async function convertDirectPdf(file: File, { signal, onProgress, range, password, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
+export async function convertDirectPdf(file: File, { signal, onProgress, range, password, twoColumns, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();
   if (range && (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 1 || range.end < range.start)) {
@@ -106,7 +107,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
       throw new InputError(t(`이 PDF는 ${doc.numPages}페이지입니다. ‘페이지 범위 지정’을 켜고 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 골라 주세요.`, `This PDF has ${doc.numPages} pages. Enable Choose a page range and select up to ${PDF_DIRECT_MAX_PAGES} pages.`));
     }
     onProgress(0, total ?? doc.numPages);
-    const result = await extractPdfMarkdownResult(doc, { signal, onProgress, range });
+    const result = await extractPdfMarkdownResult(doc, { signal, onProgress, range, twoColumns });
     signal.throwIfAborted();
     if (!result.markdown && password !== undefined) throw new InputError(t(
       '이 범위에서 추출할 글자가 없습니다. 암호가 있는 PDF는 이 도구에서 글자 인식(OCR)을 지원하지 않습니다.',

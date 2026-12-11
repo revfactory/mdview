@@ -138,3 +138,50 @@ test('selected range reports source page numbers, not relative positions', () =>
   assert.deepEqual(result.firstNoTextPages, [17, 19]);
   assert.match(pdfCoverageNotice(result), /17, 19페이지/);
 });
+
+const columns = () => {
+  const span = { str: 'A full-width heading for both columns', x: 175, y: 740, width: 270, fontSize: 18, hasEOL: true };
+  const pair = Array.from({ length: 5 }, (_, j) => [
+    { str: `LEFT${j + 1} Body phrase in left column`, x: 50, y: 690 - j * 14, width: 190, fontSize: 10, hasEOL: true },
+    { str: `RIGHT${j + 1} Different body phrase on right`, x: 335, y: 690 - j * 14, width: 210, fontSize: 10, hasEOL: true },
+  ]).flat();
+  const footer = { str: 'Ref 00123', x: 115, y: 57, width: 55, fontSize: 9, hasEOL: true };
+  return { items: [span, ...pair, footer], columnCenter: 306 };
+};
+
+test('explicit two-column recovery reads all left lines before right, keeping title and footer exactly once', () => {
+  const p = columns();
+  const original = pdfPagesToMarkdownResult([p]);
+  assert.ok(original.markdown.indexOf('RIGHT1') < original.markdown.indexOf('LEFT2'));
+  const recovered = pdfPagesToMarkdownResult([p], 1, true);
+  assert.equal(recovered.twoColumnPages, 1);
+  assert.equal(recovered.reviewedColumnPages, 1);
+  const source = recovered.markdown;
+  assert.ok(source.indexOf('left column') < source.indexOf('RIGHT1'));
+  assert.ok(source.indexOf('LEFT5') < source.indexOf('RIGHT1'));
+  assert.ok(source.indexOf('RIGHT5') < source.indexOf('Ref 00123'));
+  assert.match(source, /^# A full-width heading/);
+  assert.deepEqual(source.match(/(?:LEFT|RIGHT)\d/g), ['LEFT1','LEFT2','LEFT3','LEFT4','LEFT5','RIGHT1','RIGHT2','RIGHT3','RIGHT4','RIGHT5']);
+  assert.equal(source.match(/00123/g).length, 1);
+  assert.deepEqual(pdfPagesToMarkdownResult([p]), original);
+});
+test('ambiguous, sparse or tagged-table pages keep default extraction, including digit-only content', () => {
+  const p = columns();
+  const wideInside = { str: 'crossing text', x: 276, y: 662, width: 70, fontSize: 10, hasEOL: true };
+  const ambiguous = { ...p, items: p.items.toSpliced(6, 0, wideInside) };
+  const shortTable = { ...p, items: p.items.map(i => ({ ...i, str: i.str.split(' ')[0] })) };
+  const tableCell = str => ({ str, x: 50, y: 675, width: 40, fontSize: 10, hasEOL: true });
+  const table = { ...p, tables: [{ start: 0, end: 0, rows: [[[tableCell('ID')]],[[tableCell('00123')]]] }] };
+  for (const candidate of [ambiguous, { ...p, columnCenter: undefined }, shortTable, table]) {
+    const original = pdfPagesToMarkdownResult([candidate]);
+    const output = pdfPagesToMarkdownResult([candidate], 1, true);
+    assert.equal(output.twoColumnPages, 0);
+    assert.equal(output.reviewedColumnPages, 1);
+    assert.equal(output.markdown, original.markdown);
+  }
+  const mixed = pdfPagesToMarkdownResult([p, page(['42']), { items: [] }], 8, true);
+  assert.equal(mixed.twoColumnPages, 1);
+  assert.equal(mixed.reviewedColumnPages, 2);
+  assert.deepEqual(mixed.firstNoTextPages, [10]);
+  assert.ok(mixed.markdown.endsWith('42'));
+});

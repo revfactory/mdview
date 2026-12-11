@@ -127,9 +127,10 @@ export interface ExtractOptions {
   onProgress?: (donePages: number, totalPages: number) => void;
   signal?: AbortSignal;
   range?: { start: number; end: number };
+  twoColumns?: boolean;
 }
 
-export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal, range }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
+export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgress, signal, range, twoColumns }: ExtractOptions = {}): Promise<PdfMarkdownResult> {
   const { start, end } = range ?? { start: 1, end: doc.numPages };
   if (range && (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start < 1 || start > end || end > doc.numPages)) {
     throw new RangeError('Invalid PDF page range');
@@ -142,13 +143,15 @@ export async function extractPdfMarkdownResult(doc: PDFDocumentProxy, { onProgre
       throwIfConversionAborted(signal);
       const text = await readPageForConversion(page, signal);
       throwIfConversionAborted(signal);
-      pages.push(text);
+      const [left, , right] = twoColumns && page.rotate === 0 ? page.view : [];
+      const center = right - left >= 300 ? (left + right) / 2 : undefined;
+      pages.push(center === undefined ? text : { ...text, columnCenter: center });
     } finally {
       page.cleanup();
     }
     onProgress?.(pageNumber - start + 1, end - start + 1);
   }
-  return pdfPagesToMarkdownResult(pages, start);
+  return pdfPagesToMarkdownResult(pages, start, twoColumns);
 }
 
 export async function extractPdfMarkdown(doc: PDFDocumentProxy, options?: ExtractOptions): Promise<string> {
