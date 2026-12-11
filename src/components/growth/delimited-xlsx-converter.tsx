@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
-import { defaultDelimitedXlsxFileSelection, delimitedXlsxFileInput, type DelimitedXlsxSelection as Selection } from '@/lib/delimited-table-file';
+import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection as Selection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
@@ -13,7 +13,7 @@ const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolo
 type Result = { input: Input; selection: Selection; delimiter: TableDelimiter; url: string; name: string; rows: number; columns: number };
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: DelimitedLegacyEncoding): Source {
-  return { file, bytes, encoding, ...delimitedXlsxFileInput(file.name, text) };
+  return { file, bytes, encoding, ...delimitedTableFileInput(file.name, text) };
 }
 
 export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocale; favorite?: ReactNode }) {
@@ -96,7 +96,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'decoded') apply(sourceText(file, bytes, decoded.text));
       else if (decoded.kind === 'needs-encoding') {
-        const delimiter = defaultDelimitedXlsxFileSelection(file.name);
+        const delimiter = defaultDelimitedFileSelection(file.name);
         setSource({ file, bytes, delimiter, preamble: false });
         setFormat(delimiter);
         setRejectedReplacement(false);

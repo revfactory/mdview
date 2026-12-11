@@ -18,3 +18,11 @@ test('both file entry points share the bounded read and only commit decoded inpu
   assert.match(ui, /if \(generation\.current !== id\) return/);
   assert.match(ui, /function applyFileText[\s\S]*?if \(!value\.trim\(\)\)[\s\S]*?restart\(true\);\s*setInput/);
 });
+
+
+test('TXT file and encoding retry use the same selector as the initial file read', () => {
+  assert.match(ui, /applyFileText\(decoded\.text, file\.name\)/);
+  assert.match(ui, /applyFileText\(decoded\.text, name\)/);
+  assert.match(ui, /delimitedTableFileInput\(name, value\)/);
+  assert.match(ui, /setFormatSelection\(\{ value: delimiter, fromFile: true \}\)/);
+});
