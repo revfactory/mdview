@@ -47,7 +47,7 @@ import {
   type PDFDocumentProxy,
 } from '@/lib/pdfjs';
 
-import type { PdfMarkdownResult } from '@/lib/pdf-to-markdown';
+import { pdfCoverageNotice, type PdfMarkdownResult } from '@/lib/pdf-to-markdown';
 import { PDF_DIRECT_MAX_PAGES, type PdfDirectRange } from '@/lib/pdf-direct';
 import { validatePdfReaderRange } from '@/lib/pdf-reader-range';
 
@@ -57,7 +57,8 @@ const ScanConverter = dynamic(
 );
 
 type ConvertNotice = { message: string; kind: 'error' | 'info' }
-  | { message: string; kind: 'ocr'; scanRange: ScanRange };
+  | { message: string; kind: 'ocr'; scanRange: ScanRange }
+  | { message: string; kind: 'partial'; result: PdfMarkdownResult; scanRange?: ScanRange; saveFailed?: boolean };
 
 const PAGE_GAP = 16;
 /** iOS Safari 캔버스 면적 상한(4096×4096). 넘으면 빈 캔버스가 된다. */
@@ -298,18 +299,26 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         },
       });
       if (controller.signal.aborted) return;
-      if (!result.markdown) {
-        const message = '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.';
-        const scanRange = ocrHandoffRange(pages);
-        if (!file || !scanRange || file.size > SCAN_MAX_BYTES || pdf.numPages > SCAN_MAX_SOURCE_PAGES) {
-          setConvertNotice({ kind: 'info', message: message + ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.' });
-          return;
-        }
-        const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
+      if (!result.markdown || result.noTextPageCount > 0) {
+        const missing = result.firstNoTextPages[0];
+        // Mixed ranges recover the first missing page, not adjacent pages with text.
+        const scanRange = ocrHandoffRange(result.markdown && missing
+          ? { start: missing, end: missing } : pages);
+        const canOfferScan = file && scanRange && file.size <= SCAN_MAX_BYTES && pdf.numPages <= SCAN_MAX_SOURCE_PAGES;
+        const canCopy = canOfferScan ? await pdfAllowsTextCopy(pdf).catch(() => false) : false;
         if (controller.signal.aborted) return;
-        setConvertNotice(canCopy
-          ? { kind: 'ocr', message, scanRange }
-          : { kind: 'info', message: message + ' 이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.' });
+        const recovery = canCopy && scanRange ? scanRange : undefined;
+        if (result.markdown) {
+          const message = pdfCoverageNotice(result) ?? '일부 페이지는 추출하지 못했습니다.';
+          setConvertNotice({ kind: 'partial', message, result, scanRange: recovery });
+        } else {
+          const message = '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.';
+          const reason = canOfferScan
+            ? ' 이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.'
+            : ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.';
+          setConvertNotice(recovery ? { kind: 'ocr', message, scanRange: recovery }
+            : { kind: 'info', message: message + reason });
+        }
         return;
       }
       setPublishingConversion(true);
@@ -374,6 +383,27 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     if (!convertAbortRef.current || publishingConversion) return;
     convertAbortRef.current.abort();
     setConvertNotice({ kind: 'info', message: '변환을 취소했습니다. 원본 PDF는 그대로입니다.' });
+  }
+
+  async function savePartial() {
+    const notice = convertNotice;
+    if (notice?.kind !== 'partial' || convertAbortRef.current) return;
+    const controller = new AbortController();
+    convertAbortRef.current = controller;
+    setConvertProgress(100);
+    setPublishingConversion(true);
+    setConvertNotice({ ...notice, saveFailed: false });
+    try {
+      await onConvert(notice.result);
+    } catch {
+      if (!controller.signal.aborted) setConvertNotice({ ...notice, saveFailed: true });
+    } finally {
+      if (convertAbortRef.current === controller) {
+        convertAbortRef.current = null;
+        setConvertProgress(null);
+        setPublishingConversion(false);
+      }
+    }
   }
 
   const commitPageDraft = useCallback(() => {
@@ -543,12 +573,21 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         </div>}
         {convertNotice && <div className="flex flex-wrap items-center gap-x-3 py-1 text-sm" role={convertNotice.kind === 'error' ? 'alert' : 'status'}>
           <span>{convertNotice.message}</span>
-          {convertNotice.kind === 'ocr' && file && <button type="button" onClick={() => {
-            setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: convertNotice.scanRange });
-          }} className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline">
+          {(convertNotice.kind === 'ocr' || convertNotice.kind === 'partial') && convertNotice.scanRange && file && <button type="button" disabled={converting} onClick={() => {
+            const rangeToScan = convertNotice.scanRange;
+            if (rangeToScan) setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: rangeToScan });
+          }} className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline disabled:opacity-50">
             같은 PDF로 글자 인식 설정
           </button>}
-          <button type="button" onClick={() => setConvertNotice(null)}
+          {convertNotice.kind === 'partial' && <>
+            <button type="button" disabled={converting} onClick={() => void savePartial()}
+              className="min-h-11 text-[var(--color-accent)] underline disabled:opacity-50">
+              추출된 글자만 편집하기
+            </button>
+            {convertNotice.scanRange && <p className="basis-full">글자 인식은 {convertNotice.scanRange.start}쪽부터 시작하며 결과는 따로 받을 수 있습니다.</p>}
+            {convertNotice.saveFailed && <p role="alert" className="basis-full">추출된 문서를 저장하지 못했습니다. 다시 시도해 주세요.</p>}
+          </>}
+          <button type="button" disabled={converting} onClick={() => setConvertNotice(null)}
             className="min-h-11 px-2 text-[var(--color-text-secondary)] underline">안내 닫기</button>
         </div>}
       </div>}

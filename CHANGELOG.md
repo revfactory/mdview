@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.306] - 2026-12-11
+
+### Improved
+- In the Korean PDF reader, when text extraction skips pages, choose whether to edit the extracted text or run local OCR for the first missing page of the same file. OCR results can be downloaded separately and do not overwrite the PDF or merge into the text automatically.
+
 ## [0.3.305] - 2026-12-11
 
 ### Added
