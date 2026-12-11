@@ -345,6 +345,41 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     return options.renderSpannedTable(inputs, hasHeader, gridWidth);
   }
 
+  function canReadNestedCell(cell: Element) {
+    const props = all(cell, 'tcPr');
+    if (props.length > 1) return false;
+    return !props[0] || ['vMerge', 'hMerge'].every(name => {
+      const merges = all(props[0], name);
+      return !merges.length || (merges.length === 1 && val(merges[0]) === 'restart');
+    });
+  }
+
+  function nestedTableText(table: Element) {
+    // The Word XML is already bounded. Walk only direct table/row/cell
+    // relationships, without recursive calls or descendant text scraping.
+    // Nested geometry is not representable in a Markdown table.
+    const frames = [{ parent: table, index: 0 }];
+    const texts: string[] = [];
+    while (frames.length) {
+      const frame = frames[frames.length - 1];
+      const e = frame.parent.children[frame.index++];
+      if (!e) { frames.pop(); continue; }
+      if (tag(frame.parent, 'tbl')) {
+        if (tag(e, 'tr')) frames.push({ parent: e, index: 0 });
+        else if (!tag(e, 'tblPr') && !tag(e, 'tblGrid')) mark(e);
+      } else if (tag(frame.parent, 'tr')) {
+        if (tag(e, 'tc')) {
+          if (canReadNestedCell(e)) frames.push({ parent: e, index: 0 });
+        } else if (!tag(e, 'trPr')) mark(e);
+      } else if (tag(e, 'p')) {
+        const text = paragraph(e, ' ');
+        if (text) texts.push(text);
+      } else if (tag(e, 'tbl')) frames.push({ parent: e, index: 0 });
+      else if (!tag(e, 'tcPr')) mark(e);
+    }
+    return texts.join(' ');
+  }
+
   function table(t: Element) {
     const rows = all(t, 'tr');
     const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
@@ -373,6 +408,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
           [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
         return [...cell.children].map(e => {
           if (tag(e, 'p')) return paragraph(e, ' ');
+          if (tag(e, 'tbl') && !options.strictContent && canReadNestedCell(cell)) {
+            return nestedTableText(e);
+          }
           if (!tag(e, 'tcPr')) mark(e);
           return '';
         }).filter(Boolean).join(' ');

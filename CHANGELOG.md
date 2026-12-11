@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.309] - 2026-12-12
+
+### Fixed
+- Preserve readable text from nested Word tables when converting one DOCX to Markdown in Korean or English. Nested cells are flattened in source order rather than reconstructed as tables; batch and HWPX conversion are unchanged.
+
 ## [0.3.308] - 2026-12-11
 
 ### Improved

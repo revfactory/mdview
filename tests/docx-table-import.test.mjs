@@ -368,3 +368,34 @@ test('Word placeholders, bound or nontext controls, foreign properties and neste
   }
   await assert.rejects(convertBody([el('p', [rejected[0]])]), /DOCX_EMPTY/);
 });
+
+test('single DOCX Markdown keeps nested table text once in source order, without inventing table geometry', async () => {
+  const inner = el('tbl', [
+    row([c('00123 | 값'), el('tc', [p('첫째'), el('tbl', [row([c('깊은 값')])]), p('마지막')])]),
+    row([c('00009'), c('')]),
+  ]);
+  const rows = [row([el('tc', [p('셀 앞'), inner, p('셀 뒤')]), c('같은 행')]), row([c('다음 행'), c('끝')])];
+  const expected = '문서 앞\n\n셀 앞 00123 \\| 값 첫째 깊은 값 마지막 00009 셀 뒤\n\n같은 행\n\n다음 행\n\n끝\n\n문서 뒤\n';
+  for (const headerLocale of ['ko', 'en']) {
+    const result = await convert(rows, '문서 앞', '문서 뒤', {headerLocale});
+    assert.deepEqual(result, {markdown: expected, omitted: ['table'], addedTableHeaders: false});
+    assert.equal(onlyTable(result.markdown), undefined);
+  }
+  const strict = await convert(rows, '문서 앞', '문서 뒤', {strictContent: true, joinTableCellParagraphs: true});
+  assert.doesNotMatch(strict.markdown, /00123|깊은 값/);
+  assert.ok(strict.omitted.includes('objects'));
+});
+
+test('nested Word table fallback keeps only direct supported cell text', async () => {
+  const hidden = el('p', [el('r', [el('rPr', [el('vanish')]), el('t', [], 'hidden run')])]);
+  const inside = el('tbl', [row([
+    c('표시 값', [wp('vMerge', 'restart')]),
+    c('covered inner cell', [el('vMerge')]),
+    el('tc', [hidden, el('del', [p('deleted text')]), el('altChunk', [p('linked document')]),
+      el('tbl', [row([c('foreign table')])], '', {}, 'urn:not-word'), p('보존')]),
+  ])]);
+  const continued = el('tc', [el('tcPr', [el('vMerge')]), el('tbl', [row([c('covered outer cell')])]), p('')]);
+  const result = await convert([row([el('tc', [inside, p('')]), continued])]);
+  assert.equal(result.markdown, '표시 값 보존\n');
+  assert.deepEqual(new Set(result.omitted), new Set(['format', 'revision', 'objects', 'table']));
+});
