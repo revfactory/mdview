@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.305] - 2026-12-11
+
+### Added
+- If the Korean PDF reader finds no selectable text, set up OCR for the same local PDF and page range without choosing the file again. OCR starts only on request, processes up to five pages per run, and leaves the stored original unchanged.
+
 ## [0.3.304] - 2026-12-11
 
 ### Documentation

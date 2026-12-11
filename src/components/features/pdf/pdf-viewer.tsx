@@ -1,6 +1,10 @@
 'use client';
 
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Modal } from '@/components/ui/modal';
+import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
+import { ocrHandoffRange, SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, type ScanRange } from '@/lib/pdf-scan-output';
 import { saveAs } from 'file-saver';
 import {
   AlertCircle,
@@ -38,6 +42,7 @@ import {
   extractPdfMarkdownResult,
   loadPdfJs,
   openPdfDocument,
+  pdfAllowsTextCopy,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from '@/lib/pdfjs';
@@ -46,7 +51,13 @@ import type { PdfMarkdownResult } from '@/lib/pdf-to-markdown';
 import { PDF_DIRECT_MAX_PAGES, type PdfDirectRange } from '@/lib/pdf-direct';
 import { validatePdfReaderRange } from '@/lib/pdf-reader-range';
 
-const OCR_PATH = '/tools/scanned-pdf-to-markdown';
+const ScanConverter = dynamic(
+  () => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter),
+  { loading: () => <p role="status">글자 인식 도구를 여는 중입니다.</p> },
+);
+
+type ConvertNotice = { message: string; kind: 'error' | 'info' }
+  | { message: string; kind: 'ocr'; scanRange: ScanRange };
 
 const PAGE_GAP = 16;
 /** iOS Safari 캔버스 면적 상한(4096×4096). 넘으면 빈 캔버스가 된다. */
@@ -67,6 +78,7 @@ type LoadState =
   | { status: 'ready'; pdf: PDFDocumentProxy };
 
 interface StoredPdf {
+  name: string;
   blob: Blob;
   size: number;
 }
@@ -117,7 +129,8 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
   const [publishingConversion, setPublishingConversion] = useState(false);
   const [rangeOpen, setRangeOpen] = useState(false);
   const [bounds, setBounds] = useState({ start: '', end: '' });
-  const [convertNotice, setConvertNotice] = useState<{ message: string; kind: 'error' | 'info' | 'ocr' } | null>(null);
+  const [convertNotice, setConvertNotice] = useState<ConvertNotice | null>(null);
+  const [scan, setScan] = useState<ScanHandoff | null>(null);
   const rangeStart = useRef<HTMLInputElement>(null);
   const rangeTrigger = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -140,7 +153,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         const stored = await getStoredFile(documentId);
         if (cancelled) return;
         if (!stored) throw new Error('원본 PDF 파일을 찾지 못했습니다. 브라우저 데이터가 삭제되었을 수 있습니다.');
-        setFile({ blob: stored.blob, size: stored.size });
+        setFile({ name: stored.name, blob: stored.blob, size: stored.size });
 
         const data = new Uint8Array(await stored.blob.arrayBuffer());
         if (cancelled) return;
@@ -286,7 +299,17 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
       });
       if (controller.signal.aborted) return;
       if (!result.markdown) {
-        setConvertNotice({ kind: 'ocr', message: '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.' });
+        const message = '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.';
+        const scanRange = ocrHandoffRange(pages);
+        if (!file || !scanRange || file.size > SCAN_MAX_BYTES || pdf.numPages > SCAN_MAX_SOURCE_PAGES) {
+          setConvertNotice({ kind: 'info', message: message + ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.' });
+          return;
+        }
+        const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
+        if (controller.signal.aborted) return;
+        setConvertNotice(canCopy
+          ? { kind: 'ocr', message, scanRange }
+          : { kind: 'info', message: message + ' 이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.' });
         return;
       }
       setPublishingConversion(true);
@@ -302,7 +325,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         setPublishingConversion(false);
       }
     }
-  }, [pdf, onConvert]);
+  }, [pdf, file, onConvert]);
 
   useEffect(() => () => {
     const controller = convertAbortRef.current;
@@ -494,12 +517,12 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
           <div className="flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-xs">시작 페이지
               <input ref={rangeStart} inputMode="numeric" value={bounds.start} disabled={converting}
-                aria-describedby="pdf-reader-range-help" onChange={e => setBounds({ ...bounds, start: e.target.value })}
+                aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, start: e.target.value }); setConvertNotice(null); }}
                 className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
             </label>
             <label className="grid gap-1 text-xs">끝 페이지
               <input inputMode="numeric" value={bounds.end} disabled={converting}
-                aria-describedby="pdf-reader-range-help" onChange={e => setBounds({ ...bounds, end: e.target.value })}
+                aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, end: e.target.value }); setConvertNotice(null); }}
                 className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
             </label>
             <button type="button" disabled={converting} onClick={() => {
@@ -520,14 +543,20 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         </div>}
         {convertNotice && <div className="flex flex-wrap items-center gap-x-3 py-1 text-sm" role={convertNotice.kind === 'error' ? 'alert' : 'status'}>
           <span>{convertNotice.message}</span>
-          {convertNotice.kind === 'ocr' && <a href={OCR_PATH} target="_blank" rel="noreferrer"
-            className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline">
-            스캔 PDF 글자 인식 (새 탭)
-          </a>}
+          {convertNotice.kind === 'ocr' && file && <button type="button" onClick={() => {
+            setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: convertNotice.scanRange });
+          }} className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline">
+            같은 PDF로 글자 인식 설정
+          </button>}
           <button type="button" onClick={() => setConvertNotice(null)}
             className="min-h-11 px-2 text-[var(--color-text-secondary)] underline">안내 닫기</button>
         </div>}
       </div>}
+
+      {scan && <Modal open onClose={() => setScan(null)} title="스캔 PDF 글자 인식" size="lg">
+        <p className="guide-note mb-3 text-sm">한 번에 최대 5페이지를 기기에서 처리합니다. 원본 PDF는 바뀌지 않으며, 결과를 보관하려면 닫기 전에 내려받으세요.</p>
+        <ScanConverter handoff={scan} />
+      </Modal>}
 
       <div
         ref={scrollRef}
