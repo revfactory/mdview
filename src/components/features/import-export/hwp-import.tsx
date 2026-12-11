@@ -10,11 +10,12 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 interface HwpImportProps {
   open: boolean;
   initialFile?: File;
+  autoReadInitialFile?: boolean;
   onClose: () => void;
   onImportComplete: (content: string, title: string) => void | Promise<void>;
 }
 
-export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpImportProps) {
+export function HwpImport({ open, initialFile, autoReadInitialFile = false, onClose, onImportComplete }: HwpImportProps) {
   const { importFile, progress, progressMessage, isImporting, error, reset } = useHwpImport();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [result, setResult] = useState<{ content: string; warnings: string[] } | null>(null);
@@ -81,6 +82,14 @@ export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpI
     },
     [importFile, reset]
   );
+
+  useEffect(() => {
+    // A native picker explicitly selects a file. Only read it; do not save
+    // anything until the same existing confirmation as the drop flow.
+    if (!open || !autoReadInitialFile || !initialFile || initialReadRef.current === initialFile) return;
+    initialReadRef.current = initialFile;
+    void processFile(initialFile);
+  }, [open, autoReadInitialFile, initialFile, processFile]);
 
   const handleFileChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -149,7 +158,8 @@ export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpI
     }
   }, [result, selectedFile, onImportComplete, handleClose]);
 
-  const pendingFile = open && !selectedFile && initialFile;
+  const awaitingInitialRead = open && autoReadInitialFile && !selectedFile && !!initialFile;
+  const pendingFile = open && !autoReadInitialFile && !selectedFile && initialFile;
   const titleFromFile = selectedFile
     ? selectedFile.name.replace(/\.(hwp|hwpx)$/i, '')
     : '';
@@ -160,7 +170,7 @@ export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpI
         <p data-hwp-import-status role="status" aria-atomic="true" className="sr-only">
           {isSaving ? '문서를 저장하는 중입니다.' : saveError ? '' :
             result ? (result.warnings.length ? `파일을 읽었습니다. 경고 ${result.warnings.length}건을 확인해 주세요.` : '파일을 읽었습니다.') :
-            error ? '파일을 읽지 못했습니다. 파일을 다시 선택해 주세요.' : isImporting ? '한글 파일을 읽는 중입니다.' : ''}
+            error ? '파일을 읽지 못했습니다. 파일을 다시 선택해 주세요.' : isImporting || awaitingInitialRead ? '한글 파일을 읽는 중입니다.' : ''}
         </p>
         {isSaving && <p className="text-sm text-[var(--color-text-muted)]">문서를 저장하는 중입니다. 완료될 때까지 잠시 기다려 주세요.</p>}
         {saveError && <p role="alert" className="text-sm text-[var(--color-danger)]">{saveError}</p>}
@@ -169,7 +179,7 @@ export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpI
         )}
         {pendingFile && (
           <div className="grid gap-3 rounded-xl border border-[var(--color-border)] p-4">
-            <p className="break-all text-sm">놓은 파일: <bdi className="font-semibold">{pendingFile.name}</bdi></p>
+            <p className="break-all text-sm">가져올 파일: <bdi className="font-semibold">{pendingFile.name}</bdi></p>
             <p className="text-sm text-[var(--color-text-muted)]">파일을 읽은 뒤 확인해야 편집 가능한 사본이 저장됩니다. 원본은 바뀌지 않습니다.</p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" data-modal-initial-focus onClick={() => {
@@ -182,7 +192,7 @@ export function HwpImport({ open, initialFile, onClose, onImportComplete }: HwpI
           </div>
         )}
         {/* Drop zone - shown when no file is selected or after error */}
-        {!pendingFile && !isImporting && !result && (
+        {!awaitingInitialRead && !pendingFile && !isImporting && !result && (
           <div
             ref={pickerRef}
             role="button"

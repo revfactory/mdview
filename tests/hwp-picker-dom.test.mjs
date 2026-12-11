@@ -28,7 +28,7 @@ async function mounted(run, options = {}) {
   const {createRoot}=require('react-dom/client');
   const container=window.document.getElementById('root'),root=createRoot(container);
   const render = async () => {
-    await act(async()=>root.render(React.createElement(context.exports.HwpImport,{open,initialFile:options.initialFile,onClose(){open=false;},onImportComplete(...args){commits.push(args);}})));
+    await act(async()=>root.render(React.createElement(context.exports.HwpImport,{open,initialFile:options.initialFile,autoReadInitialFile:options.autoReadInitialFile,onClose(){open=false;},onImportComplete(...args){commits.push(args);}})));
     const input=container.querySelector('input');
     // Native file choosers and Tab focus movement are not implemented by Domino.
     if(input) Object.defineProperty(input,'click',{configurable:true,value:()=>picks++});
@@ -77,7 +77,7 @@ test('mounted HWP picker remains operable after error and disappears while proce
 test('a homepage HWP handoff preselects without reading or saving; explicit actions read and commit once',async()=>{
   const initialFile=new File(['synthetic'],'보고.hwpx');
   await mounted(async h=>{
-    assert.match(h.container.textContent,/놓은 파일: 보고\.hwpx/);
+    assert.match(h.container.textContent,/가져올 파일: 보고\.hwpx/);
     assert.ok(!h.container.querySelector('input'));
     assert.deepEqual(h.reads,[]);
     assert.deepEqual(h.commits,[]);
@@ -109,4 +109,33 @@ test('closing before reading or during a homepage HWP read does not save or leav
     assert.deepEqual(h.reads,[initialFile]);
     assert.deepEqual(h.commits,[]);
   },{initialFile});
+});
+
+
+test('native Hancom selection reads once and waits for an explicit save',async()=>{
+  const initialFile=new File(['synthetic'],'선택.hwpx');
+  await mounted(async h=>{
+    assert.deepEqual(h.reads,[initialFile]);
+    await h.render();
+    assert.deepEqual(h.reads,[initialFile]);
+    assert.deepEqual(h.commits,[]);
+    assert.doesNotMatch(h.container.textContent,/파일 읽기취소/);
+    await h.finish('합성 원문 00123');
+    assert.deepEqual(h.commits,[]);
+    const save=Array.from(h.container.querySelectorAll('button')).find(node=>node.textContent.includes('문서 열기'));
+    await h.click(save,2);
+    assert.deepEqual(h.commits,[['합성 원문 00123','선택']]);
+  },{initialFile,autoReadInitialFile:true});
+});
+
+test('canceling an automatic native Hancom read ignores its late result',async()=>{
+  const initialFile=new File(['synthetic'],'취소.hwp');
+  await mounted(async h=>{
+    assert.deepEqual(h.reads,[initialFile]);
+    await h.click('[aria-label="qa close"]');
+    await h.render();
+    await h.finish('오래된 결과');
+    assert.ok(!h.container.querySelector('[role="dialog"]'));
+    assert.deepEqual(h.commits,[]);
+  },{initialFile,autoReadInitialFile:true});
 });
