@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.307] - 2026-12-11
+
+### Added
+- Open local OCR for the page you are viewing in the Korean PDF reader, even when printed headings are selectable but the scanned body is not. No repeat file selection, automatic OCR, or changes to the original PDF.
+
 ## [0.3.306] - 2026-12-11
 
 ### Improved
