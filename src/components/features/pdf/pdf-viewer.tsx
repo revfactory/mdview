@@ -132,6 +132,8 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
   const [bounds, setBounds] = useState({ start: '', end: '' });
   const [convertNotice, setConvertNotice] = useState<ConvertNotice | null>(null);
   const [scan, setScan] = useState<ScanHandoff | null>(null);
+  const [checkingScan, setCheckingScan] = useState(false);
+  const [scanError, setScanError] = useState('');
   const rangeStart = useRef<HTMLInputElement>(null);
   const rangeTrigger = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -355,6 +357,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
   function closeRange() {
     setRangeOpen(false);
     setConvertNotice(null);
+    setScanError('');
     rangeTrigger.current?.focus({ preventScroll: true });
   }
 
@@ -383,6 +386,34 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     if (!convertAbortRef.current || publishingConversion) return;
     convertAbortRef.current.abort();
     setConvertNotice({ kind: 'info', message: '변환을 취소했습니다. 원본 PDF는 그대로입니다.' });
+  }
+
+  async function openCurrentPageScan() {
+    if (!pdf || !file || scan || convertAbortRef.current) return;
+    setScanError('');
+    const currentPage = range.current + 1;
+    const scanRange = ocrHandoffRange({ start: currentPage, end: currentPage });
+    if (!scanRange || currentPage > pdf.numPages || file.size > SCAN_MAX_BYTES || pdf.numPages > SCAN_MAX_SOURCE_PAGES) {
+      setScanError('글자 인식은 25 MB, 2,000페이지 이하의 PDF를 지원합니다.');
+      return;
+    }
+    const controller = new AbortController();
+    convertAbortRef.current = controller;
+    setCheckingScan(true);
+    try {
+      const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
+      if (controller.signal.aborted) return;
+      if (!canCopy) {
+        setScanError('이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.');
+        return;
+      }
+      setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: scanRange });
+    } finally {
+      if (convertAbortRef.current === controller) {
+        convertAbortRef.current = null;
+        setCheckingScan(false);
+      }
+    }
   }
 
   async function savePartial() {
@@ -416,6 +447,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     for (let i = range.start; i <= Math.min(range.end, pageCount - 1); i++) visiblePages.push(i);
   }
   const converting = convertProgress !== null;
+  const busy = converting || checkingScan;
 
   // One set of actions: first row on narrow screens, after reading controls on desktop.
   const pdfActions = (
@@ -423,7 +455,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
       <Tooltip content="글자를 추출해 편집할 수 있는 마크다운 문서를 새로 만듭니다" side="bottom">
         <button
           onClick={startFullOrChooseRange}
-          disabled={!pdf || converting}
+          disabled={!pdf || busy}
           aria-label={converting ? `마크다운으로 변환 중 ${convertProgress}%` : '마크다운으로 변환'}
           className="flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-md text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -433,7 +465,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
           </span>
         </button>
       </Tooltip>
-      <button type="button" ref={rangeTrigger} disabled={!pdf || converting}
+      <button type="button" ref={rangeTrigger} disabled={!pdf || busy}
         aria-label="변환 페이지 범위" aria-expanded={rangeOpen} aria-controls={rangeOpen ? 'pdf-reader-range' : undefined}
         onClick={rangeOpen ? closeRange : openRange}
         className="h-11 px-2 rounded-md text-xs whitespace-nowrap text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50">
@@ -546,25 +578,36 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
           </p>
           <div className="flex flex-wrap items-end gap-2">
             <label className="grid gap-1 text-xs">시작 페이지
-              <input ref={rangeStart} inputMode="numeric" value={bounds.start} disabled={converting}
+              <input ref={rangeStart} inputMode="numeric" value={bounds.start} disabled={busy}
                 aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, start: e.target.value }); setConvertNotice(null); }}
                 className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
             </label>
             <label className="grid gap-1 text-xs">끝 페이지
-              <input inputMode="numeric" value={bounds.end} disabled={converting}
+              <input inputMode="numeric" value={bounds.end} disabled={busy}
                 aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, end: e.target.value }); setConvertNotice(null); }}
                 className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
             </label>
-            <button type="button" disabled={converting} onClick={() => {
+            <button type="button" disabled={busy} onClick={() => {
               const current = String(range.current + 1);
               setBounds({ start: current, end: current });
               setConvertNotice(null);
             }} className="h-11 px-2 rounded-md border border-[var(--color-border)] text-xs disabled:opacity-50">현재 페이지만</button>
-            <button type="submit" disabled={converting}
+            <button type="submit" disabled={busy}
               className="h-11 px-3 rounded-md border border-[var(--color-accent)] text-sm font-semibold text-[var(--color-accent)] disabled:opacity-50">
               선택 범위 변환
             </button>
           </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <button type="button" onClick={() => void openCurrentPageScan()} aria-disabled={busy || !file} aria-busy={checkingScan}
+              aria-describedby="pdf-reader-scan-help"
+              className="min-h-11 px-2 text-xs font-semibold text-[var(--color-accent)] underline aria-disabled:opacity-50">
+              현재 페이지 글자 인식
+            </button>
+            <p id="pdf-reader-scan-help" className="text-xs text-[var(--color-text-secondary)]">
+              제목만 복사되면 현재 보는 {range.current + 1}쪽의 본문을 글자 인식으로 읽을 수 있습니다.
+            </p>
+          </div>
+          {scanError && <p role="alert" className="text-xs text-[var(--color-danger)]">{scanError}</p>}
         </form>}
         {converting && <div className="flex flex-wrap items-center gap-2 text-sm">
           <span role="status">{publishingConversion ? '변환한 문서를 저장하는 중입니다.' : 'PDF 변환 중 ' + convertProgress + '%'}</span>
@@ -573,21 +616,21 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         </div>}
         {convertNotice && <div className="flex flex-wrap items-center gap-x-3 py-1 text-sm" role={convertNotice.kind === 'error' ? 'alert' : 'status'}>
           <span>{convertNotice.message}</span>
-          {(convertNotice.kind === 'ocr' || convertNotice.kind === 'partial') && convertNotice.scanRange && file && <button type="button" disabled={converting} onClick={() => {
+          {(convertNotice.kind === 'ocr' || convertNotice.kind === 'partial') && convertNotice.scanRange && file && <button type="button" disabled={busy} onClick={() => {
             const rangeToScan = convertNotice.scanRange;
             if (rangeToScan) setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: rangeToScan });
           }} className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline disabled:opacity-50">
             같은 PDF로 글자 인식 설정
           </button>}
           {convertNotice.kind === 'partial' && <>
-            <button type="button" disabled={converting} onClick={() => void savePartial()}
+            <button type="button" disabled={busy} onClick={() => void savePartial()}
               className="min-h-11 text-[var(--color-accent)] underline disabled:opacity-50">
               추출된 글자만 편집하기
             </button>
             {convertNotice.scanRange && <p className="basis-full">글자 인식은 {convertNotice.scanRange.start}쪽부터 시작하며 결과는 따로 받을 수 있습니다.</p>}
             {convertNotice.saveFailed && <p role="alert" className="basis-full">추출된 문서를 저장하지 못했습니다. 다시 시도해 주세요.</p>}
           </>}
-          <button type="button" disabled={converting} onClick={() => setConvertNotice(null)}
+          <button type="button" disabled={busy} onClick={() => setConvertNotice(null)}
             className="min-h-11 px-2 text-[var(--color-text-secondary)] underline">안내 닫기</button>
         </div>}
       </div>}
