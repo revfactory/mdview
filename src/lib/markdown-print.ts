@@ -28,11 +28,17 @@ export function prepareMarkdownPrint(input: string): PrintReply {
     if (depth > MAX_DEPTH || ++count > MAX_NODES) throw limit;
   };
   const node = (tag: Tag, children: PrintNode[] = []): PrintNode => ({ tag, children });
-  function walk(tokens: Token[], depth: number, inline = false): PrintNode[] {
+  function walk(tokens: Token[], depth: number, inline = false, insideTableCell = false): PrintNode[] {
     const result: PrintNode[] = [];
-    const inner = (parts: Token[]) => walk(parts, depth + 1, true);
+    const inner = (parts: Token[]) => walk(parts, depth + 1, true, insideTableCell);
     for (const token of tokens) {
       visit(depth);
+      // A GFM table cell occupies one source line. Recognize its explicit
+      // break without parsing source HTML or carrying attributes into the view.
+      if (insideTableCell && inline && token.type === 'html' && /^<br[ \t]*\/?>$/i.test(token.raw)) {
+        result.push(node('br'));
+        continue;
+      }
       switch (token.type) {
         case 'space': case 'def': case 'checkbox': break;
         case 'heading': {
@@ -85,7 +91,7 @@ export function prepareMarkdownPrint(input: string): PrintReply {
             return node('tr', cells.map((cell, i) => {
               visit(depth + 2);
               const align = t.align[i];
-              const children = inner(cell.tokens);
+              const children = walk(cell.tokens, depth + 1, true, true);
               return align === 'left' || align === 'center' || align === 'right'
                 ? { tag, children, align } : node(tag, children);
             }));

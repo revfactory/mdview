@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.316] - 2026-12-12
+
+### Fixed
+- Display simple `<br>` line breaks within Markdown table cells in the Korean and English viewer, print preview, and standalone HTML download. Leave code, escaped tags and other source HTML as literal text.
+
 ## [0.3.315] - 2026-12-12
 
 ### Fixed

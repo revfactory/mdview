@@ -215,3 +215,41 @@ test('offers explicit CP949 recovery for unmarked non-UTF-8 Markdown and keeps r
   const expanded = bytes(Buffer.concat(Array.from({length: Math.floor(max / 3) + 1}, () => Buffer.from('bec8', 'hex'))));
   assert.equal(readMarkdownPrintFile(expanded, true).error, 'limit');
 });
+
+test('table previews and standalone HTML preserve exact attribute-free line breaks inside cells', () => {
+  const result = prepareMarkdownPrint([
+    '| 첫째<br>둘째 | 코드 |',
+    '| :---: | --- |',
+    '| **A<BR />B<br/>C** | `<br>` &lt;br&gt; \\<br> |',
+  ].join('\n'));
+  assert.equal(result.hasFallback, false);
+  const table = result.nodes[0];
+  const head = table.children[0].children[0];
+  const data = table.children[1].children[0];
+  assert.equal(head.children.length, 2);
+  assert.equal(data.children.length, 2);
+  assert.equal(head.children[0].align, 'center');
+  assert.deepEqual(Array.from(flatten(data.children[0].children)), ['strong', 'A', 'br', 'B', 'br', 'C']);
+  const html = markdownPreviewHtml(result.nodes, 'ko');
+  assert.match(html, /<th data-align="center">첫째<br>둘째<\/th>/);
+  assert.match(html, /<td data-align="center"><strong>A<br>B<br>C<\/strong><\/td>/);
+  assert.match(html, /<td><code>&lt;br&gt;<\/code> &lt;br&gt; &lt;br&gt;<\/td>/);
+});
+
+test('other HTML, attributes, image labels and out-of-table tags still follow inert fallback', () => {
+  const result = prepareMarkdownPrint([
+    'Outside A<br>B', '', '<br>', '',
+    '| Text |', '| --- |',
+    '| A<br class="unknown">B |', '| ![Label<br>Text](https://example.invalid/a.png) |',
+    '| A<em>B</em> |',
+  ].join('\n'));
+  assert.equal(result.hasFallback, true);
+  assert(!flatten(result.nodes).includes('br'));
+  const html = markdownPreviewHtml(result.nodes, 'en');
+  assert.match(html, /Outside A&lt;br&gt;B/);
+  assert.match(html, /<p>&lt;br&gt;\s*<\/p>/);
+  assert.match(html, /A&lt;br class=&quot;unknown&quot;&gt;B/);
+  assert.match(html, /Label&lt;br&gt;Text/);
+  assert.match(html, /A&lt;em&gt;B&lt;\/em&gt;/);
+  assert.doesNotMatch(html, /https?:|<(?:br|img|em)\b/);
+});
