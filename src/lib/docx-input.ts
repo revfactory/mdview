@@ -33,6 +33,27 @@ export function docxMarkdownFence(input: string): string | undefined {
   }
 }
 
+// Offer an opt-in for a conventional, small leading YAML metadata block.
+// This is a boundary check, not a YAML parser. The input itself is never edited.
+export function docxBodyWithoutFrontMatter(input: string): string | undefined {
+  if (input.length > DOCX_MAX_INPUT) return;
+  const text = input.replace(/^\uFEFF/, '');
+  const head = text.slice(0, 8192);
+  const opening = /^---[ \t]*(?:\r\n|[\r\n])/.exec(head);
+  if (!opening) return;
+  let hasKey = false;
+  for (const line of head.slice(opening[0].length).matchAll(/([^\r\n]*)(\r\n|[\r\n]|$)/g)) {
+    if (/^(?:---|\.\.\.)[ \t]*$/.test(line[1])) {
+      if (!hasKey || !line[2]) return;
+      const body = text.slice(opening[0].length + line.index + line[0].length);
+      return body.trim() ? body : undefined;
+    }
+    if (/^[\p{L}_][\p{L}\p{N}_. -]{0,63}:(?:[ \t]|$)/u.test(line[1])) hasKey = true;
+    else if (!/^(?:[ \t]*$|[ \t]|#)/.test(line[1]) &&
+      !(hasKey && /^-[ \t]/.test(line[1]))) return;
+  }
+}
+
 export function markdownExportFilename(name: string | undefined, extension: 'docx' | 'html' | 'md') {
   const clean = (name ?? '').replace(DOCX_FILE_PATTERN, '').normalize('NFC')
     .replace(/[\p{C}<>:"/\\|?*]/gu, '_').trim().replace(/^[. ]+|[. ]+$/g, '');

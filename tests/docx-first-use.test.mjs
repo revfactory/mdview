@@ -23,7 +23,7 @@ const { DocxConverter } = load('../src/components/growth/docx-converter.tsx', {
   '@/lib/analytics': { analytics: {} },
   '@/lib/text-import-encoding': load('../src/lib/text-import-encoding.ts'),
   '@/lib/docx-converter-messages': load('../src/lib/docx-converter-messages.ts'),
-  '@/lib/docx-input': {},
+  '@/lib/docx-input': load('../src/lib/docx-input.ts'),
 });
 for (const locale of ['ko', 'en']) {
   test(`own file and pasted content precede the separate example on the ${locale} Markdown to Word page`, () => {
@@ -65,6 +65,7 @@ test('single-file UTF-16 import and rejected replacements preserve content until
         return refs[i] ??= { current: initial };
       },
       useEffect() {},
+      useMemo(factory) { return factory(); }
     },
     '@/lib/analytics': { analytics: {} },
     '@/lib/text-import-encoding': load('../src/lib/text-import-encoding.ts'),
