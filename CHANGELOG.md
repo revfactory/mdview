@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.297] - 2026-12-11
+
+### Changed
+- Open the device file picker directly from the Korean home page’s HWP/HWPX action and read standard-size selections locally. Saving an editable copy still requires confirmation, and drag-and-drop retains its explicit read step.
+
 ## [0.3.296] - 2026-12-11
 
 ### Added

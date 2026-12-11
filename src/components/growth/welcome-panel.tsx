@@ -24,7 +24,7 @@ interface WelcomePanelProps {
   onDropMarkdown: (file: File) => void;
   onDropMarkdownBatch: (files: readonly File[]) => void;
   onDropPdf: (file: File) => void;
-  onDropHwp: (file: File) => void;
+  onWelcomeHwpFile: (file: File, autoRead: boolean) => void;
 }
 const homeDropMax = 8 * 1024 * 1024;
 const WelcomeDocxConverter = lazy(() => import('./welcome-docx-converter'));
@@ -43,12 +43,13 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropMarkdownBatch, onDropPdf, onDropHwp }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropMarkdownBatch, onDropPdf, onWelcomeHwpFile }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | null>(null);
   const [wordSaving, setWordSaving] = useState(false);
   const closeImport = useCallback(() => setImportModal(null), []);
+  const hwpPicker = useRef<HTMLInputElement>(null);
   const tablePicker = useRef<HTMLInputElement>(null);
   const mixedPicker = useRef<HTMLInputElement>(null);
   function stageMixedFiles(files: File[]) {
@@ -109,7 +110,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       const error = file.size === 0 ? '비어 있는 한글 파일은 열 수 없습니다.'
         : file.size > HWP_BATCH_MAX_FILE_BYTES ? '한글 파일은 20 MiB까지 바로 놓을 수 있습니다.' : '';
       setDropError(error);
-      if (!error) onDropHwp(file);
+      if (!error) onWelcomeHwpFile(file, false);
       return;
     }
     if (/\.docx$/i.test(file.name)) {
@@ -146,7 +147,20 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       <h1 id="welcome-title" className="text-2xl font-bold leading-tight tracking-tight sm:text-4xl">한글 파일부터 마크다운까지,<br className="hidden sm:block" /> 바로 열고 편집하세요.</h1>
       <p className="mt-4 max-w-xl text-sm leading-7 text-[var(--color-text-secondary)] sm:text-base">HWP·HWPX와 .md 파일을 가져오거나 새 글을 시작하세요. PDF는 원본 그대로 열어 보고, 필요하면 마크다운으로 바꿔 편집할 수 있습니다. 설치나 회원가입 없이 마크다운 또는 HWPX로 내보낼 수 있습니다.</p>
       <div className="mt-6 flex flex-wrap gap-2">
-        <Button icon={FolderOpen} onClick={() => onStart('import-hwp')}>HWP·HWPX 열기</Button>
+        <Button className="min-h-11" type="button" icon={FolderOpen} data-welcome-hwp-pick
+          aria-describedby="welcome-hwp-picker-help" onClick={() => { if (!importModal) hwpPicker.current?.click(); }}>HWP·HWPX 열기</Button>
+        <span id="welcome-hwp-picker-help" className="sr-only">한글 파일 하나를 고르세요. 읽은 뒤 확인해야 브라우저에 편집용 사본이 저장됩니다.</span>
+        <input ref={hwpPicker} type="file" hidden accept=".hwp,.hwpx" data-welcome-hwp-input
+          onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file || importModal) return;
+            if (!/\.(hwp|hwpx)$/i.test(file.name)) { setDropError('.hwp 또는 .hwpx 파일을 선택해 주세요.'); return; }
+            if (!file.size) { setDropError('비어 있는 한글 파일은 열 수 없습니다.'); return; }
+            setDropError('');
+            // Keep the legacy explicit confirmation for unusually large files.
+            onWelcomeHwpFile(file, file.size <= HWP_BATCH_MAX_FILE_BYTES);
+          }} />
         <Button variant="secondary" icon={FileText} onClick={() => onStart('import-markdown')}>마크다운 열기</Button>
         <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>

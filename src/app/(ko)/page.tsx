@@ -80,7 +80,7 @@ export default function Home() {
   const focusMode = useUIStore((s) => s.focusMode);
   const isMobile = useUIStore((s) => s.isMobile);
   const [tiptapEditor, setTiptapEditor] = useState<TipTapEditor | null>(null);
-  const [hwpImport, setHwpImport] = useState<{ source: EntrySource; initialFile?: File } | null>(null);
+  const [hwpImport, setHwpImport] = useState<{ source: EntrySource; initialFile?: File; autoReadInitialFile?: boolean } | null>(null);
   const hwpImportSource = hwpImport?.source ?? null;
   const [mdImport, setMdImport] = useState<{ source: EntrySource; batch: boolean; initialFile?: File; initialFiles?: readonly File[] } | null>(null);
   const mdImportSource = mdImport?.source ?? null;
@@ -194,11 +194,11 @@ export default function Home() {
     }
   }, [handleCreateDocument]);
 
-  const handleWelcomeHwpDrop = useCallback((initialFile: File) => {
+  const handleWelcomeHwpFile = useCallback((initialFile: File, autoReadInitialFile: boolean) => {
     const ui = useUIStore.getState();
     if (ui.isMobile) ui.actions.closeSidebar();
     analytics.startAction('import-hwp', 'home');
-    setHwpImport({ source: 'home', initialFile });
+    setHwpImport({ source: 'home', initialFile, autoReadInitialFile });
   }, []);
 
   const handleWelcomeMarkdownDrop = useCallback((initialFile: File) => {
@@ -944,7 +944,7 @@ export default function Home() {
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
                   onDropMarkdown={handleWelcomeMarkdownDrop} onDropMarkdownBatch={handleWelcomeMarkdownBatchDrop}
-                  onDropPdf={handleWelcomePdfDrop} onDropHwp={handleWelcomeHwpDrop} />
+                  onDropPdf={handleWelcomePdfDrop} onWelcomeHwpFile={handleWelcomeHwpFile} />
               )}
             </div>
 
@@ -968,6 +968,7 @@ export default function Home() {
       <HwpImport
         open={hwpImportSource !== null}
         initialFile={hwpImport?.initialFile}
+        autoReadInitialFile={hwpImport?.autoReadInitialFile}
         onClose={() => setHwpImport(null)}
         onImportComplete={handleImportComplete}
       />

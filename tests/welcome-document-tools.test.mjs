@@ -28,7 +28,7 @@ function render() {
     '@/components/ui/modal': { Modal: () => null },
     '@/lib/docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
     '@/lib/table-file-limits': { TABLE_MAX_BYTES: 256 * 1024, XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
-    '@/components/ui/button': { Button: ({children}) => React.createElement('button', null, children) },
+    '@/components/ui/button': { Button: ({children, type, 'data-welcome-hwp-pick': pick, 'aria-describedby': help}) => React.createElement('button', {type, 'data-welcome-hwp-pick': pick, 'aria-describedby': help}, children) },
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
@@ -38,7 +38,7 @@ function render() {
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
-  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropMarkdownBatch() {}, onDropPdf() {}, onDropHwp() {} };
+  const props = { onStart() {}, async onPasteMarkdown() {}, onDropMarkdown() {}, onDropMarkdownBatch() {}, onDropPdf() {}, onWelcomeHwpFile() {} };
   return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
 }
 
@@ -98,4 +98,18 @@ test('first visit can select several local documents without relying on desktop 
   }
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
   assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
+});
+
+
+test('the primary Hancom action opens a dedicated native single-file picker', () => {
+  const page = render();
+  const pick = page.querySelector('button[data-welcome-hwp-pick]');
+  const input = page.querySelector('input[data-welcome-hwp-input]');
+  assert.equal(pick?.textContent.trim(), 'HWP·HWPX 열기');
+  assert.equal(pick?.getAttribute('type'), 'button');
+  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /확인해야.*저장/);
+  assert.equal(input?.getAttribute('type'), 'file');
+  assert.equal(input?.getAttribute('accept'), '.hwp,.hwpx');
+  assert.equal(input?.hasAttribute('multiple'), false);
+  assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
 });
