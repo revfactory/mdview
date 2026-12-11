@@ -15,17 +15,20 @@ const pdfFile = load('pdf-file');
 const good = new File(['%PDF-1.7 synthetic'], '검토.pdf', { type: 'application/pdf' });
 const output = {markdown: '# 자료', noTextPageCount: 1, firstNoTextPages: [2]};
 const opts = (controller = new AbortController(), onProgress = () => {}) => ({ signal: controller.signal, onProgress });
-function setup({ pages = 2, result = output, error, afterOpen } = {}) {
+function setup({ pages = 2, result = output, error, afterOpen, allowCopy = true } = {}) {
   let open = 0, read = 0, destroy = 0;
   const ranges = [];
+  const options = [];
   const api = load('pdf-direct', {
     './pdf-file': pdfFile,
     './pdfjs': {
-      openPdfDocument: async () => {
+      openPdfDocument: async (_bytes, optionsArg) => {
+        options.push(optionsArg);
         open++;
         afterOpen?.();
         return { promise: error ? Promise.reject(error) : Promise.resolve({ numPages: pages }), destroy: async () => { destroy++; } };
       },
+      pdfAllowsTextCopy: async () => allowCopy,
       extractPdfMarkdownResult: async (_doc, { onProgress, range }) => {
         read++;
         ranges.push(range);
@@ -35,7 +38,7 @@ function setup({ pages = 2, result = output, error, afterOpen } = {}) {
       },
     },
   });
-  return { ...api, ranges, counts: () => [open, read, destroy] };
+  return { ...api, ranges, options, counts: () => [open, read, destroy] };
 }
 
 test('rejects bad format and oversized files before task creation or whole-file read', async () => {
@@ -72,9 +75,10 @@ test('cleans up when pages exceed cap, text is missing or loaded PDF is password
   password.name = 'PasswordException';
   const protectedPdf = setup({ error: password });
   await assert.rejects(protectedPdf.convertDirectPdf(good, opts()), { name: 'PasswordException' });
-  assert.equal(protectedPdf.describeDirectPdfFailure(password).kind, 'other');
+  assert.equal(protectedPdf.describeDirectPdfFailure(password).kind, 'password');
   assert.match(protectedPdf.describeDirectPdfFailure(password).message, /암호/);
   assert.deepEqual(protectedPdf.counts(), [1, 0, 1]);
+  assert.match(protectedPdf.describeDirectPdfFailure(password, 'en', true).message, /did not open/);
 });
 test('cancellation racing a late loader observes promise rejection and frees the task', async () => {
   const controller = new AbortController();
@@ -153,4 +157,29 @@ test('checks PDF file metadata in both locales before replacing selection', () =
   assert.match(directPdfMetaError({ name: 'empty.pdf', size: 0 }), /빈 파일/);
   assert.match(directPdfMetaError({ name: 'empty.pdf', size: 0 }, 'en'), /empty/);
   assert.match(directPdfMetaError({ name: 'large.pdf', size: PDF_DIRECT_MAX_BYTES + 1 }, 'en'), /25.0 MB/);
+});
+
+test('opening password goes only to PDF.js with the original range; copy restrictions stop extraction', async () => {
+  const password = ' synthetic password ';
+  const range = { start: 2, end: 2 };
+  const options = { ...opts(), password, range, locale: 'en' };
+  const allowed = setup();
+  assert.deepEqual(await allowed.convertDirectPdf(good, options), output);
+  assert.equal(allowed.options[0].password, password);
+  assert.deepEqual(allowed.ranges, [range]);
+  assert.deepEqual(allowed.counts(), [1, 1, 1]);
+  const denied = setup({ allowCopy: false });
+  await assert.rejects(denied.convertDirectPdf(good, options), /does not allow text copying/);
+  assert.deepEqual(denied.counts(), [1, 0, 1]);
+});
+
+test('unlocked image-only PDF does not advertise an OCR retry without its password', async () => {
+  const scan = setup({ result: { ...output, markdown: '' } });
+  await assert.rejects(scan.convertDirectPdf(good, { ...opts(), password: 'test' }), error => {
+    const failure = scan.describeDirectPdfFailure(error);
+    assert.equal(failure.kind, 'other');
+    assert.match(failure.message, /OCR/);
+    return true;
+  });
+  assert.deepEqual(scan.counts(), [1, 1, 1]);
 });

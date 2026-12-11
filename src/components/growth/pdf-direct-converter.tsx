@@ -13,7 +13,7 @@ import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directP
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
-type Result = { name: string; url: string; markdown: string; coverage?: string };
+type Result = { name: string; url: string; markdown: string; coverage?: string; supportsOcr: boolean };
 type Stage = { name: string; completed: number; total?: number };
 const ScanConverter = dynamic(() => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter));
 
@@ -28,6 +28,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<PdfDirectFailure>();
+  const [passwordRetry, setPasswordRetry] = useState<{ file: File; range?: PdfDirectRange }>();
+  const passwordInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File>();
   const [selectionError, setSelectionError] = useState('');
   const [chooseRange, setChooseRange] = useState(false);
@@ -78,6 +80,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     setSelectionError('');
     setScanSource(undefined);
     setSelected(file);
+    setPasswordRetry(undefined);
     setStale(true);
     clearOpenError();
     if (chooseRange) {
@@ -100,7 +103,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     selectFile(drop.files[0]);
   }
 
-  async function convert(file: File, range?: PdfDirectRange) {
+  async function convert(file: File, range?: PdfDirectRange, password?: string) {
     if (locked.current || scanOpen) return;
     setSelectionError('');
     setScanSource(undefined);
@@ -110,6 +113,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     current.current = controller;
     const live = () => current.current === controller && !controller.signal.aborted;
     setError(undefined);
+    setPasswordRetry(undefined);
     setMessage('');
     setStale(true);
     setStage({ name: file.name, completed: 0 });
@@ -118,6 +122,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         signal: controller.signal,
         range,
         locale,
+        password,
         onProgress: (completed, total) => {
           if (live()) setStage({ name: file.name, completed, total });
         },
@@ -129,14 +134,15 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       objectUrl.current = url;
       if (obsolete) URL.revokeObjectURL(obsolete);
       discardSavedResult();
-      setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale) });
+      setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale), supportsOcr: password === undefined });
       setStale(false);
       setMessage(t('마크다운 파일을 받을 수 있습니다.', 'Your Markdown file is ready.'));
-      offerScan(file, range);
+      if (password === undefined) offerScan(file, range);
       analytics.pdfMarkdownReady(data.noTextPageCount > 0);
     } catch (problem) {
       if (live()) {
-        const failure = describeDirectPdfFailure(problem, locale);
+        const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
+        if (failure.kind === 'password') setPasswordRetry({ file, range });
         if (failure.kind === 'no-text') offerScan(file, range);
         setError(failure);
       }
@@ -186,6 +192,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             aria-controls="pdf-range-fields" onChange={event => {
               setScanSource(undefined);
               setChooseRange(event.currentTarget.checked);
+              setPasswordRetry(undefined);
               setStale(true);
               clearOpenError();
               setError(undefined);
@@ -205,12 +212,12 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-3">
                 <label className="grid min-w-0 gap-1 text-sm">{t('시작 페이지', 'First page')}
                   <input required type="number" min={1} step={1} inputMode="numeric" value={fromPage}
-                    onChange={event => { setFromPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
+                    onChange={event => { setFromPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">{t('끝 페이지 (선택)', 'Last page (optional)')}
                   <input type="number" min={1} step={1} inputMode="numeric" value={toPage}
-                    onChange={event => { setToPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
+                    onChange={event => { setToPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
               </div>
@@ -239,12 +246,39 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <p role="alert" className="text-sm">{error.message}</p>
         {error.kind === 'no-text' && recovery}
       </div>}
+      {passwordRetry && <form className="guide-note grid min-w-0 gap-2" onSubmit={event => {
+        event.preventDefault();
+        const input = passwordInput.current;
+        if (!input?.value || current.current || locked.current) return;
+        const password = input.value;
+        input.value = '';
+        void convert(passwordRetry.file, passwordRetry.range, password);
+      }}>
+        <p className="break-all text-sm">{passwordRetry.file.name}</p>
+        <label htmlFor="pdf-direct-password" className="text-sm font-semibold">{t('PDF 열기 암호', 'PDF opening password')}</label>
+        <input ref={passwordInput} id="pdf-direct-password" type="password" required autoComplete="off"
+          aria-describedby="pdf-direct-password-privacy"
+          className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
+        <p id="pdf-direct-password-privacy" className="text-sm">{t('암호는 이 변환에만 쓰이며 MDView가 저장하거나 전송하지 않습니다.',
+          'MDView uses the password only for this conversion. It is not stored or sent.')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="guide-button guide-button-primary">{t('암호로 변환', 'Convert with password')}</button>
+          <button type="button" className="guide-button guide-button-secondary" onClick={() => {
+            if (passwordInput.current) passwordInput.current.value = '';
+            setPasswordRetry(undefined);
+            setError(undefined);
+            setMessage(t('변환을 취소했습니다.', 'Conversion canceled.'));
+          }}>{t('취소', 'Cancel')}</button>
+        </div>
+      </form>}
       {result && <section className="guide-note grid min-w-0 gap-3" aria-labelledby="pdf-result-title">
         <h2 id="pdf-result-title">{stale ? t('이전 변환 결과', 'Previous conversion') : t('변환 결과', 'Conversion result')}</h2>
         {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy the new result.')}</p>}
         <p className="break-all text-sm">{result.name}</p>
+        {!stale && !result.supportsOcr && <p className="text-sm">{t('변환한 마크다운에는 원본 PDF의 암호가 적용되지 않습니다.',
+          'The downloaded Markdown is not protected by the original PDF password.')}</p>}
         {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
-        {!stale && !stage && !error && recovery}
+        {result.supportsOcr && !stale && !stage && !error && recovery}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={!!stage || opening} />}
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}

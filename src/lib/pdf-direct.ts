@@ -10,18 +10,23 @@ const MAX_MARKDOWN_LENGTH = 2_000_000;
 interface ConvertOptions {
   signal: AbortSignal;
   range?: PdfDirectRange;
+  password?: string;
   locale?: 'ko' | 'en';
   onProgress: (completed: number, total: number) => void;
 }
 
-export type PdfDirectFailure = { kind: 'no-text' | 'other'; message: string };
+export type PdfDirectFailure = { kind: 'no-text' | 'password' | 'other'; message: string };
 
-export function describeDirectPdfFailure(error: unknown, locale: 'ko' | 'en' = 'ko'): PdfDirectFailure {
+export function describeDirectPdfFailure(error: unknown, locale: 'ko' | 'en' = 'ko', passwordTried = false): PdfDirectFailure {
   const name = error instanceof Error ? error.name : '';
   if (error instanceof NoPdfTextError) return { kind: 'no-text', message: error.message };
   if (error instanceof InputError) return { kind: 'other', message: error.message };
-  if (locale === 'en') return { kind: 'other', message: name === 'PasswordException' ? 'Password-protected PDFs are not supported.' : name === 'InvalidPDFException' ? 'This PDF is damaged or invalid.' : 'Could not convert this PDF. Check that the original opens normally.' };
-  if (name === 'PasswordException') return { kind: 'other', message: '암호로 보호된 PDF는 변환할 수 없습니다.' };
+  if (name === 'PasswordException') {
+    return { kind: 'password', message: passwordTried
+      ? (locale === 'en' ? 'That password did not open the PDF. Try again.' : '암호가 올바르지 않습니다. 다시 입력해 주세요.')
+      : (locale === 'en' ? 'This password-protected PDF requires its opening password.' : '이 PDF를 열려면 암호가 필요합니다.') };
+  }
+  if (locale === 'en') return { kind: 'other', message: name === 'InvalidPDFException' ? 'This PDF is damaged or invalid.' : 'Could not convert this PDF. Check that the original opens normally.' };
   if (name === 'InvalidPDFException') return { kind: 'other', message: '손상되었거나 올바르지 않은 PDF입니다.' };
   return { kind: 'other', message: 'PDF를 변환하지 못했습니다. 원본이 정상적으로 열리는지 확인해 주세요.' };
 }
@@ -49,7 +54,7 @@ export function directPdfMetaError(file: { name: string; size: number; type?: st
   return meta && t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.');
 }
 
-export async function convertDirectPdf(file: File, { signal, onProgress, range, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
+export async function convertDirectPdf(file: File, { signal, onProgress, range, password, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();
   if (range && (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 1 || range.end < range.start)) {
@@ -65,7 +70,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
   signal.throwIfAborted();
   if (!hasPdfHeader(header)) throw new InputError(t('PDF 원본이 아닙니다. 확장자만 바꾼 파일은 변환할 수 없습니다.', 'This file is not a PDF. Renaming a file to .pdf does not convert it.'));
 
-  const { openPdfDocument, extractPdfMarkdownResult } = await import('./pdfjs');
+  const { openPdfDocument, extractPdfMarkdownResult, pdfAllowsTextCopy } = await import('./pdfjs');
   signal.throwIfAborted();
   const bytes = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
@@ -79,13 +84,17 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
   };
   signal.addEventListener('abort', dispose, { once: true });
   try {
-    task = await openPdfDocument(bytes);
+    task = await openPdfDocument(bytes, password === undefined ? undefined : { password });
     // Attach to the load immediately, even if cancel arrived while creating the task.
     if (signal.aborted) {
       void task.promise.catch(() => {});
       signal.throwIfAborted();
     }
     const doc = await task.promise;
+    signal.throwIfAborted();
+    if (password !== undefined && !(await pdfAllowsTextCopy(doc))) {
+      throw new InputError(t('이 PDF는 텍스트 복사를 허용하지 않아 변환할 수 없습니다.', 'This PDF does not allow text copying and cannot be converted.'));
+    }
     signal.throwIfAborted();
     if (doc.numPages > PDF_DIRECT_MAX_SOURCE_PAGES) {
       throw new InputError(t(`원본은 최대 ${PDF_DIRECT_MAX_SOURCE_PAGES}페이지까지 열 수 있습니다. PDF를 나누어 다시 선택해 주세요.`, `The original PDF can have at most ${PDF_DIRECT_MAX_SOURCE_PAGES} pages. Split the file and try again.`));
@@ -99,6 +108,10 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
     onProgress(0, total ?? doc.numPages);
     const result = await extractPdfMarkdownResult(doc, { signal, onProgress, range });
     signal.throwIfAborted();
+    if (!result.markdown && password !== undefined) throw new InputError(t(
+      '이 범위에서 추출할 글자가 없습니다. 암호가 있는 PDF는 이 도구에서 글자 인식(OCR)을 지원하지 않습니다.',
+      'No text was found in this range. This tool does not support OCR for password-protected PDFs.',
+    ));
     if (!result.markdown) throw new NoPdfTextError(t('이 범위에서 추출할 글자가 없습니다. 스캔 이미지나 빈 페이지일 수도 있습니다.', 'No text was found in this range. The pages may be scanned images or blank.'));
     if (result.markdown.length > MAX_MARKDOWN_LENGTH) {
       throw new InputError(t('변환 결과가 너무 큽니다. 더 작은 페이지 범위를 지정해 주세요.', 'The result is too large. Choose a smaller page range.'));

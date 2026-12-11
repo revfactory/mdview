@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.298] - 2026-12-11
+
+### Added
+- Convert password-protected PDFs to Markdown in Korean and English by entering their opening password locally. The selected page range survives retries, and PDFs that disallow text copying are not converted.
+
 ## [0.3.297] - 2026-12-11
 
 ### Changed
