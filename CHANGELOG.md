@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.314] - 2026-12-12
+
+### Fixed
+- Preserve explicit HWPX line breaks in Markdown body text instead of leaking the internal control tag. In table cells, keep both sides of the break separated by a space without splitting the table row or moving images.
+
 ## [0.3.313] - 2026-12-12
 
 ### Fixed

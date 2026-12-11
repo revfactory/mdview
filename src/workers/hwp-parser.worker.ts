@@ -1439,7 +1439,7 @@ function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowe
   };
   for (const match of xml.matchAll(tokens)) {
     if (match[1] !== undefined) {
-      text += match[1];
+      text += replaceHwpxLineBreaks(match[1], ' ');
       continue;
     }
     const ref = match[2].match(/(?:^|\s)(?:binaryItemIDRef|binItemIDRef)\s*=\s*["']([^"']+)["']/)?.[1];
@@ -1686,7 +1686,7 @@ function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls:
           }
         }
 
-        const text = extractHwpxText(paraContent);
+        const text = extractHwpxText(paraContent, headingLevel ? ' ' : '  \n');
         // Keep legacy inline heading handling unchanged. Recognize only
         // single-line text with a real explicit outline property reference.
         let outlineLevel = 0;
@@ -1731,12 +1731,20 @@ function escapeHwpxTableCell(text: string): string {
   return text.replace(/[\\|~*_`\[\]<>$&]/g, (char) => '\\' + char).replace(/\r?\n/g, ' ');
 }
 
-function extractHwpxText(xml: string): string {
+// Hancom stores manual breaks inline inside text runs. Translate only the
+// exact empty control, not escaped text, comments or CDATA that mention it.
+// Prose uses a Markdown hard break; a table cell must stay on the same row.
+function replaceHwpxLineBreaks(text: string, replacement: string): string {
+  return text.replace(/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[^]*?(?:\?>|$)|<hp:lineBreak[ \t\r\n]*\/>/g,
+    match => match.startsWith('<hp:') ? replacement : match);
+}
+
+function extractHwpxText(xml: string, lineBreak = ' '): string {
   const parts: string[] = [];
   const tRegex = /<hp:t>([\s\S]*?)<\/hp:t>/g;
   let m;
   while ((m = tRegex.exec(xml)) !== null) {
-    if (m[1]) parts.push(m[1]);
+    if (m[1]) parts.push(replaceHwpxLineBreaks(m[1], lineBreak));
   }
   return parts.join('');
 }
