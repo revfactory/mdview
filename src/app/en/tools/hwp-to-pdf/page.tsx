@@ -20,7 +20,7 @@ export default function EnglishHancomPdfPage() {
       <header className="guide-hero guide-article-hero md-print-screen">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
         <h1>HWP and HWPX viewer and PDF export</h1>
-        <p className="guide-lead">Open a Korean Hancom document to read its text and basic tables. Saving as PDF is optional. No account or software installation required. The preview does not reproduce the original layout.</p>
+        <p className="guide-lead">Open a Korean Hancom document to read and search its text and basic tables. Saving as PDF is optional. No account or software installation required. The preview does not reproduce the original layout.</p>
       </header>
       <HancomPrintConverter locale="en" />
       <section className="guide-section mt-9 md-print-screen">

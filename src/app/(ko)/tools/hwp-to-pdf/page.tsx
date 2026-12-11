@@ -29,7 +29,7 @@ export default function HancomPrintPage() {
       <header className="guide-hero guide-article-hero md-print-screen">
         <p className="guide-eyebrow">설치·가입·문서 업로드 없이</p>
         <h1>한글 HWP·HWPX 뷰어 및 PDF 저장</h1>
-        <p className="guide-lead">한글 파일을 열어 본문과 기본 표를 바로 읽으세요. PDF 저장은 선택 사항입니다.
+        <p className="guide-lead">한글 파일을 열어 본문과 기본 표를 읽고, 필요한 단어를 찾아보세요. PDF 저장은 선택 사항입니다.
           편집기에 등록하거나 문서를 서버로 보내지 않으며, 원본 서식을 그대로 재현하는 뷰어는 아닙니다.</p>
       </header>
       <HancomPrintConverter locale="ko" />
