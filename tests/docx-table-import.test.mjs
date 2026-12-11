@@ -329,3 +329,42 @@ test('a Word table cell containing only a cached field result is not blank', asy
   assert.match(result.markdown, /\| 00123 \| 2026-12-11 \|/);
   assert.deepEqual(result.omitted, ['format']);
 });
+
+test('Word plain text form values stay in reading order in body, inline, and ordinary table cells', async () => {
+  const textBox = (children, extra = []) => el('sdt', [
+    el('sdtPr', [wp('alias', 'Not document text'), el('text'), ...extra]),
+    el('sdtContent', children),
+  ]);
+  const inline = textBox([...p('00123').children], [wp('showingPlcHdr', '0')]);
+  const memo = textBox([p('메모 첫줄'), p('메모 둘째줄')]);
+  const inCell = el('tc', [el('p', [textBox(p('김|유리').children)])]);
+  const body = [
+    el('p', [...p('Ref: ').children, inline, ...p(' / closed').children]), memo,
+    el('tbl', [row([c('사람')], true), row([inCell])]), p('End'),
+  ];
+  const out = await convertBody(body, {headerLocale: 'en'});
+  assert.equal(out.markdown, 'Ref: 00123 / closed\n\n메모 첫줄\n\n메모 둘째줄\n\n| 사람 |\n| --- |\n| 김\\|유리 |\n\nEnd\n');
+  assert.deepEqual(out.omitted, ['format']);
+  const strict = await convertBody(body, {strictContent: true});
+  assert.doesNotMatch(strict.markdown, /00123|메모|김/);
+  assert.ok(strict.omitted.includes('objects'));
+});
+
+test('Word placeholders, bound or nontext controls, foreign properties and nested controls stay excluded', async () => {
+  const field = (properties, items = [p('DO NOT EMIT').children[0]]) => el('sdt', [
+    el('sdtPr', properties), el('sdtContent', items),
+  ]);
+  const rejected = [
+    field([el('text'), el('showingPlcHdr')]), field([el('text'), el('dataBinding')]),
+    field([el('date')]), field([el('richText')]), field([el('text'), el('picture')]),
+    field([el('text'), el('text')]), field([el('text', [], '', {}, 'urn:foreign')]),
+    field([el('text')], [field([el('text')])]),
+    field([el('text')], [el('r', [el('fldChar', [], '', {fldCharType:'begin'})])]),
+  ];
+  for (const control of rejected) {
+    const out = await convertBody([el('p', [control, ...p('Visible ordinary text').children])]);
+    assert.equal(out.markdown, 'Visible ordinary text\n');
+    assert.deepEqual(out.omitted, ['format']);
+  }
+  await assert.rejects(convertBody([el('p', [rejected[0]])]), /DOCX_EMPTY/);
+});

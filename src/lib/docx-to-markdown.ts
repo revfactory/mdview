@@ -182,6 +182,30 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     else if (objects.has(e.localName) || (options.strictContent && !nonContent.has(e.localName))) omit.add('objects');
     else omit.add('format');
   }
+  const plainControlProps = new Set(['rPr', 'alias', 'lock', 'placeholder', 'showingPlcHdr', 'temporary', 'id', 'tag', 'text']);
+  function plainControlContent(e: Element, kind: 'r' | 'p'): Element[] | undefined {
+    // Word text fields keep their entered value in sdtContent. Leave the
+    // stricter HWPX import unchanged, and never resolve bindings, placeholders,
+    // date/picture/list controls, nested controls, or the glossary part.
+    if (options.strictContent) return;
+    const props = all(e, 'sdtPr');
+    const contents = all(e, 'sdtContent');
+    if (props.length !== 1 || contents.length !== 1 || all(e, 'sdtEndPr').length > 1 ||
+        [...e.children].some(c => !tag(c, 'sdtPr') && !tag(c, 'sdtContent') && !tag(c, 'sdtEndPr'))) return;
+    const propNames = new Set<string>();
+    for (const prop of props[0].children) {
+      if (prop.namespaceURI !== ns || !plainControlProps.has(prop.localName) || propNames.has(prop.localName)) return;
+      propNames.add(prop.localName);
+    }
+    if (!propNames.has('text')) return;
+    const placeholder = child(props[0], 'showingPlcHdr');
+    if (placeholder && !['0', 'false', 'off'].includes(val(placeholder))) return;
+    const items = [...contents[0].children];
+    const textRun = (r: Element) => tag(r, 'r') && [...r.children].every(part =>
+      tag(part, 'rPr') || tag(part, 't') || tag(part, 'tab') || tag(part, 'br') || tag(part, 'cr'));
+    return items.every(item => kind === 'r' ? textRun(item) :
+      tag(item, 'p') && [...item.children].every(part => tag(part, 'pPr') || textRun(part))) ? items : undefined;
+  }
   function run(r: Element) {
     const prop = child(r, 'rPr');
     const hiddenRun = on(child(prop, 'vanish')) || on(child(prop, 'webHidden'));
@@ -246,7 +270,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       if (tag(token, 'pPr') || tag(token, 'bookmarkStart') || tag(token, 'bookmarkEnd') ||
         tag(token, 'proofErr')) continue;
       if (tag(token, 'r')) append(token);
-      else if (tag(token, 'hyperlink')) {
+      else if (tag(token, 'sdt')) {
+        mark(token); // Preserve entered text, not the editable Word control.
+        for (const r of plainControlContent(token, 'r') ?? []) append(r);
+      } else if (tag(token, 'hyperlink')) {
         omit.add('format'); // Keep the label; never read the destination.
         for (const r of all(token, 'r')) append(r);
       } else if (tag(token, 'fldSimple')) {
@@ -405,7 +432,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       for (const p of run) add(paragraph(p));
     } else if (tag(e, 'p')) add(paragraph(e));
     else if (tag(e, 'tbl')) add(table(e));
-    else if (!tag(e, 'sectPr')) mark(e);
+    else if (tag(e, 'sdt')) {
+      mark(e);
+      for (const p of plainControlContent(e, 'p') ?? []) add(paragraph(p));
+    } else if (!tag(e, 'sectPr')) mark(e);
   }
   if (!visible || !blocks.length) {
     // Keep the existing error code for batch and HWPX callers. The single-file

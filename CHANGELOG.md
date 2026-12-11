@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.303] - 2026-12-11
+
+### Fixed
+- Preserve filled plain-text Word form fields when converting one DOCX to Markdown in Korean or English, including simple fields in table cells. Blank placeholders and unsupported controls remain excluded.
+
 ## [0.3.302] - 2026-12-11
 
 ### Improved
