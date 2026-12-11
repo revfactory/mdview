@@ -201,3 +201,17 @@ test('HTML download names retain the local source stem with safe fallback and le
   assert.equal(markdownExportFilename(undefined, 'html'), 'MDView.html');
   assert.equal(markdownExportFilename('한'.repeat(80) + '.md', 'html'), '한'.repeat(60) + '.html');
 });
+
+test('offers explicit CP949 recovery for unmarked non-UTF-8 Markdown and keeps rejection bounds', () => {
+  const korean = bytes(Buffer.concat([Buffer.from('# 00123 '), Buffer.from('bec8b3e7', 'hex')]));
+  const first = readMarkdownPrintFile(korean);
+  assert.equal(first.error, 'encoding');
+  assert.equal(first.canTryKorean, true);
+  assert.equal(readMarkdownPrintFile(korean, true).text, '# 00123 안녕');
+  for (const hex of ['fffe4b', 'efbbbfff', '0000feff00000041', 'bec800b3e7', 'bec8b3e71b', 'ff']) {
+    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex')), true).error, 'encoding', hex);
+  }
+  const max = contract.PRINT_INPUT_MAX;
+  const expanded = bytes(Buffer.concat(Array.from({length: Math.floor(max / 3) + 1}, () => Buffer.from('bec8', 'hex'))));
+  assert.equal(readMarkdownPrintFile(expanded, true).error, 'limit');
+});
