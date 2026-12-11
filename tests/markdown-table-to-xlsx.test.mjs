@@ -150,3 +150,36 @@ test('never unwraps prose, unrelated or unclosed code blocks, or oversized input
   ];
   for (const v of invalid) assert.equal(recoverMarkdownTableFence(v), undefined, v.slice(0, 90));
 });
+
+test('preserves explicit inline HTML line breaks without interpreting literal or other markup', () => {
+  const input = [
+    '| 첫째<br>둘째 | 코드 |',
+    '| --- | --- |',
+    '| A<BR />B<br/>C | `<br>` &lt;br&gt; \\<br> |',
+    '| **한<br>글** | A<br class="unknown">B |',
+    '| ![A<br>B](sample.png) | 00123 |',
+  ].join('\n');
+  assert.deepEqual(parseMarkdownTable(input), [
+    ['첫째\n둘째', '코드'], ['A\nB\nC', '<br> <br> <br>'],
+    ['한\n글', 'A<br class="unknown">B'], ['A<br>B', '00123'],
+  ]);
+});
+
+test('wraps multiline Markdown cells in the workbook without changing types or neighboring cells', async () => {
+  const text = '| Code | Steps | Blank |\n| --- | --- | --- |\n| 00123 | =2+2<br>한글 | |';
+  const result = await markdownTablesToXlsx(text + '\n\n| Another |\n| --- |\n| no breaks |', 'en');
+  const zip = await JSZip.loadAsync(result.bytes, { checkCRC32: true });
+  const xml = await zip.file('xl/worksheets/sheet1.xml').async('string');
+  const other = await zip.file('xl/worksheets/sheet2.xml').async('string');
+  assert.match(xml, /<dimension ref="A1:C2"\/>/);
+  assert.match(xml, /<c r="B2" s="1" t="inlineStr"><is><t xml:space="preserve">=2\+2\n한글<\/t>/);
+  assert.match(xml, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">00123<\/t>/);
+  assert.match(xml, /<c r="C2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  assert.doesNotMatch(xml + other, /<f[\s>]|hyperlink|externalLink/);
+  assert.doesNotMatch(other, / s="1"/);
+  assert.match(await zip.file('xl/styles.xml').async('string'), /<cellXfs count="2">.*<alignment wrapText="1"\/>/);
+  assert.match(await zip.file('xl/_rels/workbook.xml.rels').async('string'), /relationships\/styles" Target="styles\.xml"/);
+  assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/xl\/styles\.xml"/);
+  const single = await markdownTableToXlsx(text.replace('<br>', ' '));
+  assert.equal((await JSZip.loadAsync(single.bytes)).file('xl/styles.xml'), null);
+});

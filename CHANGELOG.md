@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.315] - 2026-12-12
+
+### Fixed
+- Preserve plain HTML line breaks such as `<br>` within a cell in the Korean and English Markdown-to-Excel converter. Show them in the preview and write wrapped Excel text cells without changing the table shape, interpreting formulas, or converting literal tags in inline code.
+
 ## [0.3.314] - 2026-12-12
 
 ### Fixed
