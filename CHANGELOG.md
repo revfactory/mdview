@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.304] - 2026-12-11
+
+### Documentation
+- Explain the December 23 IRIS upload-format change in the Korean Hancom viewer. Distinguish reading a local file from preparing an official HWPX submission; no conversion or upload behavior changes.
+
 ## [0.3.303] - 2026-12-11
 
 ### Fixed
