@@ -77,6 +77,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [sourceFilename, setSourceFilename] = useState<string>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
   const [fence, setFence] = useState<FenceChoice>();
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
   const [printError, setPrintError] = useState('');
@@ -100,7 +101,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   }, []);
 
   function downloadHtml() {
-    if (!viewer || !ready || status || fence) return;
+    if (!viewer || !ready || status || fence || legacyFile) return;
     setHtmlError('');
     try {
       if (htmlDownload.current?.document !== ready || htmlDownload.current.language !== htmlLanguage) {
@@ -124,6 +125,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     setStatus(undefined);
     if (!keepReady) setReady(undefined);
     setFence(undefined);
+    setLegacyFile(undefined);
     setError('');
     setPrintError('');
     setHtmlError('');
@@ -139,6 +141,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     event.preventDefault();
     const files = event.dataTransfer.files;
     if (files.length !== 1 || !files[0]) {
+      reset(true);
       setError(english ? 'Drop one Markdown file at a time.' : '마크다운 파일은 한 번에 하나만 놓아 주세요.');
       return;
     }
@@ -156,23 +159,40 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       if (id !== generation.current) return;
       const result = readMarkdownPrintFile(bytes);
       if ('error' in result) {
-        setError(result.error === 'empty' ? (english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.')
-          : result.error === 'limit' ? textLimitError : encodingError);
+        if (result.canTryKorean) setLegacyFile({ bytes, name: file.name });
+        else reportFileError(result.error);
         return;
       }
-      // Keep the last file and preview until a replacement can be used.
-      // The viewer additionally waits for its automatically generated preview.
-      if (viewer) prepareText(result.text, { text: result.text, name: file.name });
-      else { setReady(undefined); setInput(result.text); }
+      acceptFile(result.text, file.name);
     } catch {
       if (id === generation.current) setError(english ? 'Could not read the file. Your previous input was kept.' : '파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
     } finally {
       if (id === generation.current) setStatus(undefined);
     }
   }
+  function reportFileError(reason: 'encoding' | 'empty' | 'limit') {
+    setError(reason === 'empty' ? (english ? 'The file is empty. Your previous input was kept.' : '빈 파일입니다. 기존 입력은 그대로 두었습니다.')
+      : reason === 'limit' ? textLimitError : encodingError);
+  }
+
+  function acceptFile(text: string, name: string) {
+    // The viewer keeps the last result until the replacement preview succeeds.
+    if (viewer) prepareText(text, { text, name });
+    else { setReady(undefined); setInput(text); }
+  }
+
+  function readLegacyKorean() {
+    if (!legacyFile) return;
+    const { bytes, name } = legacyFile;
+    reset(true);
+    const result = readMarkdownPrintFile(bytes, true);
+    if ('error' in result) reportFileError(result.error);
+    else acceptFile(result.text, name);
+  }
+
   function prepare(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (status || fence) return;
+    if (status || fence || legacyFile) return;
     prepareText(input);
   }
 
@@ -255,6 +275,17 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
                 aria-describedby={viewer ? 'md-view-drop-hint md-print-file-encoding' : 'md-print-file-encoding'} />
             </label>
             <p id="md-print-file-encoding" className="text-sm">{english ? 'UTF-8 or BOM-marked UTF-16 files, up to 256 KB.' : '최대 256 KB의 UTF-8 또는 BOM이 있는 UTF-16 파일을 지원합니다.'}</p>
+            {legacyFile && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-legacy-choice">
+              <p id="md-print-legacy-choice" className="break-all" role="status"><bdi>{legacyFile.name}</bdi>: {english
+                ? 'This file is not valid UTF-8. If it came from an older Korean Windows app, try Windows Korean (CP949). Your previous preview is unchanged.'
+                : 'UTF-8로 읽을 수 없습니다. 예전 한글 Windows에서 저장한 파일이라면 CP949로 열어 보세요. 기존 미리보기는 아직 그대로입니다.'}</p>
+              <div className="flex flex-wrap gap-2">
+                <button className="guide-button guide-button-primary" type="button"
+                  onClick={readLegacyKorean}>{english ? 'Open as Windows Korean (CP949)' : 'Windows 한글(CP949)로 열기'}</button>
+                <button className="guide-button guide-button-secondary" type="button"
+                  onClick={() => reset(true)}>{english ? 'Cancel' : '취소'}</button>
+              </div>
+            </div>}
             {viewer && <p id="md-view-drop-hint" className="text-sm">{english ? 'Or drop one Markdown file here to preview it.' : '또는 여기에 마크다운 파일 하나를 놓아 미리 볼 수 있습니다.'}</p>}
           </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
@@ -264,8 +295,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
           </label>
           <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Typing, previewing and printing do not save or upload your input.' : 'UTF-8 기준 최대 256 KB입니다. 입력·미리보기·인쇄만으로는 저장하거나 업로드하지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
-            <button className="guide-button guide-button-primary" type="submit" disabled={!!status} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
-            {viewer && !input.trim() && !status && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
+            <button className="guide-button guide-button-primary" type="submit" disabled={!!status || !!legacyFile} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
+            {viewer && !input.trim() && !status && !legacyFile && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
               const sample = viewerExample[locale];
               setViewerExampleSelected(true);
               setInput(sample);
@@ -303,7 +334,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
             <div className="flex flex-wrap gap-3">
-              <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence}
+              <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence || !!legacyFile}
                 aria-describedby="md-print-dialog-help" onClick={() => {
                   setPrintError('');
                   try {
@@ -316,7 +347,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               {viewer && <div className="flex flex-wrap items-end gap-3">
                 <label className="grid gap-1 text-sm font-medium">
                   {english ? 'HTML document language' : 'HTML 문서 언어'}
-                  <select id="md-html-language" className={control + ' min-h-11'} value={htmlLanguage} disabled={!!status || !!fence}
+                  <select id="md-html-language" className={control + ' min-h-11'} value={htmlLanguage} disabled={!!status || !!fence || !!legacyFile}
                     aria-describedby="md-html-language-help" onChange={event => {
                       setHtmlLanguage(event.target.value === 'en' ? 'en' : 'ko');
                       setHtmlError('');
@@ -325,7 +356,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
                     <option value="en" lang="en">English</option>
                   </select>
                 </label>
-                <button className="guide-button guide-button-secondary" type="button" disabled={!!status || !!fence}
+                <button className="guide-button guide-button-secondary" type="button" disabled={!!status || !!fence || !!legacyFile}
                   aria-describedby="md-html-download-help" onClick={downloadHtml}>{english ? 'Download HTML' : 'HTML 다운로드'}</button>
               </div>}
             </div>
@@ -336,7 +367,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               ? 'The HTML file opens offline. Links are text and images use alternative text, just like the preview.'
               : 'HTML 파일은 오프라인에서 열 수 있습니다. 미리보기처럼 링크와 이미지는 글자로 표시합니다.'}</p>}
             {viewer && !viewerExampleSelected && <ViewerCopyControl
-              content={input} filename={sourceFilename} locale={locale} disabled={!!status || !!fence} />}
+              content={input} filename={sourceFilename} locale={locale} disabled={!!status || !!fence || !!legacyFile} />}
             {htmlError && <p role="alert">{htmlError}</p>}
             {printError && <p role="alert">{printError}</p>}
           </div>

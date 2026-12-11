@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.296] - 2026-12-11
+
+### Added
+- Open legacy Windows Korean (CP949) Markdown or text files in the viewer and print tool by explicitly choosing the encoding after a UTF-8 read fails. Cancel or an invalid file keeps the previous preview.
+
 ## [0.3.295] - 2026-12-11
 
 ### Fixed
