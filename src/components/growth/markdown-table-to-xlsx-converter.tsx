@@ -227,6 +227,10 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
             }} />
           {(!source || source === sample) && (!result || result.example) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
         </div>
+        <p className="text-sm">{t(
+          'Use <br> to start a new line within a cell. In inline code, it stays literal.',
+          '셀 안에서 줄을 바꾸려면 <br>을 넣으세요. 인라인 코드 안에서는 문자 그대로 남습니다.',
+        )}</p>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
         <button type="submit" disabled={busy} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
       </form>
@@ -260,8 +264,8 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           <p className="text-sm">{t('The preview shows up to 6 rows and 8 columns per sheet. The download includes every converted cell and its full text.', '시트마다 최대 6행·8열을 표시합니다. 긴 셀은 일부만 보여도 다운로드에는 전체 표가 포함됩니다.')}</p>
           <div className="overflow-x-auto" role="region" aria-label={t('Excel table preview', '엑셀 표 미리보기')} tabIndex={0}>
             <table className="w-max min-w-full border-collapse text-left text-sm">
-              <thead><tr>{active.rows[0].slice(0, 8).map((cell, i) => <th scope="col" key={i} className="border p-2">{short(cell)}</th>)}</tr></thead>
-              <tbody>{active.rows.slice(1, 6).map((row, i) => <tr key={i}>{row.slice(0, 8).map((cell, j) => <td key={j} className="border p-2">{short(cell)}</td>)}</tr>)}</tbody>
+              <thead><tr>{active.rows[0].slice(0, 8).map((cell, i) => <th scope="col" key={i} className="whitespace-pre-line border p-2">{short(cell)}</th>)}</tr></thead>
+              <tbody>{active.rows.slice(1, 6).map((row, i) => <tr key={i}>{row.slice(0, 8).map((cell, j) => <td key={j} className="whitespace-pre-line border p-2">{short(cell)}</td>)}</tr>)}</tbody>
             </table>
           </div>
           <div className="flex flex-wrap gap-2">

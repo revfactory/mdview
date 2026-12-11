@@ -28,24 +28,27 @@ function entities(text: string) {
   });
 }
 
-function plain(items: Token[], depth = 0): string {
+function plain(items: Token[], depth = 0, htmlBreaks = true): string {
   if (depth > 30) throw new TableExportError('limit');
   return items.map(item => {
     switch (item.type) {
       case 'strong':
       case 'em':
       case 'del':
-      case 'link': return plain((item as Tokens.Strong | Tokens.Em | Tokens.Del | Tokens.Link).tokens, depth + 1);
-      case 'image': return plain((item as Tokens.Image).tokens, depth + 1);
+      case 'link': return plain((item as Tokens.Strong | Tokens.Em | Tokens.Del | Tokens.Link).tokens, depth + 1, htmlBreaks);
+      case 'image': return plain((item as Tokens.Image).tokens, depth + 1, false);
       case 'text': {
         const token = item as Tokens.Text;
         // Marked can normalize numeric entities in text. Decode the source once so
         // invalid XML characters still reach our validation instead of disappearing.
-        return token.tokens ? plain(token.tokens, depth + 1) : entities(token.raw);
+        return token.tokens ? plain(token.tokens, depth + 1, htmlBreaks) : entities(token.raw);
       }
       case 'codespan': return (item as Tokens.Codespan).text;
       case 'escape': return (item as Tokens.Escape).text;
       case 'br': return '\n';
+      // Only recognize an actual attribute-free HTML token. Escaped markup,
+      // code spans and image labels remain literal and no HTML is evaluated.
+      case 'html': return htmlBreaks && /^<br[ \t]*\/?>$/i.test(item.raw) ? '\n' : item.raw;
       default: return item.raw;
     }
   }).join('');
@@ -156,13 +159,24 @@ function xmlText(text: string) {
     .replace(/[&<>\r]/g, char => char === '&' ? '&amp;' : char === '<' ? '&lt;' : char === '>' ? '&gt;' : '&#13;');
 }
 
-async function writeWorkbook(sheets: MarkdownWorksheet[]) {
+const wrappedCellStyles = DECL + '<styleSheet xmlns="' + SHEET + '">'
+  + '<fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts>'
+  + '<fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills>'
+  + '<borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders>'
+  + '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>'
+  + '<cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>'
+  + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs>'
+  + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
+
+async function writeWorkbook(sheets: MarkdownWorksheet[], wrapLines = false) {
   const zip = new JSZip();
+  const hasWrappedCells = wrapLines && sheets.some(sheet => sheet.rows.some(row => row.some(cell => cell.includes('\n'))));
   zip.file('[Content_Types].xml', DECL + '<Types xmlns="' + TYPES + '">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
     + '<Override PartName="/xl/workbook.xml" ContentType="' + MIME + '.sheet.main+xml"/>'
     + sheets.map((_, i) => '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="' + MIME + '.worksheet+xml"/>').join('')
+    + (hasWrappedCells ? '<Override PartName="/xl/styles.xml" ContentType="' + MIME + '.styles+xml"/>' : '')
     + '</Types>');
   zip.file('_rels/.rels', DECL + '<Relationships xmlns="' + PACKAGE_REL + '">'
     + '<Relationship Id="rId1" Type="' + OFFICE_REL + '/officeDocument" Target="xl/workbook.xml"/></Relationships>');
@@ -171,12 +185,16 @@ async function writeWorkbook(sheets: MarkdownWorksheet[]) {
     + '</sheets></workbook>');
   zip.file('xl/_rels/workbook.xml.rels', DECL + '<Relationships xmlns="' + PACKAGE_REL + '">'
     + sheets.map((_, i) => '<Relationship Id="rId' + (i + 1) + '" Type="' + OFFICE_REL + '/worksheet" Target="worksheets/sheet' + (i + 1) + '.xml"/>').join('')
+    + (hasWrappedCells ? '<Relationship Id="rId' + (sheets.length + 1) + '" Type="' + OFFICE_REL + '/styles" Target="styles.xml"/>' : '')
     + '</Relationships>');
+  if (hasWrappedCells) zip.file('xl/styles.xml', wrappedCellStyles);
   for (const [index, { rows, columns }] of sheets.entries()) {
     const body = rows.map((cells, i) => {
       const row = i + 1;
       return '<row r="' + row + '">' + cells.map((cell, col) =>
-        '<c r="' + columnLabel(col) + row + '" t="inlineStr"><is><t xml:space="preserve">' + xmlText(cell)
+        '<c r="' + columnLabel(col) + row + '"'
+        + (hasWrappedCells && cell.includes('\n') ? ' s="1"' : '')
+        + ' t="inlineStr"><is><t xml:space="preserve">' + xmlText(cell)
         + '</t></is></c>').join('') + '</row>';
     }).join('');
     zip.file('xl/worksheets/sheet' + (index + 1) + '.xml', DECL + '<worksheet xmlns="' + SHEET + '">'
@@ -201,7 +219,7 @@ export async function textGridToXlsx(rows: string[][]) {
 export async function markdownTableToXlsx(input: string) {
   const rows = parseMarkdownTable(input);
   const columns = rows[0].length;
-  return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }]), rows, columns };
+  return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }], true), rows, columns };
 }
 
 export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 'ko') {
@@ -222,5 +240,5 @@ export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 
     if (count > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
     return { name: tables.length === 1 ? 'Markdown' : (locale === 'en' ? 'Table ' : '표 ') + (index + 1), rows, columns };
   });
-  return { bytes: await writeWorkbook(sheets), sheets };
+  return { bytes: await writeWorkbook(sheets, true), sheets };
 }
