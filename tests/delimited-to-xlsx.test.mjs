@@ -91,21 +91,21 @@ test('clipboard auto asks for a manual choice rather than guessing ambiguous or 
 });
 
 test('TXT file selection shares the guarded pasted-table delimiter rules without changing CSV or TSV', async () => {
-  const { delimitedXlsxFileInput } = await import(moduleUrl('delimited-table-file', { './delimited-to-markdown': delimited }));
+  const { delimitedTableFileInput } = await import(moduleUrl('delimited-table-file', { './delimited-to-markdown': delimited }));
   for (const [filename, content, separator, cells] of [
     ['Comma.TXT', 'id,note,tail\r\n00123,"first, second",\r\n', 'csv', ['00123', 'first, second', '']],
     ['export.txt', 'id;amount;tail\n00123;1,25;\n', 'semicolon', ['00123', '1,25', '']],
     ['export.txt', 'id\tnote\ttail\n00123\t"first; second"\t\n', 'tsv', ['00123', 'first; second', '']],
     ['codes.txt', '00123\n00456\n', 'tsv', ['00456']],
   ]) {
-    const input = delimitedXlsxFileInput(filename, content);
+    const input = delimitedTableFileInput(filename, content);
     assert.deepEqual(input, {text: content, delimiter: 'auto', preamble: false});
     assert.equal(resolvePastedXlsxDelimiter(input.text), separator);
     assert.deepEqual((await delimitedToXlsx(input.text, separator)).rows.at(-1), cells);
   }
-  const ambiguous = delimitedXlsxFileInput('ambiguous.txt', 'A,B;C\n00123,X;Y');
+  const ambiguous = delimitedTableFileInput('ambiguous.txt', 'A,B;C\n00123,X;Y');
   assert.equal(resolvePastedXlsxDelimiter(ambiguous.text), undefined);
-  assert.equal(delimitedXlsxFileInput('export.txt', 'sep=;\nid;amount\n00123;7').preamble, false);
-  assert.deepEqual(delimitedXlsxFileInput('export.CSV', 'sep=;\nid;amount\n00123;7'), {text: 'id;amount\n00123;7', delimiter: 'semicolon', preamble: true});
-  assert.deepEqual(delimitedXlsxFileInput('talk.tsv', 'id\tcomment\n00123\tnote'), {text: 'id\tcomment\n00123\tnote', delimiter: 'tsv', preamble: false});
+  assert.equal(delimitedTableFileInput('export.txt', 'sep=;\nid;amount\n00123;7').preamble, false);
+  assert.deepEqual(delimitedTableFileInput('export.CSV', 'sep=;\nid;amount\n00123;7'), {text: 'id;amount\n00123;7', delimiter: 'semicolon', preamble: true});
+  assert.deepEqual(delimitedTableFileInput('talk.tsv', 'id\tcomment\n00123\tnote'), {text: 'id\tcomment\n00123\tnote', delimiter: 'tsv', preamble: false});
 });

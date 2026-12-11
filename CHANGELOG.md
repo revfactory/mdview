@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.312] - 2026-12-12
+
+### Fixed
+- Auto-detect tabs, commas, and semicolons for TXT files in the Korean and English CSV-to-Markdown converter, including files decoded through the legacy encoding chooser. Keep manual delimiter selection, plain-text lines mode, and existing CSV and TSV defaults.
+
 ## [0.3.311] - 2026-12-12
 
 ### Fixed

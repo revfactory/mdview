@@ -7,13 +7,15 @@ import { analytics } from '@/lib/analytics';
 import { DelimitedTableExample } from './delimited-table-example';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
-import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter, type TableInputFormat } from '@/lib/delimited-to-markdown';
+import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter, type TableInputFormat } from '@/lib/delimited-to-markdown';
+
+import { delimitedTableFileInput } from '@/lib/delimited-table-file';
 
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
 const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
 type FormatSelection = TableInputFormat | 'auto' | 'csv-single';
-type LegacyFile = { bytes: ArrayBuffer; format: TableDelimiter; previewEncoding?: DelimitedLegacyEncoding };
+type LegacyFile = { bytes: ArrayBuffer; name: string; previewEncoding?: DelimitedLegacyEncoding };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
 
 function errorMessage(error: unknown, english: boolean) {
@@ -97,7 +99,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   async function openFile(file: File) {
     if (reading || locked.current) return;
     if (!/\.(csv|tsv|txt)$/i.test(file.name)) {
-      setError(english ? 'Choose a CSV, TSV, or tab-separated TXT file. For .xlsx files, use Excel to Markdown.' : 'CSV·TSV 또는 탭으로 구분된 TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
+      setError(english ? 'Choose a CSV, TSV, or TXT file. For .xlsx files, use Excel to Markdown.' : 'CSV·TSV·TXT 파일을 선택하세요. .xlsx 파일은 엑셀 파일 변환 도구에서 여세요.');
       return;
     }
     if (!file.size || file.size > TABLE_MAX_BYTES) {
@@ -112,13 +114,12 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     try {
       const bytes = await file.arrayBuffer();
       if (generation.current !== id) return;
-      const fileFormat = /\.csv$/i.test(file.name) ? 'csv' : 'tsv';
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'needs-encoding') {
-        setLegacyFile({ bytes, format: fileFormat });
+        setLegacyFile({ bytes, name: file.name });
         setError(english ? 'Could not read as UTF-8. Choose the encoding used when saving the file, re-export it as UTF-8, or paste the cells from your spreadsheet.' : 'UTF-8로 읽을 수 없습니다. 파일을 저장한 인코딩을 선택하거나 UTF-8로 다시 저장해 주세요. 스프레드시트에서 셀을 복사해 붙여넣어도 됩니다.');
       } else if (decoded.kind === 'decoded') {
-        if (applyFileText(decoded.text, fileFormat)) setLegacyFile(undefined);
+        if (applyFileText(decoded.text, file.name)) setLegacyFile(undefined);
       } else {
         setError(english ? 'File encoding is invalid or unsupported. Your previous input was kept.' : '파일의 인코딩이 손상되었거나 지원되지 않습니다. 기존 입력은 그대로 두었습니다.');
       }
@@ -129,7 +130,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     }
   }
 
-  function applyFileText(value: string, fileFormat: TableDelimiter) {
+  function applyFileText(value: string, name: string) {
     if (!value.trim()) {
       setError(english ? 'The file has no table text. Your previous input was kept.'
         : '파일에 표 텍스트가 없습니다. 기존 입력은 그대로 두었습니다.');
@@ -139,16 +140,19 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
       return false;
     }
-    const csv = fileFormat === 'csv' ? readCsvFileTable(value) : undefined;
-    const detected = csv?.delimiter ?? fileFormat;
+    const { text, delimiter, preamble } = delimitedTableFileInput(name, value);
     restart(true);
-    setInput(csv?.text ?? value);
-    setFormatSelection({ value: detected, fromFile: true });
-    if (csv?.hasPreamble) {
+    setInput(text);
+    setFormatSelection({ value: delimiter, fromFile: true });
+    if (preamble) {
       setStatus(english
         ? 'Used the first-line sep= setting. That line is not part of the table. Check the preview before converting.'
         : '첫 줄의 sep= 설정으로 구분 기호를 선택했습니다. 설정 줄은 표에 포함하지 않습니다. 변환 전에 내용을 확인하세요.');
-    } else if (detected === 'semicolon') {
+    } else if (delimiter === 'auto') {
+      setStatus(english
+        ? 'TXT file loaded. Convert to detect tabs, commas, or semicolons, or choose the delimiter yourself.'
+        : 'TXT를 불러왔습니다. 변환할 때 탭·쉼표·세미콜론을 감지하거나, 구분 기호를 직접 고를 수 있습니다.');
+    } else if (delimiter === 'semicolon') {
       setStatus(english
         ? 'Semicolon-separated CSV detected. Check the delimiter and header options before converting.'
         : '세미콜론(;)으로 구분된 CSV로 읽었습니다. 구분 기호와 첫 행 설정을 확인하고 표를 변환하세요.');
@@ -162,10 +166,10 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
 
   function retryEncoding(encoding: DelimitedLegacyEncoding) {
     if (!legacyFile || reading || locked.current) return;
-    const { bytes, format: fileFormat } = legacyFile;
+    const { bytes, name } = legacyFile;
     const decoded = decodeLegacyDelimitedText(bytes, encoding);
-    if (decoded.kind === 'decoded' && applyFileText(decoded.text, fileFormat)) {
-      setLegacyFile({ bytes, format: fileFormat, previewEncoding: encoding });
+    if (decoded.kind === 'decoded' && applyFileText(decoded.text, name)) {
+      setLegacyFile({ bytes, name, previewEncoding: encoding });
       return;
     }
     if (decoded.kind !== 'decoded') {
