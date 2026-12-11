@@ -77,3 +77,10 @@
   .md-print-paper thead { display: table-header-group; }
   .md-print-paper tr { break-inside: avoid; }
 }
+
+@media screen {
+  .guide-note.hancom-preview-find { padding: .65rem .8rem; margin-bottom: .8rem; }
+  .hancom-preview-find[data-search-active] { position: sticky; top: 0; z-index: 1; }
+  ::highlight(mdview-hancom-find-active) { color: #302100; background-color: #ffe58b; }
+  [data-hancom-find-active] { outline: 2px solid #ad6700; outline-offset: 2px; }
+}

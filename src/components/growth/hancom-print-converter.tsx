@@ -7,8 +7,9 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { PrintDocument, PrintReply } from '@/lib/markdown-print-input';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
+import { HancomPreviewFind } from './hancom-preview-find';
 
-type Preview = { name: string; markdown: string; document: PrintDocument; limitations: boolean };
+type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean };
 
 function preparePreview(source: string, signal: AbortSignal) {
   return new Promise<PrintReply>((resolve, reject) => {
@@ -44,6 +45,8 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const job = useRef<AbortController | null>(null);
+  const previewId = useRef(0);
+  const article = useRef<HTMLElement>(null);
   const [downloadError, setDownloadError] = useState('');
   const download = useRef<{ preview: Preview; url: string } | null>(null);
 
@@ -116,7 +119,7 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         return;
       }
       setDownloadError('');
-      setPreview({ name: file.name, markdown: result.content, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
+      setPreview({ id: ++previewId.current, name: file.name, markdown: result.content, document, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
       setStatus(t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
       if (job.current !== controller) return;
@@ -183,7 +186,8 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 .md로 받습니다. 파일을 다시 선택할 필요는 없습니다.', 'Download the text and basic tables of the file shown here as .md. No need to select the file again.')}</p>
         {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
       </div>
-      <article className="md-print-paper">{renderPrintElements(preview.document.nodes, false)}</article>
+      <HancomPreviewFind key={`find-${preview.id}`} article={article} locale={locale} />
+      <article key={`article-${preview.id}`} id="hancom-preview-text" ref={article} className="md-print-paper">{renderPrintElements(preview.document.nodes, false)}</article>
       <details className="md-print-screen mt-3">
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
         <div className="mt-2 flex flex-wrap gap-2">

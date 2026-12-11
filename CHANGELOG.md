@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.299] - 2026-12-11
+
+### Added
+- Find text and values in HWP or HWPX previews in Korean and English, including on mobile. Search runs locally, and highlights are omitted from PDF printing and Markdown downloads.
+
 ## [0.3.298] - 2026-12-11
 
 ### Added
