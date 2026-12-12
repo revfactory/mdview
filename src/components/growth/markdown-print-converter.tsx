@@ -394,8 +394,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               {outline.limited && <p className="mt-2 text-sm">{english ? 'Only the first 80 headings are listed. The full preview is below.' : '처음 80개 제목을 목차에 표시합니다. 본문 전체는 아래에서 볼 수 있습니다.'}</p>}
             </nav>
           </details>}
-          {viewer && <PreviewTextFind tool="markdown" key={previewId} article={article} locale={locale} />}
-          <article key={previewId} id={viewer ? 'markdown-preview-text' : undefined} ref={article}
+          {viewer && <PreviewTextFind tool="markdown" key={`find-${previewId}`} article={article} locale={locale} />}
+          <article key={`article-${previewId}`} id={viewer ? 'markdown-preview-text' : undefined} ref={article}
             className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids)}</article>
         </section>
       )}

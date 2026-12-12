@@ -80,7 +80,7 @@
 
 @media screen {
   .guide-note.preview-text-find { padding: .65rem .8rem; margin-bottom: .8rem; }
-  .preview-text-find[data-search-active] { position: sticky; top: 0; z-index: 1; }
+  .preview-text-find:is([data-search-active], :focus-within) { position: sticky; top: 0; z-index: 1; }
   ::highlight(mdview-preview-find-active) { color: #302100; background-color: #ffe58b; }
   [data-preview-find-active] { outline: 2px solid #ad6700; outline-offset: 2px; }
 }
