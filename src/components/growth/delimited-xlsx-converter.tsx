@@ -1,16 +1,17 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
-import { TABLE_MAX_BYTES, type TableDelimiter } from '@/lib/delimited-to-markdown';
-import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection as Selection } from '@/lib/delimited-table-file';
+import { TABLE_MAX_BYTES, type TableInputFormat } from '@/lib/delimited-to-markdown';
+import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 
-type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: Selection; preamble: boolean };
+type Selection = DelimitedFileSelection | 'lines';
+type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: DelimitedFileSelection; preamble: boolean };
 type Input = { kind: 'file'; source: Source } | { kind: 'paste'; text: string };
 const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolon: ['세미콜론', 'semicolon'] } as const;
-type Result = { input: Input; selection: Selection; delimiter: TableDelimiter; url: string; name: string; rows: number; columns: number };
+type Result = { input: Input; selection: Selection; delimiter: TableInputFormat; url: string; name: string; rows: number; columns: number };
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: DelimitedLegacyEncoding): Source {
   return { file, bytes, encoding, ...delimitedTableFileInput(file.name, text) };
@@ -127,7 +128,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
   }
 
   const activeFormat = mode === 'paste' ? pasteFormat : format;
-  const autoAvailable = mode === 'paste' || source?.delimiter === 'auto';
+  const plainListAvailable = mode === 'paste' || source?.delimiter === 'auto';
   const activeText = mode === 'paste' ? pasted : source?.text;
 
   async function convert(event: FormEvent<HTMLFormElement>) {
@@ -152,7 +153,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
       if (current.current !== job) return;
       const delimiter = activeFormat === 'auto' ? resolvePastedXlsxDelimiter(activeText) : activeFormat;
       if (!delimiter) {
-        invalid(t('구분 기호를 하나로 정할 수 없습니다. 탭, 쉼표, 세미콜론 중 원본에 맞는 것을 직접 선택하세요.', 'Could not identify one delimiter. Choose the tab, comma, or semicolon used in your source.'));
+        invalid(t('구분 기호를 하나로 정할 수 없습니다. 원본에 맞는 구분 기호를 선택하세요. 일반 목록이면 ‘줄마다 값 하나’를 선택하세요.', 'Could not identify one delimiter. Choose the source delimiter, or “One value per line” for a plain text list.'));
         return;
       }
       const data = await delimitedToXlsx(activeText, delimiter);
@@ -240,15 +241,20 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
             'Spreadsheet cells often paste with tabs between them. Leading zeros are preserved only if present in the pasted text. Up to 256 KiB, 501 rows and 50 columns.',
           )}</p>
         </div>}
-        <label className="flex w-fit flex-wrap items-center gap-2">{t('구분 기호', 'Delimiter')}
+        <label className="flex w-fit flex-wrap items-center gap-2">{t('구분 방식', 'Input layout')}
           <select id="csv-xlsx-delimiter" className="rounded-lg border p-2 text-base" value={activeFormat} disabled={!!busy}
-            onChange={event => { const value = event.currentTarget.value; if (value === 'auto' && autoAvailable) { if (mode === 'paste') setPasteFormat('auto'); else setFormat('auto'); setError(''); setNotice(''); } else if (value === 'csv' || value === 'tsv' || value === 'semicolon') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
-            {autoAvailable && <option value="auto">{t('자동 감지', 'Auto-detect')}</option>}
+            onChange={event => { const value = event.currentTarget.value; if ((plainListAvailable && (value === 'auto' || value === 'lines')) || value === 'csv' || value === 'tsv' || value === 'semicolon') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
+            {plainListAvailable && <option value="auto">{t('자동 감지', 'Auto-detect')}</option>}
             <option value="csv">{t('쉼표 (,)', 'Comma (,)')}</option>
             <option value="tsv">{t('탭', 'Tab')}</option>
             <option value="semicolon">{t('세미콜론 (;)', 'Semicolon (;)')}</option>
+            {plainListAvailable && <option value="lines">{t('줄마다 값 하나', 'One value per line')}</option>}
           </select>
         </label>
+        {activeFormat === 'lines' && <p className="text-sm">{t(
+          '각 줄을 엑셀 A열의 셀 하나에 저장합니다. 쉼표·탭·따옴표를 나누거나 없애지 않으며, 빈 줄도 행으로 남깁니다.',
+          'Each line becomes one cell in column A. Commas, tabs and quotation marks stay as text, and blank lines stay as rows.',
+        )}</p>}
         <button type="submit" className="guide-button guide-button-primary justify-self-start disabled:opacity-50" disabled={!!busy || !activeText || (mode === 'paste' && !activeText.trim())}>{t('엑셀로 변환', 'Convert to Excel')}</button>
       </form>
       <p role="status">{busy === 'reading' ? t('파일을 읽는 중입니다.', 'Reading file…') : busy === 'writing' ? t('엑셀 파일을 만드는 중입니다.', 'Creating the Excel file…') : notice}</p>
@@ -259,7 +265,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
         <p className="break-all"><bdi>{result.name}</bdi> · {t(`${result.rows}행 × ${result.columns}열`, `${result.rows} rows × ${result.columns} columns`)}</p>
         <a className="guide-button guide-button-primary w-fit" href={result.url} download={result.name}
           aria-describedby={previous ? 'csv-xlsx-previous' : undefined}>{previous ? t('이전 .xlsx 다운로드', 'Download previous .xlsx') : t('.xlsx 다운로드', 'Download .xlsx')}</a>
-        {!previous && result.selection === 'auto' && result.columns > 1 && <p className="text-sm">
+        {!previous && result.selection === 'auto' && result.delimiter !== 'lines' && result.columns > 1 && <p className="text-sm">
           {t(`감지한 구분 기호: ${delimiterNames[result.delimiter][0]}`, `Detected delimiter: ${delimiterNames[result.delimiter][1]}`)}
         </p>}
         {!previous && favorite}

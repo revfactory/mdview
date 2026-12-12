@@ -6,7 +6,7 @@ import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'CSV to Excel Converter (.csv to .xlsx) | MDView';
-const description = 'Convert a CSV or TSV file or a pasted table to an Excel workbook in your browser. Keep leading zeros and line breaks inside cells by storing values as text.';
+const description = 'Convert CSV, TSV, a pasted table or a TXT list to Excel in your browser. Put each line of a text list in one cell and keep leading zeros.';
 const alternates = localizedAlternates('csvToXlsx', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -26,6 +26,8 @@ export default function EnglishCsvToXlsxPage() {
       <section className="guide-section mt-9">
         <h2>Keep leading zeros and in-cell line breaks</h2>
         <p>Keep the first row, empty cells and quoted line breaks. Even a value starting with = is stored as text, not a formula. If a record has the wrong number of columns, the converter points to the record instead of shifting or filling cells.</p>
+        <h2>Convert a text list to one Excel column</h2>
+        <p>Open a TXT file or paste a list and choose “One value per line” under Input layout. Items with commas stay in one cell. No header row is added.</p>
         <p>If an older Korean or Japanese file cannot be read as UTF-8, choose CP949 or Shift_JIS and check the text before converting. The converter cannot restore zeros or formulas already lost in your source file.</p>
         <p>For Markdown output, use <Link href={localePaths.csvToMarkdown.en} className="guide-editor-link">CSV to Markdown</Link>.</p>
       </section>

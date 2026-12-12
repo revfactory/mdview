@@ -1,7 +1,7 @@
-import { DelimitedTableError, parseRecords, type TableDelimiter } from './delimited-to-markdown';
+import { DelimitedTableError, parseRecords, type TableDelimiter, type TableInputFormat } from './delimited-to-markdown';
 import { textGridToXlsx } from './markdown-table-to-xlsx';
 
-export async function delimitedToXlsx(input: string, format: TableDelimiter) {
+export async function delimitedToXlsx(input: string, format: TableInputFormat) {
   // Do not infer a header, add rows, or normalize whitespace through Markdown.
   return textGridToXlsx(parseRecords(input, format));
 }
