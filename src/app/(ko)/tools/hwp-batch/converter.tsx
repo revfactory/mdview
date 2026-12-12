@@ -3,6 +3,7 @@
 import { analytics } from '@/lib/analytics';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import type { ToolLocale } from '@/lib/locale-paths';
+import { canSaveConvertedBatch } from '@/lib/markdown-batch-import';
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
@@ -33,6 +34,13 @@ const PREVIEW_CHARS = 12_000;
 // Reuse the existing bounded source bundle limit for clipboard/manual review.
 // Bigger individual results are downloadable without reading them into the UI.
 const REVIEW_MAX_BYTES = HWP_SOURCE_BUNDLE_MAX_BYTES;
+function editableBatchResult(result: ResultSummary) {
+  const { downloadUrl, reviewBlob, outputName } = result;
+  if (result.error || result.warnings?.length || result.omittedPictures ||
+      !downloadUrl || !outputName || !reviewBlob || !canSaveConvertedBatch([reviewBlob])) return;
+  return { url: downloadUrl, blob: reviewBlob, title: outputName.slice(0, -3) };
+}
+
 const toMB = (bytes: number) => bytes / (1024 * 1024);
 const isHwp = (file: File) => /\.(?:hwp|hwpx)$/i.test(file.name);
 function isFileDrag(data: DataTransfer) {
@@ -60,6 +68,12 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   const [bundleTooLarge, setBundleTooLarge] = useState(false);
   const job = useRef<AbortController | null>(null);
   const rowDownloads = useRef<(() => void) | null>(null);
+  const mounted = useRef(false);
+  const savingRef = useRef(false);
+  const savedUrls = useRef(new Set<string>());
+  const [savingUrl, setSavingUrl] = useState<string>();
+  const [savedResults, setSavedResults] = useState<ReadonlySet<string>>(() => new Set());
+  const [saveErrorUrl, setSaveErrorUrl] = useState<string>();
 
   function clearRowDownloads() {
     rowDownloads.current?.();
@@ -71,12 +85,16 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     setReview(undefined);
   }
 
-  useEffect(() => () => {
-    reviewRequest.current = null;
-    const pending = job.current;
-    job.current = null;
-    pending?.abort();
-    clearRowDownloads();
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      reviewRequest.current = null;
+      const pending = job.current;
+      job.current = null;
+      pending?.abort();
+      clearRowDownloads();
+    };
   }, []);
   useEffect(() => () => { if (archive) URL.revokeObjectURL(archive); }, [archive]);
   useEffect(() => () => { if (bundle) URL.revokeObjectURL(bundle.url); }, [bundle]);
@@ -91,7 +109,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       if (!dataTransfer || !isFileDrag(dataTransfer)) return;
       event.preventDefault();
       if (event.type === 'drop') resetDrag();
-      else if (job.current || !(target instanceof Node) || !dropZone.current?.contains(target)) {
+      else if (job.current || savingRef.current || !(target instanceof Node) || !dropZone.current?.contains(target)) {
         dataTransfer.dropEffect = 'none';
       }
     }
@@ -106,7 +124,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   }, []);
 
   function select(list: File[]) {
-    if (job.current || !list.length) return;
+    if (job.current || savingRef.current || !list.length) return;
     try {
       validateHwpBatch(list);
     } catch (err) {
@@ -122,6 +140,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       return;
     }
     setSelectionError('');
+    resetSavedRows();
     clearRowDownloads();
     setArchive(undefined);
     setBundle(undefined);
@@ -139,7 +158,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     event.preventDefault();
     dragDepth.current = 0;
     setDragging(false);
-    if (job.current) return;
+    if (job.current || savingRef.current) return;
     const { files: dropped, items } = event.dataTransfer;
     if (Array.from(items).some(item => item.kind === 'file' && item.webkitGetAsEntry?.()?.isDirectory)) {
       setSelectionError(ui('폴더 대신 폴더 안의 HWP·HWPX 파일을 선택해 주세요.', 'Choose the HWP or HWPX files inside the folder, not the folder itself.'));
@@ -153,10 +172,11 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   }
 
   async function convert() {
-    if (job.current || !files.length) return;
+    if (job.current || savingRef.current || !files.length) return;
     const controller = new AbortController();
     job.current = controller;
     setRunning(true);
+    resetSavedRows();
     setSelectionError('');
     setResults([]);
     clearRowDownloads();
@@ -227,6 +247,35 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     }
   }
 
+  function resetSavedRows() {
+    savedUrls.current.clear();
+    setSavedResults(new Set());
+    setSaveErrorUrl(undefined);
+  }
+
+  async function saveEditableCopy(result: ResultSummary) {
+    const data = editableBatchResult(result);
+    if (en || job.current || savingRef.current || !data || savedUrls.current.has(data.url)) return;
+    savingRef.current = true;
+    setSavingUrl(data.url);
+    setSaveErrorUrl(undefined);
+    try {
+      const [{ createImportedDocument }, bytes] = await Promise.all([
+        import('@/lib/import-document'), data.blob.arrayBuffer(),
+      ]);
+      if (!mounted.current) return;
+      const markdown = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
+      await createImportedDocument(markdown, data.title);
+      savedUrls.current.add(data.url);
+      if (mounted.current) setSavedResults(new Set(savedUrls.current));
+    } catch {
+      if (mounted.current) setSaveErrorUrl(data.url);
+    } finally {
+      savingRef.current = false;
+      if (mounted.current) setSavingUrl(undefined);
+    }
+  }
+
   async function openReview(url: string, blob: Blob) {
     if (job.current || blob.size > REVIEW_MAX_BYTES) return;
     if (review?.url === url) {
@@ -284,14 +333,14 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         onDragEnter={event => {
           if (!isFileDrag(event.dataTransfer)) return;
           event.preventDefault();
-          if (job.current) return;
+          if (job.current || savingRef.current) return;
           dragDepth.current++;
           setDragging(true);
         }}
         onDragOver={event => {
           if (!isFileDrag(event.dataTransfer)) return;
           event.preventDefault();
-          event.dataTransfer.dropEffect = job.current ? 'none' : 'copy';
+          event.dataTransfer.dropEffect = job.current || savingRef.current ? 'none' : 'copy';
         }}
         onDragLeave={() => {
           dragDepth.current = Math.max(0, dragDepth.current - 1);
@@ -301,7 +350,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         <p id="hwp-batch-drop-help" className="mt-1">{ui('파일을 이곳으로 끌어놓거나 선택하세요. 새로 선택하면 기존 파일 목록과 결과를 바꿉니다.', 'Drop files here or choose them from your device. A new selection replaces previous files and results.')}</p>
         <input id="hwp-batch-files" type="file" multiple accept=".hwp,.hwpx" aria-describedby="batch-limits hwp-batch-drop-help"
           className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
-          disabled={running} onChange={event => {
+          disabled={running || savingUrl !== undefined} onChange={event => {
             const selected = Array.from(event.currentTarget.files ?? []);
             event.currentTarget.value = '';
             if (selected.length) select(selected);
@@ -313,7 +362,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       </ul>}
       {error && <p role="alert" className="mt-3 font-bold">{error}</p>}
       <div className="guide-actions mt-4">
-        <button type="button" className="guide-button disabled:opacity-50" disabled={running || !files.length}
+        <button type="button" className="guide-button disabled:opacity-50" disabled={running || savingUrl !== undefined || !files.length}
           onClick={() => void convert()}>{ui('마크다운으로 변환', 'Convert to Markdown')}</button>
         {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>{ui('취소', 'Cancel')}</button>}
         {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">{ui('변환 결과 ZIP 다운로드', 'Download results ZIP')}</a>}
@@ -328,8 +377,18 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         `The source bundle exceeds ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)} MiB. Use the ZIP or individual downloads instead.`)}</p>}
       {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label={ui('변환 진행률', 'Conversion progress')} />}
       <p role="status" className="mt-3">{status}</p>
+      {!en && results.some(editableBatchResult) && <p id={reviewId + '-save-help'} className="mt-3 text-sm">
+        선택한 결과만 이 브라우저의 문서 목록에 새 사본으로 저장합니다. 원본 파일과 다른 변환 결과는 그대로 남습니다.
+      </p>}
+      {savedResults.size > 0 && <p role="status" className="mt-2 text-sm">
+        사본 {savedResults.size}개를 저장했습니다.{' '}
+        <a className="guide-editor-link" href="/" target="_blank" rel="noopener noreferrer">MDView 문서 목록 열기 (새 탭)</a>
+      </p>}
       {results.length > 0 && <ul aria-label={ui('파일별 변환 결과', 'Per-file results')} className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
-        {results.map((result, index) => <li key={index}>
+        {results.map((result, index) => {
+          const editable = !en && editableBatchResult(result);
+          const alreadySaved = editable && savedResults.has(editable.url);
+          return <li key={index}>
           <strong>{result.fileName}</strong>{' · '}
           {result.error ? (en ? messagesEn : messages)[result.error] : <>{ui('완료: ', 'Ready: ')}{result.outputName}
             {result.warnings?.length ? ui(` (경고 ${result.warnings.length}건)`, ` (warnings: ${result.warnings.length})`) : ''}</>}
@@ -337,6 +396,16 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
           {result.downloadUrl && <div className="mt-1">
             <a className="guide-button guide-button-secondary" href={result.downloadUrl} download={result.outputName}
               aria-label={ui(`${result.outputName} 다운로드`, `Download ${result.outputName}`)}>{ui('이 파일 다운로드', 'Download this file')}</a>
+          </div>}
+          {editable && <div className="mt-1">
+            <button type="button" className="guide-button guide-button-secondary disabled:opacity-50"
+              aria-describedby={reviewId + '-save-help'}
+              aria-label={alreadySaved ? `${result.outputName} 사본 저장됨` : `${result.outputName} 편집용 사본 저장`}
+              disabled={running || savingUrl !== undefined || alreadySaved}
+              onClick={() => void saveEditableCopy(result)}>
+              {alreadySaved ? '사본 저장됨' : savingUrl === editable.url ? '저장 중…' : '편집용 사본 저장'}
+            </button>
+            {saveErrorUrl === editable.url && <p role="alert">사본을 저장하지 못했습니다. 다시 시도하거나 .md를 다운로드하세요.</p>}
           </div>}
           {result.downloadUrl && result.outputName && result.reviewBlob &&
             renderReview(result.downloadUrl, result.reviewBlob, String(index), result.outputName)}
@@ -350,7 +419,8 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
             {result.warnings.slice(0, 8).map((warning, i) => <li key={i}>{warning}</li>)}
             {result.warnings.length > 8 && <li>나머지 경고는 개별 파일을 열어 확인하세요.</li>}
           </ul></details>)}
-        </li>)}
+        </li>;
+        })}
       </ul>}
     </section>
   );

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.327] - 2026-12-12
+
+### Added
+- In the Korean Hancom batch converter, explicitly save an editable copy of an individual successful Markdown result without leaving the batch. Copies stay in this browser and the remaining outputs and ZIP stay available; nothing is saved automatically.
+
 ## [0.3.326] - 2026-12-12
 
 ### Added

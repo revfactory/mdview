@@ -29,12 +29,13 @@ export default function HwpBatchPage() {
         <section className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치 없는 한글 문서 일괄 변환</p>
           <h1>HWP·HWPX 여러 파일을 마크다운으로 변환</h1>
-          <p className="guide-lead">한글 문서를 여러 개 고르면 성공한 결과를 .md 파일로 하나씩 받거나 ZIP으로 한꺼번에 받을 수 있습니다. 파일은 내 브라우저에서 처리하며, MDView 문서 목록에도 추가하지 않습니다.</p>
+          <p className="guide-lead">한글 문서를 여러 개 고르면 성공한 결과를 .md 파일로 하나씩 받거나 ZIP으로 한꺼번에 받을 수 있습니다. 파일은 내 브라우저에서 처리하며, MDView 문서 목록에 자동으로 추가하지 않습니다.</p>
         </section>
         <p className="guide-section">PDF·Word·PowerPoint가 섞여 있나요? <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">다른 형식과 함께 변환</Link></p>
         <HwpBatchConverter />
         <section className="guide-section mt-9">
           <h2>변환 후 확인할 점</h2>
+          <p>경고 없이 변환된 1 MiB 이하의 결과는 ‘편집용 사본 저장’을 눌러 이 브라우저의 문서 목록에 추가할 수 있습니다. 원본 파일과 다운로드는 그대로입니다.</p>
           <p>본문과 표를 옮기는 용도입니다. 속도와 메모리 사용량을 위해 그림은 제외하며, 복잡한 표와 원본 페이지 배치는 달라질 수 있습니다. 검토 전에는 원본을 지우지 마세요.</p>
           <p>여러 문서의 내용을 함께 읽거나 비교할 때는 본문 묶음 .md를 받으세요. 변환된 파일이 2개 이상이면 각 본문을 텍스트 블록으로 나누고 원본 파일명을 표시합니다. 다른 서비스에 넣기 전에는 문서와 파일명에 민감한 정보가 없는지 확인하세요.</p>
           <h3>옵시디언에서 문서마다 개별 노트로 열기</h3>
