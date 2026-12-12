@@ -24,9 +24,11 @@ const output: Record<Format, { label: string; mime: string; load: () => Promise<
   },
 };
 
-export function ScanDocumentExport({ pages, markdownName, locale = 'ko' }: { pages: ScanPage[]; markdownName: string; locale?: ToolLocale }) {
+export function ScanDocumentExport({ pages, markdownName, locale = 'ko', requestedFormat }: { pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format }) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
-  const supportedFormats: readonly Format[] = locale === 'en' ? ['docx'] : formats;
+  const supportedFormats: readonly Format[] = requestedFormat ? [requestedFormat] : locale === 'en' ? ['docx'] : formats;
+  const englishExport = (format: Format) => format === 'hwpx' ? 'HWPX' : 'Word';
+  const englishTarget = englishExport(requestedFormat ?? 'docx');
   const [working, setWorking] = useState<Format>();
   const [urls, setUrls] = useState<Partial<Record<Format, string>>>({});
   const [status, setStatus] = useState('');
@@ -55,14 +57,14 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko' }: { pag
     const input = scanDocumentSource(pages, locale);
     if (input.kind !== 'ready') {
       setError(input.kind === 'limit'
-        ? ui(`글자가 너무 많아 ${label} 파일을 만들지 못했습니다. 페이지 범위를 줄이거나 마크다운을 받으세요.`, 'There is too much text for Word. Choose fewer pages or download Markdown.')
+        ? ui(`글자가 너무 많아 ${label} 파일을 만들지 못했습니다. 페이지 범위를 줄이거나 마크다운을 받으세요.`, `There is too much text for ${englishExport(format)}. Choose fewer pages or download Markdown.`)
         : ui('확인이 필요한 페이지가 있습니다. 마크다운으로 받거나 다시 인식해 주세요.', 'Some pages need review. Download Markdown or run OCR again.'));
       return;
     }
     const controller = new AbortController();
     active.current = controller;
     setWorking(format);
-    setStatus(ui(`${label} 파일을 만드는 중…`, 'Creating the Word file…'));
+    setStatus(ui(`${label} 파일을 만드는 중…`, `Creating the ${englishExport(format)} file…`));
     try {
       const build = await load();
       if (active.current !== controller) return;
@@ -70,19 +72,19 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko' }: { pag
       if (active.current !== controller) return;
       if (result.kind !== 'ready' || !result.bytes.byteLength || result.hasFallback) {
         setError(result.kind === 'limit'
-          ? ui(`${label} 파일 한도를 넘었습니다. 페이지 범위를 줄이거나 마크다운을 받아 주세요.`, 'The Word file exceeds the export limit. Choose fewer pages or download Markdown.')
-          : ui(`${label} 파일을 만들지 못했습니다. 마크다운을 받거나 다시 시도해 주세요.`, 'Could not create the Word file. Download Markdown or try again.'));
+          ? ui(`${label} 파일 한도를 넘었습니다. 페이지 범위를 줄이거나 마크다운을 받아 주세요.`, `The ${englishExport(format)} file exceeds the export limit. Choose fewer pages or download Markdown.`)
+          : ui(`${label} 파일을 만들지 못했습니다. 마크다운을 받거나 다시 시도해 주세요.`, `Could not create the ${englishExport(format)} file. Download Markdown or try again.`));
         setStatus('');
         return;
       }
       const next = URL.createObjectURL(new Blob([result.bytes], { type: mime }));
       objectUrls.current[format] = next;
       setUrls(previous => ({ ...previous, [format]: next }));
-      setStatus(ui(`${label} 파일을 받을 수 있습니다.`, 'Your Word file is ready to download.'));
+      setStatus(ui(`${label} 파일을 받을 수 있습니다.`, `Your ${englishExport(format)} file is ready to download.`));
       ready();
     } catch {
       if (active.current === controller) {
-        setError(ui(`${label} 파일을 만들지 못했습니다. 마크다운을 받거나 다시 시도해 주세요.`, 'Could not create the Word file. Download Markdown or try again.'));
+        setError(ui(`${label} 파일을 만들지 못했습니다. 마크다운을 받거나 다시 시도해 주세요.`, `Could not create the ${englishExport(format)} file. Download Markdown or try again.`));
         setStatus('');
       }
     } finally {
@@ -93,11 +95,11 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko' }: { pag
     }
   }
 
-  if (!canExport) return <p className="guide-note text-sm">{ui("확인이 필요한 페이지가 있어 전체 Word·한글 파일을 만들지 않습니다. 마크다운으로 읽어낸 글자를 확인하거나 페이지 범위를 줄여 다시 인식하세요.", "Some pages need review, so a Word file won’t be created. Check the Markdown or run OCR on fewer pages.")}</p>;
+  if (!canExport) return <p className="guide-note text-sm">{ui("확인이 필요한 페이지가 있어 전체 Word·한글 파일을 만들지 않습니다. 마크다운으로 읽어낸 글자를 확인하거나 페이지 범위를 줄여 다시 인식하세요.", `Some pages need review, so a ${englishTarget} file won’t be created. Check the Markdown or run OCR on fewer pages.`)}</p>;
 
   return (
-    <div className="grid gap-2 py-2" role="group" aria-label={ui("인식한 글자를 Word·한글 파일로 저장", "Save recognized text as Word")}>
-      <p className="text-sm">{ui("Word나 한컴오피스 한글에서 인식한 글자를 편집할 수 있습니다. 표, 그림, 원래 페이지 배치는 복원하지 않습니다.", "Edit the recognized text in Word. Tables, images, and the original layout are not recreated.")}</p>
+    <div className="grid gap-2 py-2" role="group" aria-label={ui("인식한 글자를 Word·한글 파일로 저장", `Save recognized text as ${englishTarget}`)}>
+      <p className="text-sm">{ui("Word나 한컴오피스 한글에서 인식한 글자를 편집할 수 있습니다. 표, 그림, 원래 페이지 배치는 복원하지 않습니다.", `Edit the recognized text in ${requestedFormat === 'hwpx' ? 'Hancom Office' : 'Word'}. Tables, images, and the original layout are not recreated.`)}</p>
       <div className="flex flex-wrap gap-3">
         {supportedFormats.map(format => {
           const { label, download } = output[format];
@@ -107,9 +109,9 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko' }: { pag
               if (clicked.current.has(format)) return;
               clicked.current.add(format);
               download();
-            }}>{ui(`${label} 파일 받기 (.${format})`, "Download Word (.docx)")}</a>
+            }}>{ui(`${label} 파일 받기 (.${format})`, `Download ${englishExport(format)} (.${format})`)}</a>
             : <button key={format} type="button" className="guide-button guide-button-secondary disabled:opacity-50"
-              disabled={!!working} onClick={() => void makeFile(format)}>{ui(`${label} 파일 만들기`, "Create Word file")}</button>;
+              disabled={!!working} onClick={() => void makeFile(format)}>{ui(`${label} 파일 만들기`, `Create ${englishExport(format)} file`)}</button>;
         })}
         {working && <button type="button" className="guide-button guide-button-secondary" onClick={() => {
           const pending = active.current;

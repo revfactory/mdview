@@ -34,7 +34,7 @@ type Run = { controller: AbortController; timer: number };
 
 export type ScanHandoff = { file: File; range: ScanRange };
 
-export function ScanConverter({ locale = 'ko', handoff }: { locale?: ToolLocale; handoff?: ScanHandoff }) {
+export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale?: ToolLocale; handoff?: ScanHandoff; officeFormat?: 'docx' | 'hwpx' }) {
   const en = locale === 'en';
   const ui = (ko: string, english: string) => en ? english : ko;
   const [file, setFile] = useState<File | undefined>(handoff?.file);
@@ -318,7 +318,7 @@ export function ScanConverter({ locale = 'ko', handoff }: { locale?: ToolLocale;
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage} />
           </div>
-          {supportsScanOfficeExport(locale, !!handoff) && documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} locale={locale} />}
+          {(officeFormat || supportsScanOfficeExport(locale, !!handoff)) && documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} locale={locale} requestedFormat={officeFormat} />}
           {(history.ranges.length > 0 || history.trimmed) && !result.isExample && <div className="guide-note mb-3">
             <p>{ui("이 탭에서 같은 PDF를 이어서 인식한 최근 범위입니다. 새 파일이나 다른 범위를 시작하기 전에 필요한 결과를 받으세요.", "These are recent ranges from the same PDF in this tab. Download anything you need before starting another file or range.")}</p>
             {history.trimmed && <p className="text-sm">{ui("보관 한도에 도달해 일부 이전 범위는 이 목록에 없습니다.", "Some earlier ranges are no longer listed because the history limit was reached.")}</p>}

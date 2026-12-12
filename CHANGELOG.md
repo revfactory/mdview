@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.338] - 2026-12-12
+
+### Added
+- Resume a scanned PDF on the same Word or HWPX conversion page without selecting the file again. Confirm OCR and a bounded page range, then download the requested editable format when all pages are ready. Previous downloads and password/copy restrictions are preserved.
+
 ## [0.3.337] - 2026-12-12
 
 ### Added
