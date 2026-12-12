@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.325] - 2026-12-12
+
+### Added
+- Retain simple Word DOCX footnote and endnote text in Markdown. Use new reference numbers in the body and a notes section at the end, rather than preserving Word page placement or custom numbering. Complex, missing or unsupported notes still carry an omission warning. Conversion stays in the browser.
+
 ## [0.3.324] - 2026-12-12
 
 ### Fixed
