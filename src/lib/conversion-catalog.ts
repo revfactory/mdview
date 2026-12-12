@@ -1,6 +1,7 @@
 export const sourceFormats = [
   { id: 'hanword', label: '한글 (.hwp, .hwpx)' },
   { id: 'docx', label: 'Word (.docx)' },
+  { id: 'odt', label: 'LibreOffice Writer (.odt)' },
   { id: 'pdf', label: '텍스트 PDF' },
   { id: 'scan', label: '스캔 PDF' },
   { id: 'markdown', label: '마크다운 (.md)' },
@@ -39,6 +40,7 @@ export const conversionTools = [
   { from: 'docx', to: 'hwpx-zip', route: '/tools/docx-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: 'Word → 한글 일괄 변환', description: 'Word 파일을 최대 10개까지 HWPX로 변환해 ZIP으로 받습니다.' },
   { from: 'docx', to: 'markdown-zip', route: '/tools/docx-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '여러 Word → 마크다운 일괄 변환', description: 'Word 문서 최대 10개를 각각 마크다운으로 변환하고 ZIP으로 받습니다.' },
   { from: 'docx', to: 'markdown', route: '/tools/docx-to-markdown', target: '마크다운 (.md)', title: 'Word → 마크다운', description: 'Word 문서를 마크다운으로 받거나 편집기에서 엽니다.' },
+  { from: 'odt', to: 'markdown', route: '/tools/odt-to-markdown', target: '마크다운 (.md)', title: 'LibreOffice ODT → 마크다운', description: 'Writer의 .odt 파일에서 본문과 기본 표를 마크다운 파일로 받습니다.' },
   { from: 'pdf', to: 'hwpx', route: '/tools/pdf-to-hwpx', target: '한글 (.hwpx)', title: 'PDF → 한글', description: '텍스트 PDF의 본문과 지원되는 표를 편집 가능한 한글 HWPX로 받습니다.' },
   { from: 'pdf', to: 'hwpx-zip', route: '/tools/pdf-batch-to-hwpx', target: '한글 (.hwpx ZIP)', title: '여러 PDF → 한글 일괄 변환', description: '텍스트 PDF를 최대 10개 골라 편집 가능한 한글로 변환한 뒤 ZIP으로 받습니다.' },
   { from: 'pdf', to: 'docx', route: '/tools/pdf-to-docx', target: 'Word (.docx)', title: 'PDF → Word', description: '텍스트 PDF에서 필요한 페이지를 골라 편집 가능한 Word로 받습니다.' },
@@ -86,6 +88,7 @@ export function toolsForSource(source: string) {
 const sourceSearchAliases: Record<SourceFormat, string> = {
   hanword: '한글 한컴 hwp hwpx hancom',
   docx: '워드 word docx',
+  odt: '오픈도큐먼트 리브레오피스 오픈오피스 opendocument libreoffice openoffice writer odt',
   pdf: 'pdf',
   scan: '스캔 스캔pdf scannedpdf ocr',
   markdown: '마크다운 markdown md',
