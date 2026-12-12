@@ -1,0 +1,98 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import JSZip from 'jszip';
+import { marked } from 'marked';
+import ts from 'typescript';
+
+function moduleUrl(name, map = s => s) {
+  const source = map(readFileSync(new URL('../src/lib/' + name + '.ts', import.meta.url), 'utf8'));
+  const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+  return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
+}
+const limits = moduleUrl('table-file-limits');
+const tableLib = moduleUrl('delimited-to-markdown', s => s.replaceAll('./table-file-limits', limits));
+const { openOds } = await import(moduleUrl('ods-to-markdown', s => s
+  .replace('./docx-package', moduleUrl('docx-package')).replace('./delimited-to-markdown', tableLib)
+  .replace('./table-file-limits', limits)));
+const mime = 'application/vnd.oasis.opendocument.spreadsheet';
+const uri = ns => 'urn:oasis:names:tc:opendocument:xmlns:' + ns + ':1.0';
+const a = (ns, name) => uri(ns) + name;
+function element(ns, localName, attrs, ...nodes) {
+  const childNodes = nodes.map(n => typeof n === 'string' ? {nodeType: 3, nodeValue: n} : n);
+  const children = childNodes.filter(n => n.nodeType === 1);
+  return {
+    nodeType: 1, namespaceURI: uri(ns), localName, children, childNodes,
+    getAttributeNS(namespace, key) { return attrs[namespace + key] ?? null; },
+    getElementsByTagNameNS(namespace, key) {
+      return children.flatMap(c => [
+        ...(c.namespaceURI === namespace && c.localName === key ? [c] : []),
+        ...c.getElementsByTagNameNS(namespace, key),
+      ]);
+    },
+  };
+}
+const o = (name, ...items) => element('office', name, {}, ...items);
+const t = (name, attrs, ...items) => element('table', name, attrs, ...items);
+const m = (name, attrs, ...items) => element('manifest', name, attrs, ...items);
+const p = (...items) => element('text', 'p', {}, ...items);
+const cell = (...items) => t('table-cell', {}, ...items);
+const row = (...items) => t('table-row', {}, ...items);
+const sheet = (name, styleName, ...items) => t('table', {[a('table','name')]:name, ...(styleName ? {[a('table','style-name')]:styleName} : {})}, ...items);
+const manifest = m('manifest', {},
+  m('file-entry', {[a('manifest','full-path')]: '/', [a('manifest','media-type')]: mime}),
+  m('file-entry', {[a('manifest','full-path')]: 'content.xml'}));
+function sheetStyle(name, display) {
+  return element('style', 'style', {[a('style','name')]:name, [a('style','family')]:'table'},
+    element('style','table-properties',{[a('table','display')]:display}));
+}
+
+async function open(sheets, styles = [], media = mime, mf = manifest) {
+  const zip = new JSZip();
+  zip.file('mimetype', media).file('content.xml', '<content/>')
+    .file('styles.xml', '<styles/>').file('META-INF/manifest.xml', '<manifest/>');
+  const roots = new Map([
+    ['<content/>', o('document-content', o('body', o('spreadsheet', ...sheets)))],
+    ['<styles/>', o('document-styles', o('styles', ...styles))],
+    ['<manifest/>', mf],
+  ]);
+  const old = globalThis.DOMParser;
+  globalThis.DOMParser = class {
+    parseFromString(xml) { return {documentElement: roots.get(xml), getElementsByTagNameNS: () => []}; }
+  };
+  try { return await openOds(await zip.generateAsync({type: 'arraybuffer'})); }
+  finally { globalThis.DOMParser = old; }
+}
+
+test('ODS never lists hidden styles and exports chosen sheet with blanks, cached values and safe line breaks', async () => {
+  const cached = {[a('table','formula')]: 'of:=SUM([.A1:.A3])', [a('office','value-type')]:'float',[a('office','value')]:'42'};
+  const largeBlank = {[a('table','number-columns-repeated')]:'1024'};
+  const data = sheet('Public', 'shown',
+    row(cell(p('이름')), cell(p('비고')), cell(p('저장값'))),
+    row(cell(p('0012')), cell(p('첫째 | 행', element('text','line-break',{}), '<tag>')), t('table-cell',cached,p('42')), t('table-cell',largeBlank)),
+    t('table-row',{[a('table','number-rows-repeated')]:'2'}, cell()),
+    row(cell(p('0090')),cell(),t('table-cell',cached)));
+  const book = await open([sheet('UNLISTED', 'hidden', row(cell(p('NOEXPORT')))), data, sheet('Other','shown',row(cell(p('OTHER'))))],
+    [sheetStyle('hidden','false'), sheetStyle('shown','true')]);
+  assert.deepEqual(book.names,['Public','Other']);
+  const result = book.convert(0,true,'ko');
+  assert.match(result.markdown,/\| 0012 \| .*행<br>.*tag.* \| 42 \|/);
+  assert.match(result.markdown,/(?:\|  \|  \|  \|\n){2}\| 0090 \|  \| 42 \|/);
+  assert.doesNotMatch(result.markdown,/NOEXPORT|OTHER|SUM/);
+  assert.doesNotMatch(marked.parse(result.markdown),/<tag>/);
+  assert.equal(result.warnings,true);
+  assert.throws(() => book.convert(1,true,'en'), /ODS_HEADER/);
+  assert.match(book.convert(1,false,'en').markdown,/Column 1[\s\S]*OTHER/);
+});
+
+test('ODS refuses hidden or merged rows, external sheets, huge populated repeats, and mismatched MIME', async () => {
+  const book = await open([
+    sheet('Filtered',null,t('table-row',{[a('table','visibility')]:'filter'},cell(p('hide')))),
+    sheet('Merged',null,row(t('table-cell',{[a('table','number-columns-spanned')]:'2'},p('merge')))),
+    sheet('Linked',null,t('table-source',{}), row(cell(p('linked cached')))),
+    sheet('Huge',null,t('table-row',{[a('table','number-rows-repeated')]:'70000'},cell(p('boom')))),
+  ]);
+  for (const i of [0,1,2]) assert.throws(() => book.convert(i,false,'en'), /ODS_COMPLEX/);
+  assert.throws(() => book.convert(3,false,'en'), /ODS_LIMIT/);
+  await assert.rejects(open([], [], 'application/vnd.oasis.opendocument.text'), /ODS_INVALID/);
+});

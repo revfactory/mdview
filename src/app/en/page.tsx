@@ -26,6 +26,7 @@ const tools = [
       [localePaths.imageToText.en, 'Screenshot or photo to editable text', 'Open a PNG, JPG, or still WebP, then copy recognized text or download Markdown or Word.'],
       [localePaths.scannedPdfToMarkdown.en, 'Scanned PDF OCR to Markdown or Word', 'Recognize text from scanned pages without uploading the PDF.'],
       [localePaths.odtToMarkdown.en, 'ODT to Markdown', 'Convert a LibreOffice or OpenOffice Writer document to .md without uploading it.'],
+      [localePaths.odsToMarkdown.en, 'Calc ODS to Markdown', 'Choose a sheet in a LibreOffice or OpenOffice spreadsheet and download its Markdown table.'],
       [localePaths.wordToMarkdown.en, 'Word to Markdown', 'Extract text and simple tables from a .docx file, or try a sample.'],
       [localePaths.wordBatchToMarkdown.en, 'Batch Word to Markdown', 'Convert up to ten .docx files and download their Markdown files in one ZIP.'],
       [localePaths.xlsxToMarkdown.en, 'Excel to Markdown', 'Convert one worksheet or bundle several visible sheets.'],

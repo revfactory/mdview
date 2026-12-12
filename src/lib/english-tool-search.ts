@@ -35,6 +35,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   },
   [localePaths.wordToHancom.en]: { from: word + ' microsoft', to: 'hancom hangul hwpx editable office', task: 'korean format export' },
   [localePaths.odtToMarkdown.en]: { from: 'open document opendocument odt libreoffice openoffice writer', to: markdown, task: 'extract text headings tables' },
+  [localePaths.odsToMarkdown.en]: { from: 'ods libreoffice openoffice calc spreadsheet sheet', to: markdown + ' table', task: 'worksheet cells convert' },
   [localePaths.wordToMarkdown.en]: { from: word, to: markdown, task: 'extract paragraph headings tables' },
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
