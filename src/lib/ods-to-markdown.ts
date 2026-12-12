@@ -9,13 +9,17 @@ const parts = new Set(['mimetype', 'content.xml', 'styles.xml', 'META-INF/manife
 const is = (e: Element, n: string, l: string) => e.namespaceURI === n && e.localName === l;
 const attr = (e: Element, n: string, l: string) => e.getAttributeNS(n, l);
 export const ODS_MAX_BYTES = XLSX_FILE_LIMIT;
+// Calc packages compress well: even a small archive can have several MiB
+// of standard sheet markup. Bound only the content part at the higher cap.
+const CONTENT_MAX_BYTES = 6 * 1024 * 1024;
+const CONTENT_MAX_MARKUP = 180000;
 
 function fail(code = 'INVALID'): never { throw new Error('ODS_' + code); }
 
-function parse(xml: string, n: string, name: string) {
+function parse(xml: string, n: string, name: string, workbook = false) {
   let tags = 0;
   for (let i = xml.indexOf('<'); i !== -1; i = xml.indexOf('<', i + 1)) {
-    if (++tags > 45000) fail('LIMIT');
+    if (++tags > (workbook ? CONTENT_MAX_MARKUP : 45000)) fail(workbook ? 'WORKBOOK_LIMIT' : 'LIMIT');
   }
   const d = new DOMParser().parseFromString(xml, 'application/xml');
   if (d.doctype || !is(d.documentElement, n, name) ||
@@ -55,11 +59,13 @@ export async function openOds(buffer: ArrayBuffer, signal?: AbortSignal): Promis
     const roots = entries.filter(e => attr(e, manifest, 'full-path') === '/');
     if (roots.length !== 1 || attr(roots[0], manifest, 'media-type') !== mime ||
         entries.filter(e => attr(e, manifest, 'full-path') === 'content.xml').length !== 1) fail();
-    content = parse(await zip.readXml('content.xml', 2 * 1024 * 1024, signal), office, 'document-content');
+    const contentSize = zip.partSize('content.xml');
+    if (contentSize !== undefined && contentSize > CONTENT_MAX_BYTES) fail('WORKBOOK_LIMIT');
+    content = parse(await zip.readXml('content.xml', CONTENT_MAX_BYTES, signal), office, 'document-content', true);
     if (zip.hasPart('styles.xml')) styles = parse(await zip.readXml('styles.xml', 2 * 1024 * 1024, signal), office, 'document-styles');
   } catch (error) {
     signal?.throwIfAborted();
-    if (error instanceof Error && ['ODS_LIMIT', 'ODS_ENCRYPTED'].includes(error.message)) throw error;
+    if (error instanceof Error && ['ODS_LIMIT', 'ODS_ENCRYPTED', 'ODS_WORKBOOK_LIMIT'].includes(error.message)) throw error;
     fail();
   }
   const bodies = [...content.children].filter(e => is(e, office, 'body'));

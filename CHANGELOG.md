@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.324] - 2026-12-12
+
+### Fixed
+- Open Calc ODS workbooks with more internal sheet data while keeping firm file, parsing and single-sheet output limits. When a workbook still exceeds the reading limit, explain how to retry with only the needed sheets instead of reporting it as unreadable.
+
 ## [0.3.323] - 2026-12-12
 
 ### Added

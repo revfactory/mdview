@@ -12,6 +12,8 @@ function describe(error: unknown, t: Translate) {
     case 'ODS_EMPTY': return t('No supported visible sheet or cell data was found. Choose another sheet or file.', '변환할 수 있는 표시된 시트나 셀 내용이 없습니다. 다른 시트나 파일을 선택해 주세요.');
     case 'ODS_HEADER': return t('This sheet has one row. Turn off “Use first row as headers” to keep it as data.', '이 시트에는 한 행만 있습니다. ‘첫 행을 제목으로 사용’을 끄면 데이터를 유지할 수 있습니다.');
     case 'ODS_TYPE': return t('Choose a non-empty Calc .ods file.', '비어 있지 않은 Calc .ods 파일을 선택해 주세요.');
+    case 'ODS_WORKBOOK_LIMIT': return t('This workbook expands beyond the reading limit. Save only the sheets you need in a new .ods workbook and try again.',
+      '압축을 푼 통합 문서가 읽기 한도를 넘었습니다. 필요한 시트만 새 .ods 파일에 저장한 뒤 다시 시도해 주세요.');
     case 'ODS_LIMIT': return t('This workbook or sheet exceeds the size or table limit. Save a smaller copy and try again.', '파일이나 시트가 변환 한도를 넘었습니다. 더 작은 복사본을 저장해 다시 시도해 주세요.');
     case 'ODS_COMPLEX': return t('This content uses a feature such as merged cells, linked sheets, or hidden or grouped rows or columns. Copy just the visible cells you need to a new sheet and try again.', '병합 셀, 연결 시트, 숨김 또는 그룹 행·열 등 지원하지 않는 기능이 포함되어 있습니다. 필요한 표시 셀만 새 시트로 옮겨 다시 시도해 주세요.');
     case 'ODS_ENCRYPTED': return t('This tool does not open password-protected ODS files.', '이 도구는 암호가 있는 ODS 파일을 열 수 없습니다.');

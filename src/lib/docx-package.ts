@@ -168,6 +168,7 @@ export function openBoundedOfficeArchive(buffer: ArrayBuffer, isPart: (name: str
   const { names, parts } = readDirectory(buffer, isPart);
   return {
     hasPart: (name: string) => names.has(name.toLowerCase()),
+    partSize: (name: string) => parts.get(name)?.length,
     async readXml(name: string, limit: number, signal?: AbortSignal) {
       const entry = parts.get(name);
       if (!entry || !entry.length || entry.length > limit || !entry.data.length) invalid();
