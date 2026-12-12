@@ -27,6 +27,7 @@ export default function EnglishPdfMarkdownPage() {
       <section className="guide-section mt-9">
         <h2>Convert only the pages you need</h2>
         <p>Turn on “Choose a page range” and enter the first and last pages in the order they appear in the file. You can convert up to 200 pages at a time from a PDF up to 25 MB and 2,000 pages.</p>
+        <p>Choose “Add original PDF page headings” to label extracted text with its original file position, even when converting a page range.</p>
         <h2>What gets converted?</h2>
         <p>The converter extracts existing text, estimates headings and lists, and can preserve simple tables with explicit cell structure. It does not read text inside images or preserve complex layouts.</p>
         <p>Need an editable .docx instead of .md? <Link href={localePaths.pdfToWord.en} className="guide-editor-link">Convert PDF to Word</Link>.</p>

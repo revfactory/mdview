@@ -192,3 +192,17 @@ test('ambiguous, sparse or tagged-table pages keep default extraction, including
   assert.deepEqual(mixed.firstNoTextPages, [10]);
   assert.ok(mixed.markdown.endsWith('42'));
 });
+
+test('opt-in PDF page headings keep the original range positions and skip empty pages', () => {
+  const pages = [page(['Second sheet']), page([]), page(['Fourth sheet'])];
+  const baseline = pdfPagesToMarkdownResult(pages, 2);
+  assert.equal(baseline.markdown, 'Second sheet\n\nFourth sheet');
+  const ko = pdfPagesToMarkdownResult(pages, 2, false, 'ko');
+  assert.equal(ko.markdown, '## PDF 2페이지\n\nSecond sheet\n\n## PDF 4페이지\n\nFourth sheet');
+  const en = pdfPagesToMarkdownResult(pages, 2, false, 'en');
+  assert.equal(en.markdown, '## PDF page 2\n\nSecond sheet\n\n## PDF page 4\n\nFourth sheet');
+  assert.deepEqual(en.firstNoTextPages, [3]);
+  assert.equal(en.noTextPageCount, 1);
+  assert.match(pdfCoverageNotice(en, 'en'), /page 3/);
+  assert.equal(pdfPagesToMarkdownResult([page([])], 7, false, 'en').markdown, '');
+});

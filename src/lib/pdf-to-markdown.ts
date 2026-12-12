@@ -59,7 +59,7 @@ export interface PdfMarkdownResult {
   reviewedColumnPages?: number;
 }
 
-export function pdfPagesToMarkdownResult(pages: PdfPageText[], firstPage = 1, twoColumns = false): PdfMarkdownResult {
+export function pdfPagesToMarkdownResult(pages: PdfPageText[], firstPage = 1, twoColumns = false, pageHeadingLocale?: 'ko' | 'en'): PdfMarkdownResult {
   let twoColumnPages = 0;
   let reviewedColumnPages = 0;
   // PDF text extraction does not identify page-number fields. Preserve ambiguous
@@ -91,7 +91,11 @@ export function pdfPagesToMarkdownResult(pages: PdfPageText[], firstPage = 1, tw
   for (const [index, blocks] of segments.entries()) {
     const rendered = blocks.map(part => 'table' in part ? renderPdfTable(part.table)
       : renderBlocks(buildBlocks(part.lines, bodySize))).filter(Boolean).join('\n\n');
-    if (rendered) sections.push(rendered);
+    if (rendered) {
+      const page = index + firstPage;
+      const heading = pageHeadingLocale === 'ko' ? `## PDF ${page}페이지` : `## PDF page ${page}`;
+      sections.push(pageHeadingLocale ? `${heading}\n\n${rendered}` : rendered);
+    }
     else {
       noTextPageCount++;
       if (firstNoTextPages.length < 6) firstNoTextPages.push(index + firstPage);
