@@ -17,7 +17,7 @@ function heading(name: string, locale: 'ko' | 'en') {
   return '## ' + plain.replace(/[!-/:-@\[-`{-~]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false, selected?: readonly number[], preserveCellLineBreaks = false) {
+export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false, selected?: readonly number[], preserveCellLineBreaks = false, formatCalendarDates = false) {
   if ((selected?.length ?? book.sheets.length) > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
   const indices = selected ?? book.sheets.map((_, index) => index);
   const included = new Set(indices);
@@ -29,11 +29,11 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
   const sections: string[] = [];
   const shapes: { bytes: number; rows: number; columns: number }[] = [];
   let bytes = 0, empty = 0, missingFormulas = 0, normalizedWhitespaceCells = 0, singleRow = 0;
-  let merged = false, omittedVisuals = 0, zeroPadded = 0;
+  let merged = false, omittedVisuals = 0, zeroPadded = 0, calendarDates = 0;
   for (const [index, { name }] of book.sheets.entries()) {
     if (!included.has(index)) continue;
     signal?.throwIfAborted();
-    const data = await book.load(index, signal, keepZeroPadding).catch((error: unknown) => {
+    const data = await book.load(index, signal, keepZeroPadding, '', formatCalendarDates).catch((error: unknown) => {
       signal?.throwIfAborted();
       if (error instanceof Error && error.message === 'XLSX_EMPTY') return undefined;
       throw new XlsxSheetConversionError(index + 1, error);
@@ -65,7 +65,8 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     merged ||= data.merged;
     if (data.omittedVisuals) omittedVisuals++;
     zeroPadded += data.zeroPadded ?? 0;
+    calendarDates += data.calendarDates ?? 0;
   }
   if (!sections.length) throw new Error('XLSX_EMPTY');
-  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, omittedVisuals, syntheticHeaders: !firstRowHeader, ...(keepZeroPadding ? { zeroPadded } : {}) };
+  return { markdown: sections.join(''), reverseLimits: markdownXlsxLimitReport(bytes, shapes), converted: sections.length, empty, missingFormulas, normalizedWhitespaceCells, singleRow, merged, omittedVisuals, syntheticHeaders: !firstRowHeader, ...(keepZeroPadding ? { zeroPadded } : {}), ...(formatCalendarDates ? { calendarDates } : {}) };
 }

@@ -70,7 +70,23 @@ function stringText(e: Element, ns: string) {
 }
 
 type Sheet = { name: string; part: string };
-type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean; omittedVisuals?: true; zeroPadded?: number };
+type SheetTable = { csv: string; range: string; rows: number; columns: number; missingFormulas: number; merged: boolean; omittedVisuals?: true; zeroPadded?: number; calendarDates?: number };
+type NumberFormat = { zeroWidth: number; calendarDate: boolean };
+const rawNumber: NumberFormat = { zeroWidth: 0, calendarDate: false };
+
+export function xlsxCalendarDate(value: string, date1904: boolean): string | undefined {
+  // Do not round away time, infer dates from text, or invent Excel's
+  // non-existent 1900-02-29. Both epochs are converted without local time.
+  if (!/^(0|[1-9]\d{0,6})(?:\.0{1,16})?(?![\s\S])/.test(value)) return;
+  const serial = Number(value);
+  if (!date1904 && (serial === 0 || serial === 60)) return;
+  const epoch = date1904 ? Date.UTC(1904, 0, 1) : Date.UTC(1899, 11, 31);
+  const offset = !date1904 && serial > 60 ? serial - 1 : serial;
+  const time = epoch + offset * 86400000;
+  if (time > Date.UTC(9999, 11, 31)) return;
+  return new Date(time).toISOString().slice(0, 10);
+}
+
 function columnName(column: number) {
   let name = '';
   for (; column > 0; column = Math.floor((column - 1) / 26)) {
@@ -120,7 +136,7 @@ export function checkXlsxRangeVisibility(bounds: ReturnType<typeof parseXlsxCell
   }
 }
 
-export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean, cellRange?: string) => Promise<SheetTable> };
+export type XlsxWorkbook = { sheets: readonly { name: string }[]; load: (index: number, signal?: AbortSignal, keepZeroPadding?: boolean, cellRange?: string, formatCalendarDates?: boolean) => Promise<SheetTable> };
 
 export async function openXlsxFile(file: File, signal?: AbortSignal): Promise<XlsxWorkbook> {
   if (!/\.xlsx$/i.test(file.name)) fail('XLSX_TYPE');
@@ -206,11 +222,11 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
     return strings;
   }
 
-  let cachedWidths: readonly number[] | undefined;
-  async function readZeroWidths(abort?: AbortSignal) {
-    if (cachedWidths) return cachedWidths;
+  let cachedFormats: readonly NumberFormat[] | undefined;
+  async function readNumberFormats(abort?: AbortSignal) {
+    if (cachedFormats) return cachedFormats;
     const refs = [...relations.values()].filter(e => relationshipType(e) === n!.rel + '/styles');
-    if (!refs.length && !archive.hasPart(stylesPart) && !overrides.has('/' + stylesPart)) return cachedWidths = [];
+    if (!refs.length && !archive.hasPart(stylesPart) && !overrides.has('/' + stylesPart)) return cachedFormats = [];
     if (refs.length !== 1 || !internal(refs[0]) ||
       !['styles.xml', '/' + stylesPart].includes(attr(refs[0], 'Target')) ||
       overrides.get('/' + stylesPart) !== stylesType) fail();
@@ -219,33 +235,61 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
     abort?.throwIfAborted();
     if (!is(styleSheet, ns, 'styleSheet')) fail();
     const numFmts = one(styleSheet, ns, 'numFmts', false);
-    const customWidths = new Map<string, number>();
+    const customFormats = new Map<string, NumberFormat>();
+    let overridesBuiltinDate = false;
     for (const format of numFmts ? children(numFmts, ns, 'numFmt') : []) {
       const id = attr(format, 'numFmtId');
-      // IDs below 164 can denote built-in number formats. Never reinterpret them.
+      // A nonstandard redefinition makes the built-in date ID ambiguous.
+      if (id === '14') overridesBuiltinDate = true;
+      // Other IDs below 164 can denote localized built-in formats.
       if (!/^[1-9]\d{2,8}$/.test(id) || Number(id) < 164) continue;
-      if (customWidths.has(id)) fail();
+      if (customFormats.has(id)) fail();
       const pattern = attr(format, 'formatCode');
-      customWidths.set(id, pattern.length >= 2 && pattern.length <= 16 && !/[^0]/.test(pattern) ? pattern.length : 0);
+      customFormats.set(id, {
+        zeroWidth: pattern.length >= 2 && pattern.length <= 16 && !/[^0]/.test(pattern) ? pattern.length : 0,
+        calendarDate: pattern.toLowerCase() === 'yyyy-mm-dd',
+      });
     }
     const cellFormats = one(styleSheet, ns, 'cellXfs', false);
-    cachedWidths = cellFormats ? children(cellFormats, ns, 'xf').map(format =>
-      ['', '1', 'true'].includes(attr(format, 'applyNumberFormat')) ? customWidths.get(attr(format, 'numFmtId')) ?? 0 : 0) : [];
-    return cachedWidths;
+    cachedFormats = cellFormats ? children(cellFormats, ns, 'xf').map(format => {
+      if (!['', '1', 'true'].includes(attr(format, 'applyNumberFormat'))) return rawNumber;
+      const id = attr(format, 'numFmtId');
+      return id === '14' && !overridesBuiltinDate
+        ? { zeroWidth: 0, calendarDate: true }
+        : customFormats.get(id) ?? rawNumber;
+    }) : [];
+    return cachedFormats;
+  }
+
+  function uses1904Calendar() {
+    // Strict OOXML or an explicit non-compatibility date base can use other
+    // serial semantics. The normal stored-value path still handles them.
+    if (n !== namespaces[0] || attr(book, 'conformance') === 'strict') fail('XLSX_DATE_STYLE');
+    const properties = one(book, n.sheet, 'workbookPr', false);
+    const compatible = properties?.getAttribute('dateCompatibility')?.trim();
+    if (compatible !== undefined && !['1', 'true'].includes(compatible)) fail('XLSX_DATE_STYLE');
+    const value = properties?.getAttribute('date1904')?.trim();
+    if (value === undefined || value === '0' || value === 'false') return false;
+    if (value === '1' || value === 'true') return true;
+    return fail('XLSX_DATE_STYLE');
   }
 
   return {
     sheets: sheets.map(({ name }) => ({ name })),
-    async load(index, abort, keepZeroPadding = false, cellRange = '') {
+    async load(index, abort, keepZeroPadding = false, cellRange = '', formatCalendarDates = false) {
       const bounds = parseXlsxCellRange(cellRange);
       const sheet = sheets[index];
       if (!sheet || !Number.isInteger(index)) fail();
       const ns = n.sheet;
-      const widths = keepZeroPadding ? await readZeroWidths(abort).catch(() => {
+      const formats = keepZeroPadding || formatCalendarDates ? await readNumberFormats(abort).catch(() => {
         abort?.throwIfAborted();
-        return fail('XLSX_ZERO_STYLE');
+        return fail(formatCalendarDates ? 'XLSX_DATE_STYLE' : 'XLSX_ZERO_STYLE');
       }) : [];
-      let zeroPadded = 0;
+      let date1904 = false;
+      if (formatCalendarDates) {
+        try { date1904 = uses1904Calendar(); } catch { fail('XLSX_DATE_STYLE'); }
+      }
+      let zeroPadded = 0, calendarDates = 0;
       const worksheet = await read(sheet.part, sheetLimit, worksheetMarkupLimit, abort);
       if (!is(worksheet, ns, 'worksheet')) fail();
       const sheetData = one(worksheet, ns, 'sheetData')!;
@@ -292,12 +336,15 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
             if (!['0', '1'].includes(text)) fail();
             text = text === '1' ? 'TRUE' : 'FALSE';
           } else if (!['', 'n', 'inlineStr', 's', 'str', 'b', 'd', 'e'].includes(cellType)) fail();
-          if (widths.length && !formula && (cellType === '' || cellType === 'n') &&
-            /^(0|[1-9]\d{0,14})(?![\s\S])/.test(text)) {
+          if (formats.length && !formula && (cellType === '' || cellType === 'n')) {
             const style = attr(cell, 's');
-            const width = /^(0|[1-9]\d{0,3})(?![\s\S])/.test(style) ? widths[Number(style)] : 0;
-            if (width && width > text.length) {
-              text = text.padStart(width, '0');
+            const format = /^(0|[1-9]\d{0,3})(?![\s\S])/.test(style) ? formats[Number(style)] : undefined;
+            if (formatCalendarDates && format?.calendarDate) {
+              const date = xlsxCalendarDate(text, date1904);
+              if (date) { text = date; calendarDates++; }
+            } else if (keepZeroPadding && format && format.zeroWidth > text.length &&
+              /^(0|[1-9]\d{0,14})(?![\s\S])/.test(text)) {
+              text = text.padStart(format.zeroWidth, '0');
               zeroPadded++;
             }
           }
@@ -329,7 +376,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const omittedVisuals = ['drawing', 'legacyDrawing', 'legacyDrawingHF', 'picture'].some(name => children(worksheet, ns, name).length > 0);
       return { csv, range, rows: lastRow - firstRow + 1, columns: lastCol - firstCol + 1, missingFormulas,
         merged: !!one(worksheet, ns, 'mergeCells', false), ...(omittedVisuals ? { omittedVisuals: true } : {}),
-        ...(keepZeroPadding ? { zeroPadded } : {}) };
+        ...(keepZeroPadding ? { zeroPadded } : {}), ...(formatCalendarDates ? { calendarDates } : {}) };
     },
   };
 }

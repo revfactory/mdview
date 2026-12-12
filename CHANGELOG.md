@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.333] - 2026-12-12
+
+### Added
+- Optionally convert supported Excel date cells to YYYY-MM-DD when exporting one sheet, a range, or multiple sheets to Markdown in Korean and English. The workbook's 1900 or 1904 date system is respected. Numbers, times, formulas and other formats keep their stored values by default.
+
 ## [0.3.332] - 2026-12-12
 
 ### Added
