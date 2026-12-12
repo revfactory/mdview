@@ -5,7 +5,7 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Convert mixed meeting files to Markdown | MDView';
-const description = 'Combine Hancom HWP/HWPX, PDF, Word, PowerPoint, Excel, CSV, and TSV files into Markdown for review or AI. Include existing Markdown notes. Nothing is uploaded. Try with two public files.';
+const description = 'Combine Hancom HWP/HWPX, PDF, Word, LibreOffice Writer ODT, PowerPoint, Excel, CSV, and TSV files into Markdown for review or AI. Include existing Markdown notes. Nothing is uploaded. Try with two public files.';
 const alternates = localizedAlternates('mixedToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -19,7 +19,7 @@ export default function EnglishMixedMarkdownPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Up to 10 files · No account, installation, or upload</p>
         <h1>Turn mixed meeting files into Markdown</h1>
-        <p className="guide-lead">Choose Hancom HWP/HWPX, text PDF, Word DOCX, PowerPoint PPTX, Excel XLSX, CSV, or TSV files together.
+        <p className="guide-lead">Choose Hancom HWP/HWPX, text PDF, Word DOCX, Writer ODT, PowerPoint PPTX, Excel XLSX, CSV, or TSV files together.
           Add existing Markdown notes, then download a ZIP or one combined file. Your source files stay in this browser.</p>
       </header>
       <LocalDocumentBatchConverter direction="mixed-markdown" locale="en" />
@@ -29,6 +29,7 @@ export default function EnglishMixedMarkdownPage() {
         <p>Results are text and supported tables, not a replica of the original layout. Partial results and failures are marked per file, and left out of the combined Markdown. The ZIP can contain partial results.</p>
         <ul className="list-disc space-y-2 pl-5">
           <li><strong>Hancom and Word:</strong> Text and supported tables. Complex layouts, images, and notes may be omitted.</li>
+          <li><strong>LibreOffice Writer ODT:</strong> Body text, headings, single-level bulleted lists and simple tables. Review partial downloads if formatting or content could not be preserved.</li>
           <li><strong>PDF:</strong> Up to 200 pages per file. This tool does not run OCR; image-only pages require text recognition first.</li>
           <li><strong>PowerPoint:</strong> Up to 100 slides. Only visible slide text and supported tables; no speaker notes or text inside images.</li>
           <li><strong>Markdown:</strong> UTF-8 .md and .markdown, up to 1 MiB each. Individual results preserve the file bytes. In the combined file, notes are shown as literal text.</li>

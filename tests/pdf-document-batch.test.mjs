@@ -385,3 +385,50 @@ test('cancelling a mixed table read cannot start a later document', async () => 
   }), { name: 'AbortError' });
   assert.equal(advanced, false);
 });
+
+test('mixed Writer ODT files share ordered ZIP names and keep partial results separate', async () => {
+  const sources = load('mixed-markdown-source');
+  assert(sources.isMixedMarkdownConvertible('회의.ODT'));
+  assert(sources.MIXED_MARKDOWN_ACCEPT.split(',').includes('.odt'));
+  assert(!sources.isMixedMarkdownConvertible('template.ott'));
+  assert(!sources.isMixedMarkdownConvertible('workbook.ods'));
+  const files = ['report.odt', 'REPORT.docx', 'partial.ODT', 'encrypted.odt', 'large.odt', 'limit.odt', 'tail.pdf'];
+  const signal = new AbortController().signal;
+  const seen = [];
+  const result = await convertMixedMarkdownBatch(files.map(n => file(n, n === 'large.odt' ? 16 * 1024 * 1024 + 1 : 100)), {
+    locale: 'en', signal, readPdf: async () => data('Text PDF'),
+    readDocx: async () => wordData('Word body'),
+    readOdt: async (f, s) => {
+      assert.equal(s, signal);
+      seen.push(f.name);
+      if (f.name === 'encrypted.odt') throw Error('ODT_ENCRYPTED');
+      if (f.name === 'limit.odt') throw Error('ODT_SIZE');
+      return { markdown: '# Writer title\n\n- 회의 내용\n', warnings: f.name === 'partial.ODT' ? ['list'] : [],
+        synthesizedTableHeaders: f.name === 'report.odt' };
+    },
+  });
+  assert.deepEqual(seen, ['report.odt', 'partial.ODT', 'encrypted.odt', 'limit.odt']);
+  assert.deepEqual(result.map(row => row.output?.name ?? row.error),
+    ['report.md', 'REPORT (2).md', 'partial-partial.md', 'unreadable', 'size', 'limit', 'tail.md']);
+  assert.match(result[0].output.advisory, /rows stay as data/);
+  assert.equal(result[2].output.warning, true);
+  assert.match(result[2].output.coverage, /original ODT/);
+  const archive = await local.zipHwpWordBatch(result, signal);
+  const zip = await require('jszip').loadAsync(await archive.arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['report.md', 'REPORT (2).md', 'partial-partial.md', 'tail.md']);
+  assert.equal(await zip.file('report.md').async('string'), '# Writer title\n\n- 회의 내용\n');
+});
+
+test('cancelling a mixed ODT parser aborts before the next file', async () => {
+  const abort = new AbortController();
+  let advanced = false;
+  await assert.rejects(convertMixedMarkdownBatch([file('memo.odt'), file('later.pdf')], {
+    signal: abort.signal,
+    readOdt: async () => {
+      abort.abort();
+      return { markdown: 'must not produce output', warnings: [], synthesizedTableHeaders: false };
+    },
+    readPdf: async () => { advanced = true; return data(); },
+  }), { name: 'AbortError' });
+  assert.equal(advanced, false);
+});

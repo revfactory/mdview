@@ -63,7 +63,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       return;
     }
     if (!files.some(file => isMixedMarkdownConvertible(file.name) || isMixedMarkdownSource(file.name))) {
-      setDropError('한글·PDF·Word·PowerPoint·엑셀·CSV·TSV·마크다운 중 지원하는 파일을 하나 이상 선택해 주세요.');
+      setDropError('한글·PDF·Word·Writer·PowerPoint·엑셀·CSV·TSV·마크다운 중 지원하는 파일을 하나 이상 선택해 주세요.');
       return;
     }
     setDropError('');
@@ -126,9 +126,10 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       if (!error) onDropPdf(file);
       return;
     }
+    if (/\.odt$/i.test(file.name)) { stageMixedFiles([file]); return; }
     if (stageTableOrSlides(file)) return;
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
-      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), PPTX, XLSX, CSV·TSV 파일을 놓을 수 있습니다.');
+      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), Writer(.odt), PPTX, XLSX, CSV·TSV 파일을 놓을 수 있습니다.');
       return;
     }
     if (file.size > homeDropMax) {
@@ -201,7 +202,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       >
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
-        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
       </div>
       {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError}</p>}
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -218,7 +219,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
           className="inline-flex min-h-11 min-w-0 cursor-pointer items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           여러 문서 바로 선택
         </button>
-        <span id="welcome-mixed-picker-help" className="sr-only">한글·PDF·Word 등 최대 10개, 합계 50 MiB까지 선택할 수 있습니다. 선택 후 변환 여부를 확인할 수 있습니다.</span>
+        <span id="welcome-mixed-picker-help" className="sr-only">한글·PDF·Word·Writer ODT 등 최대 10개, 합계 50 MiB까지 선택할 수 있습니다. 선택 후 변환 여부를 확인할 수 있습니다.</span>
         <input ref={mixedPicker} type="file" hidden multiple accept={MIXED_MARKDOWN_ACCEPT} data-welcome-mixed-input
           onChange={event => {
             const files = Array.from(event.currentTarget.files ?? []);
