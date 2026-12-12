@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.321] - 2026-12-12
+
+### Fixed
+- Preserve simple Writer ODT bullet lists, including manual line breaks, when copying or downloading Markdown in Korean and English. Numbered or nested lists still fall back to plain text with a warning.
+
 ## [0.3.320] - 2026-12-12
 
 ### Added

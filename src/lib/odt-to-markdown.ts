@@ -4,6 +4,7 @@ const odtNamespace = (name: string) => 'urn:oasis:names:tc:opendocument:xmlns:' 
 const office = odtNamespace('office');
 const text = odtNamespace('text');
 const table = odtNamespace('table');
+const style = odtNamespace('style');
 const manifest = odtNamespace('manifest');
 export const ODT_MIME = 'application/vnd.oasis.opendocument.text';
 export const ODT_MAX_BYTES = DOCX_MAX_BYTES;
@@ -84,8 +85,27 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
   // Hidden character styles cannot be safely resolved by a plain-text reader.
   for (const doc of [root, styles]) {
     if (!doc) continue;
-    if ([...doc.getElementsByTagNameNS(odtNamespace('style'), 'text-properties')].some(e =>
+    if ([...doc.getElementsByTagNameNS(style, 'text-properties')].some(e =>
       ['none', 'condition'].includes(get(e, text, 'display') ?? ''))) throw new Error('ODT_HIDDEN_STYLE');
+  }
+
+  // Lists with an unknown/conflicting style or unsupported shape must not
+  // be mistaken for bullets. Only real one-level bullet lists get markers.
+  const bulletStyles = new Map<string, boolean>();
+  for (const doc of [root, styles]) {
+    if (!doc) continue;
+    for (const container of doc.children) {
+      if (!is(container, office, 'automatic-styles') && !is(container, office, 'styles')) continue;
+      for (const definition of container.children) {
+        if (!is(definition, text, 'list-style')) continue;
+        const name = get(definition, style, 'name');
+        if (!name) continue;
+        const first = [...definition.children].filter(e => get(e, text, 'level') === '1');
+        const bullet = first.length === 1 && is(first[0], text, 'list-level-style-bullet') &&
+          Boolean(get(first[0], text, 'bullet-char')?.trim());
+        bulletStyles.set(name, (bulletStyles.get(name) ?? true) && bullet);
+      }
+    }
   }
 
   const warnings = new Set<Warning>();
@@ -218,20 +238,45 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
     const line = (cells: string[]) => '| ' + cells.join(' | ') + ' |';
     append([line(header), line(header.map(() => '---')), ...result.slice(headers).map(line)].join('\n'));
   }
-  function scan(container: Element, depth: number) {
+  function simpleBullets(list: Element, depth: number): boolean {
+    depthCheck(depth);
+    const name = get(list, text, 'style-name');
+    if (!name || !bulletStyles.get(name) || !list.children.length ||
+        get(list, text, 'continue-list') !== null) return false;
+    const items = [...list.children];
+    if (items.some(item => !is(item, text, 'list-item') || hidden(item) ||
+      get(item, text, 'start-value') !== null || item.children.length !== 1 ||
+      !is(item.children[0], text, 'p'))) return false;
+
+    let size = 0;
+    const lines: string[] = [];
+    for (const item of items) {
+      signal?.throwIfAborted();
+      const value = paragraph(item.children[0]);
+      if (!value) continue;
+      const line = '- ' + value.replaceAll('\n', '\n  ');
+      size += line.length + 1;
+      if (size > maxOutput) throw new Error('ODT_SIZE');
+      lines.push(line);
+    }
+    append(lines.join('\n'));
+    return true;
+  }
+  function scan(container: Element, depth: number, insideList = false) {
     depthCheck(depth);
     for (const element of container.children) {
       signal?.throwIfAborted();
       if (hidden(element)) { warnings.add('hidden'); continue; }
       if (is(element, text, 'p') || is(element, text, 'h')) append(paragraph(element));
       else if (is(element, table, 'table')) markdownTable(element, depth + 1);
-      else if (is(element, text, 'list')) { warnings.add('list'); scan(element, depth + 1); }
-      else if (is(element, text, 'list-item') || is(element, text, 'list-header')) scan(element, depth + 1);
+      else if (is(element, text, 'list')) {
+        if (insideList || !simpleBullets(element, depth + 1)) { warnings.add('list'); scan(element, depth + 1, true); }
+      } else if (is(element, text, 'list-item') || is(element, text, 'list-header')) scan(element, depth + 1, true);
       else if (is(element, text, 'section')) {
         // External linked sections are not followed, not even when a local
         // body is cached underneath their source element.
         if ([...element.children].some(e => is(e, text, 'section-source'))) warnings.add('object');
-        else scan(element, depth + 1);
+        else scan(element, depth + 1, insideList);
       } else if (is(element, text, 'sequence-decls') || is(element, text, 'user-field-decls') ||
                  is(element, text, 'variable-decls')) continue;
       else warnings.add('object');
