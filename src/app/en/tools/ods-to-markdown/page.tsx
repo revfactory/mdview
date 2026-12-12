@@ -16,7 +16,7 @@ export default function EnglishOdsToMarkdown() {
     <header className="guide-hero guide-article-hero">
       <p className="guide-eyebrow">Runs in your browser · No uploads</p>
       <h1>Convert LibreOffice Calc ODS to Markdown</h1>
-      <p className="guide-lead">Open an .ods spreadsheet, pick a sheet and copy or download its Markdown table. There is no need to export to Excel first.</p>
+      <p className="guide-lead">Open an .ods spreadsheet, pick a sheet and check the table preview before you copy or download its Markdown. There is no need to export to Excel first.</p>
     </header>
     <OdsConverter locale="en" />
     <section className="guide-section mt-9">

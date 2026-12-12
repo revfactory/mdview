@@ -108,3 +108,27 @@ test('ODS applies bounded workbook part and markup limits independently of archi
   const sidecar = '<styles>' + 'x'.repeat(2 * 1024 * 1024) + '</styles>';
   await assert.rejects(open(sheets, [], mime, manifest, '<content/>', sidecar), /ODS_INVALID/);
 });
+
+test('ODS rendered preview is bounded, plain text and independent of the full export', async () => {
+  const columns = Array.from({length:9}, (_,i) => cell(p('C' + i)));
+  const value = '🧪'.repeat(185) + 'tail';
+  const body = Array.from({length:12}, (_,r) => row(cell(p('0012')),
+    cell(p('A|B', element('text','line-break',{}), '<b>셀</b>')), cell(p(value)),
+    ...Array.from({length:6}, (_,c) => cell(p('R' + r + 'C' + c)))));
+  const book = await open([sheet('Sheet', null, row(...columns), ...body)]);
+  const result = book.convert(0,true,'ko');
+  const preview = result.tablePreview;
+  assert.deepEqual(preview.headers, Array.from({length:8}, (_,i) => 'C' + i));
+  assert.equal(preview.totalColumns,9);
+  assert.equal(preview.totalRows,12);
+  assert.equal(preview.rows.length,10);
+  assert.equal(preview.rows[0][0],'0012');
+  assert.equal(preview.rows[0][1],'A|B\n<b>셀</b>');
+  assert.equal(preview.rows[0][2],'🧪'.repeat(179)+'…');
+  assert.equal(preview.clippedCells,true);
+  assert.match(result.markdown,/tail/);
+  assert.match(result.markdown,/R11C5/);
+  assert.doesNotMatch(result.markdown,/<b>셀<\/b>/);
+  assert.equal(book.convert(0,false,'en').tablePreview.headers[0],'Column 1');
+  assert.equal(book.convert(0,false,'ko').tablePreview.headers[0],'열 1');
+});

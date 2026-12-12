@@ -130,10 +130,30 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
       {previous && <p id="ods-previous" className="guide-note">{t('This is the previous result.', '이전 변환 결과입니다.')}</p>}
       {result.warnings && <p className="guide-note">{t('Some formatting, links, notes or cell values could not be preserved. Compare with the original.',
         '일부 서식, 링크, 메모 또는 셀 값을 그대로 옮기지 못했습니다. 원본과 비교해 주세요.')}</p>}
-      <label htmlFor="ods-preview" className="font-semibold">{t('Markdown preview', '마크다운 미리보기')}</label>
-      <textarea id="ods-preview" rows={9} readOnly value={result.markdown.slice(0, 12000)}
-        className="block w-full min-w-0 rounded-lg border p-3 font-mono text-sm" />
-      {result.markdown.length > 12000 && <p className="text-sm">{t('Copy or download for the full result.', '복사·다운로드에는 전체 결과가 들어 있습니다.')}</p>}
+      {result.tablePreview && <div className="grid min-w-0 gap-2">
+        <h3 id="ods-table-preview" className="font-semibold">{t('Table preview', '표 미리보기')}</h3>
+        <p id="ods-table-preview-size" className="text-sm">{t(
+          `Showing ${result.tablePreview.rows.length} of ${result.tablePreview.totalRows} data rows and ${result.tablePreview.headers.length} of ${result.tablePreview.totalColumns} columns. Copy or download for the full result.`,
+          `데이터 ${result.tablePreview.totalRows}행 중 처음 ${result.tablePreview.rows.length}행, ${result.tablePreview.totalColumns}열 중 처음 ${result.tablePreview.headers.length}열을 표시합니다. 복사·다운로드에는 전체 결과가 들어 있습니다.`,
+        )}{result.tablePreview.clippedCells && t(' Some long cells are shortened here.', ' 긴 셀은 미리보기에서만 줄여 표시합니다.')}</p>
+        <div role="region" aria-labelledby="ods-table-preview" aria-describedby="ods-table-preview-size" tabIndex={0}
+          className="min-w-0 overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2">
+          <table className="w-full border-collapse text-left text-sm" data-ods-rendered-preview>
+            <thead className="bg-[var(--color-sidebar)]"><tr>{result.tablePreview.headers.map((cell, column) =>
+              <th key={column} scope="col" aria-label={cell ? undefined : t(`Column ${column + 1}`, `열 ${column + 1}`)}
+                className="min-w-28 whitespace-pre-wrap border p-2 align-top [overflow-wrap:anywhere]">{cell}</th>)}</tr></thead>
+            <tbody>{result.tablePreview.rows.map((row, index) =>
+              <tr key={index}>{row.map((cell, column) =>
+                <td key={column} className="min-w-28 whitespace-pre-wrap border p-2 align-top [overflow-wrap:anywhere]">{cell}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+      </div>}
+      <details key={result.url}>
+        <summary className="cursor-pointer py-2 font-semibold">{t('Show Markdown source', '마크다운 원문 보기')}</summary>
+        <textarea id="ods-preview" aria-label={t('Markdown source', '마크다운 원문')} rows={9} readOnly value={result.markdown.slice(0, 12000)}
+          className="block w-full min-w-0 rounded-lg border p-3 font-mono text-sm" />
+        {result.markdown.length > 12000 && <p className="text-sm">{t('Copy or download for the full result.', '복사·다운로드에는 전체 결과가 들어 있습니다.')}</p>}
+      </details>
       <div className="flex flex-wrap gap-3">
         {!previous && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} />}
         <a href={result.url} download={result.filename} aria-describedby={previous ? 'ods-previous' : undefined}
