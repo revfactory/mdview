@@ -75,9 +75,9 @@ test('first visit exposes a dedicated accessible single-file picker for tables a
   const input = page.querySelector('input[data-welcome-table-input]');
   assert.equal(pick?.textContent.trim(), '표·발표 파일 → 마크다운');
   assert.equal(pick?.getAttribute('type'), 'button');
-  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /PowerPoint, Excel, CSV, TSV/);
+  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /PowerPoint, Excel, Calc ODS, CSV, TSV/);
   assert.equal(input?.getAttribute('type'), 'file');
-  assert.equal(input?.getAttribute('accept'), '.pptx,.xlsx,.csv,.tsv');
+  assert.equal(input?.getAttribute('accept'), '.pptx,.xlsx,.ods,.csv,.tsv');
   assert.equal(input?.hasAttribute('multiple'), false);
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
   assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
