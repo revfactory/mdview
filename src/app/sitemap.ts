@@ -13,6 +13,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.markdownTableToXlsx.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.xlsxToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.wordToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.odtToMarkdown.ko, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.odtToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.pptxToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.imageToText.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.scannedPdfToMarkdown.en, changeFrequency: 'monthly', priority: 0.8 },

@@ -1,0 +1,118 @@
+'use client';
+
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { CopyMarkdownResult } from './copy-markdown-result';
+import type { OdtMarkdownResult } from '@/lib/odt-to-markdown';
+import type { ToolLocale } from '@/lib/locale-paths';
+
+type Output = OdtMarkdownResult & { name: string; url: string };
+type Translate = (en: string, ko: string) => string;
+
+function errorLabel(error: unknown, t: Translate) {
+  switch (error instanceof Error ? error.message : '') {
+    case 'ODT_TYPE': return t('Choose a Writer .odt file.', 'Writer의 .odt 파일을 선택해 주세요.');
+    case 'ODT_SIZE': return t('The file is too large or its contents exceed the conversion limit.', '파일 크기 또는 문서의 내용이 변환 한도를 넘었습니다.');
+    case 'ODT_EMPTY': return t('No supported body text was found.', '변환할 수 있는 본문을 찾지 못했습니다.');
+    case 'ODT_ENCRYPTED': return t('Password-protected files are not supported.', '암호가 걸린 파일은 지원하지 않습니다.');
+    case 'ODT_REVISIONS': return t('This file has tracked changes. Accept or reject them in a copy in Writer, then convert the copy.', '변경 내용이 추적 중인 파일입니다. Writer에서 복사본을 만들어 변경을 수락하거나 거부한 뒤 다시 변환해 주세요.');
+    case 'ODT_HIDDEN_STYLE': return t('This file uses a hidden text style. Review it in Writer and convert a copy without hidden text.', '숨김 글자 서식이 있는 파일입니다. Writer에서 확인한 뒤 숨김 텍스트가 없는 복사본을 변환해 주세요.');
+    case 'ODT_BROWSER': return t('This browser cannot unpack .odt files. Try an updated browser.', '이 브라우저는 .odt 압축을 풀 수 없습니다. 최신 브라우저에서 시도해 주세요.');
+    default: return t('Could not read this .odt file. Check in Writer that it opens normally.', '.odt 파일을 읽지 못했습니다. Writer에서 정상적으로 열리는지 확인해 주세요.');
+  }
+}
+
+export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
+  const t: Translate = (en, ko) => locale === 'en' ? en : ko;
+  const request = useRef<AbortController | null>(null);
+  const url = useRef<string | null>(null);
+  const [output, setOutput] = useState<Output>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [previous, setPrevious] = useState(false);
+
+  useEffect(() => () => {
+    request.current?.abort();
+    request.current = null;
+    if (url.current) URL.revokeObjectURL(url.current);
+  }, []);
+
+  function cancel() {
+    request.current?.abort();
+    request.current = null;
+    setBusy(false);
+    setStatus(t('Canceled.', '변환을 취소했습니다.'));
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file && !request.current) void convert(file);
+  }
+
+  async function convert(file: File) {
+    const job = new AbortController();
+    request.current = job;
+    setBusy(true);
+    setPrevious(!!output);
+    setError('');
+    setStatus(t('Reading your document…', '문서를 읽는 중입니다.'));
+    try {
+      const { convertOdtFile } = await import('@/lib/odt-to-markdown');
+      const result = await convertOdtFile(file, job.signal, locale);
+      if (request.current !== job) return;
+      const clean = file.name.replace(/\.odt$/i, '').replace(/[\p{C}<>:"/\\|?*]/gu, '_').replace(/^[. ]+|[. ]+$/g, '').trim();
+      const base = Array.from(clean).slice(0, 60).join('');
+      const name = (base && !/^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)/i.test(base) ? base : 'writer') + '.md';
+      const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
+      if (url.current) URL.revokeObjectURL(url.current);
+      url.current = next;
+      setOutput({ ...result, url: next, name });
+      setPrevious(false);
+      setStatus(t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
+    } catch (error) {
+      if (request.current !== job) return;
+      setError(errorLabel(error, t));
+      setStatus('');
+    } finally {
+      if (request.current === job) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }
+
+  return <section className="guide-section grid gap-4" aria-labelledby="odt-heading">
+    <h2 id="odt-heading">{t('Choose a Writer file', 'Writer 파일 선택')}</h2>
+    <div aria-busy={busy}>
+      <label htmlFor="odt-file" className="sr-only">{t('OpenDocument .odt file', '변환할 OpenDocument .odt 파일')}</label>
+      <input id="odt-file" type="file" accept=".odt,application/vnd.oasis.opendocument.text" aria-describedby="odt-limit"
+        onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
+      <p id="odt-limit" className="mt-2 text-sm">{t('One .odt file up to 16 MiB. Your original is not changed.', '.odt 파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
+    </div>
+    {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start" onClick={cancel}>{t('Cancel conversion', '변환 취소')}</button>}
+    <p role="status">{status}</p>
+    {error && <p role="alert" className="guide-note">{error}</p>}
+    {output && <div className="grid min-w-0 gap-3">
+      <p className="break-all font-semibold"><bdi>{output.name}</bdi></p>
+      {previous && <p id="odt-previous" className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
+      {!!output.warnings.length && <p className="guide-note">
+        {output.warnings.includes('list') && t('List text was kept without its numbering. ', '목록은 번호 없이 본문만 옮겼습니다. ')}
+        {output.warnings.includes('table') && t('Some tables were copied only as readable text where possible. ', '복잡한 표는 옮길 수 있는 셀 내용만 일반 텍스트로 옮겼습니다. ')}
+        {output.warnings.includes('hidden') && t('Hidden or conditional content was skipped. ', '숨김 또는 조건부 내용은 건너뛰었습니다. ')}
+        {t('Some content or formatting may be missing. Compare the result with the original.', '일부 내용이나 서식이 빠졌을 수 있습니다. 원본과 비교해 주세요.')}
+      </p>}
+      {output.synthesizedTableHeaders && <p className="text-sm">{t('Missing table headers were added; the original first row remains data.', '제목 행이 없는 표에 열 이름을 추가했습니다. 원본 첫 행은 데이터로 남겼습니다.')}</p>}
+      <label htmlFor="odt-preview" className="font-semibold">{t('Markdown preview', '마크다운 미리보기')}</label>
+      <textarea id="odt-preview" rows={9} readOnly value={output.markdown.slice(0, 12000)}
+        className="block w-full min-w-0 rounded-lg border p-3 font-mono text-sm" />
+      {output.markdown.length > 12000 && <p className="text-sm">{t('The preview is shortened. Copy or download for the full result.', '미리보기는 일부만 표시합니다. 복사·다운로드에는 전체 결과가 들어 있습니다.')}</p>}
+      <div className="flex flex-wrap gap-3">
+        {!previous && <CopyMarkdownResult key={output.url} markdown={output.markdown} locale={locale} />}
+        <a href={output.url} download={output.name} aria-describedby={previous ? 'odt-previous' : undefined}
+          className={previous ? 'guide-button guide-button-secondary' : 'guide-button guide-button-primary'}>
+          {previous ? t('Download previous .md', '이전 .md 다운로드') : t('Download .md', '.md 다운로드')}</a>
+      </div>
+    </div>}
+  </section>;
+}

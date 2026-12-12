@@ -142,6 +142,11 @@ const englishPageImports = { ...guideImports, '@/components/growth/local-documen
 englishPageImports['@/components/growth/docx-import-converter'] = { DocxImportConverter: 'section' };
 englishPageImports['@/components/growth/docx-example'] = { DocxExample: 'section' };
 const enWordMarkdownBatch = load('../src/app/en/tools/docx-batch-to-markdown/page.tsx', englishPageImports);
+const odtImports = { '@/components/growth/odt-import-converter': { OdtImportConverter: 'section' } };
+const koOdt = load('../src/app/(ko)/tools/odt-to-markdown/page.tsx', {
+  ...guideImports, ...odtImports, '../../guides/guides.css': {},
+});
+const enOdt = load('../src/app/en/tools/odt-to-markdown/page.tsx', { ...englishPageImports, ...odtImports });
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
@@ -241,6 +246,8 @@ const pages = [
   { path: '/tools/markdown-table-to-xlsx', metadata: markdownXlsx.metadata },
   { path: '/tools/csv-to-markdown', metadata: tableTools.metadata },
   { path: '/tools/csv-to-xlsx', metadata: csvXlsx.metadata },
+  { path: '/tools/odt-to-markdown', metadata: koOdt.metadata },
+  { path: '/en/tools/odt-to-markdown', metadata: enOdt.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/en/tools/docx-to-markdown', metadata: enWordToMarkdown.metadata },
   { path: '/tools/docx-batch-to-markdown', metadata: docxMarkdownBatch.metadata },
@@ -824,5 +831,16 @@ test('English PDF to editable Hancom HWPX is discoverable without advertising un
   }
   for (const query of ['scan PDF to HWPX', 'PDF to HWP', 'batch PDF to HWPX', 'PDF to HWPX ZIP', 'Word to HWPX', 'PDF to Word']) {
     assert.ok(!routes(query).includes(pair.en), query);
+  }
+});
+
+test('ODT routes expose reciprocal language links only for the completed localized flow', () => {
+  const { odtToMarkdown } = localeModule.localePaths;
+  for (const [page, lang] of [[koOdt, 'ko'], [enOdt, 'en']]) {
+    assert.equal(page.metadata.alternates.languages.ko, absolute(odtToMarkdown.ko));
+    assert.equal(page.metadata.alternates.languages.en, absolute(odtToMarkdown.en));
+    assert.equal(page.metadata.alternates.languages['x-default'], absolute(odtToMarkdown.ko));
+    assert.equal(page.metadata.alternates.canonical, absolute(odtToMarkdown[lang]));
+    assert.match(renderToStaticMarkup(page.default()), /odt/i);
   }
 });

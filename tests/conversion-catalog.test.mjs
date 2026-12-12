@@ -220,3 +220,8 @@ test('directional Korean batch requests reach an existing ZIP workflow, not a si
   assert.deepEqual(hit('PDF → Word ZIP', 'pdf', 'docx'), ['/tools/pdf-batch-to-docx']);
   assert.deepEqual(hit('PDF → Word'), ['/tools/pdf-to-docx', '/tools/pdf-batch-to-docx']);
 });
+
+test('Writer ODT is distinct from Word and points only to its implemented converter', () => {
+  assert.deepEqual(toolsForSource('odt').map(tool => tool.route), ['/tools/odt-to-markdown']);
+  assert.deepEqual(searchConversionTools('리브레오피스 odt 마크다운').map(tool => tool.route), ['/tools/odt-to-markdown']);
+});

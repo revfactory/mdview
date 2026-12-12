@@ -270,3 +270,10 @@ test('website link preservation searches find the opt-in single Word tool only',
     'ChatGPT to Word with HTTPS hyperlinks',
   ]) assert.deepEqual(routes(query), [], query);
 });
+
+test('LibreOffice Writer ODT searches reach the new converter without claiming a reverse or batch path', () => {
+  assert.deepEqual(routes('convert ODT to Markdown without uploading'), ['odt-to-markdown']);
+  assert.deepEqual(routes('LibreOffice Writer to .md'), ['odt-to-markdown']);
+  assert.deepEqual(routes('Markdown to ODT'), []);
+  assert.deepEqual(routes('batch ODT to Markdown'), []);
+});

@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.320] - 2026-12-12
+
+### Added
+- Convert supported LibreOffice and OpenOffice Writer ODT documents directly to Markdown in Korean and English. Preview, copy or download body text, standard headings and simple tables in the browser without uploading the input or converting to Word first.
+
 ## [0.3.319] - 2026-12-12
 
 ### Fixed
