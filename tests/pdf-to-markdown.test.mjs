@@ -70,6 +70,13 @@ test('rejoins English words hyphenated across lines', () => {
   assert.equal(pdfPagesToMarkdown([page(['An inter-', 'national standard'])]), 'An international standard');
 });
 
+test('preserves a hyphen in a compound already containing a hyphen before the line break', () => {
+  assert.equal(pdfPagesToMarkdown([page(['Keep the end-to-', 'end reference in the exported document.'])]),
+    'Keep the end-to-end reference in the exported document.');
+  assert.equal(pdfPagesToMarkdown([page(['• Use the state-of-the-', 'art process.', '• Compare the inter-', 'national results.'])]),
+    '- Use the state-of-the-art process.\n- Compare the international results.');
+});
+
 test('escapes source text so it is not reinterpreted as Markdown, math or HTML', () => {
   // 각 줄이 문단 첫머리가 되도록 페이지를 나눈다.
   const md = pdfPagesToMarkdown([

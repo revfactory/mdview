@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.328] - 2026-12-12
+
+### Fixed
+- Preserve the line-end hyphen in PDF text compounds such as `end-to-end` and `state-of-the-art` when the same fragment already contains a hyphen. Ordinary wrapped words such as `inter-/national` still rejoin as `international`. This applies to Markdown and other downloads that use the shared text extraction.
+
 ## [0.3.327] - 2026-12-12
 
 ### Added
