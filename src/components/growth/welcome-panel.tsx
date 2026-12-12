@@ -28,6 +28,7 @@ interface WelcomePanelProps {
 }
 const homeDropMax = 8 * 1024 * 1024;
 const WelcomeDocxConverter = lazy(() => import('./welcome-docx-converter'));
+const WelcomeOdsConverter = lazy(() => import('./welcome-ods-converter'));
 const WelcomeMixedConverter = lazy(() => import('./welcome-mixed-converter'));
 const guides = [
   { href: '/tools/markdown-viewer', title: '마크다운 파일 미리보기', description: '편집기에 저장하지 않고 제목·표·코드 확인하기' },
@@ -46,7 +47,7 @@ const ocrTools = [
 export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, onDropMarkdownBatch, onDropPdf, onWelcomeHwpFile }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
-  const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | null>(null);
+  const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | { kind: 'ods'; file: File } | null>(null);
   const [wordSaving, setWordSaving] = useState(false);
   const closeImport = useCallback(() => setImportModal(null), []);
   const hwpPicker = useRef<HTMLInputElement>(null);
@@ -71,8 +72,15 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
     setImportModal({ kind: 'mixed', files });
   }
   function stageTableOrSlides(file: File) {
-    const format = /\.(pptx|xlsx|csv|tsv)$/i.exec(file.name)?.[1].toLowerCase();
+    const format = /\.(pptx|xlsx|ods|csv|tsv)$/i.exec(file.name)?.[1].toLowerCase();
     if (!format) return false;
+    if (format === 'ods') {
+      const error = file.size === 0 ? '비어 있는 Calc 파일은 열 수 없습니다.'
+        : file.size > XLSX_FILE_LIMIT ? 'Calc .ods 파일은 8 MiB까지 열 수 있습니다.' : '';
+      setDropError(error);
+      if (!error) setImportModal({ kind: 'ods', file });
+      return true;
+    }
     const max = format === 'pptx' ? DOCX_MAX_BYTES : format === 'xlsx' ? XLSX_FILE_LIMIT : TABLE_MAX_BYTES;
     const limit = format === 'pptx' ? '16 MiB' : format === 'xlsx' ? '8 MiB' : '256 KiB';
     const error = file.size === 0 ? '비어 있는 파일은 변환할 수 없습니다.'
@@ -130,7 +138,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
     if (/\.odt$/i.test(file.name)) { stageMixedFiles([file]); return; }
     if (stageTableOrSlides(file)) return;
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
-      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), Writer(.odt), PPTX, XLSX, CSV·TSV 파일을 놓을 수 있습니다.');
+      setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), Writer(.odt), PPTX, XLSX, Calc(.ods), CSV·TSV 파일을 놓을 수 있습니다.');
       return;
     }
     if (file.size > homeDropMax) {
@@ -188,13 +196,13 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           className="inline-flex min-h-11! items-center rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
           표·발표 파일 → 마크다운
         </button>
-        <span id="welcome-table-formats" className="sr-only">PowerPoint, Excel, CSV, TSV 파일 한 개를 선택한 뒤 변환하세요.</span>
-        <input ref={tablePicker} type="file" hidden accept=".pptx,.xlsx,.csv,.tsv" data-welcome-table-input
+        <span id="welcome-table-formats" className="sr-only">PowerPoint, Excel, Calc ODS, CSV, TSV 파일 한 개를 선택한 뒤 변환하세요.</span>
+        <input ref={tablePicker} type="file" hidden accept=".pptx,.xlsx,.ods,.csv,.tsv" data-welcome-table-input
           onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (file && !importModal && !stageTableOrSlides(file)) {
-              setDropError('PowerPoint(.pptx), Excel(.xlsx), CSV, TSV 파일을 선택해 주세요.');
+              setDropError('PowerPoint(.pptx), Excel(.xlsx), Calc(.ods), CSV, TSV 파일을 선택해 주세요.');
             }
           }} />
       </div>
@@ -218,7 +226,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       >
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
-        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB).</p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB). Calc(.ods)는 한 파일씩 놓아 주세요.</p>
       </div>
       {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError}</p>}
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
@@ -277,6 +285,18 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           <Suspense fallback={<p role="status">Word 변환 도구를 불러오는 중입니다.</p>}>
             <WelcomeDocxConverter initialFile={importModal.file} onOpeningChange={setWordSaving} />
           </Suspense>
+        </Modal>, document.body)}
+      {importModal?.kind === 'ods' && createPortal(
+        <Modal open title="Calc 파일을 마크다운으로 변환" size="lg" onClose={closeImport}>
+          <ErrorBoundary fallback={<div role="alert" className="space-y-2">
+            <p>Calc 변환 도구를 불러오지 못했습니다. 원본 파일은 바뀌지 않았습니다.</p>
+            <Link href="/tools/ods-to-markdown" target="_blank" rel="noopener noreferrer" prefetch={false}
+              className="text-[var(--color-accent)] underline">Calc 변환 도구를 새 탭에서 열고 파일 다시 선택하기</Link>
+          </div>}>
+            <Suspense fallback={<p role="status">Calc 변환 도구를 불러오는 중입니다…</p>}>
+              <WelcomeOdsConverter file={importModal.file} />
+            </Suspense>
+          </ErrorBoundary>
         </Modal>, document.body)}
       {importModal?.kind === 'mixed' && createPortal(
         <Modal open title={importModal.files.length === 1 ? "파일을 마크다운으로 변환" : "여러 파일을 마크다운으로 변환"} size="lg" onClose={closeImport}>

@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.337] - 2026-12-12
+
+### Added
+- Open a single Calc .ods from the Korean homepage's table picker or drop area. Confirm reading, then convert a sheet or download selected sheets as a Markdown ZIP without leaving the homepage.
+
 ## [0.3.336] - 2026-12-12
 
 ### Added

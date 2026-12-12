@@ -36,11 +36,12 @@ function explainSkipped(reason: string, t: Translate) {
 }
 const allowPaint = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
-export function OdsConverter({ locale }: { locale: ToolLocale }) {
+export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stagedFile?: File }) {
   const t: Translate = (en, ko) => locale === 'en' ? en : ko;
   const request = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const zipUrl = useRef<string | null>(null);
+  const [staged, setStaged] = useState(stagedFile);
   const [source, setSource] = useState<{ book: OdsBook; name: string }>();
   const [sheet, setSheet] = useState(0);
   const [header, setHeader] = useState(true);
@@ -70,10 +71,8 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
     setStatus(t('Canceled. Your earlier selection and result were kept.', '취소했습니다. 이전 선택과 결과는 그대로입니다.'));
   }
 
-  async function choose(event: ChangeEvent<HTMLInputElement>) {
-    const next = event.currentTarget.files?.[0];
-    event.currentTarget.value = '';
-    if (!next || request.current) return;
+  async function readFile(next: File) {
+    if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
     setError('');
@@ -83,6 +82,7 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
       const { openOdsFile } = await import('@/lib/ods-to-markdown');
       const book = await openOdsFile(next, controller.signal);
       if (request.current !== controller) return;
+      setStaged(undefined);
       setSource({ book, name: next.name });
       setSheet(0);
       setSelected([]);
@@ -100,6 +100,12 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
         setReading(false);
       }
     }
+  }
+
+  function choose(event: ChangeEvent<HTMLInputElement>) {
+    const next = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (next) void readFile(next);
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
@@ -178,6 +184,11 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
   </ul>;
   return <section className="guide-section grid gap-4" aria-labelledby="ods-heading">
     <h2 id="ods-heading">{t('Choose a Calc spreadsheet', 'Calc 스프레드시트 선택')}</h2>
+    {staged && <div className="guide-note grid gap-2">
+      <p className="break-all"><bdi>{staged.name}</bdi></p>
+      <button type="button" disabled={busy} onClick={() => void readFile(staged)} data-ods-read-staged
+        className="guide-button guide-button-primary w-fit disabled:opacity-50">{t('Read selected file', '선택한 파일 읽기')}</button>
+    </div>}
     <form onSubmit={convert} className="grid gap-3">
       <label htmlFor="ods-file">{t('OpenDocument spreadsheet (.ods)', 'OpenDocument 스프레드시트 (.ods)')}</label>
       <input id="ods-file" type="file" accept=".ods,application/vnd.oasis.opendocument.spreadsheet" aria-describedby="ods-limit"
