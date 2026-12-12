@@ -15,11 +15,12 @@ import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
 type Scope = 'single' | 'selected' | 'all';
-type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
+type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; calendarDates?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (err instanceof XlsxSheetConversionError) {
     if (err.cause instanceof Error && err.cause.message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
+    if (err.cause instanceof Error && err.cause.message === 'XLSX_DATE_STYLE') return copy.dateFormatError;
     return copy.sheetError(err.position, errorText(err.cause, copy));
   }
   const message = err instanceof Error ? err.message : '';
@@ -28,6 +29,7 @@ function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (message === 'XLSX_SELECTION') return copy.selectionError;
   if (message === 'XLSX_WORKBOOK_LIMIT') return copy.workbookLimit;
   if (message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
+  if (message === 'XLSX_DATE_STYLE') return copy.dateFormatError;
   if (message === 'XLSX_TYPE') return copy.typeError;
   if (message === 'XLSX_LIMIT' || err instanceof DelimitedTableError && err.code === 'size') return copy.sizeError;
   if (message === 'XLSX_HIDDEN_ALIAS') return copy.aliasError;
@@ -56,6 +58,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [cellRange, setCellRange] = useState('');
   const [header, setHeader] = useState(true);
   const [keepZeroPadding, setKeepZeroPadding] = useState(false);
+  const [formatCalendarDates, setFormatCalendarDates] = useState(false);
   const [preserveCellLineBreaks, setPreserveCellLineBreaks] = useState(false);
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
@@ -130,6 +133,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setScope('single');
       setSelected([]);
       setKeepZeroPadding(false);
+      setFormatCalendarDates(false);
       setPreserveCellLineBreaks(false);
       setStale(true);
       setStatus(copy.opened);
@@ -147,11 +151,11 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       let result: Omit<Output, 'url' | 'sourceName' | 'preserveCellLineBreaks'>;
       if (scope !== 'single') {
         const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding,
-          scope === 'selected' ? selected : undefined, preserveCellLineBreaks);
+          scope === 'selected' ? selected : undefined, preserveCellLineBreaks, formatCalendarDates);
         const name = scope === 'selected' ? copy.selectedTitle : copy.workbookTitle;
         result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow, scope } };
       } else {
-        const data = await workbook.load(sheet, controller.signal, keepZeroPadding, cellRange);
+        const data = await workbook.load(sheet, controller.signal, keepZeroPadding, cellRange, formatCalendarDates);
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || copy.tableTitle;
@@ -268,6 +272,12 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         </label>
         <p id="xlsx-keep-zeros-help" className="text-sm">{copy.zerosHelp}</p>
         <label className="flex items-center gap-2 py-2">
+          <input id="xlsx-calendar-dates" type="checkbox" checked={formatCalendarDates} disabled={busy || opening}
+            aria-describedby="xlsx-calendar-dates-help"
+            onChange={event => { if (locked.current) return; clearOpenError(); setFormatCalendarDates(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepDates}
+        </label>
+        <p id="xlsx-calendar-dates-help" className="text-sm">{copy.datesHelp}</p>
+        <label className="flex items-center gap-2 py-2">
           <input id="xlsx-cell-line-breaks" type="checkbox" checked={preserveCellLineBreaks} disabled={busy || opening}
             aria-describedby="xlsx-cell-line-breaks-help"
             onChange={event => { if (locked.current) return; clearOpenError(); setPreserveCellLineBreaks(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepLines}
@@ -297,9 +307,10 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.normalizedWhitespaceCells > 0 && (output.preserveCellLineBreaks ? copy.tabsNormalized : copy.whitespace)}
           {!!output.omittedVisuals && copy.visuals}
         </p>}
+        {output.calendarDates !== undefined && <p className="text-sm" data-xlsx-date-count>{copy.dateResult(output.calendarDates)}</p>}
         {output.zeroPadded !== undefined && <p className="text-sm" data-xlsx-zero-count>{copy.zeroResult(output.zeroPadded)}</p>}
-        {english ? <p className="text-sm">Other Excel display formats may look different. For dates, percentages, or complex number formats as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
-        <p className="text-sm">날짜·백분율·복잡한 숫자 서식은 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
+        {english ? <p className="text-sm">Other Excel display formats may look different. For other date formats, times, percentages, or complex number formats as shown in Excel, <Link href="/en/tools/csv-to-markdown" className="guide-editor-link">copy and paste the cells</Link> and check the result.</p> :
+        <p className="text-sm">다른 날짜 서식이나 시간·백분율·복잡한 숫자 서식은 엑셀 화면과 다르게 보일 수 있습니다. 화면에 보이는 값이 중요하면 <Link href="/tools/csv-to-markdown" className="guide-editor-link">셀을 복사해 붙여넣은 뒤</Link> 미리보기에서 확인하세요.</p>}
         {!stale && <CopyMarkdownResult key={output.url} locale={locale} markdown={output.markdown} disabled={opening || busy}
           onCopied={() => analytics.officeMarkdownCopied('xlsx')} />}
         <div>

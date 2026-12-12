@@ -44,3 +44,24 @@ test('whole-sheet and uncertain hidden XLSX metadata stay blocked', () => {
     assert.throws(() => exports.checkXlsxRangeVisibility(bounds, [], [span], false), { message:'XLSX_HIDDEN' });
   }
 });
+
+test('whole Excel dates normalize without timezone drift across the 1900 and 1904 systems', () => {
+  const date = exports.xlsxCalendarDate;
+  assert.equal(date('1', false), '1900-01-01');
+  assert.equal(date('59', false), '1900-02-28');
+  assert.equal(date('61', false), '1900-03-01');
+  assert.equal(date('0', true), '1904-01-01');
+  assert.equal(date('39448.000', false), '2008-01-01');
+  assert.equal(date('37986', true), '2008-01-01');
+  assert.equal(date('2958465', false), '9999-12-31');
+  assert.equal(date('2957003', true), '9999-12-31');
+});
+
+test('skip fictitious leap day, time-bearing, noncanonical and unsupported Excel serials', () => {
+  const date = exports.xlsxCalendarDate;
+  for (const value of ['0', '60', '60.00', '39448.5', '-1', '+39448', '3e4', '039448', '39448\n',
+    '2008-01-01', '1.000000000000001', '2958466', '99999999999999999']) {
+    assert.equal(date(value, false), undefined, value);
+  }
+  assert.equal(date('2957004', true), undefined);
+});

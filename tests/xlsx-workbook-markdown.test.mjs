@@ -173,3 +173,21 @@ test('keeps opt-in cell breaks in all sheets, source-ordered selection and one-r
   assert.match(selected.markdown, /^## Second\n\n\| Column 1 \| Column 2 \|/);
   assert.doesNotMatch(selected.markdown, /First/);
 });
+
+test('date formatting is opt-in and only counts dates from the selected workbook sheets', async () => {
+  const book = fixture([sheet('First', 'Date\n39448'), sheet('Second', 'Date\n45444'), sheet('Last', 'Date\n39448')]);
+  const calls = [];
+  const rawLoad = book.load;
+  book.load = async (index, signal, zeros, range, dates) => {
+    calls.push({index, zeros, range, dates});
+    return dates ? sheet(book.sheets[index].name, 'Date\n2008-01-01', {calendarDates:1}) : rawLoad(index);
+  };
+  const raw = await workbookToMarkdown(book, true, undefined, 'en', false, [0, 2]);
+  const formatted = await workbookToMarkdown(book, true, undefined, 'en', false, [0, 2], false, true);
+  assert.deepEqual(calls.map(c=>[c.index,c.dates]), [[0,false],[2,false],[0,true],[2,true]]);
+  assert.match(raw.markdown, /39448/);
+  assert.equal(raw.calendarDates, undefined);
+  assert.match(formatted.markdown, /2008-01-01/);
+  assert.doesNotMatch(formatted.markdown, /Second|39448/);
+  assert.equal(formatted.calendarDates, 2);
+});
