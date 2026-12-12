@@ -21,7 +21,7 @@ import { PasteMarkdownForm } from './paste-markdown-form';
 interface WelcomePanelProps {
   onStart: (action: EntryAction) => void;
   onPasteMarkdown: (markdown: string) => Promise<void>;
-  onDropMarkdown: (file: File) => void;
+  onWelcomeMarkdownFile: (file: File) => void;
   onDropMarkdownBatch: (files: readonly File[]) => void;
   onDropPdf: (file: File) => void;
   onWelcomeHwpFile: (file: File, autoRead: boolean) => void;
@@ -43,13 +43,14 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropMarkdownBatch, onDropPdf, onWelcomeHwpFile }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, onDropMarkdownBatch, onDropPdf, onWelcomeHwpFile }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | null>(null);
   const [wordSaving, setWordSaving] = useState(false);
   const closeImport = useCallback(() => setImportModal(null), []);
   const hwpPicker = useRef<HTMLInputElement>(null);
+  const markdownPicker = useRef<HTMLInputElement>(null);
   const tablePicker = useRef<HTMLInputElement>(null);
   const mixedPicker = useRef<HTMLInputElement>(null);
   function stageMixedFiles(files: File[]) {
@@ -137,7 +138,8 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
       return;
     }
     setDropError('');
-    onDropMarkdown(file);
+    analytics.startAction('import-markdown', 'home');
+    onWelcomeMarkdownFile(file);
   }
   return (
     <section className="mx-auto flex w-full max-w-3xl flex-col px-5 py-8 sm:px-10 sm:py-12" aria-labelledby="welcome-title">
@@ -162,7 +164,21 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onDropMarkdown, onDropM
             // Keep the legacy explicit confirmation for unusually large files.
             onWelcomeHwpFile(file, file.size <= HWP_BATCH_MAX_FILE_BYTES);
           }} />
-        <Button variant="secondary" icon={FileText} onClick={() => onStart('import-markdown')}>마크다운 열기</Button>
+        <Button className="min-h-11" variant="secondary" type="button" icon={FileText} data-welcome-md-pick
+          aria-describedby="welcome-md-picker-help" onClick={() => {
+            if (importModal) return;
+            analytics.startAction('import-markdown', 'home');
+            markdownPicker.current?.click();
+          }}>마크다운 열기</Button>
+        <span id="welcome-md-picker-help" className="sr-only">마크다운이나 텍스트 파일 한 개를 고르세요. 내용을 확인한 뒤 브라우저에 저장합니다.</span>
+        <input ref={markdownPicker} type="file" hidden accept=".md,.markdown,.txt,.mdx" data-welcome-md-input
+          onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!file || importModal) return;
+            setDropError('');
+            onWelcomeMarkdownFile(file);
+          }} />
         <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>
         <Button variant="secondary" onClick={() => onStart('import-markdown-batch')}>마크다운 여러 파일 열기</Button>

@@ -201,10 +201,9 @@ export default function Home() {
     setHwpImport({ source: 'home', initialFile, autoReadInitialFile });
   }, []);
 
-  const handleWelcomeMarkdownDrop = useCallback((initialFile: File) => {
+  const handleWelcomeMarkdownFile = useCallback((initialFile: File) => {
     const ui = useUIStore.getState();
     if (ui.isMobile) ui.actions.closeSidebar();
-    analytics.startAction('import-markdown', 'home');
     setMdImport({ source: 'home', batch: false, initialFile });
   }, []);
 
@@ -943,7 +942,7 @@ export default function Home() {
                 )
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
-                  onDropMarkdown={handleWelcomeMarkdownDrop} onDropMarkdownBatch={handleWelcomeMarkdownBatchDrop}
+                  onWelcomeMarkdownFile={handleWelcomeMarkdownFile} onDropMarkdownBatch={handleWelcomeMarkdownBatchDrop}
                   onDropPdf={handleWelcomePdfDrop} onWelcomeHwpFile={handleWelcomeHwpFile} />
               )}
             </div>
