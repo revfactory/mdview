@@ -97,7 +97,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       <p className="break-all font-semibold"><bdi>{output.name}</bdi></p>
       {previous && <p id="odt-previous" className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
       {!!output.warnings.length && <p className="guide-note">
-        {output.warnings.includes('list') && t('List text was kept without its numbering. ', '목록은 번호 없이 본문만 옮겼습니다. ')}
+        {output.warnings.includes('list') && t('Numbered or complex lists were copied as plain text. ', '번호가 있거나 복잡한 목록은 일반 텍스트로 옮겼습니다. ')}
         {output.warnings.includes('table') && t('Some tables were copied only as readable text where possible. ', '복잡한 표는 옮길 수 있는 셀 내용만 일반 텍스트로 옮겼습니다. ')}
         {output.warnings.includes('hidden') && t('Hidden or conditional content was skipped. ', '숨김 또는 조건부 내용은 건너뛰었습니다. ')}
         {t('Some content or formatting may be missing. Compare the result with the original.', '일부 내용이나 서식이 빠졌을 수 있습니다. 원본과 비교해 주세요.')}
