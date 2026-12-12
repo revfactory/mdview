@@ -33,6 +33,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [selected, setSelected] = useState<File>();
   const [selectionError, setSelectionError] = useState('');
   const [twoColumns, setTwoColumns] = useState(false);
+  const [pageHeadings, setPageHeadings] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
   const [fromPage, setFromPage] = useState('1');
   const [toPage, setToPage] = useState('');
@@ -104,7 +105,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     selectFile(drop.files[0]);
   }
 
-  async function convert(file: File, range?: PdfDirectRange, password?: string, useTwoColumns = twoColumns) {
+  async function convert(file: File, range?: PdfDirectRange, password?: string, useTwoColumns = twoColumns, usePageHeadings = pageHeadings) {
     if (locked.current || scanOpen) return;
     setSelectionError('');
     setScanSource(undefined);
@@ -125,6 +126,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         locale,
         password,
         twoColumns: useTwoColumns,
+        pageHeadings: usePageHeadings,
         onProgress: (completed, total) => {
           if (live()) setStage({ name: file.name, completed, total });
         },
@@ -201,6 +203,22 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         </label>
         <p id="pdf-column-hint" className="text-sm">{t('논문처럼 좌우 단이 뚜렷한 페이지에 적용합니다. 구조를 확인한 표가 있거나 단 구분이 불분명한 페이지는 기존 변환 순서를 유지합니다.',
           'Use for clearly separated columns, such as papers. Pages with tagged tables or ambiguous layouts keep the original extraction order.')}</p>
+        <label className="mt-4 flex items-center gap-2 py-2 text-sm">
+          <input id="pdf-page-headings" type="checkbox" checked={pageHeadings} disabled={scanOpen || !!stage || opening}
+            aria-describedby="pdf-page-headings-help" onChange={event => {
+              const next = event.currentTarget.checked;
+              setPageHeadings(next);
+              clearOpenError();
+              if (passwordRetry) return;
+              if (selected && !chooseRange && !current.current) void convert(selected, undefined, undefined, twoColumns, next);
+              else if (chooseRange) { setError(undefined); setScanSource(undefined); setStale(true); setMessage(''); }
+            }} />
+          {t('원본 PDF 페이지 번호를 제목으로 넣기', 'Add original PDF page headings')}
+        </label>
+        <p id="pdf-page-headings-help" className="text-sm">{t(
+          '텍스트가 추출된 페이지 앞에 PDF 파일의 순서로 번호를 붙입니다. 표지에 적힌 번호가 아니라 첫 장부터 셉니다.',
+          'Add a heading before each page with extracted text, using its position in the PDF file. The first sheet is page 1, regardless of printed numbering.',
+        )}</p>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
             aria-controls="pdf-range-fields" onChange={event => {

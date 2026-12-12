@@ -19,6 +19,7 @@ function setup({ pages = 2, result = output, error, afterOpen, allowCopy = true 
   let open = 0, read = 0, destroy = 0;
   const ranges = [];
   const options = [];
+  const extractOptions = [];
   const api = load('pdf-direct', {
     './pdf-file': pdfFile,
     './pdfjs': {
@@ -29,7 +30,8 @@ function setup({ pages = 2, result = output, error, afterOpen, allowCopy = true 
         return { promise: error ? Promise.reject(error) : Promise.resolve({ numPages: pages }), destroy: async () => { destroy++; } };
       },
       pdfAllowsTextCopy: async () => allowCopy,
-      extractPdfMarkdownResult: async (_doc, { onProgress, range }) => {
+      extractPdfMarkdownResult: async (_doc, { onProgress, range, pageHeadingLocale, twoColumns }) => {
+        extractOptions.push({pageHeadingLocale, twoColumns});
         read++;
         ranges.push(range);
         const total = range ? range.end - range.start + 1 : pages;
@@ -38,7 +40,7 @@ function setup({ pages = 2, result = output, error, afterOpen, allowCopy = true 
       },
     },
   });
-  return { ...api, ranges, options, counts: () => [open, read, destroy] };
+  return { ...api, ranges, options, extractOptions, counts: () => [open, read, destroy] };
 }
 
 test('rejects bad format and oversized files before task creation or whole-file read', async () => {
@@ -186,4 +188,17 @@ test('unlocked image-only PDF does not advertise an OCR retry without its passwo
     return true;
   });
   assert.deepEqual(scan.counts(), [1, 1, 1]);
+});
+
+test('direct PDF forwards page headings only when selected, along with the independent column option', async () => {
+  const a = setup({ pages: 5 });
+  const range = {start: 2, end: 4};
+  await a.convertDirectPdf(good, { ...opts(), range, locale: 'en' });
+  await a.convertDirectPdf(good, { ...opts(), range, locale: 'en', pageHeadings: true, twoColumns: true, password: 'synthetic' });
+  assert.deepEqual(JSON.parse(JSON.stringify(a.extractOptions)), [{}, {pageHeadingLocale:'en', twoColumns:true}]);
+  assert.deepEqual(a.ranges, [range, range]);
+  assert.deepEqual(JSON.parse(JSON.stringify(a.options[1])), {password:'synthetic'});
+  const restricted = setup({allowCopy:false});
+  await assert.rejects(restricted.convertDirectPdf(good, { ...opts(), pageHeadings: true }), /텍스트 복사를 허용하지/);
+  assert.equal(restricted.extractOptions.length,0);
 });

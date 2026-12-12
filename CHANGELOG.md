@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.335] - 2026-12-12
+
+### Added
+- Optionally add original PDF page headings to direct PDF-to-Markdown conversion in Korean and English. Page ranges retain their positions in the file, and pages without extracted text remain covered by the existing warning.
+
 ## [0.3.334] - 2026-12-12
 
 ### Added
