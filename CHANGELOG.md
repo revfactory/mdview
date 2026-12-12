@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.334] - 2026-12-12
+
+### Added
+- Review Calc ODS conversion results in a read-only table in Korean and English before copying or downloading. The preview shows the first 10 data rows and 8 columns and shortens long cells only on screen. The complete Markdown output and source view remain available.
+
 ## [0.3.333] - 2026-12-12
 
 ### Added

@@ -245,6 +245,6 @@ function convertVisibleSheet(sheet: Element, header: boolean, locale: 'ko' | 'en
     Array.from({ length: width }, (_, c) => '"' + (rows[r]?.[c] ?? '').replaceAll('"', '""') + '"').join(',')).join('\n');
   if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('LIMIT');
   if (header && rows.length < 2) fail('HEADER');
-  const converted = delimitedToMarkdown(csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks: true });
+  const converted = delimitedToMarkdown(csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks: true, includeTablePreview: true });
   return { ...converted, warnings: warnings || converted.normalizedWhitespaceCells > 0 };
 }

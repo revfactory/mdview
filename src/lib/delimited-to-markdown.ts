@@ -16,10 +16,19 @@ export class DelimitedTableError extends Error {
   }
 }
 
+export type MarkdownTablePreview = {
+  headers: string[];
+  rows: string[][];
+  totalRows: number;
+  totalColumns: number;
+  clippedCells: boolean;
+};
+
 export interface DelimitedMarkdownResult {
   markdown: string;
   normalizedWhitespaceCells: number;
   syntheticHeaders: boolean;
+  tablePreview?: MarkdownTablePreview;
 }
 
 // Single pass; quoted fields can contain delimiters and line breaks. No formula,
@@ -154,7 +163,7 @@ export function detectPastedDelimiter(raw: string, firstRowHeader: boolean): Pas
 
 export function delimitedToMarkdown(
   raw: string, format: TableInputFormat, firstRowHeader: boolean,
-  { allowSingleColumn = false, headerLanguage = 'ko', preserveCellLineBreaks = false }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en'; preserveCellLineBreaks?: boolean } = {},
+  { allowSingleColumn = false, headerLanguage = 'ko', preserveCellLineBreaks = false, includeTablePreview = false }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en'; preserveCellLineBreaks?: boolean; includeTablePreview?: boolean } = {},
 ): DelimitedMarkdownResult {
   const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
@@ -164,10 +173,11 @@ export function delimitedToMarkdown(
   const syntheticHeaders = !firstRowHeader;
   const headers = firstRowHeader ? records[0] : records[0].map((_, i) => (headerLanguage === 'en' ? 'Column ' : '열 ') + (i + 1));
   const body = firstRowHeader ? records.slice(1) : records;
+  const flatten = (cell: string) => preserveCellLineBreaks ? cell.replace(/\t/g, ' ') : cell.replace(/\r\n|[\t\r\n]/g, ' ');
   let normalizedWhitespaceCells = 0;
   function encodeCell(rawCell: string): string {
     // Explicitly describe the only lossy transformation to the user.
-    const flat = preserveCellLineBreaks ? rawCell.replace(/\t/g, ' ') : rawCell.replace(/\r\n|[\t\r\n]/g, ' ');
+    const flat = flatten(rawCell);
     if (flat !== rawCell) normalizedWhitespaceCells++;
     const encoded = flat
       .replace(/[!&*@<>`_~\\|\[\]():]/g, c => '&#' + c.charCodeAt(0) + ';')
@@ -190,5 +200,23 @@ export function delimitedToMarkdown(
     if (chars > maxMarkdownChars) throw new DelimitedTableError('size');
     lines.push(next);
   }
-  return { markdown: lines.join(''), normalizedWhitespaceCells, syntheticHeaders };
+  const result: DelimitedMarkdownResult = { markdown: lines.join(''), normalizedWhitespaceCells, syntheticHeaders };
+  if (includeTablePreview) {
+    let clippedCells = false;
+    const previewRow = (row: string[]) => row.slice(0, 8).map(cell => {
+      // Match the export's whitespace handling and treat every value as
+      // text. Bound the DOM preview without truncating the generated file.
+      const normalized = flatten(cell).replace(/\r\n?/g, '\n');
+      if (normalized.length <= 180) return normalized;
+      const characters = Array.from(normalized);
+      if (characters.length <= 180) return normalized;
+      clippedCells = true;
+      return characters.slice(0, 179).join('') + '…';
+    });
+    result.tablePreview = {
+      headers: previewRow(headers), rows: body.slice(0, 10).map(previewRow),
+      totalRows: body.length, totalColumns: width, clippedCells,
+    };
+  }
+  return result;
 }

@@ -30,6 +30,7 @@ export default function KoreanOdsToMarkdown() {
       <OdsConverter locale="ko" />
       <section className="guide-section mt-9">
         <h2>어떤 셀 값이 변환되나요?</h2>
+        <p>표 미리보기에서 셀을 확인한 뒤 변환 결과 전체를 복사하거나 다운로드할 수 있습니다.</p>
         <p>표시된 시트에서 저장된 셀 텍스트를 옮깁니다. 수식을 실행하거나 외부 주소를 불러오지 않습니다. 저장된 계산 결과는 최신 값이 아닐 수 있습니다. 차트, 메모와 셀 서식은 옮기지 않습니다.</p>
         <p>숨긴 시트는 표시하지 않으며, 암호 파일, 병합 셀, 숨김·그룹 행이나 열, 연결 시트는 지원하지 않습니다. 필요한 셀만 새 시트로 옮기면 다시 시도할 수 있습니다.</p>
         <p>Excel 파일은 <Link className="guide-editor-link" href={localePaths.xlsxToMarkdown.ko}>엑셀 → 마크다운</Link>을 이용하세요.</p>
