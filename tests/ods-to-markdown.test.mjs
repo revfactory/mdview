@@ -132,3 +132,39 @@ test('ODS rendered preview is bounded, plain text and independent of the full ex
   assert.equal(book.convert(0,false,'en').tablePreview.headers[0],'Column 1');
   assert.equal(book.convert(0,false,'ko').tablePreview.headers[0],'열 1');
 });
+
+const {prepareOdsSheetBundle} = await import(moduleUrl('ods-sheet-bundle'));
+
+test('ODS bundle preserves visible workbook order, disambiguates flat names and identifies skipped sheets', async () => {
+  const rows = row(cell(p('title')));
+  const book = await open([
+    sheet('../Data',null,rows,row(cell(p('0012')))),
+    sheet('Private','hidden',rows,row(cell(p('DO NOT EXPORT')))),
+    sheet('One row',null,rows),
+    sheet('DATA',null,rows,row(cell(p('0042')))),
+  ], [sheetStyle('hidden','false')]);
+  const {entries,outcomes} = await prepareOdsSheetBundle(book,[2,1,0,2],true,'en');
+  assert.deepEqual(entries.map(e => e.filename),['sheet-01-_Data.md', 'sheet-03-DATA.md']);
+  const decoder = new TextDecoder();
+  assert.deepEqual(entries.map(e => decoder.decode(e.bytes)),[book.convert(0,true,'en').markdown,book.convert(2,true,'en').markdown]);
+  assert.deepEqual(outcomes.map(r=>r.skipped ?? 'ok'),['ok','header','ok']);
+  assert.doesNotMatch(JSON.stringify(outcomes),/Private/);
+  await assert.rejects(prepareOdsSheetBundle(book,[0,3],false,'en'), /ODS_BUNDLE_SELECTION/);
+  await assert.rejects(prepareOdsSheetBundle(book,[0,0],false,'en'), /ODS_BUNDLE_SELECTION/);
+});
+
+test('ODS bundle bounds aggregate UTF-8 bytes and does not turn abort into a partial ZIP', async () => {
+  const names = Array.from({length:11}, (_, i) => 'Sheet ' + (i+1));
+  const namesToIndices = names.map((_, i)=>i);
+  const payload = '가'.repeat(252000);
+  const book = { names, convert() { return {markdown:payload,warnings:false}; } };
+  await assert.rejects(prepareOdsSheetBundle(book,namesToIndices,false,'ko'), /ODS_BUNDLE_SELECTION/);
+  const result = await prepareOdsSheetBundle(book,[0,1,2,3],false,'ko');
+  assert.equal(result.entries.length,2);
+  assert.deepEqual(result.outcomes.map(r=>r.skipped ?? 'ok'),['ok','ok','limit','limit']);
+  const controller = new AbortController();
+  let calls = 0;
+  await assert.rejects(prepareOdsSheetBundle(book,[0,1],false,'ko',controller.signal,async () => {
+    if (++calls === 2) controller.abort();
+  }),/AbortError/);
+});
