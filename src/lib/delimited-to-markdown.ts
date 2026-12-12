@@ -154,7 +154,7 @@ export function detectPastedDelimiter(raw: string, firstRowHeader: boolean): Pas
 
 export function delimitedToMarkdown(
   raw: string, format: TableInputFormat, firstRowHeader: boolean,
-  { allowSingleColumn = false, headerLanguage = 'ko' }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en' } = {},
+  { allowSingleColumn = false, headerLanguage = 'ko', preserveCellLineBreaks = false }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en'; preserveCellLineBreaks?: boolean } = {},
 ): DelimitedMarkdownResult {
   const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
@@ -167,11 +167,14 @@ export function delimitedToMarkdown(
   let normalizedWhitespaceCells = 0;
   function encodeCell(rawCell: string): string {
     // Explicitly describe the only lossy transformation to the user.
-    const flat = rawCell.replace(/\r\n|[\t\r\n]/g, ' ');
+    const flat = preserveCellLineBreaks ? rawCell.replace(/\t/g, ' ') : rawCell.replace(/\r\n|[\t\r\n]/g, ' ');
     if (flat !== rawCell) normalizedWhitespaceCells++;
     const encoded = flat
       .replace(/[!&*@<>`_~\\|\[\]():]/g, c => '&#' + c.charCodeAt(0) + ';')
-      .replace(/www\./gi, match => match.slice(0, -1) + '&#46;');
+      .replace(/www\./gi, match => match.slice(0, -1) + '&#46;')
+      // Only newlines from the original cell may generate markup. An Excel
+      // value containing a literal <br> was escaped above like other HTML.
+      .replace(/\r\n|[\r\n]/g, '<br>');
     // Markdown trims leading/trailing spaces that are not encoded.
     let first = 0, last = encoded.length;
     while (first < last && encoded[first] === ' ') first++;

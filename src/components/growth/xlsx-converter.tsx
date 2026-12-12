@@ -15,7 +15,7 @@ import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
 type Scope = 'single' | 'selected' | 'all';
-type Output = DelimitedMarkdownResult & { url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
+type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (err instanceof XlsxSheetConversionError) {
@@ -56,6 +56,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [cellRange, setCellRange] = useState('');
   const [header, setHeader] = useState(true);
   const [keepZeroPadding, setKeepZeroPadding] = useState(false);
+  const [preserveCellLineBreaks, setPreserveCellLineBreaks] = useState(false);
   const [output, setOutput] = useState<Output>();
   const [busy, setBusy] = useState(false);
   const [stale, setStale] = useState(false);
@@ -129,6 +130,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setScope('single');
       setSelected([]);
       setKeepZeroPadding(false);
+      setPreserveCellLineBreaks(false);
       setStale(true);
       setStatus(copy.opened);
     } catch (err) {
@@ -142,10 +144,10 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (scope === 'selected' && !selected.length) return;
     const controller = restart();
     try {
-      let result: Omit<Output, 'url' | 'sourceName'>;
+      let result: Omit<Output, 'url' | 'sourceName' | 'preserveCellLineBreaks'>;
       if (scope !== 'single') {
         const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding,
-          scope === 'selected' ? selected : undefined);
+          scope === 'selected' ? selected : undefined, preserveCellLineBreaks);
         const name = scope === 'selected' ? copy.selectedTitle : copy.workbookTitle;
         result = { ...converted, name, title: name, workbook: { converted: converted.converted, empty: converted.empty, singleRow: converted.singleRow, scope } };
       } else {
@@ -153,7 +155,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || copy.tableTitle;
-        const parsed = delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale });
+        const parsed = delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks });
         const bytes = new TextEncoder().encode(parsed.markdown).byteLength;
         const reverseLimits = markdownXlsxLimitReport(bytes, [{ bytes, rows: data.rows + Number(parsed.syntheticHeaders), columns: data.columns }]);
         result = { ...data, ...parsed, omittedVisuals: Number(!!data.omittedVisuals), reverseLimits, name, title };
@@ -163,7 +165,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
       discardSavedResult();
-      setOutput({ ...result, sourceName, url: next });
+      setOutput({ ...result, sourceName, url: next, preserveCellLineBreaks });
       setStale(false);
       setStatus(scope === 'single' ? copy.ready : copy.readyWorkbook);
       analytics.xlsxMarkdownReady();
@@ -172,6 +174,10 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     } finally { finish(controller); }
   }
 
+  // The rich editor's HTML-to-Markdown save path can flatten cell breaks.
+  // The exported Markdown is lossless for these breaks; avoid offering a
+  // lossy editable copy as if it were equivalent.
+  const hasPreservedBreaks = !!output?.preserveCellLineBreaks && output.markdown.includes('<br>');
   return (
     <section className="guide-section grid gap-4" aria-labelledby="xlsx-converter">
       <h2 id="xlsx-converter">{copy.heading}</h2>
@@ -261,6 +267,12 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             onChange={event => { if (locked.current) return; clearOpenError(); setKeepZeroPadding(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepZeros}
         </label>
         <p id="xlsx-keep-zeros-help" className="text-sm">{copy.zerosHelp}</p>
+        <label className="flex items-center gap-2 py-2">
+          <input id="xlsx-cell-line-breaks" type="checkbox" checked={preserveCellLineBreaks} disabled={busy || opening}
+            aria-describedby="xlsx-cell-line-breaks-help"
+            onChange={event => { if (locked.current) return; clearOpenError(); setPreserveCellLineBreaks(event.target.checked); setStale(true); setError(''); setStatus(''); }} />{copy.keepLines}
+        </label>
+        <p id="xlsx-cell-line-breaks-help" className="text-sm">{copy.keepLinesHelp}</p>
         <button type="submit" disabled={busy || opening || (scope === 'selected' && !selected.length)}
           className="guide-button guide-button-primary disabled:opacity-50">{scope === 'all' ? copy.runAll : scope === 'selected' ? copy.runSelected : copy.run}</button>
       </form>}
@@ -282,7 +294,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         {!!(output.missingFormulas || output.merged || output.normalizedWhitespaceCells || output.omittedVisuals) && <p className="guide-note">
           {output.missingFormulas > 0 && copy.missingFormula(output.missingFormulas)}
           {output.merged && copy.merged}
-          {output.normalizedWhitespaceCells > 0 && copy.whitespace}
+          {output.normalizedWhitespaceCells > 0 && (output.preserveCellLineBreaks ? copy.tabsNormalized : copy.whitespace)}
           {!!output.omittedVisuals && copy.visuals}
         </p>}
         {output.zeroPadded !== undefined && <p className="text-sm" data-xlsx-zero-count>{copy.zeroResult(output.zeroPadded)}</p>}
@@ -299,7 +311,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         <div className="flex flex-wrap gap-3">
           <a href={output.url} download={output.workbook?.scope === "selected" ? "selected-sheets.md" : output.workbook ? "workbook.md" : "table.md"} className={stale ? "guide-button guide-button-secondary" : "guide-button guide-button-primary"}
             aria-describedby={stale ? "xlsx-previous-result" : undefined}>{stale ? copy.previousDownload(output.range) : copy.download}</a>
-          {!english && <button type="button" disabled={busy || stale || opening}
+          {!english && !hasPreservedBreaks && <button type="button" disabled={busy || stale || opening}
             onClick={() => { if (!job.current && !stale) void openInEditor(output); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="xlsx-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
@@ -312,7 +324,8 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             ? '필요한 시트를 하나씩 골라 .md로 받으세요.'
             : '제한을 넘는 표는 행 또는 열을 나눠 변환하세요.'}
         </p>}
-        {!english && <p id="xlsx-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {!english && hasPreservedBreaks && <p className="guide-note" data-xlsx-breaks-editor>{copy.keepLinesEditor}</p>}
+        {!english && !hasPreservedBreaks && <p id="xlsx-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>}
         {!english && openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
