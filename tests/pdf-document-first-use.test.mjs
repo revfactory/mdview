@@ -17,7 +17,7 @@ function load(path, mocks) {
 }
 
 test('PDF to Word keeps its last download until a new usable result, including canceled or failed drop', async () => {
-  const state = [], refs = [], revoked = [], builds = [];
+  const state = [], refs = [], revoked = [], builds = [], attempts = [];
   let si, ri, urlIndex = 0, held;
   const realUrl = globalThis.URL;
   class ObjectUrl extends realUrl {
@@ -46,15 +46,22 @@ test('PDF to Word keeps its last download until a new usable result, including c
     '@/lib/pdf-direct': {
       directPdfMetaError: f => f.name.endsWith('.pdf') && f.size > 0 ? null : 'Pick one valid PDF.',
       directPdfOutputName: n => n.replace('.pdf', '.md'),
-      describeDirectPdfFailure: e => ({ kind: 'other', message: e.message }),
-      convertDirectPdf: async (file, { signal }) => {
+      describeDirectPdfFailure: e => ({ kind: e.name === 'PasswordException' ? 'password' : 'other', message: e.message }),
+      convertDirectPdf: async (file, { signal, range, password }) => {
+        attempts.push([file.name, range, password]);
+        if (file.name === 'locked.pdf' && password !== ' test-only ') {
+          throw Object.assign(new Error(password === undefined ? 'Use the opening password' : 'Wrong password'), {name: 'PasswordException'});
+        }
         if (file.name === 'broken.pdf') throw new Error('Bad PDF');
         if (file.name === 'slow.pdf') await new Promise(resolve => { held = () => { assert.ok(signal.aborted); resolve(); }; });
         return { markdown: file.name };
       },
     },
     '@/lib/pdf-to-markdown': { pdfCoverageNotice: () => '' },
-    '@/lib/pdf-word-range': { parsePdfWordRange: () => { throw new Error('Bad range'); } },
+    '@/lib/pdf-word-range': { parsePdfWordRange: start => {
+      if (start === '2') return {start: 2, end: 2};
+      throw new Error('Bad range');
+    } },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: { en: '/ocr' } } },
     '@/lib/local-file-drop': load('../src/lib/local-file-drop.ts', {}),
   });
@@ -103,6 +110,35 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.equal(download()['aria-describedby'], undefined);
     assert.deepEqual(revoked, ['blob:result/1']);
     assert.deepEqual(builds, ['first.pdf', 'final.pdf']);
+    pick([file('locked.pdf')]);
+    get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
+    get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '2' } });
+    await submit();
+    const secret = get(p => p.type === 'password');
+    assert.equal(secret.autoComplete, 'off');
+    assert.equal(secret.name, undefined);
+    assert.equal(download().download, 'final.docx');
+    const range = {start: 2, end: 2};
+    assert.deepEqual(attempts.at(-1), ['locked.pdf', range, undefined]);
+    secret.ref.current = {value: 'no'};
+    await submit();
+    assert.equal(secret.ref.current.value, '');
+    assert.equal(get(p => p.role === 'alert').children, 'Wrong password');
+    assert.equal(download().download, 'final.docx');
+    get(p => p.type === 'button' && p.children === 'Cancel').onClick();
+    assert.equal(get(p => p.type === 'password'), undefined);
+    assert.equal(download().download, 'final.docx');
+    await submit();
+    secret.ref.current.value = ' test-only ';
+    await submit();
+    assert.equal(secret.ref.current.value, '');
+    assert.deepEqual(attempts.at(-1), ['locked.pdf', range, ' test-only ']);
+    assert.equal(get(p => p.type === 'password'), undefined);
+    assert.equal(download().download, 'locked.docx');
+    assert.equal(download()['aria-describedby'], 'pdf-word-unencrypted-output');
+    assert.ok(get(p => p.children === 'The downloaded file is not protected by the original PDF password.'));
+    assert.equal(get(p => p.href === '/ocr'), undefined);
+
   } finally {
     globalThis.URL = realUrl;
   }

@@ -171,6 +171,10 @@ test('opening password goes only to PDF.js with the original range; copy restric
   const denied = setup({ allowCopy: false });
   await assert.rejects(denied.convertDirectPdf(good, options), /does not allow text copying/);
   assert.deepEqual(denied.counts(), [1, 0, 1]);
+  const opensWithoutPrompt = setup({ allowCopy: false });
+  await assert.rejects(opensWithoutPrompt.convertDirectPdf(good, {...opts(), locale: 'en'}), /does not allow text copying/);
+  assert.deepEqual(opensWithoutPrompt.options, [undefined]);
+  assert.deepEqual(opensWithoutPrompt.counts(), [1, 0, 1]);
 });
 
 test('unlocked image-only PDF does not advertise an OCR retry without its password', async () => {

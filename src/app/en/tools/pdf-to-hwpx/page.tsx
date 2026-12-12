@@ -22,6 +22,7 @@ export default function EnglishPdfHwpxPage() {
         <p className="guide-lead">Choose a PDF with selectable text, then download the whole document or selected pages as an editable .hwpx for Hancom Office. Nothing is saved to your document list.</p>
       </header>
       <PdfDocumentConverter format="hwpx" locale="en" />
+      <p className="mt-4 text-sm">PDFs with a known opening password can be converted if copying is allowed. The download does not keep the original PDF password.</p>
       <section className="guide-section mt-9">
         <h2>What carries over to HWPX?</h2>
         <p>The result contains text and supported simple tables with explicit cell structure. It does not reproduce the PDF’s fonts, images, columns, or page layout. Compare the result with the original. The download is .hwpx, not the older .hwp format.</p>

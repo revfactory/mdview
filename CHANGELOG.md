@@ -9,6 +9,14 @@
 
 ## [Unreleased]
 
+## [0.3.322] - 2026-12-12
+
+### Added
+- Convert text PDFs to Word or Hancom HWPX with a known opening password in Korean and English, without uploading the password or file. Retries keep the page range and previous download. The new download does not inherit the PDF password.
+
+### Fixed
+- Respect PDF text-copy permissions in direct conversion even when the PDF opens without prompting for a password.
+
 ## [0.3.321] - 2026-12-12
 
 ### Fixed

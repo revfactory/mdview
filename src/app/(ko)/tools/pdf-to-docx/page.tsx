@@ -31,6 +31,7 @@ export default function PdfWordPage() {
           <p className="guide-lead">글자를 선택할 수 있는 PDF에서 본문과 지원되는 표를 옮겨 .docx로 받습니다. 파일과 변환 결과는 서버로 보내거나 문서 목록에 저장하지 않습니다.</p>
         </header>
         <PdfDocumentConverter format="docx" />
+        <p className="mt-4 text-sm">열기 암호를 알고 있고 텍스트 복사가 허용된 PDF도 변환할 수 있습니다. 다운로드에는 원본 암호가 적용되지 않습니다.</p>
         <p className="mt-4 text-sm">PDF가 여러 개라면 <Link href="/tools/pdf-batch-to-docx" prefetch={false}
           className="guide-editor-link">PDF → Word 일괄 변환</Link>에서 Word 파일을 ZIP으로 받으세요.</p>
         <section className="guide-section mt-9">
