@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
@@ -10,8 +11,12 @@ import { WORD_HWPX_MIME } from '@/lib/word-to-hwpx-input';
 import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
+import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
+import { ocrHandoffRange } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+
+const ScanConverter = dynamic(() => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter));
 
 const targets = {
   docx: { name: 'Word', prefix: 'pdf-word', mime: DOCX_MIME,
@@ -40,6 +45,12 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showOcr, setShowOcr] = useState(false);
+  const [scanSource, setScanSource] = useState<ScanHandoff>();
+  const [scanOpen, setScanOpen] = useState(false);
+  const scanOpenButton = useRef<HTMLButtonElement>(null);
+  const scanCloseButton = useRef<HTMLButtonElement>(null);
+  const scanKeyboard = useRef(false);
+  const scanPanelId = `${target.prefix}-inline-ocr`;
   const [needsPassword, setNeedsPassword] = useState(false);
   const passwordInput = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
@@ -58,6 +69,20 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     if (needsPassword) passwordInput.current?.focus();
   }, [needsPassword]);
 
+  useEffect(() => {
+    if (scanOpen) {
+      scanCloseButton.current?.scrollIntoView({ block: 'start' });
+      if (scanKeyboard.current) scanCloseButton.current?.focus({ preventScroll: true });
+    }
+  }, [scanOpen]);
+
+  function offerScan(source: File, range: PdfDirectRange | undefined, password: string | undefined) {
+    if (password !== undefined) return;
+    setShowOcr(true);
+    const bounded = ocrHandoffRange(range);
+    if (bounded) setScanSource({ file: source, range: bounded });
+  }
+
   function invalidate() {
     if (passwordInput.current) passwordInput.current.value = '';
     setNeedsPassword(false);
@@ -70,6 +95,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setNotice('');
     setError('');
     setShowOcr(false);
+    setScanSource(undefined);
+    setScanOpen(false);
   }
 
   function choose(event: ChangeEvent<HTMLInputElement>) {
@@ -81,6 +108,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   function drop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
+    if (scanOpen) return;
     const dropped = readLocalFileDrop(event.dataTransfer);
     if (dropped.kind !== 'files' || dropped.files.length !== 1) {
       setSelectionError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF, not a folder or multiple files.'));
@@ -90,6 +118,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   }
 
   function selectFile(next: File) {
+    if (scanOpen) return;
     const message = directPdfMetaError(next, locale);
     if (message) { setSelectionError(message); return; }
     invalidate();
@@ -113,7 +142,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
 
   async function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!file || job.current) return;
+    if (!file || job.current || scanOpen) return;
     const password = needsPassword ? passwordInput.current?.value : undefined;
     if (needsPassword && !password) return;
     invalidate();
@@ -143,7 +172,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       const coverage = pdfCoverageNotice(parsed, locale);
       if (coverage) {
         recovery(true);
-        setShowOcr(password === undefined);
+        offerScan(file, range, password);
         setError(coverage + t(` ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택해 주세요.`,
           ` No ${englishLabel} file was created. Choose pages with selectable text.`));
         return;
@@ -174,7 +203,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
       setNeedsPassword(failure.kind === 'password');
       setError(failure.message);
-      setShowOcr(failure.kind === 'no-text');
+      if (failure.kind === 'no-text') offerScan(file, range, password);
     } finally {
       if (job.current === controller) { job.current = null; setStage(undefined); }
     }
@@ -186,17 +215,18 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   }
 
   return (
+    <>
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t(`PDF ${label} 변환`, `PDF to ${englishLabel} converter`)}>
       <div data-pdf-document-drop className="rounded-lg border border-dashed border-[var(--color-border)] p-3"
         onDragOver={event => {
           if (!hasLocalFiles(event.dataTransfer)) return;
           event.preventDefault();
-          event.dataTransfer.dropEffect = 'copy';
+          event.dataTransfer.dropEffect = scanOpen ? 'none' : 'copy';
         }} onDrop={drop}>
         <label htmlFor={`${target.prefix}-file`} className="mb-2 block font-semibold">{t('PDF 파일 열기', 'Choose a PDF file')}</label>
         <input id={`${target.prefix}-file`} type="file" accept=".pdf,application/pdf" aria-describedby={`${target.prefix}-limits ${target.prefix}-drop-help`}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
-          onChange={choose} />
+          disabled={scanOpen} onChange={choose} />
         <p id={`${target.prefix}-limits`} className="mt-2 text-sm">{t('PDF 한 개 · 25 MB 이하 · 한 번에 최대 200페이지', 'One PDF · Up to 25 MB · Up to 200 pages per conversion')}</p>
         <p id={`${target.prefix}-drop-help`} className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 놓으세요.', 'Or drop one PDF here.')}</p>
         {selectionError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{selectionError}
@@ -204,12 +234,12 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       </div>
       {file && <p className="min-w-0 break-all text-sm">{t('선택한 파일:', 'Selected file:')} {file.name}</p>}
       <label className="flex min-h-11 w-fit items-center gap-2">
-        <input type="checkbox" checked={rangeEnabled} disabled={!file}
+        <input type="checkbox" checked={rangeEnabled} disabled={!file || scanOpen}
           onChange={event => { invalidate(); setRangeEnabled(event.currentTarget.checked); }} />
         {t('페이지 범위 지정', 'Choose a page range')}
       </label>
       {rangeEnabled && (
-        <fieldset aria-describedby={`${target.prefix}-range-help`} className="grid gap-2">
+        <fieldset disabled={scanOpen} aria-describedby={`${target.prefix}-range-help`} className="grid gap-2">
           <legend className="mb-2 text-sm font-semibold">{t('원본 페이지 (표지부터 1)', 'Original page numbers (starting at 1)')}</legend>
           <div className="flex flex-wrap gap-3">
             <label className="grid gap-1 text-sm">{t('시작 페이지', 'First page')}
@@ -239,7 +269,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           'The downloaded file is not protected by the original PDF password.')}
       </p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage || scanOpen}>
           {needsPassword ? t('암호로 변환', 'Convert with password') : t(`${label}로 변환`, `Convert to ${englishLabel}`)}
         </button>
         {(stage || needsPassword) && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
@@ -269,6 +299,12 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, `Creating the ${englishLabel} file…`) : notice}
       </p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
+      {scanSource && <button type="button" ref={scanOpenButton} aria-expanded={scanOpen}
+        aria-controls={scanPanelId} disabled={scanOpen || !!stage}
+        onClick={event => { scanKeyboard.current = event.detail === 0; setScanOpen(true); }}
+        className="guide-button guide-button-secondary w-fit">
+        {t('선택한 PDF에서 글자 인식 (OCR)', 'Recognize text in the selected PDF')}
+      </button>}
       {(showOcr || (english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf)) && <p className="text-sm">
         {english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf && 'Only seeing page numbers or headers? The body may be scanned. '}
         <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false} className="guide-editor-link"
@@ -277,5 +313,18 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       </Link></p>}
       {output?.fallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be shown as text or omitted. Compare the result with your original.')}</p>}
     </form>
+    {scanOpen && scanSource && <section id={scanPanelId} aria-label={t('스캔 PDF 글자 인식', 'Scanned PDF text recognition')} className="grid gap-3">
+      <div className="guide-note grid gap-2">
+        <p>{t('파일을 다시 고를 필요가 없습니다. 인식할 페이지를 확인한 뒤 시작하세요. 앞서 변환한 결과는 그대로 둡니다.',
+          'No need to select the file again. Check the pages before starting. Your earlier conversion stays unchanged.')}</p>
+        <button type="button" ref={scanCloseButton} className="guide-button guide-button-secondary w-fit" onClick={event => {
+          setScanOpen(false);
+          scanOpenButton.current?.scrollIntoView({ block: 'nearest' });
+          if (event.detail === 0) requestAnimationFrame(() => scanOpenButton.current?.focus({ preventScroll: true }));
+        }}>{t('글자 인식 닫고 OCR 결과 지우기', 'Close OCR and clear its result')}</button>
+      </div>
+      <ScanConverter locale={locale} handoff={scanSource} officeFormat={format} />
+    </section>}
+    </>
   );
 }

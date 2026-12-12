@@ -35,6 +35,8 @@ test('PDF to Word keeps its last download until a new usable result, including c
       useEffect() {},
     },
     'next/link': 'a',
+    'next/dynamic': () => 'mock-scan-converter',
+    '@/lib/pdf-scan-output': { ocrHandoffRange: range => range ?? {start: 1, end: 1} },
     '@/lib/analytics': { analytics: { pdfWordReady() {}, pdfWordDownload() {} } },
     '@/lib/docx-input': {},
     '@/lib/word-to-hwpx-input': {},
@@ -46,12 +48,13 @@ test('PDF to Word keeps its last download until a new usable result, including c
     '@/lib/pdf-direct': {
       directPdfMetaError: f => f.name.endsWith('.pdf') && f.size > 0 ? null : 'Pick one valid PDF.',
       directPdfOutputName: n => n.replace('.pdf', '.md'),
-      describeDirectPdfFailure: e => ({ kind: e.name === 'PasswordException' ? 'password' : 'other', message: e.message }),
+      describeDirectPdfFailure: e => ({ kind: e.name === 'PasswordException' ? 'password' : e.name === 'NoPdfTextError' ? 'no-text' : 'other', message: e.message }),
       convertDirectPdf: async (file, { signal, range, password }) => {
         attempts.push([file.name, range, password]);
         if (file.name === 'locked.pdf' && password !== ' test-only ') {
           throw Object.assign(new Error(password === undefined ? 'Use the opening password' : 'Wrong password'), {name: 'PasswordException'});
         }
+        if (file.name === 'scan.pdf') throw Object.assign(new Error('No selectable text'),{name:'NoPdfTextError'});
         if (file.name === 'broken.pdf') throw new Error('Bad PDF');
         if (file.name === 'slow.pdf') await new Promise(resolve => { held = () => { assert.ok(signal.aborted); resolve(); }; });
         return { markdown: file.name };
@@ -75,7 +78,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
   const event = { preventDefault() {} };
   const pick = files => get(p => p.type === 'file').onChange({ currentTarget: { files, value: 'dummy' } });
   const drop = files => get(p => 'data-pdf-document-drop' in p).onDrop({ ...event, dataTransfer: { types: ['Files'], items: [], files } });
-  const submit = () => render().props.onSubmit(event);
+  const submit = () => get(p => p['aria-label'] === 'PDF to Word converter').onSubmit(event);
   const download = () => get(p => p.download);
   const file = (name, data = 'mock') => new File([data], name);
   try {
@@ -138,6 +141,25 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.equal(download()['aria-describedby'], 'pdf-word-unencrypted-output');
     assert.ok(get(p => p.children === 'The downloaded file is not protected by the original PDF password.'));
     assert.equal(get(p => p.href === '/ocr'), undefined);
+    assert.equal(get(p => p['aria-controls'] === 'pdf-word-inline-ocr'), undefined);
+    const scan = file('scan.pdf');
+    pick([scan]);
+    get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
+    get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '2' } });
+    await submit();
+    const button = get(p => p['aria-controls'] === 'pdf-word-inline-ocr');
+    assert.equal(button['aria-expanded'], false);
+    assert.equal(download().download, 'locked.docx');
+    button.onClick({detail:1});
+    const handed = get(p => p.handoff);
+    assert.equal(handed.handoff.file, scan);
+    assert.deepEqual(handed.handoff.range, {start:2,end:2});
+    assert.equal(get(p => p.type === 'file').disabled,true);
+    drop([file('replacement.pdf')]);
+    assert.equal(get(p => p.handoff).handoff.file,scan);
+    get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
+    assert.equal(get(p => p.handoff),undefined);
+    assert.equal(download().download,'locked.docx');
 
   } finally {
     globalThis.URL = realUrl;
