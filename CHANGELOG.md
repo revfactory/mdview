@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.323] - 2026-12-12
+
+### Added
+- Convert a visible worksheet from a LibreOffice or OpenOffice Calc .ods file to a Markdown table in Korean and English. Choose a sheet, preview, copy or download stored cell text locally without converting to Excel first. Formulas are not evaluated and hidden sheets are not listed.
+
 ## [0.3.322] - 2026-12-12
 
 ### Added

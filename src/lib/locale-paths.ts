@@ -21,6 +21,7 @@ export const localePaths = {
   wordToHancom: { ko: '/tools/docx-to-hwpx', en: '/en/tools/docx-to-hwpx' },
   wordToMarkdown: { ko: '/tools/docx-to-markdown', en: '/en/tools/docx-to-markdown' },
   odtToMarkdown: { ko: '/tools/odt-to-markdown', en: '/en/tools/odt-to-markdown' },
+  odsToMarkdown: { ko: '/tools/ods-to-markdown', en: '/en/tools/ods-to-markdown' },
   pptxToMarkdown: { ko: '/tools/pptx-to-markdown', en: '/en/tools/pptx-to-markdown' },
   imageToText: { ko: '/tools/image-to-text', en: '/en/tools/image-to-text' },
   scannedPdfToMarkdown: { ko: '/tools/scanned-pdf-to-markdown', en: '/en/tools/scanned-pdf-to-markdown' },

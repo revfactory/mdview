@@ -147,6 +147,11 @@ const koOdt = load('../src/app/(ko)/tools/odt-to-markdown/page.tsx', {
   ...guideImports, ...odtImports, '../../guides/guides.css': {},
 });
 const enOdt = load('../src/app/en/tools/odt-to-markdown/page.tsx', { ...englishPageImports, ...odtImports });
+const odsImports = { '@/components/growth/ods-converter': { OdsConverter: 'section' } };
+const koOds = load('../src/app/(ko)/tools/ods-to-markdown/page.tsx', {
+  ...guideImports, ...odsImports, '../../guides/guides.css': {},
+});
+const enOds = load('../src/app/en/tools/ods-to-markdown/page.tsx', { ...englishPageImports, ...odsImports });
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
@@ -248,6 +253,8 @@ const pages = [
   { path: '/tools/csv-to-xlsx', metadata: csvXlsx.metadata },
   { path: '/tools/odt-to-markdown', metadata: koOdt.metadata },
   { path: '/en/tools/odt-to-markdown', metadata: enOdt.metadata },
+  { path: '/tools/ods-to-markdown', metadata: koOds.metadata },
+  { path: '/en/tools/ods-to-markdown', metadata: enOds.metadata },
   { path: '/tools/docx-to-markdown', metadata: docxImport.metadata },
   { path: '/en/tools/docx-to-markdown', metadata: enWordToMarkdown.metadata },
   { path: '/tools/docx-batch-to-markdown', metadata: docxMarkdownBatch.metadata },
@@ -842,5 +849,20 @@ test('ODT routes expose reciprocal language links only for the completed localiz
     assert.equal(page.metadata.alternates.languages['x-default'], absolute(odtToMarkdown.ko));
     assert.equal(page.metadata.alternates.canonical, absolute(odtToMarkdown[lang]));
     assert.match(renderToStaticMarkup(page.default()), /odt/i);
+  }
+});
+
+test('ODS search and reciprocal alternates direct users to the actual Calc path', () => {
+  const pair = localeModule.localePaths.odsToMarkdown;
+  for (const [page, lang] of [[koOds, 'ko'], [enOds, 'en']]) {
+    assert.equal(page.metadata.alternates.languages.ko, absolute(pair.ko));
+    assert.equal(page.metadata.alternates.languages.en, absolute(pair.en));
+    assert.equal(page.metadata.alternates.canonical, absolute(pair[lang]));
+    assert.match(renderToStaticMarkup(page.default()), /LibreOffice Calc/);
+  }
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  for (const query of ['ODS to Markdown', 'LibreOffice Calc to Markdown table', 'OpenOffice Calc to md']) {
+    assert.deepEqual(Array.from(searchEnglishTools(finder.props.entries, query), e => e.route), [pair.en]);
   }
 });
