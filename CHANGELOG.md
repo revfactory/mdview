@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.339] - 2026-12-12
+
+### Added
+- Markdown tables to Excel: save only the previewed worksheet as a separate .xlsx without replacing the full workbook. The selected sheet keeps complete cells, line breaks and leading zeros.
+
 ## [0.3.338] - 2026-12-12
 
 ### Added
