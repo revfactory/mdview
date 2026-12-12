@@ -57,7 +57,8 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?:
   useEffect(() => {
     if (!preview || focusPreviewId.current !== preview.id) return;
     focusPreviewId.current = null;
-    resultHeading.current?.focus();
+    resultHeading.current?.focus({ preventScroll: true });
+    resultHeading.current?.scrollIntoView({ block: 'center', behavior: 'instant' });
   }, [preview]);
   const [downloadError, setDownloadError] = useState('');
   const download = useRef<{ preview: Preview; url: string } | null>(null);
