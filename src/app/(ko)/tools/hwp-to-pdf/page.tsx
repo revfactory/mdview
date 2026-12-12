@@ -33,7 +33,21 @@ export default function HancomPrintPage() {
           편집기에 등록하거나 문서를 서버로 보내지 않으며, 원본 서식을 그대로 재현하는 뷰어는 아닙니다.</p>
         <a href="#iris-hwpx" className="guide-editor-link">IRIS 연구과제 제출용 한글 파일 안내</a>
       </header>
-      <HancomPrintConverter locale="ko" />
+      <HancomPrintConverter locale="ko" readingGuide={{
+        id: 'iris-hwpx',
+        title: 'IRIS에서 HWP 파일을 제출하려면?',
+        action: 'HWP·HWPX 파일 열어 읽기',
+        content: <>
+          <p><a href="https://www.iris.go.kr/main.do" className="guide-editor-link">IRIS 홈페이지의 폐쇄형 문서 사용 제한 공지</a>에
+            따르면 2026년 12월 23일부터 IRIS에서 HWP·DOC·XLS·PPT 파일을 새로 올릴 수 없습니다. 이 변경은 IRIS 신규 업로드에 대한 안내입니다.</p>
+          <p><strong>내용만 확인할 때:</strong> 이 페이지에서 HWP·HWPX를 열고 본문과 표를 읽을 수 있습니다.</p>
+          <p><strong>제출할 때:</strong> 해당 공고의 공식 양식을 사용하세요. 기존 HWP를 바꿔야 한다면{' '}
+            <a href="https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/file/save_as/save_as.htm" className="guide-editor-link">한/글의 ‘다른 이름으로 저장’</a>에서
+            HWPX 형식을 선택하세요. 확장자만 바꾸면 변환되지 않습니다. 저장한 파일을 다시 열어 표, 쪽 나눔, 필수 입력란과 날인을 확인하세요.
+            PDF는 해당 제출 항목에서 허용할 때만 사용하세요.</p>
+          <p>MDView 미리보기와 PDF 저장은 원본 서식을 그대로 재현하지 않으며 제출 가능 여부를 확인하지 않습니다.</p>
+        </>,
+      }} />
       <section className="guide-section mt-9 md-print-screen">
         <h2>원본과 같은 모양으로 저장되나요?</h2>
         <p>본문과 기본 표를 다시 배치해 인쇄합니다. 그림, 도형, 글꼴, 머리말, 원본 쪽 나눔은 보존되지 않습니다.
@@ -41,17 +55,6 @@ export default function HancomPrintPage() {
         <p>편집하려면 <Link href="/guides/hwp-to-pdf" className="guide-editor-link">편집기에서 인쇄하는 방법</Link> 또는{' '}
           <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word 변환</Link>을 이용하세요.
           기기에 ‘PDF로 저장’ 메뉴가 없으면 데스크톱 브라우저를 이용해 주세요.</p>
-      </section>
-      <section id="iris-hwpx" className="guide-section mt-9 scroll-mt-4 md-print-screen" aria-labelledby="iris-hwpx-title">
-        <h2 id="iris-hwpx-title">IRIS에서 HWP 파일을 제출하려면?</h2>
-        <p><a href="https://www.iris.go.kr/main.do" className="guide-editor-link">IRIS 홈페이지의 폐쇄형 문서 사용 제한 공지</a>에
-          따르면 2026년 12월 23일부터 IRIS에서 HWP·DOC·XLS·PPT 파일을 새로 올릴 수 없습니다. 이 변경은 IRIS 신규 업로드에 대한 안내입니다.</p>
-        <p><strong>내용만 확인할 때:</strong> 위 뷰어에서 HWP·HWPX의 본문과 기본 표를 읽을 수 있습니다.</p>
-        <p><strong>제출할 때:</strong> 해당 공고의 공식 양식을 사용하세요. 기존 HWP를 바꿔야 한다면{' '}
-          <a href="https://help.hancom.com/docs/ko-KR/mergedProjects/hoffice_hwp/topics/hancomoffice/hwp/file/save_as/save_as.htm" className="guide-editor-link">한/글의 ‘다른 이름으로 저장’</a>에서
-          HWPX 형식을 선택하세요. 확장자만 바꾸면 변환되지 않습니다. 저장한 파일을 다시 열어 표, 쪽 나눔, 필수 입력란과 날인을 확인하세요.
-          PDF는 해당 제출 항목에서 허용할 때만 사용하세요.</p>
-        <p>MDView 미리보기와 PDF 저장은 원본 서식을 그대로 재현하지 않으며 제출 가능 여부를 확인하지 않습니다.</p>
       </section>
     </main>
   </div>;

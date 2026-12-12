@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.319] - 2026-12-12
+
+### Fixed
+- Open the device file picker directly from the Korean IRIS reading guide and from an existing Hancom preview in either language. Move to the new preview on success and keep the previous document on cancellation or failed replacement.
+
 ## [0.3.318] - 2026-12-12
 
 ### Added
