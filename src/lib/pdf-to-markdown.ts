@@ -340,15 +340,19 @@ function buildBlocks(lines: Line[], bodySize: number): Block[] {
 
 function joinLines(lines: string[]): string {
   let result = '';
+  let previous = '';
   for (const line of lines) {
     if (!result) {
       result = line;
-    } else if (/[A-Za-z]-$/.test(result) && /^[a-z]/.test(line)) {
-      // 영문 단어가 하이픈으로 줄을 넘긴 경우 하이픈을 지우고 붙인다.
-      result = result.slice(0, -1) + line;
+    } else if (/[A-Za-z]-$/.test(previous) && /^[a-z]/.test(line)) {
+      // An existing hyphen in the same token is a reason to retain the line-end
+      // hyphen (end-to-/end). Otherwise keep the ordinary inter-/national rule.
+      const compound = /[A-Za-z0-9]-[A-Za-z0-9]+-$/.test(previous);
+      result = (compound ? result : result.slice(0, -1)) + line;
     } else {
       result += ` ${line}`;
     }
+    previous = line;
   }
   return result;
 }
