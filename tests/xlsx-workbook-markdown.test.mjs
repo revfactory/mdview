@@ -161,3 +161,15 @@ test('an invalid selected sheet is reported at its original visible position wit
   await assert.rejects(workbookToMarkdown(book, true, undefined, 'en', false, [2, 0]),
     e => e.message === 'XLSX_SHEET' && e.position === 3 && e.cause.message === 'XLSX_HIDDEN');
 });
+
+test('keeps opt-in cell breaks in all sheets, source-ordered selection and one-row fallback', async () => {
+  const book = fixture([sheet('First', 'A,B\n"one\ntwo",0001'), sheet('Second', '"just\rone",0040')]);
+  const all = await workbookToMarkdown(book, true, undefined, 'en', false, undefined, true);
+  assert.match(all.markdown, /## First[\s\S]*one<br>two \| 0001[\s\S]*## Second[\s\S]*just<br>one \| 0040/);
+  assert.equal(all.normalizedWhitespaceCells, 0);
+  assert.equal(all.singleRow, 1);
+  assert.equal((await workbookToMarkdown(book, true, undefined, 'en', false, [1, 0], true)).markdown, all.markdown);
+  const selected = await workbookToMarkdown(book, false, undefined, 'en', false, [1], true);
+  assert.match(selected.markdown, /^## Second\n\n\| Column 1 \| Column 2 \|/);
+  assert.doesNotMatch(selected.markdown, /First/);
+});

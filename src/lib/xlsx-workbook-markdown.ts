@@ -17,7 +17,7 @@ function heading(name: string, locale: 'ko' | 'en') {
   return '## ' + plain.replace(/[!-/:-@\[-`{-~]/g, c => '&#' + c.charCodeAt(0) + ';');
 }
 
-export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false, selected?: readonly number[]) {
+export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boolean, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', keepZeroPadding = false, selected?: readonly number[], preserveCellLineBreaks = false) {
   if ((selected?.length ?? book.sheets.length) > XLSX_ALL_SHEET_LIMIT) throw new Error('XLSX_WORKBOOK_LIMIT');
   const indices = selected ?? book.sheets.map((_, index) => index);
   const included = new Set(indices);
@@ -43,11 +43,11 @@ export async function workbookToMarkdown(book: XlsxWorkbook, firstRowHeader: boo
     let table;
     try {
       try {
-        table = delimitedToMarkdown(data.csv, 'csv', firstRowHeader, { allowSingleColumn: true, headerLanguage: locale });
+        table = delimitedToMarkdown(data.csv, 'csv', firstRowHeader, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks });
       } catch (error) {
         if (!firstRowHeader || !(error instanceof DelimitedTableError) || error.code !== 'records') throw error;
         // A single populated row still contributes all its data.
-        table = delimitedToMarkdown(data.csv, 'csv', false, { allowSingleColumn: true, headerLanguage: locale });
+        table = delimitedToMarkdown(data.csv, 'csv', false, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks });
         singleRow++;
       }
     } catch (error) {

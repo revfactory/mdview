@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.318] - 2026-12-12
+
+### Added
+- Optionally keep line breaks within Excel cells when exporting Markdown in Korean or English. The Markdown download preserves breaks for the viewer and Excel re-import; tabs still become spaces, and the existing editor workflow is unchanged for standard exports.
+
 ## [0.3.317] - 2026-12-12
 
 ### Added

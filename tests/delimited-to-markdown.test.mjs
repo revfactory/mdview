@@ -193,3 +193,15 @@ test('explicit one-column CSV preserves quoted commas, escaped quotes, and leadi
   assert.throws(() => delimitedToMarkdown('A\n"broken', 'csv', true, { allowSingleColumn: true }), { code: 'quote' });
   assert.throws(() => delimitedToMarkdown('A\n1,2', 'csv', true, { allowSingleColumn: true }), { code: 'shape' });
 });
+
+test('opt-in spreadsheet cell breaks preserve CRLF, CR and LF without activating literal markup', () => {
+  const csv = '"설명\n제목",코드\r\n" 첫\r\n\r둘\n셋\t넷 <br> &lt;img&gt; | ",0012';
+  const kept = delimitedToMarkdown(csv, 'csv', true, { preserveCellLineBreaks: true });
+  assert.equal(kept.normalizedWhitespaceCells, 1);
+  assert.equal(kept.markdown, '| 설명<br>제목 | 코드 |\n| --- | --- |\n| &#32;첫<br><br>둘<br>셋 넷 &#60;br&#62; &#38;lt;img&#38;gt; &#124;&#32; | 0012 |\n');
+  const html = marked.parse(kept.markdown);
+  assert.equal((html.match(/<br>/g) ?? []).length, 4);
+  assert.doesNotMatch(html, /<img\b/);
+  assert.equal(delimitedToMarkdown(csv, 'csv', true).normalizedWhitespaceCells, 2);
+  assert.doesNotMatch(delimitedToMarkdown(csv, 'csv', true).markdown, /<br>/);
+});
