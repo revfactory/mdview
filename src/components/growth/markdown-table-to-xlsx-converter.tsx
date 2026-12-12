@@ -54,6 +54,9 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [unwrapped, setUnwrapped] = useState<string>();
   const [result, setResult] = useState<Result>();
   const [sheetIndex, setSheetIndex] = useState(0);
+  const [single, setSingle] = useState<{ index: number; url: string }>();
+  const [packing, setPacking] = useState(false);
+  const singleUrl = useRef<string | null>(null);
   const active = result?.sheets[sheetIndex];
   const previous = !!result && (busy || result.source !== source || result.sourceName !== sourceName);
   const generation = useRef(0);
@@ -62,9 +65,18 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   useEffect(() => () => {
     generation.current++;
     if (url.current) URL.revokeObjectURL(url.current);
+    if (singleUrl.current) URL.revokeObjectURL(singleUrl.current);
   }, []);
 
+  function clearSingle() {
+    if (singleUrl.current) URL.revokeObjectURL(singleUrl.current);
+    singleUrl.current = null;
+    setSingle(undefined);
+    setPacking(false);
+  }
+
   function clearResult() {
+    clearSingle();
     if (url.current) URL.revokeObjectURL(url.current);
     url.current = null;
     setResult(undefined);
@@ -73,6 +85,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
 
   function update(text: string, name?: string) {
     generation.current++;
+    clearSingle();
     setBusy(false);
     setError('');
     setUnwrapped(undefined);
@@ -83,14 +96,14 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (file && !busy) void openFile(file);
+    if (file && !busy && !packing) void openFile(file);
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
     setDragging(false);
-    if (busy) return;
+    if (busy || packing) return;
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
       setUnwrapped(undefined);
@@ -139,7 +152,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   }
 
   async function makeWorkbook(markdown: string, fromFence = false) {
-    if (busy) return;
+    if (busy || packing) return;
     const id = ++generation.current;
     setError('');
     setUnwrapped(undefined);
@@ -157,6 +170,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       const old = url.current;
       url.current = download;
       if (old) URL.revokeObjectURL(old);
+      clearSingle();
       setSheetIndex(0);
       setResult({ url: download, sheets: data.sheets, fromFence, source, sourceName, example: !sourceName && source === sample });
       if (source !== sample) analytics.markdownTableXlsxReady();
@@ -181,6 +195,27 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     }
   }
 
+  async function packSingle() {
+    if (!result || !active || previous || packing || result.sheets.length < 2) return;
+    const id = ++generation.current;
+    setPacking(true);
+    setError('');
+    try {
+      const { markdownPreviewSheetToXlsx } = await import('@/lib/markdown-table-to-xlsx');
+      const bytes = await markdownPreviewSheetToXlsx(result.sheets, sheetIndex, locale);
+      if (id !== generation.current) return;
+      const next = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      if (singleUrl.current) URL.revokeObjectURL(singleUrl.current);
+      singleUrl.current = next;
+      setSingle({ url: next, index: sheetIndex });
+    } catch {
+      if (id === generation.current) setError(t('Could not create this worksheet. Your full workbook is unchanged.',
+        '이 시트의 파일을 만들지 못했습니다. 전체 엑셀 파일은 그대로입니다.'));
+    } finally {
+      if (id === generation.current) setPacking(false);
+    }
+  }
+
   return (
     <section className="guide-section grid min-w-0 gap-4" aria-labelledby="md-table-title">
       <h2 id="md-table-title">{t('Open a file or paste Markdown tables', '파일 열기 또는 마크다운 표 붙여넣기')}</h2>
@@ -190,14 +225,14 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           onDragOver={event => {
             if (!hasLocalFiles(event.dataTransfer)) return;
             event.preventDefault();
-            event.dataTransfer.dropEffect = busy ? 'none' : 'copy';
-            if (!busy) setDragging(true);
+            event.dataTransfer.dropEffect = busy || packing ? 'none' : 'copy';
+            if (!busy && !packing) setDragging(true);
           }}
           onDragLeave={event => {
             if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDragging(false);
           }} onDrop={drop}>
           <label htmlFor="md-table-file" className="font-semibold">{t('Open a Markdown file', '마크다운 파일 열기')}</label>
-          <input id="md-table-file" type="file" accept=".md,.markdown,.txt" onChange={choose} disabled={busy}
+          <input id="md-table-file" type="file" accept=".md,.markdown,.txt" onChange={choose} disabled={busy || packing}
             aria-describedby="md-table-file-encoding md-table-limits"
             className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           <p id="md-table-file-encoding" className="text-sm">{t(
@@ -232,9 +267,9 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           '셀 안에서 줄을 바꾸려면 <br>을 넣으세요. 인라인 코드 안에서는 문자 그대로 남습니다.',
         )}</p>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
-        <button type="submit" disabled={busy} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
+        <button type="submit" disabled={busy || packing} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
       </form>
-      <p role="status">{busy ? t('Working…', '처리 중입니다.') : result && active && !previous ? (result.sheets.length > 1
+      <p role="status">{packing ? t('Creating the selected worksheet…', '선택한 시트 파일을 만드는 중입니다…') : busy ? t('Working…', '처리 중입니다.') : result && active && !previous ? (result.sheets.length > 1
         ? t(result.sheets.length + ' tables converted to ' + result.sheets.length + ' sheets.', '표 ' + result.sheets.length + '개를 시트 ' + result.sheets.length + '개로 변환했습니다.')
         : t(dimensions(active) + ' converted.', dimensions(active) + '을 변환했습니다.')) + t(' Ready to download.', ' 다운로드할 수 있습니다.') : ''}</p>
       {error && <div className="guide-note grid gap-2">
@@ -256,7 +291,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           {result.fromFence && <p className="text-sm">{t('The workbook uses the tables inside the block. Your original Markdown was not changed.', '코드 블록 안의 표만 옮겼습니다. 마크다운 원문은 바뀌지 않았습니다.')}</p>}
           {result.sheets.length > 1 && <div className="grid justify-items-start gap-2">
             <label htmlFor="md-table-sheet" className="font-semibold">{t('Worksheet to preview', '미리 볼 시트')}</label>
-            <select id="md-table-sheet" value={sheetIndex} onChange={event => setSheetIndex(Number(event.target.value))}
+            <select id="md-table-sheet" value={sheetIndex} disabled={packing} onChange={event => setSheetIndex(Number(event.target.value))}
               className="max-w-full rounded-lg border border-[var(--color-border)] p-3 text-base">
               {result.sheets.map((sheet, i) => <option key={sheet.name} value={i}>{sheet.name} · {dimensions(sheet)}</option>)}
             </select>
@@ -271,8 +306,18 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           <div className="flex flex-wrap gap-2">
             <a href={result.url} download="markdown-table.xlsx" aria-describedby={previous ? 'md-table-previous' : undefined}
               className="guide-button guide-button-primary justify-self-start">
-              {previous ? t('Download previous .xlsx', '이전 .xlsx 다운로드') : t('Download .xlsx', '.xlsx 다운로드')}
+              {previous ? t('Download previous .xlsx', '이전 .xlsx 다운로드') : result.sheets.length > 1
+                ? t('Download all sheets (.xlsx)', '전체 시트 다운로드 (.xlsx)') : t('Download .xlsx', '.xlsx 다운로드')}
             </a>
+            {!previous && result.sheets.length > 1 && (single?.index === sheetIndex
+              ? <a href={single.url} download={`markdown-table-sheet-${sheetIndex + 1}.xlsx`} data-md-table-single
+                  className="guide-button guide-button-secondary">
+                  {t(`Download only ${active.name} (.xlsx)`, `${active.name} 시트만 다운로드 (.xlsx)`)}
+                </a>
+              : <button type="button" disabled={packing} data-md-table-pack-single onClick={() => void packSingle()}
+                  className="guide-button guide-button-secondary disabled:opacity-50">
+                  {t(`Create .xlsx for ${active.name} only`, `${active.name} 시트만 .xlsx 만들기`)}
+                </button>)}
             {previous && !busy && <button type="button" onClick={clearResult}
               className="guide-button guide-button-secondary">{t('Clear previous result', '이전 결과 지우기')}</button>}
           </div>

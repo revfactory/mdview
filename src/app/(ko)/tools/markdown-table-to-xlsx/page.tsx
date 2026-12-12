@@ -5,7 +5,7 @@ import { MarkdownTableToXlsxConverter } from '@/components/growth/markdown-table
 import '../../guides/guides.css';
 
 const title = '마크다운 표를 엑셀로 변환 (.md → .xlsx) | MDView';
-const description = 'GitHub·ChatGPT의 마크다운 표를 붙여넣거나 .md 파일을 열어 엑셀 .xlsx로 내려받으세요. 표가 여러 개면 각각 별도 시트로 저장합니다. 가입이나 파일 업로드 없이 브라우저에서 변환합니다.';
+const description = 'GitHub·ChatGPT의 마크다운 표를 붙여넣거나 .md 파일을 열어 엑셀 .xlsx로 내려받으세요. 표가 여러 개면 전체 시트 또는 미리 본 시트 하나만 받을 수 있습니다. 가입이나 파일 업로드 없이 브라우저에서 변환합니다.';
 const alternates = localizedAlternates('markdownTableToXlsx', 'ko');
 
 export const metadata: Metadata = {
@@ -31,7 +31,7 @@ export default function MarkdownTableToXlsxPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·파일 업로드 없이 브라우저에서 변환</p>
           <h1>마크다운 표를 엑셀로 변환</h1>
-          <p className="guide-lead">GitHub나 ChatGPT에서 복사한 마크다운 표를 편집 가능한 엑셀 파일(.xlsx)로 내려받으세요. 여러 표가 있는 문서도 표마다 별도 시트로 저장합니다.</p>
+          <p className="guide-lead">GitHub나 ChatGPT에서 복사한 마크다운 표를 편집 가능한 엑셀 파일(.xlsx)로 내려받으세요. 표마다 엑셀 시트 하나가 만들어집니다. 전체 시트를 받거나, 미리 본 시트 하나만 별도 파일로 받을 수 있습니다.</p>
         </header>
         <MarkdownTableToXlsxConverter />
         <section className="guide-section mt-9">

@@ -12,7 +12,7 @@ const source = readFileSync(new URL('../src/lib/markdown-table-to-xlsx.ts', impo
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))
   .replaceAll("'./markdown-xlsx-limits'", JSON.stringify(limitsUrl));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx, recoverMarkdownTableFence } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx, markdownPreviewSheetToXlsx, recoverMarkdownTableFence } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('finds one GFM table in a UTF-8 Markdown document and reads display text', () => {
   const input = [
@@ -182,4 +182,26 @@ test('wraps multiline Markdown cells in the workbook without changing types or n
   assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/xl\/styles\.xml"/);
   const single = await markdownTableToXlsx(text.replace('<br>', ' '));
   assert.equal((await JSZip.loadAsync(single.bytes)).file('xl/styles.xml'), null);
+});
+
+test('selected preview worksheet keeps every original cell and omits all other sheets', async () => {
+  const long = 'z'.repeat(130) + '-not-clipped';
+  const {sheets} = await markdownTablesToXlsx([
+    '| Private |', '| --- |', '| ONLY-FIRST-SHEET |', '',
+    '| Code | Notes |', '| --- | --- |', '| 00120 | line 1<br>line 2 |', '| =2+2 | ' + long + ' |',
+  ].join('\n'), 'en');
+  // A caller's name is not used in XML; the original position stays visible.
+  sheets[1].name = '"bad & name';
+  const bytes = await markdownPreviewSheetToXlsx(sheets,1,'en');
+  const z = await JSZip.loadAsync(bytes,{checkCRC32:true});
+  assert.equal(z.file('xl/worksheets/sheet2.xml'),null);
+  assert.match(await z.file('xl/workbook.xml').async('string'), /name="Table 2"/);
+  const cell = await z.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(cell,/00120/);
+  assert.match(cell,/line 1\nline 2/);
+  assert.match(cell,/-not-clipped/);
+  assert.match(cell,/=2\+2/);
+  assert.doesNotMatch(cell,/ONLY-FIRST-SHEET|<f[\s>]/);
+  assert.ok(z.file('xl/styles.xml'));
+  await assert.rejects(markdownPreviewSheetToXlsx(sheets,3,'en'),{code:'table'});
 });

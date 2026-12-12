@@ -242,3 +242,21 @@ export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 
   });
   return { bytes: await writeWorkbook(sheets, true), sheets };
 }
+
+// Reuse validated preview cells, not clipped UI text or the old workbook package.
+// Generate the worksheet name from a bounded ordinal, never from document content.
+export async function markdownPreviewSheetToXlsx(
+  sheets: readonly MarkdownWorksheet[], index: number, locale: 'en' | 'ko',
+) {
+  if (!Number.isInteger(index) || index < 0 || index >= MAX_SHEETS || !sheets[index]) {
+    throw new TableExportError('table');
+  }
+  const { rows, columns } = sheets[index];
+  if (!rows.length || !columns) throw new TableExportError('empty');
+  if (rows.length > MARKDOWN_XLSX_MAX_ROWS) throw new TableExportError('rowCount');
+  if (columns > MAX_COLUMNS || rows.some(row => row.length !== columns)) throw new TableExportError('width');
+  if (rows.length * columns > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
+  for (const row of rows) for (const cell of row) checkXmlText(cell);
+  const name = (locale === 'en' ? 'Table ' : '표 ') + (index + 1);
+  return writeWorkbook([{ name, rows, columns }], true);
+}

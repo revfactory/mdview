@@ -5,7 +5,7 @@ import { MarkdownTableToXlsxConverter } from '@/components/growth/markdown-table
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Markdown Table to Excel Converter (.md to .xlsx) | MDView';
-const description = 'Paste Markdown tables or open a file and download an editable Excel workbook. Each table gets its own sheet, with no account or file upload.';
+const description = 'Paste Markdown tables or open a file and download an editable Excel workbook. Download all sheets or just the previewed sheet, with no account or file upload.';
 const alternates = localizedAlternates('markdownTableToXlsx', 'en');
 
 export const metadata: Metadata = {
@@ -20,7 +20,7 @@ export default function EnglishMarkdownTableToXlsx() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
         <h1>Convert Markdown tables to Excel</h1>
-        <p className="guide-lead">Paste Markdown tables from a README, report or chat, or open a Markdown file saved as UTF-8 or UTF-16 with a byte-order mark (BOM). Download an editable Excel workbook (.xlsx) with one sheet per table.</p>
+        <p className="guide-lead">Paste Markdown tables from a README, report or chat, or open a Markdown file saved as UTF-8 or UTF-16 with a byte-order mark (BOM). Download one editable Excel sheet per table, or save only the sheet you previewed.</p>
       </header>
       <MarkdownTableToXlsxConverter locale="en" />
       <section className="guide-section mt-9">
