@@ -3,9 +3,13 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdsBook, OdsResult } from '@/lib/ods-to-markdown';
+import { ODS_BUNDLE_MAX_SHEETS } from '@/lib/ods-sheet-bundle';
+import type { prepareOdsSheetBundle } from '@/lib/ods-sheet-bundle';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 type Result = OdsResult & { url: string; filename: string; source: string; sheet: string };
+type BundleOutcomes = Awaited<ReturnType<typeof prepareOdsSheetBundle>>['outcomes'];
+type Bundle = { url: string; filename: string; source: string; outcomes: BundleOutcomes };
 type Translate = (en: string, ko: string) => string;
 function describe(error: unknown, t: Translate) {
   switch (error instanceof Error ? error.message : '') {
@@ -21,14 +25,31 @@ function describe(error: unknown, t: Translate) {
   }
 }
 
+function explainSkipped(reason: string, t: Translate) {
+  switch (reason) {
+    case 'empty': return t('No supported cell data.', '지원되는 셀 내용이 없습니다.');
+    case 'header': return t('Only one row; turn off “Use first row as headers” and retry.', '한 행뿐입니다. ‘첫 행을 제목으로 사용’을 끄고 다시 시도해 주세요.');
+    case 'complex': return t('Unsupported sheet structure.', '지원하지 않는 시트 구조입니다.');
+    case 'limit': return t('Sheet or ZIP text limit reached.', '시트 또는 ZIP 텍스트 한도를 초과했습니다.');
+    default: return t('Could not read the sheet.', '시트를 읽을 수 없습니다.');
+  }
+}
+const allowPaint = () => new Promise<void>(resolve => setTimeout(resolve, 0));
+
 export function OdsConverter({ locale }: { locale: ToolLocale }) {
   const t: Translate = (en, ko) => locale === 'en' ? en : ko;
   const request = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
+  const zipUrl = useRef<string | null>(null);
   const [source, setSource] = useState<{ book: OdsBook; name: string }>();
   const [sheet, setSheet] = useState(0);
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
+  const [packing, setPacking] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [bundle, setBundle] = useState<Bundle>();
+  const [bundlePrevious, setBundlePrevious] = useState(false);
+  const [failedBundle, setFailedBundle] = useState<{ source: string; outcomes: BundleOutcomes }>();
   const [previous, setPrevious] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -38,12 +59,14 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
     request.current?.abort();
     request.current = null;
     if (url.current) URL.revokeObjectURL(url.current);
+    if (zipUrl.current) URL.revokeObjectURL(zipUrl.current);
   }, []);
 
   function cancel() {
     request.current?.abort();
     request.current = null;
     setReading(false);
+    setPacking(false);
     setStatus(t('Canceled. Your earlier selection and result were kept.', '취소했습니다. 이전 선택과 결과는 그대로입니다.'));
   }
 
@@ -62,6 +85,9 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
       if (request.current !== controller) return;
       setSource({ book, name: next.name });
       setSheet(0);
+      setSelected([]);
+      setFailedBundle(undefined);
+      setBundlePrevious(!!bundle);
       setPrevious(!!result);
       setStatus(t('Choose a sheet and convert it.', '시트를 고르고 변환하세요.'));
     } catch (problem) {
@@ -96,35 +122,123 @@ export function OdsConverter({ locale }: { locale: ToolLocale }) {
     }
   }
 
+  async function packageSheets() {
+    if (!source || request.current || selected.length < 2) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setPacking(true);
+    setError('');
+    setFailedBundle(undefined);
+    setStatus(t('Preparing the selected sheets…', '선택한 시트를 준비하는 중입니다…'));
+    try {
+      const { prepareOdsSheetBundle } = await import('@/lib/ods-sheet-bundle');
+      const { entries, outcomes } = await prepareOdsSheetBundle(source.book, selected, header, locale, controller.signal, allowPaint);
+      if (request.current !== controller) return;
+      if (!entries.length) {
+        setFailedBundle({ source: source.name, outcomes });
+        setStatus('');
+        setError(t('None of the selected sheets could be converted. The previous downloads are unchanged.',
+          '선택한 시트를 변환하지 못했습니다. 이전 다운로드는 그대로입니다.'));
+        return;
+      }
+      const { default: JSZip } = await import('jszip');
+      const zip = new JSZip();
+      for (const entry of entries) zip.file(entry.filename, entry.bytes);
+      const blob = await zip.generateAsync({ type: 'blob', compression: 'STORE' });
+      if (request.current !== controller) return;
+      const next = URL.createObjectURL(blob);
+      if (zipUrl.current) URL.revokeObjectURL(zipUrl.current);
+      zipUrl.current = next;
+      const stem = Array.from(source.name.replace(/\.ods$/i, '').normalize('NFC').replace(/[\p{C}<>:"/\\|?*]/gu, '_')
+        .replace(/^[. ]+|[. ]+$/g, '')).slice(0, 55).join('').replace(/[. ]+$/g, '');
+      setBundle({ url: next, filename: 'ods-' + (stem || 'spreadsheet') + '-markdown.zip', outcomes, source: source.name });
+      setBundlePrevious(false);
+      setStatus(t(`${entries.length} of ${outcomes.length} selected sheets are ready in the ZIP.`,
+        `선택한 시트 ${outcomes.length}개 중 ${entries.length}개를 ZIP에 담았습니다.`));
+    } catch {
+      if (request.current !== controller) return;
+      setStatus('');
+      setError(t('Could not prepare the ZIP. The previous downloads are unchanged.',
+        'ZIP을 만들지 못했습니다. 이전 다운로드는 그대로입니다.'));
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setPacking(false);
+      }
+    }
+  }
+
+  const busy = reading || packing;
+  const sheetOutcomes = (outcomes: BundleOutcomes) => <ul className="list-disc space-y-1 pl-5">
+    {outcomes.map(item => <li key={item.index} className="break-all">
+      <bdi>{item.label}</bdi>{': '}{'skipped' in item ? explainSkipped(item.skipped, t) : <>
+        <bdi>{item.filename}</bdi>{item.warnings && t(' (check values against the original)', ' (원본과 값 비교 필요)')}
+      </>}
+    </li>)}
+  </ul>;
   return <section className="guide-section grid gap-4" aria-labelledby="ods-heading">
     <h2 id="ods-heading">{t('Choose a Calc spreadsheet', 'Calc 스프레드시트 선택')}</h2>
     <form onSubmit={convert} className="grid gap-3">
       <label htmlFor="ods-file">{t('OpenDocument spreadsheet (.ods)', 'OpenDocument 스프레드시트 (.ods)')}</label>
       <input id="ods-file" type="file" accept=".ods,application/vnd.oasis.opendocument.spreadsheet" aria-describedby="ods-limit"
-        onChange={choose} disabled={reading} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
+        onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
       <p id="ods-limit" className="text-sm">{t('One .ods up to 8 MiB. Convert one sheet at a time, up to 501 rows and 50 columns, subject to the text size limit.',
         '최대 8 MiB인 .ods 파일 하나. 한 번에 한 시트를 변환하며 최대 501행·50열과 텍스트 크기 제한이 적용됩니다.')}</p>
       {source && <p className="break-all text-sm"><bdi>{source.name}</bdi></p>}
       {source && <label className="grid gap-2">{t('Visible sheet', '표시된 시트')}
         <select id="ods-sheet" className="min-h-11 rounded-lg border bg-[var(--color-bg)] px-3 text-base"
-          value={sheet} disabled={reading} onChange={event => { setSheet(Number(event.currentTarget.value)); setPrevious(!!result); setStatus(''); setError(''); }}>
+          value={sheet} disabled={busy} onChange={event => { setSheet(Number(event.currentTarget.value)); setPrevious(!!result); setStatus(''); setError(''); }}>
           {source.book.names.map((name, i) => <option key={i} value={i}>{name}</option>)}
         </select>
       </label>}
       <label className="flex min-h-11 items-center gap-2">
-        <input id="ods-header" type="checkbox" checked={header} disabled={reading}
-          onChange={event => { setHeader(event.currentTarget.checked); setPrevious(!!result); setStatus(''); setError(''); }} />
+        <input id="ods-header" type="checkbox" checked={header} disabled={busy}
+          onChange={event => { setHeader(event.currentTarget.checked); setPrevious(!!result); setBundlePrevious(!!bundle); setFailedBundle(undefined); setStatus(''); setError(''); }} />
         {t('Use first row as headers', '첫 행을 제목으로 사용')}
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!source || reading}>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!source || busy}>
           {t('Convert sheet', '시트 변환')}
         </button>
         {reading && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('Cancel reading', '읽기 취소')}</button>}
       </div>
     </form>
+    {source && source.book.names.length > 1 && <details className="rounded-lg border p-3">
+      <summary className="min-h-11 cursor-pointer py-2 font-semibold">{t('Export several sheets as a ZIP', '여러 시트를 ZIP으로 내보내기')}</summary>
+      <fieldset className="grid gap-2" disabled={busy}>
+        <legend className="text-sm">{t('Select 2–10 visible sheets. The ZIP contains one .md per converted sheet (up to 2 MiB total).',
+          '표시된 시트 2~10개를 선택하세요. 변환된 시트마다 .md 파일 하나가 ZIP에 담깁니다(텍스트 총 2 MiB).')}</legend>
+        {source.book.names.map((name, i) => <label key={i} className="flex min-h-11 items-center gap-2">
+          <input type="checkbox" checked={selected.includes(i)} disabled={!selected.includes(i) && selected.length >= ODS_BUNDLE_MAX_SHEETS}
+            onChange={() => {
+              setSelected(list => list.includes(i) ? list.filter(n => n !== i) : [...list, i]);
+              setBundlePrevious(!!bundle); setFailedBundle(undefined); setStatus(''); setError('');
+            }} />
+          <bdi className="break-all">{name}</bdi>
+        </label>)}
+      </fieldset>
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={selected.length < 2 || busy} onClick={packageSheets}
+          className="guide-button guide-button-primary disabled:opacity-50">{t('Prepare Markdown ZIP', '마크다운 ZIP 만들기')}</button>
+        {packing && <button type="button" onClick={cancel} className="guide-button guide-button-secondary">{t('Cancel ZIP', 'ZIP 만들기 취소')}</button>}
+      </div>
+    </details>}
     <p role="status">{status}</p>
     {error && <p role="alert" className="guide-note">{error}</p>}
+    {failedBundle && <div className="guide-note">
+      <strong><bdi>{failedBundle.source}</bdi></strong>
+      {sheetOutcomes(failedBundle.outcomes)}
+    </div>}
+    {bundle && <div id="ods-bundle-result" className="grid min-w-0 gap-3 rounded-lg border p-3">
+      <h3 className="font-semibold">{t('Markdown ZIP', '마크다운 ZIP')}{' / '}<bdi>{bundle.source}</bdi></h3>
+      {bundle.outcomes.some(item => 'skipped' in item) && <p className="guide-note">
+        {t('Some sheets were skipped. Only converted sheets are in the ZIP.', '일부 시트가 제외됐습니다. ZIP에는 변환된 시트만 들어 있습니다.')}
+      </p>}
+      {sheetOutcomes(bundle.outcomes)}
+      <a href={bundle.url} download={bundle.filename} className="guide-button guide-button-secondary w-fit">
+        {bundlePrevious ? t('Download previous ZIP', '이전 ZIP 다운로드') : t('Download ZIP', 'ZIP 다운로드')}
+      </a>
+    </div>}
     {result && <div className="grid min-w-0 gap-3">
       <p className="break-all font-semibold"><bdi>{result.source}</bdi> / <bdi>{result.sheet}</bdi></p>
       {previous && <p id="ods-previous" className="guide-note">{t('This is the previous result.', '이전 변환 결과입니다.')}</p>}

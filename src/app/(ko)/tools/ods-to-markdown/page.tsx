@@ -5,7 +5,7 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 
 const title = 'LibreOffice Calc ODS 마크다운 변환 (.ods → .md) | MDView';
-const description = 'LibreOffice Calc와 OpenOffice의 .ods 파일에서 시트를 선택해 마크다운 표로 변환합니다. 설치, 가입, 파일 업로드 없이 복사하거나 .md로 받으세요.';
+const description = 'LibreOffice Calc와 OpenOffice의 .ods 파일에서 시트를 골라 마크다운 표로 바꾸세요. 한 시트는 .md, 여러 시트는 ZIP으로 받습니다. 설치·가입·업로드가 필요 없습니다.';
 const alternates = localizedAlternates('odsToMarkdown', 'ko');
 export const metadata: Metadata = { title, description, alternates, openGraph: {
   title, description, url: alternates.canonical, type: 'website', siteName: 'MDView', locale: 'ko_KR', images: ['/banner.png'],
@@ -25,7 +25,7 @@ export default function KoreanOdsToMarkdown() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">설치·가입·파일 업로드 없이</p>
         <h1>LibreOffice Calc ODS를 마크다운 표로 변환</h1>
-        <p className="guide-lead">Calc에서 만든 .ods 파일을 선택하고 필요한 시트를 고르세요. Excel로 먼저 저장하지 않아도 표를 복사하거나 .md로 받을 수 있습니다.</p>
+        <p className="guide-lead">Calc에서 만든 .ods 파일을 선택하고 필요한 시트를 고르세요. Excel로 먼저 저장하지 않아도 한 시트는 .md로, 여러 시트는 ZIP으로 받을 수 있습니다.</p>
       </header>
       <OdsConverter locale="ko" />
       <section className="guide-section mt-9">

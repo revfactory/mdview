@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.336] - 2026-12-12
+
+### Added
+- Calc ODS to Markdown: choose multiple visible sheets and download a ZIP with one Markdown file per converted sheet. Unsupported sheets are listed separately; single-sheet preview and download are unchanged.
+
 ## [0.3.335] - 2026-12-12
 
 ### Added
