@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react';
 import { reserveBatchOutputName } from '@/lib/hwp-batch';
 import { hancomNeedsTableReading, hancomPrintFileError, hancomPrintTextError } from '@/lib/hancom-print-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
@@ -9,6 +9,8 @@ import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
 import { HancomPreviewFind } from './hancom-preview-find';
 
+type PickerSource = 'guide' | 'repeat';
+type ReadingGuide = { id: string; title: string; action: string; content: ReactNode };
 type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean; readOnly: boolean };
 
 function preparePreview(source: string, signal: AbortSignal, readOnly: boolean) {
@@ -38,7 +40,7 @@ function preparePreview(source: string, signal: AbortSignal, readOnly: boolean) 
   });
 }
 
-export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
+export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?: ToolLocale; readingGuide?: ReadingGuide } = {}) {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
@@ -47,6 +49,16 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
   const job = useRef<AbortController | null>(null);
   const previewId = useRef(0);
   const article = useRef<HTMLElement>(null);
+  const resultHeading = useRef<HTMLHeadingElement>(null);
+  const repeatPicker = useRef<HTMLInputElement>(null);
+  const guidePicker = useRef<HTMLInputElement>(null);
+  const focusPreviewId = useRef<number | null>(null);
+  const [pickerSource, setPickerSource] = useState<PickerSource>();
+  useEffect(() => {
+    if (!preview || focusPreviewId.current !== preview.id) return;
+    focusPreviewId.current = null;
+    resultHeading.current?.focus();
+  }, [preview]);
   const [downloadError, setDownloadError] = useState('');
   const download = useRef<{ preview: Preview; url: string } | null>(null);
 
@@ -93,7 +105,8 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
     setStatus(preview ? t('취소했습니다. 이전 미리보기는 그대로입니다.', 'Canceled. The previous preview is still available.') : t('취소했습니다. 다시 파일을 선택할 수 있습니다.', 'Canceled. You can select another file.'));
   }
 
-  async function select(file: File) {
+  async function select(file: File, source?: PickerSource) {
+    setPickerSource(source);
     const invalid = hancomPrintFileError(file, locale);
     if (invalid) { setError(invalid); return; }
     job.current?.abort();
@@ -122,7 +135,10 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         return;
       }
       setDownloadError('');
-      setPreview({ id: ++previewId.current, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
+      const id = ++previewId.current;
+      focusPreviewId.current = source ? id : null;
+      setPickerSource(undefined);
+      setPreview({ id, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
       setStatus(readOnly ? t('읽기 전용으로 본문과 표를 열었습니다.', 'The text and tables are ready to read.')
         : t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
@@ -134,10 +150,10 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
     }
   }
 
-  function choose(event: ChangeEvent<HTMLInputElement>) {
+  function choose(event: ChangeEvent<HTMLInputElement>, source?: PickerSource) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (file) void select(file);
+    if (file) void select(file, source);
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -145,10 +161,19 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
     event.preventDefault();
     const entry = readLocalFileDrop(event.dataTransfer);
     if (entry.kind !== 'files' || entry.files.length !== 1) {
+      setPickerSource(undefined);
       setError(t('폴더나 여러 파일 대신 한글 파일 한 개를 놓아 주세요.', 'Drop one Hancom file, not a folder or multiple files.'));
       return;
     }
     void select(entry.files[0]);
+  }
+
+  const errorWithContext = error + (preview ? t(' 이전 미리보기는 바뀌지 않았습니다.', ' The previous preview has not changed.') : '');
+  function shortcutFeedback(source: PickerSource) {
+    return pickerSource === source && <>
+      {status && <p role="status" className="text-sm">{status}</p>}
+      {error && <p role="alert" className="guide-note">{errorWithContext}</p>}
+    </>;
   }
 
   const previewTitle = preview?.readOnly ? t('읽기 전용 미리보기', 'Read-only preview') : t('인쇄 미리보기', 'Print preview');
@@ -164,19 +189,19 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
         <label className="grid gap-2 font-semibold" htmlFor="hancom-print-file">{t('HWP·HWPX 파일 선택', 'Choose an HWP or HWPX file')}</label>
         <input id="hancom-print-file" type="file" accept=".hwp,.hwpx" aria-describedby="hancom-print-limits"
           className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
-          onChange={choose} />
+          onChange={event => choose(event)} />
         <p id="hancom-print-limits" className="mt-2 text-sm">{t('파일 한 개, 최대 20 MB. 추출한 본문은 최대 256 KB. 파일을 여기에 끌어다 놓아도 됩니다.', 'One file, up to 20 MB. Extracted text is limited to 256 KB. You can also drop a file here.')}</p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
         {busy && <button className="guide-button guide-button-secondary" type="button" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {preview && <a href="#hancom-print-result" className="guide-editor-link">{t('본문으로 이동', 'Go to document text')}</a>}
       </div>
-      <p role="status" className="text-sm">{status}</p>
-      {error && <p role="alert" className="guide-note">{error}{preview && t(' 이전 미리보기는 바뀌지 않았습니다.', ' The previous preview has not changed.')}</p>}
+      <p role={pickerSource ? undefined : "status"} className="text-sm">{status}</p>
+      {error && <p role={pickerSource ? undefined : "alert"} className="guide-note">{errorWithContext}</p>}
     </section>
     {preview && <section id="hancom-print-result" className="guide-section md-print-result" aria-label={previewTitle}>
       <div className="md-print-screen">
-        <h2>{previewTitle}</h2>
+        <h2 ref={resultHeading} tabIndex={-1}>{previewTitle}</h2>
         <p className="break-all text-sm">{t('미리보기 원본: ', 'Preview of: ')}<bdi>{preview.name}</bdi></p>
         {preview.limitations && <p className="guide-note">{t('그림, 링크 또는 일부 서식을 유지하지 못했습니다. 미리보기와 원본을 비교해 주세요.', 'Pictures, links, or some formatting could not be preserved. Compare the preview with the original.')}</p>}
         {preview.readOnly ? <p className="guide-note">{t(
@@ -201,16 +226,35 @@ export function HancomPrintConverter({ locale = 'ko' }: { locale?: ToolLocale } 
       <details className="md-print-screen mt-3">
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
         <div className="mt-2 flex flex-wrap gap-2">
-          <a className="guide-button guide-button-secondary" href="#hancom-print-file">{t('다른 파일 열기', 'Open another file')}</a>
+          <input ref={repeatPicker} hidden type="file" accept=".hwp,.hwpx" onChange={event => choose(event, 'repeat')} />
+          <button type="button" data-hancom-repeat-picker className="guide-button guide-button-secondary" disabled={busy}
+            onClick={() => repeatPicker.current?.click()}>{t('다른 파일 열기', 'Open another file')}</button>
+          {busy && pickerSource === 'repeat' && <button type="button" className="guide-button guide-button-secondary"
+            onClick={cancel}>{t('취소', 'Cancel')}</button>}
           <button type="button" className="guide-button guide-button-secondary" disabled={busy} onClick={() => {
             setPreview(undefined);
+            setPickerSource(undefined);
             setDownloadError('');
             setError('');
             setStatus(t('이 탭에서 미리보기를 지웠습니다.', 'The preview was cleared from this tab.'));
             document.getElementById('hancom-print-file')?.focus();
           }}>{t('미리보기 지우기', 'Clear preview')}</button>
         </div>
+        {shortcutFeedback('repeat')}
       </details>
+    </section>}
+    {readingGuide && <section id={readingGuide.id} aria-labelledby={readingGuide.id + '-title'}
+      className="guide-section mt-9 scroll-mt-4 md-print-screen">
+      <h2 id={readingGuide.id + '-title'}>{readingGuide.title}</h2>
+      <input ref={guidePicker} hidden type="file" accept=".hwp,.hwpx" onChange={event => choose(event, 'guide')} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" data-hancom-guide-picker className="guide-button guide-button-primary" disabled={busy}
+          onClick={() => guidePicker.current?.click()}>{readingGuide.action}</button>
+        {busy && pickerSource === 'guide' && <button type="button" className="guide-button guide-button-secondary"
+          onClick={cancel}>{t('취소', 'Cancel')}</button>}
+      </div>
+      {shortcutFeedback('guide')}
+      {readingGuide.content}
     </section>}
   </>;
 }
