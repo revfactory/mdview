@@ -54,7 +54,7 @@ function run(text: string, props = '') {
 }
 
 const codeFont = '<w:rFonts w:ascii="Consolas" w:hAnsi="Consolas"/>';
-type Format = { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; link?: boolean };
+type Format = { bold?: boolean; italic?: boolean; strike?: boolean; code?: boolean; link?: boolean; tableCell?: boolean };
 const runProps = (f: Format) => (f.link ? '<w:rStyle w:val="MDViewWebLink"/>' : '') + (f.code ? codeFont : '') + (f.bold ? '<w:b/>' : '')
   + (f.italic ? '<w:i/>' : '') + (f.strike ? '<w:strike/>' : '');
 const paragraph = (runs: string, props = '') =>
@@ -134,6 +134,12 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
         }
         case 'codespan': return run((item as Tokens.Codespan).text, runProps({ ...f, code: true }));
         case 'br': return '<w:r><w:br/></w:r>';
+        case 'html':
+          // Match only a plain break token in a GFM table cell. Escaped text,
+          // code, attributed tags, and any HTML outside the cell stay literal.
+          if (f.tableCell && /^<br[ \t]*\/?>$/i.test(item.raw)) return '<w:r><w:br/></w:r>';
+          hasFallback = true;
+          return run(item.raw, runProps(f));
         case 'checkbox': return ''; // Task state is emitted once by the containing list item.
         case 'text': {
           const t = item as Tokens.Text;
@@ -179,7 +185,7 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
         visit(depth);
         const align = t.align[col];
         const alignXml = align === 'left' || align === 'center' || align === 'right' ? `<w:jc w:val="${align}"/>` : '';
-        add(`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${i === 0 ? '<w:shd w:fill="E2E8F0"/>' : ''}</w:tcPr>${paragraph(inline(cell.tokens, depth + 1, { bold: i === 0 }), alignXml)}</w:tc>`);
+        add(`<w:tc><w:tcPr><w:tcW w:w="${width}" w:type="dxa"/>${i === 0 ? '<w:shd w:fill="E2E8F0"/>' : ''}</w:tcPr>${paragraph(inline(cell.tokens, depth + 1, { bold: i === 0, tableCell: true }), alignXml)}</w:tc>`);
       }
       add('</w:tr>');
     }

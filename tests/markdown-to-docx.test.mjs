@@ -63,6 +63,36 @@ test('keeps unsupported markup inert, leaves links and images out of relationshi
   assert.doesNotMatch(await zip.file('word/_rels/document.xml.rels').async('string'), /TargetMode|example\.invalid/);
 });
 
+test('converts plain HTML breaks inside Markdown table cells into native Word breaks', async () => {
+  const { bytes, hasFallback } = await markdownToDocx([
+    '| ID | Status |', '| --- | --- |',
+    '| 00042 | 첫 줄<br>**Second<BR />third**<br/>끝 |',
+  ].join('\n'), { proofingLocale: 'en' });
+  assert.equal(hasFallback, false);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  assert.equal((body.match(/<w:tc>/g) ?? []).length, 4);
+  assert.equal((body.match(/<w:br\/>/g) ?? []).length, 3);
+  assert.match(body, /00042<\/w:t>.*<w:tc>.*첫 줄<\/w:t>.*<w:br\/>.*<w:b\/>.*Second<\/w:t>.*<w:br\/>.*<w:b\/>.*third<\/w:t>.*<w:br\/>.*끝<\/w:t>/);
+  assert.doesNotMatch(body, /&lt;br/i);
+});
+
+test('does not parse break-like source in code, entities, arbitrary HTML or prose', async () => {
+  const { bytes, hasFallback } = await markdownToDocx([
+    'Paragraph <br> still literal.', '',
+    '| Status | Code |', '| --- | --- |',
+    '| ordinary <br class="literal"> and &lt;br&gt; and \\<br> | `<br>` |',
+  ].join('\n'));
+  assert.equal(hasFallback, true);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  assert.doesNotMatch(body, /<w:br\/>/);
+  assert.equal((body.match(/&lt;br&gt;/g) ?? []).length, 3);
+  assert.match(body, /&lt;<\/w:t><\/w:r><w:r><w:t xml:space="preserve">br&gt;/);
+  assert.match(body, /&lt;br class="literal"&gt;/);
+  assert.doesNotMatch(await zip.file('word/_rels/document.xml.rels').async('string'), /TargetMode/);
+});
+
 test('limits UTF-8 bytes and complex documents, never silently truncates', async () => {
   assert.doesNotThrow(() => checkDocxInput('x'.repeat(DOCX_MAX_INPUT)));
   assert.throws(() => checkDocxInput('한'.repeat(88_000)), /input-size/);
