@@ -9,6 +9,9 @@
 
 ## [Unreleased]
 
+### Documentation
+- Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
+
 ## [0.3.329] - 2026-12-12
 
 ### Fixed

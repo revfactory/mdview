@@ -25,6 +25,7 @@
 - [마크다운 미리보기에서 오프라인 HTML 파일 받기](https://www.mdview.kr/tools/markdown-viewer?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_viewer)
 - [마크다운 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=markdown_table_to_xlsx)
 - [엑셀 .xlsx를 마크다운 표로 변환](https://www.mdview.kr/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=xlsx_to_markdown)
+- **LibreOffice·OpenOffice → 마크다운**: [Writer 문서(.odt) 변환](https://www.mdview.kr/tools/odt-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=odt_to_markdown) · [Calc 스프레드시트(.ods)에서 시트 하나 변환](https://www.mdview.kr/tools/ods-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=ods_to_markdown). Word나 엑셀 파일로 먼저 바꿀 필요가 없습니다.
 - [파워포인트 .pptx 슬라이드 글자·표·발표자 노트를 마크다운으로](https://www.mdview.kr/tools/pptx-to-markdown)
 - [CSV·TSV 파일 또는 복사한 표를 엑셀 .xlsx로 변환](https://www.mdview.kr/tools/csv-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_paste_to_excel) · 붙여넣기만 해도 중간 파일 없이 변환할 수 있습니다. `00123` 같은 값은 텍스트로 보존합니다.
 - [CSV·엑셀 표를 마크다운으로 변환](https://www.mdview.kr/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=csv_to_markdown)
