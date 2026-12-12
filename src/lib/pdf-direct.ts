@@ -93,7 +93,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
     }
     const doc = await task.promise;
     signal.throwIfAborted();
-    if (password !== undefined && !(await pdfAllowsTextCopy(doc))) {
+    if (!(await pdfAllowsTextCopy(doc))) {
       throw new InputError(t('이 PDF는 텍스트 복사를 허용하지 않아 변환할 수 없습니다.', 'This PDF does not allow text copying and cannot be converted.'));
     }
     signal.throwIfAborted();

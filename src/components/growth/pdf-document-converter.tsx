@@ -20,7 +20,7 @@ const targets = {
     ready: analytics.pdfHwpxReady, download: analytics.pdfHwpxDownload },
 } as const;
 
-type Output = { kind: 'native' | 'partial' | 'markdown'; url: string; name: string; fallback: boolean };
+type Output = { kind: 'native' | 'partial' | 'markdown'; url: string; name: string; fallback: boolean; fromPasswordProtectedPdf: boolean };
 type Stage = { phase: 'reading'; done: number; total: number } | { phase: 'writing' };
 
 export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof typeof targets; locale?: 'ko' | 'en' }) {
@@ -40,6 +40,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const [showOcr, setShowOcr] = useState(false);
+  const [needsPassword, setNeedsPassword] = useState(false);
+  const passwordInput = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const downloadCounted = useRef(false);
@@ -52,7 +54,13 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     objectUrl.current = null;
   }, []);
 
+  useEffect(() => {
+    if (needsPassword) passwordInput.current?.focus();
+  }, [needsPassword]);
+
   function invalidate() {
+    if (passwordInput.current) passwordInput.current.value = '';
+    setNeedsPassword(false);
     const pending = job.current;
     job.current = null;
     pending?.abort();
@@ -92,20 +100,22 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setNotice(t('PDF를 선택했습니다.', 'PDF selected.'));
   }
 
-  function makeOutput(blob: Blob, kind: Output['kind'], name: string, fallback = false) {
+  function makeOutput(blob: Blob, kind: Output['kind'], name: string, fallback = false, fromPasswordProtectedPdf = false) {
     // Keep the last usable download until a new URL is ready. Failed,
     // canceled, and superseded jobs cannot revoke or relabel it as current.
     const url = URL.createObjectURL(blob);
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = url;
     downloadCounted.current = false;
-    setOutput({ kind, url, name, fallback });
+    setOutput({ kind, url, name, fallback, fromPasswordProtectedPdf });
     setOutputIsCurrent(true);
   }
 
   async function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!file || job.current) return;
+    const password = needsPassword ? passwordInput.current?.value : undefined;
+    if (needsPassword && !password) return;
     invalidate();
     let range: PdfDirectRange | undefined;
     try {
@@ -119,7 +129,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setStage({ phase: 'reading', done: 0, total: 0 });
     try {
       const parsed = await convertDirectPdf(file, {
-        signal: controller.signal, range, locale,
+        signal: controller.signal, range, password, locale,
         onProgress: (done, total) => {
           if (job.current === controller) setStage({ phase: 'reading', done, total });
         },
@@ -128,14 +138,14 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       const name = directPdfOutputName(file.name, range, locale);
       const recovery = (partial: boolean) => makeOutput(
         new Blob([parsed.markdown], { type: 'text/markdown;charset=utf-8' }), partial ? 'partial' : 'markdown',
-        partial ? name.replace(/\.md$/, '-partial.md') : name,
+        partial ? name.replace(/\.md$/, '-partial.md') : name, false, password !== undefined,
       );
       const coverage = pdfCoverageNotice(parsed, locale);
       if (coverage) {
         recovery(true);
-        setShowOcr(true);
-        setError(coverage + t(` ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택하거나 스캔 PDF 글자 인식을 이용하세요.`,
-          ` No ${englishLabel} file was created. Choose pages with selectable text or try scanned PDF OCR.`));
+        setShowOcr(password === undefined);
+        setError(coverage + t(` ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택해 주세요.`,
+          ` No ${englishLabel} file was created. Choose pages with selectable text.`));
         return;
       }
       setStage({ phase: 'writing' });
@@ -148,7 +158,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       }
       if (job.current !== controller) return;
       if (result.kind === 'ready') {
-        makeOutput(new Blob([result.bytes], { type: target.mime }), 'native', name.replace(/\.md$/, `.${format}`), result.hasFallback);
+        makeOutput(new Blob([result.bytes], { type: target.mime }), 'native', name.replace(/\.md$/, `.${format}`), result.hasFallback, password !== undefined);
         setNotice(t(`변환이 완료되었습니다. ${label} 파일을 받을 수 있습니다.`, `Your ${englishLabel} file is ready to download.`));
         target.ready();
       } else {
@@ -161,7 +171,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       }
     } catch (problem) {
       if (job.current !== controller) return;
-      const failure = describeDirectPdfFailure(problem, locale);
+      const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
+      setNeedsPassword(failure.kind === 'password');
       setError(failure.message);
       setShowOcr(failure.kind === 'no-text');
     } finally {
@@ -213,9 +224,21 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           <p id={`${target.prefix}-range-help`} className="text-sm">{t('끝을 비우면 시작 페이지 한 장만 변환합니다.', 'Leave the last page blank to convert just the first page you entered.')}</p>
         </fieldset>
       )}
+      {needsPassword && <div className="guide-note grid min-w-0 gap-2">
+        <label htmlFor={`${target.prefix}-password`} className="text-sm font-semibold">{t('PDF 열기 암호', 'PDF opening password')}</label>
+        <input ref={passwordInput} id={`${target.prefix}-password`} type="password" required autoComplete="off"
+          aria-describedby={`${target.prefix}-password-privacy`}
+          className="min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base" />
+        <p id={`${target.prefix}-password-privacy`} className="text-sm">
+          {t('암호는 이 변환에만 사용하며 MDView는 저장하거나 전송하지 않습니다.',
+            'MDView uses the password only for this conversion. It is not stored or sent.')}
+        </p>
+      </div>}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>{t(`${label}로 변환`, `Convert to ${englishLabel}`)}</button>
-        {stage && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>
+          {needsPassword ? t('암호로 변환', 'Convert with password') : t(`${label}로 변환`, `Convert to ${englishLabel}`)}
+        </button>
+        {(stage || needsPassword) && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {output && (
           <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
             aria-describedby={!outputIsCurrent ? `${target.prefix}-previous-output` : undefined} onClick={() => {
@@ -239,12 +262,14 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, `Creating the ${englishLabel} file…`) : notice}
       </p>
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
-      {(showOcr || (english && outputIsCurrent && output?.kind === 'native')) && <p className="text-sm">
-        {english && outputIsCurrent && output?.kind === 'native' && 'Only seeing page numbers or headers? The body may be scanned. '}
+      {(showOcr || (english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf)) && <p className="text-sm">
+        {english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf && 'Only seeing page numbers or headers? The body may be scanned. '}
         <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false} className="guide-editor-link"
         {...(english ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {t('스캔 PDF 글자 인식 (OCR) ↗', 'Open scanned PDF OCR (new tab)')}
       </Link></p>}
+      {output?.fromPasswordProtectedPdf && <p className="guide-note text-sm">{t('다운로드한 파일에는 원본 PDF의 암호가 적용되지 않습니다.',
+        'The downloaded file is not protected by the original PDF password.')}</p>}
       {output?.fallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be shown as text or omitted. Compare the result with your original.')}</p>}
     </form>
   );

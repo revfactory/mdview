@@ -24,6 +24,7 @@ export default function EnglishPdfWordPage() {
       </header>
       <PdfRangeExample format="docx" />
       <PdfDocumentConverter format="docx" locale="en" />
+      <p className="mt-4 text-sm">PDFs with a known opening password can be converted if copying is allowed. The download does not keep the original PDF password.</p>
       <section className="guide-section mt-9">
         <h2>What does the Word file preserve?</h2>
         <p>The converter estimates headings and lists and preserves supported simple tables with explicit cell structure. It does not preserve the original fonts, images, columns, or page layout. Compare the result with the original.</p>
