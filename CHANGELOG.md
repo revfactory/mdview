@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.332] - 2026-12-12
+
+### Added
+- Find text in the Korean and English Markdown viewer and move between highlighted matches, including text split by inline formatting. Search stays in the browser and does not change the document, printed page or downloaded HTML.
+
 ## [0.3.331] - 2026-12-12
 
 ### Added

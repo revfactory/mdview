@@ -7,7 +7,7 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { PrintDocument, PrintReply } from '@/lib/markdown-print-input';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
-import { HancomPreviewFind } from './hancom-preview-find';
+import { PreviewTextFind } from './preview-text-find';
 
 type PickerSource = 'guide' | 'repeat';
 type ReadingGuide = { id: string; title: string; action: string; content: ReactNode };
@@ -222,7 +222,7 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?:
         {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
         </>}
       </div>
-      <HancomPreviewFind key={`find-${preview.id}`} article={article} locale={locale} />
+      <PreviewTextFind tool="hancom" key={`find-${preview.id}`} article={article} locale={locale} />
       <article key={`article-${preview.id}`} id="hancom-preview-text" ref={article} className={preview.readOnly ? 'md-print-paper md-print-screen' : 'md-print-paper'}>{renderPrintElements(preview.document.nodes, locale === 'en')}</article>
       <details className="md-print-screen mt-3">
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
