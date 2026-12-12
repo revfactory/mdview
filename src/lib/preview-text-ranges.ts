@@ -2,16 +2,16 @@ const BLOCKS = new Set([
   'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'P', 'BLOCKQUOTE', 'PRE', 'LI',
   'OL', 'UL', 'TABLE', 'THEAD', 'TBODY', 'TR', 'TD', 'TH', 'HR', 'BR',
 ]);
-export const HANCOM_FIND_MAX_QUERY = 100;
-export const HANCOM_FIND_MAX_MATCHES = 200;
+export const PREVIEW_FIND_MAX_QUERY = 100;
+export const PREVIEW_FIND_MAX_MATCHES = 200;
 
 type TextPart = { node: Text; start: number; end: number };
 
 /** Search copied preview text only. Inline formatting can split a phrase; separate paragraphs/cells cannot join it. */
-export function findHancomPreviewRanges(root: HTMLElement, query: string): { ranges: Range[]; limited: boolean } {
+export function findPreviewTextRanges(root: HTMLElement, query: string): { ranges: Range[]; limited: boolean } {
   const needle = query.trim();
   const ranges: Range[] = [];
-  if (!needle || needle.length > HANCOM_FIND_MAX_QUERY) return { ranges, limited: false };
+  if (!needle || needle.length > PREVIEW_FIND_MAX_QUERY) return { ranges, limited: false };
   const literal = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'giu');
   let parts: TextPart[] = [];
   let segments: string[] = [];
@@ -24,7 +24,7 @@ export function findHancomPreviewRanges(root: HTMLElement, query: string): { ran
     literal.lastIndex = 0;
     let cursor = 0;
     for (let match = literal.exec(text); match; match = literal.exec(text)) {
-      if (ranges.length === HANCOM_FIND_MAX_MATCHES) { limited = true; break; }
+      if (ranges.length === PREVIEW_FIND_MAX_MATCHES) { limited = true; break; }
       const start = match.index;
       const end = start + match[0].length;
       while (parts[cursor].end <= start) cursor++;

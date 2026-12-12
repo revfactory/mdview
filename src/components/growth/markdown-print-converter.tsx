@@ -1,6 +1,7 @@
 'use client';
 
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
@@ -76,6 +77,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const [input, setInput] = useState('');
   const [viewerExampleSelected, setViewerExampleSelected] = useState(false);
   const [ready, setReady] = useState<PrintDocument>();
+  const [previewId, setPreviewId] = useState(0);
+  const article = useRef<HTMLElement>(null);
   const [sourceFilename, setSourceFilename] = useState<string>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
   const [fence, setFence] = useState<FenceChoice>();
@@ -248,7 +251,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         setReady(data);
         // Do not reset the language on a rejected replacement. Only a new
         // successful preview starts with the interface language again.
-        if (viewer) setHtmlLanguage(locale);
+        if (viewer) {
+          setPreviewId(id);
+          setHtmlLanguage(locale);
+        }
         if (!viewer) analytics.markdownPrintReady();
       };
       job.onerror = () => fail(viewer ? (english ? 'This browser could not prepare the preview.' : '이 브라우저에서 미리보기를 만들지 못했습니다.') : (english ? 'This browser could not prepare the print preview.' : '이 브라우저에서 인쇄용 문서를 준비하지 못했습니다.'));
@@ -388,7 +394,9 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               {outline.limited && <p className="mt-2 text-sm">{english ? 'Only the first 80 headings are listed. The full preview is below.' : '처음 80개 제목을 목차에 표시합니다. 본문 전체는 아래에서 볼 수 있습니다.'}</p>}
             </nav>
           </details>}
-          <article className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids)}</article>
+          {viewer && <PreviewTextFind tool="markdown" key={`find-${previewId}`} article={article} locale={locale} />}
+          <article key={`article-${previewId}`} id={viewer ? 'markdown-preview-text' : undefined} ref={article}
+            className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids)}</article>
         </section>
       )}
     </>

@@ -26,6 +26,7 @@ export default function EnglishMarkdownViewerPage() {
       <section className="guide-section mt-9 md-print-screen">
         <h2>What the preview shows</h2>
         <p>Images are shown as alternative text without being loaded. Links and HTML are inactive. Equations and footnotes are not typeset. Closing the tab clears the input and preview. To edit later, you can explicitly save a copy in the document list in this browser. The editor uses a Korean interface.</p>
+        <p>In a long document, use Find in document to highlight matching text and move between results.</p>
         <p>Need an editable Word file? Use <Link href={localePaths.markdownToWord.en} className="guide-editor-link">Markdown to Word</Link>. Your file is not transferred automatically.</p>
       </section>
     </EnglishToolShell>
