@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.329] - 2026-12-12
+
+### Fixed
+- Keep plain `<br>` line breaks inside Markdown table cells when exporting editable Word documents, including tables converted from Excel with cell line breaks enabled. Code, escaped text, and other HTML are still literal.
+
 ## [0.3.328] - 2026-12-12
 
 ### Fixed
