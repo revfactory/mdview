@@ -57,10 +57,10 @@ test('PDF to Word keeps its last download until a new usable result, including c
         if (file.name === 'scan.pdf') throw Object.assign(new Error('No selectable text'),{name:'NoPdfTextError'});
         if (file.name === 'broken.pdf') throw new Error('Bad PDF');
         if (file.name === 'slow.pdf') await new Promise(resolve => { held = () => { assert.ok(signal.aborted); resolve(); }; });
-        return { markdown: file.name };
+        return { markdown: file.name, firstNoTextPages: file.name === 'mixed.pdf' ? [5] : [] };
       },
     },
-    '@/lib/pdf-to-markdown': { pdfCoverageNotice: () => '' },
+    '@/lib/pdf-to-markdown': { pdfCoverageNotice: parsed => parsed.firstNoTextPages.length ? 'Partial text.' : '' },
     '@/lib/pdf-word-range': { parsePdfWordRange: start => {
       if (start === '2') return {start: 2, end: 2};
       throw new Error('Bad range');
@@ -160,6 +160,15 @@ test('PDF to Word keeps its last download until a new usable result, including c
     get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
     assert.equal(get(p => p.handoff),undefined);
     assert.equal(download().download,'locked.docx');
+    const mixed = file('mixed.pdf');
+    pick([mixed]);
+    await submit();
+    const partial = download();
+    assert.equal(partial.download,'mixed-partial.md');
+    get(p => p['aria-controls'] === 'pdf-word-inline-ocr').onClick({detail:1});
+    assert.deepEqual(get(p => p.handoff).handoff,{file:mixed,range:{start:5,end:5}});
+    assert.equal(get(p => p.officeFormat).officeFormat,'docx');
+    assert.equal(download().href,partial.href);
 
   } finally {
     globalThis.URL = realUrl;
