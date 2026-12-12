@@ -47,20 +47,20 @@ function sheetStyle(name, display) {
     element('style','table-properties',{[a('table','display')]:display}));
 }
 
-async function open(sheets, styles = [], media = mime, mf = manifest) {
+async function open(sheets, styles = [], media = mime, mf = manifest, content = '<content/>', sidecar = '<styles/>') {
   const zip = new JSZip();
-  zip.file('mimetype', media).file('content.xml', '<content/>')
-    .file('styles.xml', '<styles/>').file('META-INF/manifest.xml', '<manifest/>');
+  zip.file('mimetype', media).file('content.xml', content)
+    .file('styles.xml', sidecar).file('META-INF/manifest.xml', '<manifest/>');
   const roots = new Map([
-    ['<content/>', o('document-content', o('body', o('spreadsheet', ...sheets)))],
-    ['<styles/>', o('document-styles', o('styles', ...styles))],
+    [content, o('document-content', o('body', o('spreadsheet', ...sheets)))],
+    [sidecar, o('document-styles', o('styles', ...styles))],
     ['<manifest/>', mf],
   ]);
   const old = globalThis.DOMParser;
   globalThis.DOMParser = class {
     parseFromString(xml) { return {documentElement: roots.get(xml), getElementsByTagNameNS: () => []}; }
   };
-  try { return await openOds(await zip.generateAsync({type: 'arraybuffer'})); }
+  try { return await openOds(await zip.generateAsync({type: 'arraybuffer', compression: 'DEFLATE'})); }
   finally { globalThis.DOMParser = old; }
 }
 
@@ -95,4 +95,16 @@ test('ODS refuses hidden or merged rows, external sheets, huge populated repeats
   for (const i of [0,1,2]) assert.throws(() => book.convert(i,false,'en'), /ODS_COMPLEX/);
   assert.throws(() => book.convert(3,false,'en'), /ODS_LIMIT/);
   await assert.rejects(open([], [], 'application/vnd.oasis.opendocument.text'), /ODS_INVALID/);
+});
+
+test('ODS applies bounded workbook part and markup limits independently of archive size', async () => {
+  const sheets = [sheet('Sample', null, row(cell(p('0012'))))];
+  const larger = '<content>' + 'x'.repeat(3 * 1024 * 1024) + '</content>';
+  assert.match((await open(sheets, [], mime, manifest, larger)).convert(0,false,'en').markdown, /0012/);
+  const tooLarge = '<content>' + 'x'.repeat(6 * 1024 * 1024) + '</content>';
+  await assert.rejects(open(sheets, [], mime, manifest, tooLarge), /ODS_WORKBOOK_LIMIT/);
+  const tooManyElements = '<content>' + '<span/>'.repeat(180000) + '</content>';
+  await assert.rejects(open(sheets, [], mime, manifest, tooManyElements), /ODS_WORKBOOK_LIMIT/);
+  const sidecar = '<styles>' + 'x'.repeat(2 * 1024 * 1024) + '</styles>';
+  await assert.rejects(open(sheets, [], mime, manifest, '<content/>', sidecar), /ODS_INVALID/);
 });
