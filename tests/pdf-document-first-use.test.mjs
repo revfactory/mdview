@@ -135,6 +135,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.deepEqual(attempts.at(-1), ['locked.pdf', range, ' test-only ']);
     assert.equal(get(p => p.type === 'password'), undefined);
     assert.equal(download().download, 'locked.docx');
+    assert.equal(download()['aria-describedby'], 'pdf-word-unencrypted-output');
     assert.ok(get(p => p.children === 'The downloaded file is not protected by the original PDF password.'));
     assert.equal(get(p => p.href === '/ocr'), undefined);
 

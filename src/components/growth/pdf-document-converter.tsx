@@ -234,6 +234,10 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
             'MDView uses the password only for this conversion. It is not stored or sent.')}
         </p>
       </div>}
+      {output?.fromPasswordProtectedPdf && <p id={`${target.prefix}-unencrypted-output`} className="guide-note text-sm">
+        {t('다운로드한 파일에는 원본 PDF의 암호가 적용되지 않습니다.',
+          'The downloaded file is not protected by the original PDF password.')}
+      </p>}
       <div className="flex flex-wrap items-center gap-3">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!file || !!stage}>
           {needsPassword ? t('암호로 변환', 'Convert with password') : t(`${label}로 변환`, `Convert to ${englishLabel}`)}
@@ -241,7 +245,10 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
         {(stage || needsPassword) && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {output && (
           <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
-            aria-describedby={!outputIsCurrent ? `${target.prefix}-previous-output` : undefined} onClick={() => {
+            aria-describedby={[
+              !outputIsCurrent && `${target.prefix}-previous-output`,
+              output.fromPasswordProtectedPdf && `${target.prefix}-unencrypted-output`,
+            ].filter(Boolean).join(' ') || undefined} onClick={() => {
             if (output.kind !== 'native' || downloadCounted.current) return;
             downloadCounted.current = true;
             target.download();
@@ -268,8 +275,6 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
         {...(english ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {t('스캔 PDF 글자 인식 (OCR) ↗', 'Open scanned PDF OCR (new tab)')}
       </Link></p>}
-      {output?.fromPasswordProtectedPdf && <p className="guide-note text-sm">{t('다운로드한 파일에는 원본 PDF의 암호가 적용되지 않습니다.',
-        'The downloaded file is not protected by the original PDF password.')}</p>}
       {output?.fallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be shown as text or omitted. Compare the result with your original.')}</p>}
     </form>
   );
