@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.331] - 2026-12-12
+
+### Added
+- Save a TXT file or pasted list as one Excel column in Korean and English. Choose “One value per line” to keep commas, tabs, quotes, leading zeros and interior blank lines as written, without adding a header or interpreting formulas. Existing CSV and TSV parsing is unchanged.
+
 ## [0.3.330] - 2026-12-12
 
 ### Improved

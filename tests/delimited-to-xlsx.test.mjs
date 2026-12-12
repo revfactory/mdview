@@ -109,3 +109,23 @@ test('TXT file selection shares the guarded pasted-table delimiter rules without
   assert.deepEqual(delimitedTableFileInput('export.CSV', 'sep=;\nid;amount\n00123;7'), {text: 'id;amount\n00123;7', delimiter: 'semicolon', preamble: true});
   assert.deepEqual(delimitedTableFileInput('talk.tsv', 'id\tcomment\n00123\tnote'), {text: 'id\tcomment\n00123\tnote', delimiter: 'tsv', preamble: false});
 });
+
+test('plain list mode saves one text cell per line without interpreting delimiters or quotes', async () => {
+  const input = '\uFEFF00123\r\n"서울, 한국"\r\n\r\n=2+2\nA\tB;C\r 마지막 \n';
+  const rows = [['00123'], ['"서울, 한국"'], [''], ['=2+2'], ['A\tB;C'], [' 마지막 ']];
+  assert.throws(() => resolvePastedXlsxDelimiter('서울, 한국\n00123'), { code: 'shape', record: 2 });
+  const output = await delimitedToXlsx(input, 'lines');
+  assert.deepEqual(output.rows, rows);
+  const body = await xml(output.bytes);
+  assert.match(body, /<dimension ref="A1:A6"\/>/);
+  assert.match(body, /r="A3" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  assert.match(body, /r="A4" t="inlineStr"><is><t xml:space="preserve">=2\+2<\/t>/);
+  assert.doesNotMatch(body, /<f[\s>]/);
+});
+
+test('plain lists retain intentional trailing empty rows and respect the row, cell and character limits', async () => {
+  assert.deepEqual((await delimitedToXlsx('x\n\n', 'lines')).rows, [['x'], ['']]);
+  await assert.rejects(delimitedToXlsx('x\n'.repeat(502), 'lines'), { code: 'records' });
+  await assert.rejects(delimitedToXlsx('x'.repeat(32768), 'lines'), { code: 'limit' });
+  await assert.rejects(delimitedToXlsx('x\u0000', 'lines'), { code: 'control' });
+});
