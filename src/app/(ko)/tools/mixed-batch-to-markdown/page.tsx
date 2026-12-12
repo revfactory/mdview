@@ -5,7 +5,7 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import '../../guides/guides.css';
 
 const title = '한글·PDF·Word·PPTX·엑셀·CSV 일괄 마크다운 변환 | MDView';
-const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV를 섞어 최대 10개까지 마크다운으로 변환하세요. 작성해 둔 마크다운 메모도 함께 묶을 수 있습니다. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
+const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, LibreOffice Writer ODT, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV를 섞어 최대 10개까지 마크다운으로 변환하세요. 작성해 둔 마크다운 메모도 함께 묶을 수 있습니다. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
 const alternates = localizedAlternates('mixedToMarkdown', 'ko');
 const url = alternates.canonical;
 export const metadata: Metadata = {
@@ -29,7 +29,7 @@ export default function MixedMarkdownBatchPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·업로드 없이 · 서로 다른 형식을 섞어 최대 10개</p>
           <h1>한글·PDF·Word·PowerPoint·엑셀을 한 번에 마크다운으로 변환</h1>
-          <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV를 함께 고르면 파일마다 .md를 만듭니다.
+          <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), Writer(.odt), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV를 함께 고르면 파일마다 .md를 만듭니다.
             작성해 둔 마크다운도 함께 골라 ZIP 또는 하나의 .md로 받거나, 변환을 완료한 파일은 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
         </header>
         <LocalDocumentBatchConverter direction="mixed-markdown" />
@@ -44,6 +44,8 @@ export default function MixedMarkdownBatchPage() {
             모두 이미지인 경우 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 이용하세요.</p>
           <p>Word는 본문·제목·단순 표를 옮깁니다. 복잡한 표나 이미지·각주 등 옮기지 못한 부분이 있으면 별도로 표시합니다.
             이전 Word 형식(.doc)은 지원하지 않습니다. 원본 파일은 서버에 올리지 않으며, 서로 다른 형식에서 파일 이름이 같아도 결과를 덮어쓰지 않습니다.</p>
+          <p>LibreOffice Writer ODT는 본문·제목·한 단계 글머리 기호·단순 표를 읽습니다. 복잡한 목록이나 표, 그림 등은 다를 수 있습니다.
+            일부 추출 파일은 개별 .md나 ZIP으로 확인하세요. 하나의 .md로 합칠 때는 제외됩니다.</p>
           <p>PowerPoint는 파일당 최대 100장의 보이는 슬라이드에서 제목·본문·기본 표를 읽습니다.
             발표자 노트, 숨긴 슬라이드, 이미지 속 글자는 읽지 않으며, 병합 표와 알려진 시각 요소 누락은 일부 추출로 표시합니다.
             .ppt와 .pptm은 지원하지 않습니다.</p>

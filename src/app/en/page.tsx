@@ -33,7 +33,7 @@ const tools = [
       [localePaths.csvToMarkdown.en, 'CSV or copied cells to Markdown', 'Open a CSV or TSV, or paste cells from Excel or Google Sheets.'],
       [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text, simple tables, and optional speaker notes from a .pptx file.'],
       [localePaths.hancomBatchToMarkdown.en, 'HWP or HWPX to Markdown', 'Convert Hancom files and download separate .md files or one source bundle.'],
-      [localePaths.mixedToMarkdown.en, 'Mixed files to Markdown', 'Combine Hancom, PDF, Office, CSV and TSV files with existing Markdown notes.'],
+      [localePaths.mixedToMarkdown.en, 'Mixed files to Markdown', 'Combine Hancom, PDF, Office, Writer ODT, CSV and TSV files with existing Markdown notes.'],
     ],
   },
   {

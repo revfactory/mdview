@@ -5,6 +5,7 @@ import { DOCX_MAX_BYTES } from './docx-package';
 import { XLSX_FILE_LIMIT } from './xlsx-to-markdown';
 import type { workbookToMarkdown } from './xlsx-workbook-markdown';
 import type { pptxToMarkdown } from './pptx-to-markdown';
+import type { OdtMarkdownResult } from './odt-to-markdown';
 import type { DocxMarkdownResult } from './docx-to-markdown';
 import { convertDocxMarkdownBatch } from './docx-markdown-batch';
 import { HWP_BATCH_MAX_FILE_BYTES, reservePortableBatchName, validateHwpBatch } from './hwp-batch';
@@ -20,6 +21,7 @@ type Options<F extends Input> = {
   readTable?: (file: F) => Promise<ArrayBuffer>;
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
+  readOdt: (file: F, signal: AbortSignal) => Promise<OdtMarkdownResult>;
   readPptx: (file: F, signal: AbortSignal) => ReturnType<typeof pptxToMarkdown>;
   readXlsx: (file: F, signal: AbortSignal) => ReturnType<typeof workbookToMarkdown>;
   readHwp: (file: F, signal: AbortSignal) => Promise<HancomText>;
@@ -30,7 +32,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readMarkdown, readTable, readPdf, readDocx, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
+  files: readonly F[], { readMarkdown, readTable, readPdf, readDocx, readOdt, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -127,6 +129,32 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       ...(warning ? { coverage: warnings.join(' · ') + '. 원본과 비교해 주세요.' } : {}),
     } };
   }
+  async function writer(file: F): Promise<MarkdownItem> {
+    // ODT uses the same 16 MiB archive bound as DOCX, plus its own XML limits.
+    if (!file.size || file.size > DOCX_MAX_BYTES) return { file: file.name, error: 'size' };
+    try {
+      const result = await readOdt(file, signal);
+      signal.throwIfAborted();
+      if (!result.markdown.trim()) return { file: file.name, error: 'empty' };
+      if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
+      const warning = result.warnings.length > 0;
+      return { file: file.name, output: {
+        name: '', kind: 'markdown', bytes: encoder.encode(result.markdown), warning,
+        ...(warning ? { coverage: locale === 'en'
+          ? 'Some Writer layout or content could not be preserved. Compare with the original ODT.'
+          : 'Writer 문서의 일부 서식이나 내용을 옮기지 못했습니다. 원본 ODT와 비교해 주세요.' } : {}),
+        ...(result.synthesizedTableHeaders ? { advisory: locale === 'en'
+          ? 'Added column headers so original rows stay as data.'
+          : '제목 행을 추가하고 원본 표의 행은 데이터로 남겼습니다.' } : {}),
+      } };
+    } catch (error) {
+      signal.throwIfAborted();
+      const code = error instanceof Error ? error.message : '';
+      return { file: file.name, error: code === 'ODT_EMPTY' ? 'empty' : code === 'ODT_SIZE' ? 'limit'
+        : code === 'ODT_TYPE' ? 'format' : 'unreadable' };
+    }
+  }
+
   async function powerpoint(file: F): Promise<MarkdownItem> {
     if (!file.size || file.size > DOCX_MAX_BYTES) return { file: file.name, error: 'size' };
     let result: Awaited<ReturnType<typeof pptxToMarkdown>>;
@@ -185,13 +213,13 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   for (const file of files) {
     signal.throwIfAborted();
     const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.odt$/i.test(file.name) ? 'odt' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
       const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
-        : [format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
+        : [format === 'odt' ? await writer(file) : format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
           : format === 'csv' || format === 'tsv' ? await delimited(file, format) : await hancom(file)];
       signal.throwIfAborted();
       if ('error' in row) rows.push(row);

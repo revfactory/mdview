@@ -9,6 +9,11 @@
 
 ## [Unreleased]
 
+## [0.3.326] - 2026-12-12
+
+### Added
+- Include LibreOffice Writer .odt files in Korean and English mixed Markdown conversion, including the Korean home file picker. Convert with other supported files in one ordered queue, without uploading. Partial ODT results are labeled and available separately or in ZIP, not silently included in the combined Markdown.
+
 ## [0.3.325] - 2026-12-12
 
 ### Added

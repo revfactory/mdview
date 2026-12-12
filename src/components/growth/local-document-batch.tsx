@@ -40,7 +40,7 @@ const pdfIssues: typeof wordIssues = {
   unreadable: 'PDF를 읽지 못했습니다. 암호, 손상 또는 최대 200페이지 한도를 확인하세요.',
 };
 const mixedIssuesEn: typeof wordIssues = {
-  format: 'Unsupported file type. Choose .hwp, .hwpx, .pdf, .docx, .pptx, .xlsx, .csv, .tsv, .md or .markdown.',
+  format: 'Unsupported file type. Choose .hwp, .hwpx, .pdf, .docx, .odt, .pptx, .xlsx, .csv, .tsv, .md or .markdown.',
   size: 'The file is empty or exceeds the limit for its format.',
   unreadable: 'Could not read the file. Check for damage, password protection, or the 200-page PDF limit.',
   empty: 'No supported text or table data could be read.',
@@ -130,11 +130,11 @@ const profiles = {
   },
   'mixed-markdown': {
     id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
-    input: '한글·PDF·Word·PPTX·엑셀·CSV·TSV·마크다운', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
+    input: '한글·PDF·Word·Writer·PPTX·엑셀·CSV·TSV·마크다운', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
     accept: MIXED_MARKDOWN_ACCEPT, inputMb: 25,
     zip: 'MDView-Mixed-Markdown.zip',
-    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV, 마크다운 .md·.markdown을 선택할 수 있습니다.',
-      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·PPTX 16 MiB, XLSX 8 MiB, CSV·TSV 256 KiB, 마크다운 1 MiB)를 초과했습니다.',
+    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, Writer ODT, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV, 마크다운 .md·.markdown을 선택할 수 있습니다.',
+      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·ODT·PPTX 16 MiB, XLSX 8 MiB, CSV·TSV 256 KiB, 마크다운 1 MiB)를 초과했습니다.',
       unreadable: '파일을 읽지 못했습니다. 암호, 손상 또는 PDF 최대 200페이지 한도를 확인하세요.',
       limit: '본문이나 문서 구조가 한도를 초과했습니다. PowerPoint 100장, 엑셀 표시된 워크시트 12개·결과 1 MiB 한도를 확인하세요.',
       failed: '마크다운 파일을 만들지 못했습니다.' },
@@ -183,6 +183,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       readTable: file => file.arrayBuffer(),
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
       readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, headerLocale: locale }),
+      readOdt: async (file, sourceSignal) => (await import('@/lib/odt-to-markdown')).convertOdtFile(file, sourceSignal, locale),
       readHwp: parseMixedBatchHwpFile,
       readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
       readXlsx: async (file, sourceSignal) => {
@@ -265,7 +266,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
     issue: wordHwpxIssuesEn, recovery: 'Files with unsupported content or content limits are provided as recovery Markdown when possible. Compare them with the originals.',
   } : docxMarkdownEn ? { ...profiles['docx-markdown'], target: 'Markdown', form: 'Convert multiple Word files to Markdown',
     issue: docxMarkdownIssuesEn, recovery: 'Partial results omit some content. Compare them with the original Word files.',
-  } : en ? { ...profiles['mixed-markdown'], input: 'Hancom, PDF, Office, CSV, TSV, or Markdown',
+  } : en ? { ...profiles['mixed-markdown'], input: 'Hancom, PDF, Office, Writer ODT, CSV, TSV, or Markdown',
     target: 'Markdown', form: 'Convert meeting files to Markdown', issue: mixedIssuesEn,
     recovery: 'Partial results may omit content. Compare them with the originals.',
   } : profiles[direction];
@@ -392,7 +393,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       return;
     }
     if (mixedMarkdown && !next.some(file => isMixedMarkdownSource(file.name) || isMixedMarkdownConvertible(file.name))) {
-      setError(ui('Choose at least one supported file. Your selection is unchanged.', '한글(.hwp·.hwpx), PDF, Word(.docx), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV 또는 마크다운(.md·.markdown) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.'));
+      setError(ui('Choose at least one supported file. Your selection is unchanged.', '한글(.hwp·.hwpx), PDF, Word(.docx), Writer(.odt), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV 또는 마크다운(.md·.markdown) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.'));
       return;
     }
     clearOutput();
@@ -596,7 +597,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfWordEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : (docxMarkdownEn || wordHwpxEn) ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/PPTX 16 MiB, XLSX 8 MiB, CSV/TSV 256 KiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·PPTX 16 MiB/파일 · XLSX 8 MiB/파일 · CSV·TSV 256 KiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfWordEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : (docxMarkdownEn || wordHwpxEn) ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/ODT/PPTX 16 MiB, XLSX 8 MiB, CSV/TSV 256 KiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·ODT·PPTX 16 MiB/파일 · XLSX 8 MiB/파일 · CSV·TSV 256 KiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
         {mixedMarkdown && files.length > 0 && <div className="mt-3 grid gap-2">
           <input ref={appendInput} type="file" multiple hidden accept={profile.accept}
             disabled={busy || editorSaving} onChange={event => choose(event, true)} />
@@ -717,15 +718,19 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                 '256 KiB, 501행, 50열 이하의 비어 있지 않고 행마다 열 수가 같은 표를 선택하세요. UTF-8 또는 BOM이 있는 UTF-16으로 저장하거나 아래 CSV·TSV 도구를 이용하세요.')
               : hwpWord && row.error === 'format' && /\.zip$/i.test(row.file)
               ? extractArchive
+              : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'unreadable'
+              ? ui('Could not read this ODT. Check for damage, password protection, tracked changes, or hidden text styles.', 'ODT 파일을 읽지 못했습니다. 파일 손상, 암호, 변경 내용 추적 또는 숨김 글자 서식을 확인하세요.')
+              : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'limit'
+              ? ui('This ODT exceeds a text or structure limit. Save a smaller copy in Writer and retry.', 'ODT 본문이나 문서 구조가 한도를 넘었습니다. Writer에서 필요한 부분만 새 파일로 저장해 다시 시도하세요.')
               : mixedMarkdown && /\.xlsx$/i.test(row.file) && row.error === 'unreadable'
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
               : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
-              {row.warning && <p className="text-sm">{en ? (wordHwpxEn ? 'Some formatting may differ. Compare the result with the original Word file.' : hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfWordEn ? 'Some PDF pages had no selectable text or could not be read. Compare the recovered text with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : /\.(?:csv|tsv)$/i.test(row.file) && row.coverage ? row.coverage : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
+              {row.warning && <p className="text-sm">{en ? (wordHwpxEn ? 'Some formatting may differ. Compare the result with the original Word file.' : hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfWordEn ? 'Some PDF pages had no selectable text or could not be read. Compare the recovered text with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : /\.(?:csv|tsv|odt)$/i.test(row.file) && row.coverage ? row.coverage : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               {mixedMarkdown && isMixedMarkdownSource(row.file) && <p className="text-sm">
                 {ui('Original Markdown included without conversion.', '기존 마크다운의 내용은 변환하지 않고 포함했습니다.')}
               </p>}
-              {row.advisory && (!en || docxMarkdownEn || (mixedMarkdown && /\.(?:docx|csv|tsv)$/i.test(row.file))) && <p className="text-sm">{row.advisory}</p>}
+              {row.advisory && (!en || docxMarkdownEn || (mixedMarkdown && /\.(?:docx|csv|tsv|odt)$/i.test(row.file))) && <p className="text-sm">{row.advisory}</p>}
               <a href={row.url} download={row.name} className={`guide-button ${stagedSingle ? "guide-button-primary" : "guide-button-secondary"} justify-self-start`}
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
