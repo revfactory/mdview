@@ -15,6 +15,9 @@ const numberingType = 'application/vnd.openxmlformats-officedocument.wordprocess
 const numberingRelations = new Set([...officeTypes].map(type => type.replace(/officeDocument$/, 'numbering')));
 const simpleBulletGlyphs = new Set(['•', '\uf0b7', '◦', '▪']);
 const maxOutput = 1024 * 1024;
+const maxNotes = 128;
+const maxNoteText = 64 * 1024;
+type NoteKind = 'footnote' | 'endnote';
 
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
 export type DocxMarkdownResult = { markdown: string; omitted: Omitted[]; addedTableHeaders: boolean };
@@ -81,8 +84,9 @@ export async function convertDocxFile(file: File, signal?: AbortSignal, options?
 }
 
 export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, options: DocxExtractionOptions = {}): Promise<DocxMarkdownResult> {
-  const { contentTypesXml, relationshipsXml, documentXml, listParts } =
-    await readDocxParts(buffer, signal, options.preserveSimpleBullets !== false);
+  const { contentTypesXml, relationshipsXml, documentXml, listParts, noteParts } =
+    await readDocxParts(buffer, signal, options.preserveSimpleBullets !== false,
+      !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable);
   signal?.throwIfAborted();
   const types = parse(contentTypesXml);
   const rels = parse(relationshipsXml);
@@ -206,6 +210,96 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     return items.every(item => kind === 'r' ? textRun(item) :
       tag(item, 'p') && [...item.children].every(part => tag(part, 'pPr') || textRun(part))) ? items : undefined;
   }
+  function readNotes(kind: NoteKind, xml: string | undefined) {
+    const notes = new Map<string, Element>();
+    if (!noteParts || !xml) return notes;
+    const part = `${kind}s.xml`;
+    const path = `/word/${part}`;
+    const declarations = [...types.children].filter(e => e.namespaceURI === typeNs && e.localName === 'Override' &&
+      e.getAttribute('PartName')?.toLowerCase() === path);
+    if (declarations.length !== 1 || declarations[0].getAttribute('PartName') !== path ||
+      declarations[0].getAttribute('ContentType') !== `application/vnd.openxmlformats-officedocument.wordprocessingml.${kind}s+xml`) return notes;
+    try {
+      const docRels = parse(noteParts.documentRelationshipsXml);
+      if (docRels.namespaceURI !== relNs || docRels.localName !== 'Relationships') return notes;
+      const relTypes = new Set([...officeTypes].map(type => type.replace(/officeDocument$/, `${kind}s`)));
+      const relationships = [...docRels.children].filter(e => e.namespaceURI === relNs && e.localName === 'Relationship' &&
+        relTypes.has(e.getAttribute('Type') ?? ''));
+      if (relationships.length !== 1 || !['', 'Internal'].includes(relationships[0].getAttribute('TargetMode') ?? '') ||
+        ![part, path].includes(relationships[0].getAttribute('Target') ?? '')) return notes;
+      const root = parse(xml);
+      if (!tag(root, `${kind}s`)) return notes;
+      const seen = new Set<string>();
+      for (const note of all(root, kind)) {
+        const id = note.getAttributeNS(ns, 'id') ?? '';
+        if (!hasNumericId(id)) continue;
+        if (seen.has(id)) { notes.delete(id); continue; }
+        seen.add(id);
+        if (['', 'normal'].includes(note.getAttributeNS(ns, 'type') ?? '')) notes.set(id, note);
+      }
+    } catch {
+      // Malformed optional note data must not prevent conversion of the body.
+      notes.clear();
+    }
+    return notes;
+  }
+
+  function simpleNote(note: Element, kind: NoteKind) {
+    const lines: string[] = [];
+    for (const p of note.children) {
+      if (!tag(p, 'p')) return;
+      const prop = child(p, 'pPr');
+      if (prop && (child(prop, 'pPrChange') || child(prop, 'numPr') || child(prop, 'sectPr') ||
+        on(child(child(prop, 'rPr'), 'vanish')) || on(child(child(prop, 'rPr'), 'webHidden')) ||
+        !['', kind === 'footnote' ? 'FootnoteText' : 'EndnoteText'].includes(val(child(prop, 'pStyle'))))) return;
+      let line = '';
+      for (const r of p.children) {
+        if (tag(r, 'pPr') || tag(r, 'proofErr') || tag(r, 'bookmarkStart') || tag(r, 'bookmarkEnd')) continue;
+        if (!tag(r, 'r')) return;
+        const pr = child(r, 'rPr');
+        const style = val(child(pr, 'rStyle'));
+        if (child(pr, 'rPrChange') || on(child(pr, 'vanish')) || on(child(pr, 'webHidden'))) return;
+        if (style && (style !== (kind === 'footnote' ? 'FootnoteReference' : 'EndnoteReference') ||
+          [...r.children].some(t => !tag(t, 'rPr') && !tag(t, `${kind}Ref`)))) return;
+        for (const t of r.children) {
+          if (tag(t, 'rPr') || tag(t, `${kind}Ref`)) continue;
+          if (tag(t, 't') && !t.children.length) line += cleanText(t.textContent ?? '');
+          else if (tag(t, 'br') || tag(t, 'cr')) line += '\n';
+          else if (tag(t, 'tab')) line += ' ';
+          else return;
+          if (line.length > maxNoteText) return;
+        }
+      }
+      for (const part of line.split('\n')) {
+        if (part.trim()) lines.push(literalLine(part.trim()));
+      }
+    }
+    const text = lines.join('  \n  ');
+    return text.length && text.length <= maxNoteText ? text : undefined;
+  }
+
+  const noteDefinitions = {
+    footnote: readNotes('footnote', noteParts?.footnotesXml),
+    endnote: readNotes('endnote', noteParts?.endnotesXml),
+  };
+  const usedNotes = new Map<string, { marker: string; text: string }>();
+  const unreadableNotes = new Set<string>();
+  let usedNoteText = 0;
+  function noteReference(token: Element, kind: NoteKind) {
+    const id = token.getAttributeNS(ns, 'id') ?? '';
+    if (!hasNumericId(id) || !['', '0', 'false', 'off'].includes(token.getAttributeNS(ns, 'customMarkFollows') ?? '')) return;
+    const key = `${kind}:${id}`;
+    const existing = usedNotes.get(key);
+    if (existing) return existing.marker;
+    const def = noteDefinitions[kind].get(id);
+    if (!def || unreadableNotes.has(key) || usedNotes.size >= maxNotes || usedNoteText >= maxNoteText) return;
+    const text = simpleNote(def, kind);
+    if (!text || usedNoteText + text.length > maxNoteText) { unreadableNotes.add(key); return; }
+    const marker = `〔${usedNotes.size + 1}〕`;
+    usedNotes.set(key, { marker, text });
+    usedNoteText += text.length;
+    return marker;
+  }
   function run(r: Element) {
     const prop = child(r, 'rPr');
     const hiddenRun = on(child(prop, 'vanish')) || on(child(prop, 'webHidden'));
@@ -236,7 +330,11 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         continue;
       }
       if (tag(token, 't') && !token.children.length) text += cleanText(token.textContent ?? '');
-      else if (tag(token, 'tab')) text += ' ';
+      else if (tag(token, 'footnoteReference') || tag(token, 'endnoteReference')) {
+        const marker = noteReference(token, tag(token, 'footnoteReference') ? 'footnote' : 'endnote');
+        if (marker) text += marker;
+        else mark(token);
+      } else if (tag(token, 'tab')) text += ' ';
       else if (tag(token, 'br') || tag(token, 'cr')) text += '\n';
       else mark(token);
     }
@@ -479,6 +577,12 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     // Keep the existing error code for batch and HWPX callers. The single-file
     // UI can offer revision recovery even when there is no Markdown result.
     throw Object.assign(new Error('DOCX_EMPTY'), { hasOmittedRevisions: omit.has('revision') });
+  }
+  if (usedNotes.size) {
+    const title = options.headerLocale === 'en' ? 'Footnotes and endnotes' : '각주와 미주';
+    const section = `## ${title}\n\n` + [...usedNotes.values()].map(({ marker, text }) => `- ${marker} ${text}`).join('\n');
+    // Optional notes have a separate bounded output budget.
+    blocks.push(section);
   }
   return { markdown: blocks.join('\n\n') + '\n', omitted: [...omit], addedTableHeaders };
 }

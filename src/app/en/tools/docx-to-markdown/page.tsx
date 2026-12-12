@@ -28,7 +28,7 @@ export default function EnglishWordToMarkdown() {
       <DocxExample />
       <section className="guide-section mt-9">
         <h2>What carries over?</h2>
-        <p>Body text, standard headings, direct bold, italics, and strikethrough, and simple tables. Depending on the document, formatting, images, footnotes, list numbering or tracked changes may be missing. The converter does not fetch linked files.</p>
+        <p>Body text, standard headings, direct bold, italics, and strikethrough, and simple tables. Simple text footnotes and endnotes are renumbered in the body and listed at the end. Complex notes, formatting, images, list numbering, or tracked changes may be missing. The converter does not fetch linked files.</p>
         <p>In a Word form, supported plain-text fields carry over as entered text, not interactive controls. Empty placeholders and other control types do not carry over.</p>
         <p>Have more than one file? <Link href={localePaths.wordBatchToMarkdown.en} className="guide-editor-link">Convert multiple Word files to Markdown</Link>.</p>
         <p>Need an editable Word file again? <Link href={localePaths.markdownToWord.en} className="guide-editor-link">Convert Markdown to Word</Link>.</p>

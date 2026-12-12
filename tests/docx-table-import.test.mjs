@@ -40,28 +40,30 @@ function bulletDefinitions({format = 'bullet', marker = '•', levelExtras = [],
 }
 const source = readFileSync(new URL('../src/lib/docx-to-markdown.ts', import.meta.url), 'utf8').replace(
   "import { DOCX_MAX_BYTES, readDocxParts } from './docx-package';",
-  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async (_buffer, _signal, includeNumbering) => ({ contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body', ...(includeNumbering && globalThis.mdviewTestListParts ? {listParts: {documentRelationshipsXml: 'listRelations', numberingXml: 'numbering'}} : {}) });",
+  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async (_buffer, _signal, includeNumbering, includeNotes) => ({ contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body', ...(includeNumbering && globalThis.mdviewTestListParts ? {listParts: {documentRelationshipsXml: 'listRelations', numberingXml: 'numbering'}} : {}), ...(includeNotes && globalThis.mdviewTestNoteParts ? {noteParts: {documentRelationshipsXml: 'noteRelations', footnotesXml: 'footnotes', endnotesXml: 'endnotes'}} : {}) });",
 );
 const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const { docxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
 async function convert(t, before, after, options) {
   return convertBody([...(before ? [p(before)] : []), el('tbl', t), ...(after ? [p(after)] : [])], options);
 }
-async function convertBody(blocks, options, listParts) {
+async function convertBody(blocks, options, listParts, notes) {
   const root = el('document', [el('body', blocks)]);
   const previous = globalThis.DOMParser;
   globalThis.mdviewTestListParts = !!listParts;
+  globalThis.mdviewTestNoteParts = !!notes;
   globalThis.DOMParser = class {
     parseFromString(which) {
       return { documentElement: ({
-        types: listParts && listParts.mime !== false ? numberingTypes : types,
+        types: notes?.types ?? (listParts && listParts.mime !== false ? numberingTypes : types),
         rels, body: root, listRelations: listParts?.binding ?? binding(),
         numbering: listParts?.definitions ?? bulletDefinitions(),
+        ...notes?.xml,
       })[which], doctype: null, getElementsByTagNameNS: () => [] };
     }
   };
   try { return await docxToMarkdown(new ArrayBuffer(0), undefined, options); }
-  finally { globalThis.DOMParser = previous; delete globalThis.mdviewTestListParts; }
+  finally { globalThis.DOMParser = previous; delete globalThis.mdviewTestListParts; delete globalThis.mdviewTestNoteParts; }
 }
 const onlyTable = (md) => new Marked({gfm: true}).lexer(md).find(x => x.type === 'table');
 
@@ -398,4 +400,52 @@ test('nested Word table fallback keeps only direct supported cell text', async (
   const result = await convert([row([el('tc', [inside, p('')]), continued])]);
   assert.equal(result.markdown, '표시 값 보존\n');
   assert.deepEqual(new Set(result.omitted), new Set(['format', 'revision', 'objects', 'table']));
+});
+
+const noteKinds = ['footnote', 'endnote'];
+function noteFixture(foot, end, { mode = 'Internal', mime = true, target } = {}) {
+  const relations = noteKinds.map(kind => el('Relationship', [], '', {
+    Type: Office.replace(/officeDocument$/, kind + 's'),
+    Target: kind === 'footnote' && target ? target : kind + 's.xml',
+    TargetMode: mode,
+  }, Rels));
+  return {
+    types: el('Types', [...types.children, ...noteKinds.map(kind => el('Override', [], '', {
+      PartName: '/word/' + kind + 's.xml',
+      ContentType: mime ? 'application/vnd.openxmlformats-officedocument.wordprocessingml.' + kind + 's+xml' : 'text/xml',
+    }, Types))], '', {}, Types),
+    xml: { noteRelations: el('Relationships', relations, '', {}, Rels), footnotes: el('footnotes', foot), endnotes: el('endnotes', end) },
+  };
+}
+const note = (kind, id, children, type = '') => el(kind, children, '', {id, type});
+const ref = (kind, id, attrs = {}) => el('r', [el(kind + 'Reference', [], '', {id, ...attrs})]);
+
+test('visible Word footnotes and endnotes retain body associations in encounter order, without orphan notes', async () => {
+  const notes = noteFixture([
+    note('footnote', '0', [el('p', [el('r', [el('separator')])])], 'separator'),
+    note('footnote', '7', [p('연구 & 확인'), p('둘째 문단')]), note('footnote', '8', [p('unreferenced')]),
+  ], [note('endnote', '7', [p('endnote text')])]);
+  const body = [el('p', [...p('본문').children, ref('footnote', '7'), ...p(' 문장').children, ref('endnote', '7')]),
+                el('p', [...p('다시').children, ref('footnote', '7')])];
+  const ko = await convertBody(body, undefined, undefined, notes);
+  const listing = '- 〔1〕 연구 &amp; 확인  \n  둘째 문단\n- 〔2〕 endnote text\n';
+  assert.deepEqual(ko, {markdown: '본문〔1〕 문장〔2〕\n\n다시〔1〕\n\n## 각주와 미주\n\n' + listing, omitted: [], addedTableHeaders: false});
+  assert.equal((await convertBody(body, {headerLocale: 'en'}, undefined, notes)).markdown,
+    ko.markdown.replace('각주와 미주', 'Footnotes and endnotes'));
+  const strict = await convertBody(body, {strictContent: true}, undefined, notes);
+  assert.equal(strict.markdown, '본문 문장\n\n다시\n');
+  assert.deepEqual(strict.omitted, ['objects']);
+});
+
+test('missing, duplicate, unsupported, or misbound note text never gains a Markdown marker', async () => {
+  const body = [el('p', [...p('Keep body').children, ref('footnote', '9'), ref('footnote', '11', {customMarkFollows: '1'})])];
+  const good = note('footnote', '9', [p('Not exposed')]);
+  const custom = note('footnote', '11', [p('Not exposed')]);
+  const hidden = note('footnote', '9', [el('p', [el('r', [el('rPr', [el('vanish')]), el('t', [], 'Not exposed')])])]);
+  for (const notes of [noteFixture([], []), noteFixture([good, good], []), noteFixture([good], [], {mode: 'External'}),
+    noteFixture([good], [], {mime: false}), noteFixture([good], [], {target: 'another.xml'}),
+    noteFixture([hidden, custom], []), noteFixture([note('footnote', '9', [el('tbl'), p('Not exposed')])], [])]) {
+    const result = await convertBody(body, undefined, undefined, notes);
+    assert.deepEqual(result, {markdown: 'Keep body\n', omitted: ['objects'], addedTableHeaders: false});
+  }
 });

@@ -7,6 +7,8 @@ const body = 'word/document.xml';
 const rootRels = '_rels/.rels';
 const documentRels = 'word/_rels/document.xml.rels';
 const numbering = 'word/numbering.xml';
+const footnotes = 'word/footnotes.xml';
+const endnotes = 'word/endnotes.xml';
 const maxEntries = 1024;
 const xmlLimits = { [contentTypes]: 128 * 1024, [rootRels]: 64 * 1024, [body]: 2 * 1024 * 1024 } as const;
 type PartName = keyof typeof xmlLimits;
@@ -182,31 +184,39 @@ type DocxParts = {
   relationshipsXml: string;
   documentXml: string;
   listParts?: { documentRelationshipsXml: string; numberingXml: string };
+  noteParts?: { documentRelationshipsXml: string; footnotesXml?: string; endnotesXml?: string };
 };
 
-export async function readDocxParts(buffer: ArrayBuffer, signal?: AbortSignal, includeNumbering = false): Promise<DocxParts> {
+export async function readDocxParts(
+  buffer: ArrayBuffer, signal?: AbortSignal, includeNumbering = false, includeNotes = false,
+): Promise<DocxParts> {
   signal?.throwIfAborted();
   const archive = openBoundedOfficeArchive(buffer, name => Object.hasOwn(xmlLimits, name) ||
-    (includeNumbering && (name === documentRels || name === numbering)));
+    ((includeNumbering || includeNotes) && name === documentRels) || (includeNumbering && name === numbering) ||
+    (includeNotes && (name === footnotes || name === endnotes)));
   if (archive.hasPart('word/vbaproject.bin')) invalid();
   const read = (name: PartName) => archive.readXml(name, xmlLimits[name], signal);
-  const required = {
+  const required: DocxParts = {
     contentTypesXml: await read(contentTypes),
     relationshipsXml: await read(rootRels),
     documentXml: await read(body),
   };
-  if (!includeNumbering || !archive.hasPart(documentRels) || !archive.hasPart(numbering)) return required;
-  try {
-    return {
-      ...required,
-      listParts: {
-        documentRelationshipsXml: await archive.readXml(documentRels, 64 * 1024, signal),
-        numberingXml: await archive.readXml(numbering, 256 * 1024, signal),
-      },
-    };
-  } catch {
-    signal?.throwIfAborted();
-    // Formatting metadata is optional. Main-document validation is unchanged.
-    return required;
+  async function optional(name: string, limit: number) {
+    if (!archive.hasPart(name)) return;
+    try { return await archive.readXml(name, limit, signal); }
+    catch { signal?.throwIfAborted(); }
   }
+  const hasList = includeNumbering && archive.hasPart(numbering);
+  // Only inflate note parts when body markup may actually reference them.
+  const hasFootnotes = includeNotes && /<(?:(?:[^\s<>:/]+):)?footnoteReference[\s/>]/.test(required.documentXml);
+  const hasEndnotes = includeNotes && /<(?:(?:[^\s<>:/]+):)?endnoteReference[\s/>]/.test(required.documentXml);
+  if (!hasList && !hasFootnotes && !hasEndnotes) return required;
+  const documentRelationshipsXml = await optional(documentRels, 64 * 1024);
+  if (!documentRelationshipsXml) return required;
+  const numberingXml = hasList ? await optional(numbering, 256 * 1024) : undefined;
+  const footnotesXml = hasFootnotes ? await optional(footnotes, 256 * 1024) : undefined;
+  const endnotesXml = hasEndnotes ? await optional(endnotes, 256 * 1024) : undefined;
+  if (numberingXml) required.listParts = { documentRelationshipsXml, numberingXml };
+  if (footnotesXml || endnotesXml) required.noteParts = { documentRelationshipsXml, footnotesXml, endnotesXml };
+  return required;
 }

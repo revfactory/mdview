@@ -90,3 +90,21 @@ test('list XML is fixed, bounded and optional even if unavailable or invalid', a
     assert.equal(result.documentXml, parts['word/document.xml']);
   }
 });
+
+test('only referenced fixed note parts are read, and invalid optional notes do not block body', async () => {
+  const part = 'word/footnotes.xml';
+  const end = 'word/endnotes.xml';
+  const doc = '<w:document><w:footnoteReference w:id="1"/></w:document>';
+  const input = {'word/document.xml': doc, 'word/_rels/document.xml.rels': '<Relationships/>',
+    [part]: '<footnotes/>', [end]: '<!DOCTYPE ignored>'};
+  const zip = await archive(input, {compression: 'DEFLATE'});
+  assert.equal((await readDocxParts(zip, undefined, true)).noteParts, undefined);
+  assert.deepEqual((await readDocxParts(zip, undefined, false, true)).noteParts, {
+    documentRelationshipsXml: '<Relationships/>', footnotesXml: '<footnotes/>', endnotesXml: undefined,
+  });
+  for (const value of [null, 'x'.repeat(256 * 1024 + 1), '<!DOCTYPE notes><footnotes/>']) {
+    const output = await readDocxParts(await archive({...input, [part]: value}), undefined, false, true);
+    assert.equal(output.documentXml, doc);
+    assert.equal(output.noteParts, undefined);
+  }
+});
