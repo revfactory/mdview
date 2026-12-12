@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.330] - 2026-12-12
+
+### Improved
+- Open the device file picker directly from the Korean home screen's single-file Markdown button. The existing preview and explicit save confirmation remain, including the Windows Korean text retry. Batch, sidebar, and direct-link imports are unchanged.
+
 ## [0.3.329] - 2026-12-12
 
 ### Fixed

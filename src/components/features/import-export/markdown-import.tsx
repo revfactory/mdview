@@ -112,8 +112,8 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
   }, []);
 
   useEffect(() => {
-    // A first-visit drop only preselects the file. The existing confirmation
-    // button is still the sole route to writing a document.
+    // A first-visit selection or drop only preselects the file. The existing
+    // confirmation button is still the sole route to writing a document.
     if (!open || startInBatch || !initialFile) return;
     const frame = requestAnimationFrame(() => { void processFile(initialFile); });
     return () => cancelAnimationFrame(frame);
@@ -217,7 +217,7 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
           <div
             role="button"
             tabIndex={0}
-            data-modal-initial-focus
+            data-modal-initial-focus={initialFile ? undefined : true}
             aria-label="마크다운 파일 선택"
             onKeyDown={(e) => {
               if (e.key === 'Enter' || e.key === ' ') {
