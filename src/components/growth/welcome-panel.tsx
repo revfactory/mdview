@@ -23,7 +23,7 @@ interface WelcomePanelProps {
   onPasteMarkdown: (markdown: string) => Promise<void>;
   onWelcomeMarkdownFile: (file: File) => void;
   onDropMarkdownBatch: (files: readonly File[]) => void;
-  onDropPdf: (file: File) => void;
+  onWelcomePdfFile: (file: File) => void;
   onWelcomeHwpFile: (file: File, autoRead: boolean) => void;
 }
 const homeDropMax = 8 * 1024 * 1024;
@@ -44,7 +44,7 @@ const ocrTools = [
   { href: '/tools/scanned-pdf-to-markdown', source: 'scanned_pdf', label: '스캔 PDF 글자 추출', icon: ScanText },
 ] as const;
 
-export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, onDropMarkdownBatch, onDropPdf, onWelcomeHwpFile }: WelcomePanelProps) {
+export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, onDropMarkdownBatch, onWelcomePdfFile, onWelcomeHwpFile }: WelcomePanelProps) {
   const [dropActive, setDropActive] = useState(false);
   const [dropError, setDropError] = useState('');
   const [importModal, setImportModal] = useState<{ kind: 'word'; file?: File } | { kind: 'mixed'; files: File[] } | { kind: 'ods'; file: File } | null>(null);
@@ -52,6 +52,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
   const closeImport = useCallback(() => setImportModal(null), []);
   const hwpPicker = useRef<HTMLInputElement>(null);
   const markdownPicker = useRef<HTMLInputElement>(null);
+  const pdfPicker = useRef<HTMLInputElement>(null);
   const tablePicker = useRef<HTMLInputElement>(null);
   const mixedPicker = useRef<HTMLInputElement>(null);
   function stageMixedFiles(files: File[]) {
@@ -88,6 +89,13 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
     setDropError(error);
     if (!error) setImportModal({ kind: 'mixed', files: [file] });
     return true;
+  }
+  function stagePdf(file: File, fromDrop = false) {
+    const error = validatePdfFileMeta(file);
+    setDropError(error ?? '');
+    if (error) return;
+    if (fromDrop) analytics.startAction('import-pdf', 'home');
+    onWelcomePdfFile(file);
   }
   function handleDrop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
@@ -130,9 +138,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       return;
     }
     if (isPdfFileName(file.name)) {
-      const error = validatePdfFileMeta(file);
-      setDropError(error ?? '');
-      if (!error) onDropPdf(file);
+      stagePdf(file, true);
       return;
     }
     if (/\.odt$/i.test(file.name)) { stageMixedFiles([file]); return; }
@@ -187,7 +193,19 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
             setDropError('');
             onWelcomeMarkdownFile(file);
           }} />
-        <Button variant="secondary" icon={FileType2} onClick={() => onStart('import-pdf')}>PDF 열기</Button>
+        <Button className="min-h-11" variant="secondary" type="button" icon={FileType2} data-welcome-pdf-pick
+          aria-describedby="welcome-pdf-picker-help" onClick={() => {
+            if (importModal) return;
+            analytics.startAction('import-pdf', 'home');
+            pdfPicker.current?.click();
+          }}>PDF 열기</Button>
+        <span id="welcome-pdf-picker-help" className="sr-only">PDF 한 개를 고르세요. 확인을 눌러야 파일을 읽고 이 브라우저에 저장합니다.</span>
+        <input ref={pdfPicker} type="file" hidden accept=".pdf,application/pdf" data-welcome-pdf-input
+          onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file && !importModal) stagePdf(file);
+          }} />
         <Button variant="secondary" icon={FilePlus2} onClick={() => onStart('new')}>새 문서 만들기</Button>
         <Button variant="secondary" onClick={() => onStart('import-markdown-batch')}>마크다운 여러 파일 열기</Button>
         <button type="button" data-welcome-table-pick

@@ -28,7 +28,7 @@ function render() {
     '@/components/ui/modal': { Modal: () => null },
     '@/lib/docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
     '@/lib/table-file-limits': { TABLE_MAX_BYTES: 256 * 1024, XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
-    '@/components/ui/button': { Button: ({children, type, 'data-welcome-hwp-pick': pick, 'data-welcome-md-pick': md, 'aria-describedby': help}) => React.createElement('button', {type, 'data-welcome-hwp-pick': pick, 'data-welcome-md-pick': md, 'aria-describedby': help}, children) },
+    '@/components/ui/button': { Button: ({children, type, 'data-welcome-hwp-pick': pick, 'data-welcome-md-pick': md, 'data-welcome-pdf-pick': pdf, 'aria-describedby': help}) => React.createElement('button', {type, 'data-welcome-hwp-pick': pick, 'data-welcome-md-pick': md, 'data-welcome-pdf-pick': pdf, 'aria-describedby': help}, children) },
     '@/lib/analytics': { analytics: {} },
     '@/lib/local-file-drop': {},
     '@/lib/pdf-file': {},
@@ -38,7 +38,7 @@ function render() {
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
-  const props = { onStart() {}, async onPasteMarkdown() {}, onWelcomeMarkdownFile() {}, onDropMarkdownBatch() {}, onDropPdf() {}, onWelcomeHwpFile() {} };
+  const props = { onStart() {}, async onPasteMarkdown() {}, onWelcomeMarkdownFile() {}, onDropMarkdownBatch() {}, onWelcomePdfFile() {}, onWelcomeHwpFile() {} };
   return domino.createDocument(renderToStaticMarkup(React.createElement(exported.WelcomePanel, props)));
 }
 
@@ -123,6 +123,18 @@ test('the primary Hancom action opens a dedicated native single-file picker', ()
   assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /확인해야.*저장/);
   assert.equal(input?.getAttribute('type'), 'file');
   assert.equal(input?.getAttribute('accept'), '.hwp,.hwpx');
+  assert.equal(input?.hasAttribute('multiple'), false);
+  assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
+});
+
+test('the primary PDF action selects one file outside the desktop drop zone and explains save confirmation', () => {
+  const page = render();
+  const pick = page.querySelector('button[data-welcome-pdf-pick]');
+  const input = page.querySelector('input[data-welcome-pdf-input]');
+  assert.equal(pick?.textContent.trim(), 'PDF 열기');
+  assert.equal(pick?.getAttribute('type'), 'button');
+  assert.match(page.getElementById(pick.getAttribute('aria-describedby')).textContent, /확인을 눌러야.*브라우저에 저장/);
+  assert.equal(input?.getAttribute('accept'), '.pdf,application/pdf');
   assert.equal(input?.hasAttribute('multiple'), false);
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
 });

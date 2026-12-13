@@ -174,12 +174,12 @@ export function PdfImport({ open, initialFile, onClose, onImportComplete }: PdfI
             </Button>
           </div>
         )}
-        {!isProcessing && (
+        {!isProcessing && !awaitingConfirmation && (
           <div
             ref={pickerRef}
             role="button"
             tabIndex={0}
-            data-modal-initial-focus={awaitingConfirmation ? undefined : true}
+            data-modal-initial-focus
             aria-label="PDF 파일 선택"
             onDrop={handleDrop}
             onDragOver={handleDragOver}
