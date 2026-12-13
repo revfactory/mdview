@@ -44,8 +44,12 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     return job;
   }
 
+  function owns(job: AbortController) {
+    return current.current === job && !job.signal.aborted;
+  }
+
   function finish(job: AbortController) {
-    if (current.current !== job) return;
+    if (!owns(job)) return;
     current.current = null;
     setBusy(undefined);
   }
@@ -64,7 +68,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
       if (!/\.(?:md|markdown)$/i.test(file.name)) throw new Error('FILE_TYPE');
       if (file.size > SLIDE_MARKDOWN_MAX_BYTES) throw new Error('SLIDE_MARKDOWN_LIMIT');
       const contents = await file.arrayBuffer();
-      if (current.current !== job) return;
+      if (!owns(job)) return;
       let decoded: string;
       try {
         decoded = new TextDecoder('utf-8', { fatal: true }).decode(contents);
@@ -74,7 +78,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
       setText(decoded);
       setSource(file.name);
     } catch (err) {
-      if (current.current === job) setError(message(err instanceof Error ? err.message : ''));
+      if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
   }
 
@@ -84,16 +88,16 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     const job = begin('convert');
     try {
       const { exportMarkdownPptx, MARKDOWN_PPTX_MIME } = await import('@/lib/markdown-to-pptx');
-      if (current.current !== job) return;
+      if (!owns(job)) return;
       const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal);
-      if (current.current !== job) return;
+      if (!owns(job)) return;
       const name = (source.replace(/\.(?:md|markdown)$/i, '').replace(/[\u0000-\u001f\u007f\\/]/g, '').trim().slice(0, 100) || 'markdown-slides') + '.pptx';
       const next = URL.createObjectURL(new Blob([bytes], { type: MARKDOWN_PPTX_MIME }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
       setResult({ text, source, url: next, name, outline });
     } catch (err) {
-      if (current.current === job) setError(message(err instanceof Error ? err.message : ''));
+      if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
   }
 
