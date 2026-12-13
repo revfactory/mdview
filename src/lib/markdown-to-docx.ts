@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { marked, type Token, type Tokens } from 'marked';
+import { Marked, marked, type Token, type Tokens } from 'marked';
 import { checkDocxInput, DocxLimitError } from './docx-input';
 import { parseHwpWordTable, UnsupportedHwpWordTable, type HwpWordTable } from './hwp-docx-table-grid';
 
@@ -13,6 +13,64 @@ const MAX_NODES = 18_000;
 const MAX_XML = 4 * 1024 * 1024;
 const MAX_WEB_LINKS = 256;
 const MAX_WEB_LINK_LENGTH = 2048;
+const MAX_FOOTNOTES = 128;
+const MAX_NOTE_TEXT = 4096;
+const noteLabel = /^[\p{L}\p{N}_-]{1,64}$/u;
+type NoteDefinition = Tokens.Generic & { label: string; text: string; simple: boolean };
+type NoteReference = Tokens.Generic & { label: string };
+type Footnote = { id: number; definition: NoteDefinition };
+
+// Keep even unsupported note definitions out of Marked's ordinary link table.
+// Otherwise one-word note bodies are treated as URLs and can vanish from Word.
+function lexWordNotes(source: string) {
+  const parser = new Marked({
+    extensions: [{
+      name: 'wordNoteDefinition',
+      level: 'block',
+      tokenizer(src): NoteDefinition | undefined {
+        const head = /^ {0,3}\[\^([^\]\r\n]+)\]:[ \t]*([^\n]*)(?:\n|$)/.exec(src);
+        if (!head) return;
+        const tail = src.slice(head[0].length);
+        // A plain one-line definition ends before a blank line, another note,
+        // or EOF. Indented continuation text stays in the document with it.
+        const series = /^ {0,3}\[\^[^\]\r\n]+\]:/.test(tail);
+        const following = tail.replace(/^(?:[ \t]*\n)+/, '');
+        const hasContinuation = /^(?: {4}|\t)/.test(following);
+        const simple = this.lexer.state.top && noteLabel.test(head[1])
+          && !!head[2].trim() && head[2].length <= MAX_NOTE_TEXT
+          && !hasContinuation && (!tail.trim() || series || /^[ \t]*\n/.test(tail));
+        return { type: 'wordNoteDefinition', raw: head[0], label: head[1], text: head[2], simple };
+      },
+    }, {
+      name: 'wordNoteReference',
+      level: 'inline',
+      start(src) { const i = src.indexOf('[^'); return i === -1 ? undefined : i; },
+      tokenizer(src): NoteReference | undefined {
+        const match = /^\[\^([\p{L}\p{N}_-]{1,64})\](?![(:\[])/u.exec(src);
+        if (match && !this.lexer.state.inLink) return { type: 'wordNoteReference', raw: match[0], label: match[1] };
+      },
+    }],
+  });
+  const tokens = parser.lexer(source, { ...parser.defaults, gfm: true });
+  const definitions = new Map<string, NoteDefinition | null>();
+  const counts = new Map<string, number>();
+  parser.walkTokens(tokens, token => {
+    if (token.type === 'wordNoteDefinition') {
+      const def = token as NoteDefinition;
+      definitions.set(def.label, definitions.has(def.label) ? null : def);
+    } else if (token.type === 'wordNoteReference') {
+      const label = (token as NoteReference).label;
+      counts.set(label, (counts.get(label) ?? 0) + 1);
+    }
+  });
+  const top = new Set<Token>(tokens);
+  const eligible = new Map<string, NoteDefinition>();
+  for (const [label, def] of definitions) {
+    if (def?.simple && top.has(def) && counts.get(label) === 1 && eligible.size < MAX_FOOTNOTES) eligible.set(label, def);
+  }
+  return { tokens, eligible };
+}
+
 const PAGE_TEXT_WIDTH = 9026; // A4 width minus left/right 1440 dxa margins.
 
 function xml(text: string) {
@@ -82,10 +140,14 @@ function styles(proofingLocale: 'ko' | 'en', includeWebLink: boolean) {
   return `${DECL}<w:styles xmlns:w="${WORD}"><w:docDefaults><w:rPrDefault><w:rPr><w:sz w:val="22"/><w:lang w:val="${language}" w:eastAsia="ko-KR"/></w:rPr></w:rPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120" w:line="276" w:lineRule="auto"/></w:pPr></w:style>${headings.join('')}<w:style w:type="paragraph" w:styleId="MDViewCode"><w:name w:val="MDView Code"/><w:basedOn w:val="Normal"/><w:pPr><w:shd w:fill="F1F5F9"/><w:spacing w:before="80" w:after="80"/></w:pPr><w:rPr>${codeFont}<w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="MDViewQuote"><w:name w:val="MDView Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:pBdr><w:left w:val="single" w:sz="12" w:space="8" w:color="94A3B8"/></w:pBdr><w:ind w:left="420"/></w:pPr><w:rPr><w:i/></w:rPr></w:style>${linkStyle}</w:styles>`;
 }
 
-export async function markdownToDocx(input: string, { hwpTables = false, proofingLocale = 'ko', keepWebLinks = false }: { hwpTables?: boolean; proofingLocale?: 'ko' | 'en'; keepWebLinks?: boolean } = {}) {
+export async function markdownToDocx(input: string, { hwpTables = false, proofingLocale = 'ko', keepWebLinks = false, nativeFootnotes = false }: { hwpTables?: boolean; proofingLocale?: 'ko' | 'en'; keepWebLinks?: boolean; nativeFootnotes?: boolean } = {}) {
   checkDocxInput(input);
   if (!input.trim()) throw new Error('empty');
-  const tokens = marked.lexer(input.replace(/^\uFEFF/, ''), { gfm: true });
+  const source = input.replace(/^\uFEFF/, '');
+  const notes = nativeFootnotes && source.includes('[^') ? lexWordNotes(source) : undefined;
+  const tokens = notes?.tokens ?? marked.lexer(source, { gfm: true });
+  const footnotes: Footnote[] = [];
+  const deferredDefinitions = new Map<NoteDefinition, number>();
   const hwpTablesByToken = new Map<Token, HwpWordTable>();
   if (hwpTables) marked.walkTokens(tokens, token => {
     if (token.type !== 'html' || !/<table(?:\s|>)/i.test(token.raw)) return;
@@ -140,6 +202,16 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
           if (f.tableCell && /^<br[ \t]*\/?>$/i.test(item.raw)) return '<w:r><w:br/></w:r>';
           hasFallback = true;
           return run(item.raw, runProps(f));
+        case 'wordNoteReference': {
+          const def = notes?.eligible.get((item as NoteReference).label);
+          if (def) {
+            const id = footnotes.length + 2;
+            footnotes.push({ id, definition: def });
+            return `<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteReference w:id="${id}"/></w:r>`;
+          }
+          hasFallback = true;
+          return run(item.raw, runProps(f));
+        }
         case 'checkbox': return ''; // Task state is emitted once by the containing list item.
         case 'text': {
           const t = item as Tokens.Text;
@@ -211,6 +283,17 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
         continue;
       }
       switch (t.type) {
+        case 'wordNoteDefinition': {
+          const definition = t as NoteDefinition;
+          if (notes?.eligible.get(definition.label) === definition && !list) {
+            deferredDefinitions.set(definition, body.length);
+            emit(run(t.raw.trimEnd()));
+            break;
+          }
+          hasFallback = true;
+          emit(run(t.raw.trimEnd()));
+          break;
+        }
         case 'space': case 'def': case 'checkbox': break;
         case 'heading': {
           const heading = t as Tokens.Heading;
@@ -258,14 +341,25 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
     if (list) emit('');
   }
   blocks(tokens, { depth: 0, indent: 0 });
+  for (const { definition } of footnotes) {
+    const index = deferredDefinitions.get(definition);
+    if (index !== undefined) body[index] = '';
+    deferredDefinitions.delete(definition);
+  }
+  if (deferredDefinitions.size) hasFallback = true;
   if (hwpTablesByToken.size) throw new UnsupportedHwpWordTable();
   if (!body.length) throw new Error('empty');
   const zip = new JSZip();
-  zip.file('[Content_Types].xml', `${DECL}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${BASE_TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${BASE_TYPE}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${BASE_TYPE}.numbering+xml"/></Types>`);
+  zip.file('[Content_Types].xml', `${DECL}<Types xmlns="${PACKAGE}/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="${BASE_TYPE}.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="${BASE_TYPE}.styles+xml"/><Override PartName="/word/numbering.xml" ContentType="${BASE_TYPE}.numbering+xml"/>${footnotes.length ? `<Override PartName="/word/footnotes.xml" ContentType="${BASE_TYPE}.footnotes+xml"/><Override PartName="/word/settings.xml" ContentType="${BASE_TYPE}.settings+xml"/>` : ''}</Types>`);
   zip.file('_rels/.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/officeDocument" Target="word/document.xml"/></Relationships>`);
   const webRels = Array.from(links, ([target, id]) =>
     `<Relationship Id="${id}" Type="${OFFICE_REL}/hyperlink" Target="${xmlAttribute(target)}" TargetMode="External"/>`).join('');
-  zip.file('word/_rels/document.xml.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OFFICE_REL}/numbering" Target="numbering.xml"/>${webRels}</Relationships>`);
+  zip.file('word/_rels/document.xml.rels', `${DECL}<Relationships xmlns="${PACKAGE}/relationships"><Relationship Id="rId1" Type="${OFFICE_REL}/styles" Target="styles.xml"/><Relationship Id="rId2" Type="${OFFICE_REL}/numbering" Target="numbering.xml"/>${webRels}${footnotes.length ? `<Relationship Id="rIdFootnotes" Type="${OFFICE_REL}/footnotes" Target="footnotes.xml"/><Relationship Id="rIdSettings" Type="${OFFICE_REL}/settings" Target="settings.xml"/>` : ''}</Relationships>`);
+  if (footnotes.length) {
+    zip.file('word/settings.xml', `${DECL}<w:settings xmlns:w="${WORD}"><w:footnotePr><w:footnote w:id="0"/><w:footnote w:id="1"/></w:footnotePr></w:settings>`);
+    const parts = footnotes.map(({ id, definition }) => `<w:footnote w:id="${id}">${paragraph('<w:r><w:rPr><w:vertAlign w:val="superscript"/></w:rPr><w:footnoteRef/></w:r>' + run(' ' + definition.text.trim()))}</w:footnote>`).join('');
+    zip.file('word/footnotes.xml', `${DECL}<w:footnotes xmlns:w="${WORD}"><w:footnote w:type="separator" w:id="0"><w:p><w:r><w:separator/></w:r></w:p></w:footnote><w:footnote w:type="continuationSeparator" w:id="1"><w:p><w:r><w:continuationSeparator/></w:r></w:p></w:footnote>${parts}</w:footnotes>`);
+  }
   zip.file('word/styles.xml', styles(proofingLocale, links.size > 0));
   zip.file('word/numbering.xml', numbering(lists));
   zip.file('word/document.xml', `${DECL}<w:document xmlns:w="${WORD}"${links.size ? ` xmlns:r="${OFFICE_REL}"` : ''}><w:body>${body.join('')}<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1440" w:right="1440" w:bottom="1440" w:left="1440" w:header="720" w:footer="720" w:gutter="0"/></w:sectPr></w:body></w:document>`);

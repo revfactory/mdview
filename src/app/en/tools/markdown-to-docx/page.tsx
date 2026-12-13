@@ -29,7 +29,8 @@ export default function EnglishMarkdownToWord() {
         <p>Paste the Markdown source (for example, <code>[Source](https://example.com)</code>), not just the visible link label. Select “Keep clickable HTTPS links” before converting a single document. The option is off by default.</p>
         <h2>What formatting carries over?</h2>
         <p>Headings, bold and italic text, numbered and bulleted lists, simple tables, quotes, and code blocks. Other links, images, and HTML stay as text, not embedded or run.</p>
-        <p>Review math, footnotes, and complex layouts in the downloaded document. Your input text and file stay in your browser.</p>
+        <p>A single reference with a matching one-line footnote becomes an editable Word footnote. Note text stays plain, including URLs. Repeated, unmatched, or multi-line notes stay in the document as text.</p>
+        <p>Review math and complex layouts in the downloaded document. Your input text and file stay in your browser.</p>
         <p>For an Obsidian note, open your vault folder in Finder or File Explorer and select the note’s .md file. Vault links and attachments are not included.</p>
         <p>Have more than one Markdown file? Use <Link href={localePaths.markdownBatchToWord.en} className="guide-editor-link">batch Markdown to Word</Link>.</p>
         <p>Starting with a Word file? <Link href={localePaths.wordToMarkdown.en} className="guide-editor-link">Convert Word to Markdown</Link>.</p>

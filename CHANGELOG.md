@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.341] - 2026-12-13
+
+### Fixed
+- Single-file or pasted Markdown to Word now keeps matching one-line footnotes as editable Word footnotes in Korean and English. Bare URLs in notes stay plain text. Repeated, unmatched, and multi-line notes remain visible rather than being silently removed.
+
 ## [0.3.340] - 2026-12-13
 
 ### Added
