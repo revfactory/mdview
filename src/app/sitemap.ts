@@ -29,6 +29,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + localePaths.markdownViewer.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownViewer.ko, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToPdf.en, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.markdownToPptx.ko, changeFrequency: 'monthly', priority: 0.8 },
+    { url: GUIDE_SITE_URL + localePaths.markdownToPptx.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownBatchToWord.en, changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.markdownBatchToWord.ko, changeFrequency: 'monthly', priority: 0.8 },

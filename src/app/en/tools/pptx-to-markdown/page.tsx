@@ -29,6 +29,7 @@ export default function EnglishPptxToMarkdown() {
         <p>Bullets set in the text box become Markdown lists. Numbered, picture, and slide-master-only bullets are extracted as text only.</p>
         <p>Speaker notes are off by default. After choosing a file, enable Include speaker notes and convert again to add the notes under each visible slide. Notes from hidden slides are never included.</p>
         <p>Tables retain row and column order. For supported merged tables, the converter keeps the text once in the top-left cell of each merged area and leaves the covered cells blank. It adds column labels to flattened tables and tables without a usable header. Ambiguous or empty tables, and tables over 100 rows, 20 columns, or 1,000 cells, are skipped.</p>
+        <p>Starting with an outline? <Link href={localePaths.markdownToPptx.en} className="guide-editor-link">Convert Markdown to PowerPoint</Link>.</p>
         <p>Have several slide decks or other documents to combine? Use the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
       </section>
     </EnglishToolShell>

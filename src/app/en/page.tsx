@@ -31,7 +31,7 @@ const tools = [
       [localePaths.wordBatchToMarkdown.en, 'Batch Word to Markdown', 'Convert up to ten .docx files and download their Markdown files in one ZIP.'],
       [localePaths.xlsxToMarkdown.en, 'Excel to Markdown', 'Convert one worksheet or bundle several visible sheets.'],
       [localePaths.csvToMarkdown.en, 'CSV or copied cells to Markdown', 'Open a CSV or TSV, or paste cells from Excel or Google Sheets.'],
-      [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text, simple tables, and optional speaker notes from a .pptx file.'],
+      [localePaths.pptxToMarkdown.en, 'PowerPoint to Markdown', 'Extract visible slide text, supported tables, and optional speaker notes from a .pptx file.'],
       [localePaths.hancomBatchToMarkdown.en, 'HWP or HWPX to Markdown', 'Convert Hancom files and download separate .md files or one source bundle.'],
       [localePaths.mixedToMarkdown.en, 'Mixed files to Markdown', 'Combine Hancom, PDF, Office, Writer ODT, CSV and TSV files with existing Markdown notes.'],
     ],
@@ -42,6 +42,7 @@ const tools = [
     items: [
       [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown to preview it or download HTML to read offline.'],
       [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
+      [localePaths.markdownToPptx.en, 'Markdown to PowerPoint', 'Paste a Markdown outline and download a 16:9 editable .pptx.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file. Download an editable .docx with optional clickable HTTPS links.'],
       [localePaths.markdownBatchToHancom.en, 'Markdown to Hancom HWPX', 'Paste Markdown or convert up to ten files to editable HWPX.'],
       [localePaths.markdownBatchToWord.en, 'Batch Markdown to Word', 'Convert up to ten Markdown files into individual editable .docx files or one ZIP.'],
@@ -77,7 +78,7 @@ export default function EnglishHome() {
         <p className="guide-lead">Choose what you want to make. Your files stay in your browser, and there’s no account or installation required.</p>
         <nav aria-label="Jump to a conversion type" className="flex flex-wrap gap-2">
           <a href="#to-markdown" className="guide-button guide-button-primary">Get Markdown</a>
-          <a href="#from-markdown" className="guide-button guide-button-secondary">Make Excel, Word or PDF</a>
+          <a href="#from-markdown" className="guide-button guide-button-secondary">Export Markdown</a>
           <a href="#hancom-to-word" className="guide-button guide-button-secondary">Open PDF or Hancom files</a>
           <Link href={localePaths.hancomToPdf.en + '#hancom-print-file'} prefetch={false} className="guide-button guide-button-secondary">Read an HWP or HWPX file</Link>
         </nav>
