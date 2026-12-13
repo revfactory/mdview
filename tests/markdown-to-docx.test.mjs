@@ -48,6 +48,56 @@ test('creates editable Korean headings, styled runs, lists and tables in a valid
   assert.match(contentTypes, /PartName="\/word\/document.xml"/);
 });
 
+test('matched single-line Markdown notes become editable native Word footnotes, including URL-only and one-word notes', async () => {
+  const { bytes, hasFallback } = await markdownToDocx([
+    'Overview[^assumption] then source[^url]. Also [Reference][guide].', '',
+    '[^url]: https://example.invalid/source',
+    '[^assumption]: 미확인', '',
+    '[guide]: https://example.org/guide',
+  ].join('\n'), { nativeFootnotes: true, keepWebLinks: true });
+  assert.equal(hasFallback, false);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  const notes = await zip.file('word/footnotes.xml').async('string');
+  const rels = await zip.file('word/_rels/document.xml.rels').async('string');
+  assert.match(body, /Overview.*<w:footnoteReference w:id="2"\/>.*then source.*<w:footnoteReference w:id="3"\/>/);
+  assert.doesNotMatch(body, /\[\^|미확인|invalid/);
+  assert.match(notes, /<w:footnote w:id="2">.*?<w:footnoteRef\/>.*?미확인.*?<w:footnote w:id="3">.*?<w:footnoteRef\/>.*?https:\/\/example\.invalid\/source/);
+  assert.doesNotMatch(notes, /w:hyperlink/);
+  assert.match(notes, /<w:footnote w:type="separator" w:id="0">.*<w:footnote w:type="continuationSeparator" w:id="1">/);
+  assert.match(await zip.file('word/settings.xml').async('string'), /<w:footnotePr><w:footnote w:id="0"\/><w:footnote w:id="1"\/>/);
+  assert.match(rels, /Type="[^"]+\/settings" Target="settings\.xml"/);
+  assert.match(rels, /Type="[^"]+\/footnotes" Target="footnotes\.xml"/);
+  const targets = Array.from(rels.matchAll(/\bTarget="([^"]*)"/g), match => match[1]);
+  assert.deepEqual(targets.filter(target => target.startsWith('https://')), ['https://example.org/guide']);
+  assert.doesNotMatch(rels, /example\.invalid/);
+  assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/word\/footnotes.xml" ContentType="[^"]+\.footnotes\+xml"/);
+});
+
+test('unsupported, repeated, missing or orphan note syntax stays visible instead of becoming a link or disappearing', async () => {
+  const source = [
+    'Leading [^repeat] and [^repeat] also [^missing] and [^long]. [^duplicate] and [^here].', '',
+    '[^repeat]: repeated text',
+    '[^duplicate]: first definition',
+    '[^duplicate]: competing definition',
+    '[^orphan]: unused URL https://example.invalid/orphan', '',
+    '[^long]: first line',
+    '    continued text', '',
+    '[^here]:', '',
+    '~~~md', 'code [^protected]', '[^protected]: never a footnote', '~~~', '',
+    'Inline code `[^quote]` and escaped \\[^escaped].', '',
+    '[^quote]: unmatched reference in code',
+    '[^escaped]: unmatched escaped reference',
+  ].join('\n');
+  const { bytes, hasFallback } = await markdownToDocx(source, { nativeFootnotes: true, keepWebLinks: true });
+  assert.equal(hasFallback, true);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const body = await zip.file('word/document.xml').async('string');
+  for (const phrase of ['[^repeat]', '[^missing]', '[^duplicate]', '[^duplicate]: competing definition', 'https://example.invalid/orphan', 'continued text', '[^protected]: never a footnote', 'unmatched escaped reference', '[^here]:']) assert.ok(body.includes(phrase), phrase);
+  assert.equal(zip.file('word/footnotes.xml'), null);
+  assert.doesNotMatch(await zip.file('word/_rels/document.xml.rels').async('string'), /example\.invalid/);
+});
+
 test('keeps unsupported markup inert, leaves links and images out of relationships', async () => {
   const { bytes, hasFallback } = await markdownToDocx([
     '[링크](https://example.invalid/path) ![그림](https://example.invalid/a.png)', '',

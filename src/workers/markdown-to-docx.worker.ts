@@ -11,7 +11,7 @@ self.onmessage = async (event: MessageEvent<unknown>) => {
       || !('locale' in request) || (request.locale !== 'ko' && request.locale !== 'en')
       || ('keepWebLinks' in request && typeof request.keepWebLinks !== 'boolean')) return;
   try {
-    const result = await markdownToDocx(request.source, { proofingLocale: request.locale, keepWebLinks: 'keepWebLinks' in request && request.keepWebLinks === true });
+    const result = await markdownToDocx(request.source, { nativeFootnotes: true, proofingLocale: request.locale, keepWebLinks: 'keepWebLinks' in request && request.keepWebLinks === true });
     self.postMessage(result, { transfer: [result.bytes] });
   } catch (error) {
     const kind = error instanceof DocxLimitError ? 'limit'
