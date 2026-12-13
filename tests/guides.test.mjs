@@ -193,3 +193,19 @@ test('the Hancom-to-Notebook guide sends readers to local conversion and officia
   const linkedTool = readFileSync(new URL('../src/app/(ko)/tools/mixed-batch-to-markdown/page.tsx', import.meta.url), 'utf8');
   assert.match(linkedTool, /\/guides\/meeting-files-to-markdown#hancom-to-notebook/);
 });
+
+test('the English README uses one direct English entry for each promoted conversion and labels the Korean editor separately', () => {
+  const readme = readFileSync(new URL('../README.en.md', import.meta.url), 'utf8');
+  const english = readme.split('## 🖼 Use MDView online')[1].split('### Korean editor and guides')[0];
+  const links = [...english.matchAll(/\[[^\]]+\]\((https:\/\/(?:www\.)?mdview\.kr[^)\s]+)\)/g)]
+    .map(([, href]) => new URL(href));
+  assert.ok(links.length > 15);
+  for (const { pathname } of links) assert.match(pathname, /^\/en(?:\/|$)/);
+  for (const path of ['markdown-batch-to-hwpx', 'csv-to-markdown', 'mixed-batch-to-markdown', 'pdf-to-markdown', 'markdown-to-pdf']) {
+    const direct = links.filter(link => link.pathname === `/en/tools/${path}`);
+    assert.equal(direct.length, 1, path);
+    assert.equal(direct[0].searchParams.get('utm_campaign'), 'mdview_readme');
+    assert.ok(direct[0].searchParams.get('utm_content')?.startsWith('english_'));
+  }
+  assert.match(readme, /### Korean editor and guides[\s\S]+\[Open the Korean editor\]/);
+});
