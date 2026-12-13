@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.359] - 2026-12-13
+
+### Added
+- The Korean and English image OCR tools can preview the selected image and its rotation before recognizing text. The bounded preview runs locally without starting OCR or changing the original or previous result.
+
 ## [0.3.358] - 2026-12-13
 
 ### Changed

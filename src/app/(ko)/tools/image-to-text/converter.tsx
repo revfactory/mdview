@@ -6,15 +6,56 @@ import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { IMAGE_OCR_MAX_EDIT_LENGTH, prepareImageOcrCorrection } from '@/lib/image-ocr-edit';
-import { describeImageOcrError, recognizeImage } from '@/lib/image-ocr';
+import { describeImageOcrError, previewOcrImage, recognizeImage } from '@/lib/image-ocr';
 import type { OcrLanguage } from '@/lib/local-ocr-worker';
 import { isImageOcrConfident } from '@/lib/pdf-scan-document';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 type Run = { controller: AbortController; timer: number };
-type Selected = { file: File; source: ImageInputSource };
+type Selected = { file: File; source: ImageInputSource; revision: number };
 type Result = { text: string; url: string; name: string; confidence: number; language: OcrLanguage };
+
+function OcrImagePreview({ file, rotation, locale }: { file: File; rotation: ScanRotation; locale: ToolLocale }) {
+  const [preview, setPreview] = useState<{ url: string; width: number; height: number } | 'error'>();
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    void previewOcrImage(file, controller.signal).then(({ png, width, height }) => {
+      if (controller.signal.aborted) return;
+      url = URL.createObjectURL(png);
+      setPreview({ url, width, height });
+    }).catch(() => {
+      if (!controller.signal.aborted) setPreview('error');
+    });
+    return () => {
+      controller.abort();
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [file]);
+
+  if (preview === 'error') return <p role="status" className="text-sm">
+    {locale === 'en' ? 'Could not preview this image. Try a different PNG, JPG, or still WebP, or start recognition to see the error.'
+      : '이미지를 미리 볼 수 없습니다. 다른 PNG·JPG·정지 WebP를 선택하거나 글자 인식을 시작해 오류를 확인하세요.'}
+  </p>;
+  if (!preview) return <p role="status" className="text-sm">
+    {locale === 'en' ? 'Preparing the preview…' : '미리보기를 준비하는 중…'}
+  </p>;
+  const { url, width, height } = preview;
+  const swapped = rotation === 90 || rotation === 270;
+  const transform = rotation === 90 ? `translate(${height} 0) rotate(90)`
+    : rotation === 180 ? `translate(${width} ${height}) rotate(180)`
+    : rotation === 270 ? `translate(0 ${width}) rotate(270)` : undefined;
+  const w = swapped ? height : width, h = swapped ? width : height;
+  return <figure className="grid min-w-0 gap-2">
+    <svg data-ocr-local-preview role="img" viewBox={`0 0 ${w} ${h}`} width={w} height={h}
+      className="h-auto max-h-72 max-w-full rounded border border-[var(--color-border)]"
+      aria-label={locale === 'en' ? 'Selected image in the orientation used for recognition' : '글자 인식에 사용할 방향으로 표시한 선택 이미지'}>
+      <image href={url} width={width} height={height} transform={transform} />
+    </svg>
+    <figcaption className="text-sm">{locale === 'en' ? 'Preview only. Your original image is unchanged.' : '미리보기입니다. 원본 이미지는 바뀌지 않습니다.'}</figcaption>
+  </figure>;
+}
 
 export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
@@ -22,6 +63,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const [language, setLanguage] = useState<OcrLanguage>('mixed');
   const languageLabel = (value: OcrLanguage) => value === 'eng' ? t('English only', '영어만')
     : value === 'kor' ? t('Korean only', '한국어만') : t('Korean and English', '한국어와 영어');
+  const [showPreview, setShowPreview] = useState(false);
   const [rotation, setRotation] = useState<ScanRotation>(0);
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
@@ -36,6 +78,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const outputUrl = useRef<string | null>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
+  const selectionRevision = useRef(0);
 
   function stop() {
     const run = active.current;
@@ -52,7 +95,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
   function select(file: File | undefined, source: ImageInputSource) {
-    setSelection(file ? { file, source } : undefined);
+    setSelection(file ? { file, source, revision: ++selectionRevision.current } : undefined);
     setError('');
     setNotice('');
     setCopyStatus('');
@@ -90,6 +133,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     event.preventDefault();
     if (!selection || active.current || editing) return;
     const { file, source } = selection;
+    setShowPreview(false);
     const controller = new AbortController();
     const run = { controller, timer: window.setTimeout(() => {
       if (active.current !== run) return;
@@ -217,6 +261,15 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
               <option value={0}>{t('None', '없음')}</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
             </select>
           </label>
+          {selection && <div className="grid min-w-0 gap-2">
+            <button className="guide-button guide-button-secondary w-fit" type="button" aria-expanded={showPreview} aria-controls="image-ocr-preview"
+              onClick={() => setShowPreview(value => !value)}>
+              {showPreview ? t('Hide image preview', '이미지 미리보기 닫기') : t('Preview image and rotation', '이미지와 회전 미리보기')}
+            </button>
+            <div id="image-ocr-preview" hidden={!showPreview}>
+              {showPreview && <OcrImagePreview key={selection.revision} file={selection.file} rotation={rotation} locale={locale} />}
+            </div>
+          </div>}
           <button className="guide-button guide-button-primary w-fit disabled:opacity-50" type="submit" disabled={!selection || editing}>{t('Extract text', '글자 인식 시작')}</button>
         </fieldset>
         {editing && <p className="text-sm">{t('Apply or discard your edits below before starting a new recognition.', '아래에서 수정을 적용하거나 취소한 뒤 새 인식을 시작하세요.')}</p>}
