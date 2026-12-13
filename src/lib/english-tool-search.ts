@@ -250,7 +250,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
         && (direction.from.some(token => token === 'scan' || token === 'scanned')
           || (direction.from.includes('pdf') && direction.from.includes('ocr')));
       const source = explicitScan ? vocabulary.from + ' ocr' : vocabulary.from;
-      const target = explicitScan ? vocabulary.to + ' ' + word + ' editable' : vocabulary.to;
+      const target = explicitScan ? vocabulary.to + ' ' + word + ' editable hancom hangul hwpx office' : vocabulary.to;
       return hasAll(direction.from, source) && hasAll(direction.to, target);
     }
     return hasAll(query, [entry.title, entry.description, vocabulary.from, vocabulary.to, vocabulary.task ?? ''].join(' '));
