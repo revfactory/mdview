@@ -18,6 +18,7 @@ function load(path, mocks) {
 
 test('PDF to Word keeps its last download until a new usable result, including canceled or failed drop', async () => {
   const state = [], refs = [], revoked = [], builds = [], attempts = [];
+  let downloadEvents = 0;
   let si, ri, urlIndex = 0, held;
   const realUrl = globalThis.URL;
   class ObjectUrl extends realUrl {
@@ -29,7 +30,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
       useState(value) {
         const i = si++;
         if (!(i in state)) state[i] = value;
-        return [state[i], next => { state[i] = next; }];
+        return [state[i], next => { state[i] = typeof next === 'function' ? next(state[i]) : next; }];
       },
       useRef(current) { const i = ri++; return refs[i] ??= { current }; },
       useEffect() {},
@@ -37,7 +38,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     'next/link': 'a',
     'next/dynamic': () => 'mock-scan-converter',
     '@/lib/pdf-scan-output': { ocrHandoffRange: range => range ?? {start: 1, end: 1} },
-    '@/lib/analytics': { analytics: { pdfWordReady() {}, pdfWordDownload() {} } },
+    '@/lib/analytics': { analytics: { pdfWordReady() {}, pdfWordDownload() { downloadEvents++; } } },
     '@/lib/docx-input': {},
     '@/lib/word-to-hwpx-input': {},
     '@/lib/hwp-word-browser': { buildHwpWord: async source => {
@@ -96,7 +97,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     }
     get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
     await submit();
-    assert.equal(download()['aria-describedby'], 'pdf-word-previous-output');
+    assert.equal(download()['aria-describedby'], 'pdf-word-previous-native');
     assert.deepEqual(revoked, []);
     drop([file('broken.pdf')]);
     await submit();
@@ -160,15 +161,34 @@ test('PDF to Word keeps its last download until a new usable result, including c
     get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
     assert.equal(get(p => p.handoff),undefined);
     assert.equal(download().download,'locked.docx');
+    const previous = download();
+    previous.onClick();
+    assert.equal(downloadEvents, 1);
     const mixed = file('mixed.pdf');
     pick([mixed]);
     await submit();
     const partial = download();
     assert.equal(partial.download,'mixed-partial.md');
+    const retained = get(p => p.download === 'locked.docx');
+    assert.equal(retained.href, previous.href);
+    assert.equal(retained['aria-describedby'], 'pdf-word-previous-native pdf-word-unencrypted-output');
+    assert.equal(partial['aria-describedby'], undefined);
+    retained.onClick();
+    assert.equal(downloadEvents, 1);
+    assert.ok(!revoked.includes(previous.href));
     get(p => p['aria-controls'] === 'pdf-word-inline-ocr').onClick({detail:1});
     assert.deepEqual(get(p => p.handoff).handoff,{file:mixed,range:{start:5,end:5}});
     assert.equal(get(p => p.officeFormat).officeFormat,'docx');
     assert.equal(download().href,partial.href);
+    get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
+    pick([file('last.pdf')]);
+    await submit();
+    assert.equal(download().download, 'last.docx');
+    assert.equal(get(p => p.download === 'locked.docx'), undefined);
+    assert.equal(get(p => p.download === 'mixed-partial.md'), undefined);
+    assert.deepEqual(revoked.slice(-2), [partial.href, previous.href]);
+    download().onClick();
+    assert.equal(downloadEvents, 2);
 
   } finally {
     globalThis.URL = realUrl;

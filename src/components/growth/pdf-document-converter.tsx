@@ -39,7 +39,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [stage, setStage] = useState<Stage>();
-  const [output, setOutput] = useState<Output>();
+  const [downloads, setDownloads] = useState<{ native?: Output; recovery?: Output }>({});
+  const output = downloads.recovery ?? downloads.native;
   const [outputIsCurrent, setOutputIsCurrent] = useState(false);
   const [selectionError, setSelectionError] = useState('');
   const [notice, setNotice] = useState('');
@@ -54,15 +55,15 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const [needsPassword, setNeedsPassword] = useState(false);
   const passwordInput = useRef<HTMLInputElement>(null);
   const job = useRef<AbortController | null>(null);
-  const objectUrl = useRef<string | null>(null);
+  const objectUrls = useRef<{ native?: string; recovery?: string }>({});
   const downloadCounted = useRef(false);
 
   useEffect(() => () => {
     const pending = job.current;
     job.current = null;
     pending?.abort();
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = null;
+    for (const url of Object.values(objectUrls.current)) URL.revokeObjectURL(url);
+    objectUrls.current = {};
   }, []);
 
   useEffect(() => {
@@ -130,13 +131,20 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   }
 
   function makeOutput(blob: Blob, kind: Output['kind'], name: string, fallback = false, fromPasswordProtectedPdf = false) {
-    // Keep the last usable download until a new URL is ready. Failed,
-    // canceled, and superseded jobs cannot revoke or relabel it as current.
+    // A Markdown recovery is useful, but must not replace a previously finished Office file.
     const url = URL.createObjectURL(blob);
-    if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
-    objectUrl.current = url;
-    downloadCounted.current = false;
-    setOutput({ kind, url, name, fallback, fromPasswordProtectedPdf });
+    const next = { kind, url, name, fallback, fromPasswordProtectedPdf };
+    const urls = objectUrls.current;
+    if (urls.recovery) URL.revokeObjectURL(urls.recovery);
+    if (kind === 'native') {
+      if (urls.native) URL.revokeObjectURL(urls.native);
+      objectUrls.current = { native: url };
+      downloadCounted.current = false;
+      setDownloads({ native: next });
+    } else {
+      objectUrls.current = { native: urls.native, recovery: url };
+      setDownloads(previous => ({ native: previous.native, recovery: next }));
+    }
     setOutputIsCurrent(true);
   }
 
@@ -216,6 +224,27 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setNotice(t('취소했습니다. 선택한 파일로 다시 시도할 수 있습니다.', 'Cancelled. You can retry with the selected file.'));
   }
 
+  function downloadLink(result: Output, current: boolean) {
+    const descriptions = [
+      !current && `${target.prefix}-previous-${result.kind}`,
+      result.fromPasswordProtectedPdf && `${target.prefix}-unencrypted-output`,
+    ].filter(Boolean).join(' ') || undefined;
+    return <a key={result.kind} className="guide-button guide-button-secondary" href={result.url} download={result.name}
+      aria-describedby={descriptions} onClick={() => {
+        if (result.kind !== 'native' || downloadCounted.current) return;
+        downloadCounted.current = true;
+        target.download();
+      }}>
+      {!current && t('이전 결과: ', 'Previous result: ')}
+      {result.kind === 'native' ? t(`${label} 파일 받기 (.${format})`, `Download ${englishLabel} file (.${format})`)
+        : result.kind === 'partial' ? t('일부 내용만 받기 (.md)', 'Download partial text (.md)')
+        : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}
+    </a>;
+  }
+
+  const visibleDownloads = [output, downloads.recovery ? downloads.native : undefined]
+    .filter((result): result is Output => result !== undefined);
+
   return (
     <>
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t(`PDF ${label} 변환`, `PDF to ${englishLabel} converter`)}>
@@ -266,7 +295,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
             'MDView uses the password only for this conversion. It is not stored or sent.')}
         </p>
       </div>}
-      {output?.fromPasswordProtectedPdf && <p id={`${target.prefix}-unencrypted-output`} className="guide-note text-sm">
+      {visibleDownloads.some(result => result.fromPasswordProtectedPdf) && <p id={`${target.prefix}-unencrypted-output`} className="guide-note text-sm">
         {t('다운로드한 파일에는 원본 PDF의 암호가 적용되지 않습니다.',
           'The downloaded file is not protected by the original PDF password.')}
       </p>}
@@ -275,26 +304,13 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           {needsPassword ? t('암호로 변환', 'Convert with password') : t(`${label}로 변환`, `Convert to ${englishLabel}`)}
         </button>
         {(stage || needsPassword) && <button type="button" className="guide-button guide-button-secondary" onClick={cancel}>{t('취소', 'Cancel')}</button>}
-        {output && (
-          <a className="guide-button guide-button-secondary" href={output.url} download={output.name}
-            aria-describedby={[
-              !outputIsCurrent && `${target.prefix}-previous-output`,
-              output.fromPasswordProtectedPdf && `${target.prefix}-unencrypted-output`,
-            ].filter(Boolean).join(' ') || undefined} onClick={() => {
-            if (output.kind !== 'native' || downloadCounted.current) return;
-            downloadCounted.current = true;
-            target.download();
-          }}>
-            {!outputIsCurrent && t('이전 결과: ', 'Previous result: ')}
-            {output.kind === 'native' ? t(`${label} 파일 받기 (.${format})`, `Download ${englishLabel} file (.${format})`)
-              : output.kind === 'partial' ? t('일부 내용만 받기 (.md)', 'Download partial text (.md)')
-              : t('읽어낸 마크다운 받기 (.md)', 'Download extracted Markdown (.md)')}
-          </a>
-        )}
+        {visibleDownloads.map(result => downloadLink(result, result === output && outputIsCurrent))}
       </div>
-      {output && !outputIsCurrent && <p id={`${target.prefix}-previous-output`} className="break-all text-sm">
-        {t('이전 변환에서 만든 파일입니다: ', 'This file is from a previous conversion: ')} <bdi>{output.name}</bdi>
-      </p>}
+      {visibleDownloads.filter(result => result !== output || !outputIsCurrent).map(result => (
+        <p key={result.kind} id={`${target.prefix}-previous-${result.kind}`} className="break-all text-sm">
+          {t('이전 변환에서 만든 파일입니다: ', 'This file is from a previous conversion: ')} <bdi>{result.name}</bdi>
+        </p>
+      ))}
       <p role="status" className="text-sm">
         {stage?.phase === 'reading' ? stage.total ? t(`PDF 읽는 중… ${stage.done}/${stage.total}페이지`, `Reading PDF… ${stage.done}/${stage.total} pages`)
           : t('PDF를 여는 중…', 'Opening the PDF…')
@@ -313,7 +329,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
         {...(english ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {t('스캔 PDF 글자 인식 (OCR) ↗', 'Open scanned PDF OCR (new tab)')}
       </Link></p>}
-      {output?.fallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be shown as text or omitted. Compare the result with your original.')}</p>}
+      {downloads.native?.fallback && <p className="guide-note text-sm">{t('일부 요소가 글자로 바뀌거나 빠질 수 있습니다. 원본과 결과를 비교해 주세요.', 'Some elements may be shown as text or omitted. Compare the result with your original.')}</p>}
     </form>
     {scanOpen && scanSource && <section id={scanPanelId} aria-label={t('스캔 PDF 글자 인식', 'Scanned PDF text recognition')} className="grid gap-3">
       <div className="guide-note grid gap-2">
