@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { readSlideMarkdownBytes } from '@/lib/markdown-slide-file';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
 import { docxMarkdownFence } from '@/lib/docx-input';
 import type { SlideOutline, SlideSplit } from '@/lib/markdown-slide-outline';
@@ -64,7 +65,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
   function message(code: string) {
     if (code === 'SLIDE_MARKDOWN_EMPTY') return t('슬라이드에 넣을 제목이나 본문을 입력해 주세요.', 'Enter a title or body text for a slide.');
     if (code === 'SLIDE_MARKDOWN_LIMIT') return t('96 KiB 이내, 변환 후 슬라이드 64장까지만 지원합니다. 긴 초안은 나눠서 변환해 주세요.', 'Use up to 96 KiB of Markdown and up to 64 output slides. Split a long draft into smaller files.');
-    if (code === 'FILE_TYPE') return t('UTF-8로 저장한 .md 또는 .markdown 파일을 선택해 주세요.', 'Choose a .md or .markdown file saved as UTF-8.');
+    if (code === 'FILE_TYPE') return t('.md 또는 .markdown 파일을 선택해 주세요.', 'Choose a .md or .markdown file.');
     if (code === 'FILE_ENCODING') return t('파일을 UTF-8 마크다운으로 저장하거나 텍스트를 붙여넣어 주세요.', 'Save the file as UTF-8 Markdown or paste the text directly.');
     return t('PowerPoint 파일을 만들지 못했습니다. 입력을 확인하고 다시 시도해 주세요.', 'Could not create the PowerPoint file. Check the source and try again.');
   }
@@ -76,12 +77,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
       if (file.size > SLIDE_MARKDOWN_MAX_BYTES) throw new Error('SLIDE_MARKDOWN_LIMIT');
       const contents = await file.arrayBuffer();
       if (!owns(job)) return;
-      let decoded: string;
-      try {
-        decoded = new TextDecoder('utf-8', { fatal: true }).decode(contents);
-        if (decoded.includes('\0')) throw new Error();
-      } catch { throw new Error('FILE_ENCODING'); }
-      if (!decoded.trim()) throw new Error('SLIDE_MARKDOWN_EMPTY');
+      const decoded = readSlideMarkdownBytes(contents);
       setUnwrapFence(false);
       setText(decoded);
       setSource(file.name);
@@ -142,7 +138,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
           {t('바깥쪽 마크다운 코드 블록 표시만 빼고 변환', 'Convert the Markdown inside the outer code fence')}
         </label> : null}
         <label className="grid gap-1 text-sm">
-          {t('또는 UTF-8 마크다운 파일 열기', 'Or open a UTF-8 Markdown file')}
+          {t('또는 마크다운 파일 열기 (UTF-8 또는 BOM이 있는 UTF-16)', 'Or open a Markdown file (UTF-8 or UTF-16 with a BOM)')}
           <input id="markdown-pptx-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
             onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file); }} />
         </label>

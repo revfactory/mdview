@@ -12,6 +12,9 @@ const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.tra
   compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
 }).outputText).toString('base64');
 const limitsUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-limits.ts', import.meta.url), 'utf8'));
+const decodingUrl = moduleUrl(readFileSync(new URL('../src/lib/text-import-encoding.ts', import.meta.url), 'utf8'));
+const { readSlideMarkdownBytes } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-file.ts', import.meta.url), 'utf8')
+  .replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)).replace("'./text-import-encoding'", JSON.stringify(decodingUrl))));
 const fenceUrl = moduleUrl(readFileSync(new URL('../src/lib/docx-input.ts', import.meta.url), 'utf8'));
 const outlineUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-outline.ts', import.meta.url), 'utf8')
   .replace("'marked'", JSON.stringify(markedPath)).replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)).replace("'./docx-input'", JSON.stringify(fenceUrl)));
@@ -103,4 +106,28 @@ test('an explicitly chosen full Markdown fence unwraps without changing mixed ex
   assert.equal(markdownSlideOutline(wrapped+'\n\nOutside', 'en', { split:'rules', unwrapFence:true }).slides[0].title,'Untitled slide');
   assert.equal(markdownSlideOutline(wrapped.replace('markdown','text'), 'en', { split:'rules', unwrapFence:true }).slides[0].title,'Untitled slide');
   assert.throws(()=>markdownSlideOutline(' '.repeat(100*1024)+wrapped,'en',{unwrapFence:true}),{message:'SLIDE_MARKDOWN_LIMIT'});
+});
+
+test('UTF-8 and marked UTF-16 drafts produce equivalent editable slides, but input and UTF-8 budgets still apply', async () => {
+  const content = '# 발표 🎞\n\n- 품번 00123\n\n## 두 번째\n\n완료';
+  const bytes = b => new Uint8Array(b).buffer;
+  const le = Buffer.concat([Buffer.from([0xff,0xfe]),Buffer.from(content,'utf16le')]);
+  const be = Buffer.from(le).swap16();
+  for (const file of [Buffer.from(content,'utf8'), le, be]) {
+    assert.equal(readSlideMarkdownBytes(bytes(file)),content);
+    const {outline}=await exportMarkdownPptx(readSlideMarkdownBytes(bytes(file)));
+    assert.deepEqual(outline.slides.map(s=>s.title),['발표 🎞','두 번째']);
+    assert.equal(outline.slides[0].body[0].text,'품번 00123');
+  }
+  const invalid = [
+    Buffer.from(content,'utf16le'),
+    Buffer.from([0xff,0xfe,0x61]),
+    Buffer.from([0xff,0xfe,0x00,0x00,0x23,0x00,0x00,0x00]),
+    Buffer.from([0xfe,0xff,0xd8,0x00]),
+  ];
+  for (const file of invalid) assert.throws(()=>readSlideMarkdownBytes(bytes(file)),{message:'FILE_ENCODING'});
+  assert.throws(()=>readSlideMarkdownBytes(new ArrayBuffer(96*1024+1)),{message:'SLIDE_MARKDOWN_LIMIT'});
+  const expansive=Buffer.concat([Buffer.from([0xff,0xfe]), Buffer.from('한'.repeat(35_000),'utf16le')]);
+  assert.ok(expansive.length<96*1024);
+  assert.throws(()=>readSlideMarkdownBytes(bytes(expansive)),{message:'SLIDE_MARKDOWN_LIMIT'});
 });

@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.357] - 2026-12-13
+
+### Added
+- The Korean and English Markdown-to-PowerPoint tools open BOM-marked UTF-16LE and UTF-16BE Markdown files directly, alongside UTF-8. Invalid encodings and files that exceed the decoded text limit leave the previous draft and PPTX download intact.
+
 ## [0.3.356] - 2026-12-13
 
 ### Fixed
