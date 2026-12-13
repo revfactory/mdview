@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'r
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
-import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
+import { PDF_DIRECT_MAX_PAGES, convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
@@ -43,6 +43,16 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const scanButton = useRef<HTMLButtonElement>(null);
   const closeScanButton = useRef<HTMLButtonElement>(null);
   const keyboardOpenedScan = useRef(false);
+  const [rangeRequiredPages, setRangeRequiredPages] = useState<number>();
+  const rangeStartInput = useRef<HTMLInputElement>(null);
+  const focusRange = useRef(false);
+
+  useEffect(() => {
+    if (chooseRange && focusRange.current) {
+      focusRange.current = false;
+      rangeStartInput.current?.focus();
+    }
+  }, [chooseRange]);
 
   function goToScanPanel() {
     scanPanel.current?.scrollIntoView({ block: 'start' });
@@ -82,6 +92,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     setSelectionError('');
     setScanSource(undefined);
     setSelected(file);
+    setRangeRequiredPages(undefined);
     setPasswordRetry(undefined);
     setStale(true);
     clearOpenError();
@@ -148,6 +159,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
         if (failure.kind === 'password') setPasswordRetry({ file, range });
         if (failure.kind === 'no-text') offerScan(file, range);
+        if (failure.kind === 'needs-range') setRangeRequiredPages(failure.pageCount);
         setError(failure);
       }
     } finally {
@@ -156,6 +168,16 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         setStage(undefined);
       }
     }
+  }
+
+  function changeRange(enabled: boolean) {
+    setScanSource(undefined);
+    setChooseRange(enabled);
+    setPasswordRetry(undefined);
+    setStale(true);
+    clearOpenError();
+    setError(undefined);
+    setMessage('');
   }
 
   const recovery = <div className="grid gap-2">
@@ -196,7 +218,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             aria-describedby="pdf-column-hint" onChange={event => {
               const next = event.currentTarget.checked;
               setTwoColumns(next);
-              if (selected && !chooseRange && !current.current) void convert(selected, undefined, undefined, next);
+              if (selected && !chooseRange && !current.current && !rangeRequiredPages) void convert(selected, undefined, undefined, next);
               else if (chooseRange) { setPasswordRetry(undefined); setError(undefined); setScanSource(undefined); setStale(true); clearOpenError(); }
             }} />
           {t('두 단 문서: 왼쪽 단부터 읽기', 'Two-column document: read the left column first')}
@@ -210,7 +232,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
               setPageHeadings(next);
               clearOpenError();
               if (passwordRetry) return;
-              if (selected && !chooseRange && !current.current) void convert(selected, undefined, undefined, twoColumns, next);
+              if (selected && !chooseRange && !current.current && !rangeRequiredPages) void convert(selected, undefined, undefined, twoColumns, next);
               else if (chooseRange) { setError(undefined); setScanSource(undefined); setStale(true); setMessage(''); }
             }} />
           {t('원본 PDF 페이지 번호를 제목으로 넣기', 'Add original PDF page headings')}
@@ -221,15 +243,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         )}</p>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={chooseRange} disabled={scanOpen || !!stage || opening}
-            aria-controls="pdf-range-fields" onChange={event => {
-              setScanSource(undefined);
-              setChooseRange(event.currentTarget.checked);
-              setPasswordRetry(undefined);
-              setStale(true);
-              clearOpenError();
-              setError(undefined);
-              setMessage('');
-            }} />
+            aria-controls="pdf-range-fields" onChange={event => changeRange(event.currentTarget.checked)} />
           {t('페이지 범위 지정', 'Choose a page range')}
         </label>
         {selected && !chooseRange && !stage && !passwordRetry && !scanOpen && (stale || !result) &&
@@ -237,11 +251,21 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             <p id="pdf-whole-file-name" className="break-all text-sm">
               {t('선택한 파일:', 'Selected file:')} <bdi>{selected.name}</bdi>
             </p>
-            <button id="pdf-convert-whole" type="button" className="guide-button guide-button-primary w-fit disabled:opacity-50"
+            {rangeRequiredPages ? <>
+              <p id="pdf-range-recovery-help" className="text-sm">{t(
+                `전체 ${rangeRequiredPages}페이지 중 한 번에 ${PDF_DIRECT_MAX_PAGES}페이지까지 변환할 수 있습니다.`,
+                `This PDF has ${rangeRequiredPages} pages. Convert up to ${PDF_DIRECT_MAX_PAGES} pages at a time.`,
+              )}</p>
+              <button id="pdf-use-page-range" type="button" className="guide-button guide-button-primary w-fit disabled:opacity-50"
+                aria-describedby="pdf-whole-file-name pdf-range-recovery-help" disabled={opening}
+                onClick={() => { focusRange.current = true; changeRange(true); }}>
+                {t('이 PDF에서 페이지 고르기', 'Choose pages from this PDF')}
+              </button>
+            </> : <button id="pdf-convert-whole" type="button" className="guide-button guide-button-primary w-fit disabled:opacity-50"
               aria-describedby="pdf-whole-file-name pdf-direct-limits" disabled={opening}
               onClick={() => { if (!current.current) void convert(selected); }}>
               {t('선택한 PDF 전체 변환', 'Convert the whole selected PDF')}
-            </button>
+            </button>}
           </div>}
         <div id="pdf-range-fields" hidden={!chooseRange}>
           {chooseRange && <form onSubmit={event => {
@@ -252,14 +276,20 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
           }}>
             <fieldset disabled={scanOpen || !!stage || opening} className="grid gap-3">
               <legend className="text-sm">{t('원본 PDF의 페이지 순서 기준 (첫 장 = 1)', 'Use the original PDF page order (first page = 1)')}</legend>
+              {rangeRequiredPages && <p id="pdf-range-source-pages" className="text-sm">{t(
+                `원본은 총 ${rangeRequiredPages}페이지입니다. 한 번에 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 선택하세요.`,
+                `The original has ${rangeRequiredPages} pages. Choose up to ${PDF_DIRECT_MAX_PAGES} pages at a time.`,
+              )}</p>}
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-3">
                 <label className="grid min-w-0 gap-1 text-sm">{t('시작 페이지', 'First page')}
-                  <input required type="number" min={1} step={1} inputMode="numeric" value={fromPage}
+                  <input ref={rangeStartInput} required type="number" min={1} max={rangeRequiredPages} step={1} inputMode="numeric" value={fromPage}
+                    aria-describedby={rangeRequiredPages ? "pdf-range-source-pages" : undefined}
                     onChange={event => { setFromPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">{t('끝 페이지 (선택)', 'Last page (optional)')}
-                  <input type="number" min={1} step={1} inputMode="numeric" value={toPage}
+                  <input type="number" min={1} max={rangeRequiredPages} step={1} inputMode="numeric" value={toPage}
+                    aria-describedby={rangeRequiredPages ? "pdf-range-source-pages" : undefined}
                     onChange={event => { setToPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
