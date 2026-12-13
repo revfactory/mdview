@@ -24,7 +24,7 @@ export default function EnglishMarkdownPptx() {
       <MarkdownPptxConverter locale="en" />
       <section className="guide-section mt-9">
         <h2>How are slides split?</h2>
-        <p>Top-level <code>#</code> or <code>##</code> headings start a new slide. Smaller headings and lists remain in the body. Long sections continue onto the next slide. Supports up to 96 KiB of UTF-8 Markdown and up to 64 output slides.</p>
+        <p>Top-level <code>#</code> or <code>##</code> headings start a new slide. Smaller headings and lists remain in the body. If the outline already has slide breaks, choose the separator mode and put <code>---</code> on its own line with a blank line on both sides. Long sections continue onto the next slide in either mode. Supports up to 96 KiB of UTF-8 Markdown and up to 64 output slides.</p>
         <pre className="my-4 overflow-auto rounded-lg bg-[var(--color-bg-secondary)] p-3"><code>{'# The problem\n\n- First-time visitors miss the main task.\n\n## The proposal\n\n- Name the task directly on the first button.'}</code></pre>
         <p>This makes a simple slide draft. Tables, code and HTML stay as text. Images and link destinations aren’t embedded. Original styling, inline emphasis and speaker notes aren’t recreated.</p>
         <p>Already have a slide deck? <Link href={localePaths.pptxToMarkdown.en} className="guide-editor-link">Convert PowerPoint to Markdown</Link>.</p>

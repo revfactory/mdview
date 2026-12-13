@@ -1,5 +1,5 @@
 import JSZip from 'jszip';
-import { markdownSlideOutline, type SlideOutline } from './markdown-slide-outline';
+import { markdownSlideOutline, type SlideOutline, type SlideOutlineOptions } from './markdown-slide-outline';
 
 export const MARKDOWN_PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -76,9 +76,9 @@ function slideXml(slide: SlideOutline['slides'][number], index: number, count: n
   return `<p:sld ${ns}><p:cSld><p:bg><p:bgPr>${solid(palette.lt1)}<a:effectLst/></p:bgPr></p:bg>${groupStart}${parts.join('')}</p:spTree></p:cSld>${inheritedColors}</p:sld>`;
 }
 
-export async function exportMarkdownPptx(markdown: string, locale: 'ko' | 'en' = 'ko', signal?: AbortSignal) {
+export async function exportMarkdownPptx(markdown: string, locale: 'ko' | 'en' = 'ko', signal?: AbortSignal, options?: SlideOutlineOptions) {
   signal?.throwIfAborted();
-  const outline = markdownSlideOutline(markdown, locale);
+  const outline = markdownSlideOutline(markdown, locale, options);
   const zip = new JSZip();
   const parts: [path: string, type: string][] = [];
   const add = (name: string, data: string) => zip.file(name, decl + data, { createFolders: false });
