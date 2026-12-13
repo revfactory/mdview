@@ -11,8 +11,8 @@ import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, TABLE_
 
 import { delimitedTableFileInput } from '@/lib/delimited-table-file';
 
-const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons' };
-const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)' };
+const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons', pipe: 'Vertical bars' };
+const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)', pipe: '세로줄(|)' };
 const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
 type FormatSelection = TableInputFormat | 'auto' | 'csv-single';
 type LegacyFile = { bytes: ArrayBuffer; name: string; previewEncoding?: DelimitedLegacyEncoding };
@@ -282,9 +282,10 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           </div>}
           <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
             <label className="flex items-center gap-2 font-semibold">{english ? 'Delimiter' : '구분 기호'}
-              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormatSelection({ value: value === 'csv' || value === 'semicolon' || value === 'tsv' || value === 'lines' || value === 'csv-single' ? value : 'auto' }); }}
+              <select value={format} onChange={event => { if (locked.current) return; restart(true); const value = event.target.value; setFormatSelection({ value: value === 'csv' || value === 'semicolon' || value === 'pipe' || value === 'tsv' || value === 'lines' || value === 'csv-single' ? value : 'auto' }); }}
                 className="min-h-11 max-w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-base">
                 <option value="auto">{english ? 'Auto-detect' : '자동 감지'}</option><option value="tsv">{english ? 'Tabs (TSV)' : '탭 (TSV)'}</option><option value="csv">{english ? 'Commas (CSV)' : '쉼표 (CSV)'}</option><option value="semicolon">{english ? 'Semicolons (;)' : '세미콜론 (;)'}</option>
+                <option value="pipe">{english ? 'Vertical bar (|)' : '세로줄 (|)'}</option>
                 <option value="csv-single">{english ? 'CSV (allow one column)' : 'CSV (1열 허용)'}</option>
                 <option value="lines">{english ? 'One value per line' : '줄마다 값 하나'}</option>
               </select>

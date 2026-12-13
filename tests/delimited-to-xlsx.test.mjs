@@ -129,3 +129,16 @@ test('plain lists retain intentional trailing empty rows and respect the row, ce
   await assert.rejects(delimitedToXlsx('x'.repeat(32768), 'lines'), { code: 'limit' });
   await assert.rejects(delimitedToXlsx('x\u0000', 'lines'), { code: 'control' });
 });
+
+test('an explicitly selected vertical bar preserves quoted bars, identifier zeros and empty cells in XLSX', async () => {
+  const text = '코드|메모|끝\r\n00123|"red|blue"|\r\n00|=2+2|\r\n';
+  const out = await delimitedToXlsx(text, 'pipe');
+  assert.deepEqual(out.rows, [['코드','메모','끝'],['00123','red|blue',''],['00','=2+2','']]);
+  const body = await xml(out.bytes);
+  assert.match(body, /<dimension ref="A1:C3"\/>/);
+  assert.match(body, /red\|blue/);
+  assert.doesNotMatch(body, /<f[\s>]/);
+  assert.equal(resolvePastedXlsxDelimiter('a|b\n1|2'), 'tsv');
+  assert.deepEqual((await delimitedToXlsx('a|b\n1|2', 'lines')).rows, [['a|b'], ['1|2']]);
+  await assert.rejects(delimitedToXlsx('a|b\nragged', 'pipe'), {code:'shape',record:2});
+});

@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.350] - 2026-12-13
+
+### Added
+- Choose the vertical bar (|) explicitly when converting pasted or local table text to Excel or Markdown in Korean and English. Quoted bars remain inside their cells, and automatic separator detection is unchanged.
+
 ## [0.3.349] - 2026-12-13
 
 ### Added

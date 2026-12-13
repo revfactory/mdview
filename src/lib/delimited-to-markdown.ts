@@ -5,7 +5,7 @@ export const TABLE_MAX_RECORDS = 501;
 export const TABLE_MAX_COLUMNS = 50;
 const maxMarkdownChars = 2 * 1024 * 1024;
 
-export type TableDelimiter = 'csv' | 'tsv' | 'semicolon';
+export type TableDelimiter = 'csv' | 'tsv' | 'semicolon' | 'pipe';
 export type TableInputFormat = TableDelimiter | 'lines';
 type TableErrorCode = 'empty' | 'size' | 'columns' | 'records' | 'shape' | 'quote' | 'control';
 
@@ -48,7 +48,7 @@ export function parseRecords(raw: string, format: TableInputFormat): string[][] 
     if (lines.length > TABLE_MAX_RECORDS) throw new DelimitedTableError('records');
     return lines.map(line => [line]);
   }
-  const delimiter = format === 'tsv' ? '\t' : format === 'semicolon' ? ';' : ',';
+  const delimiter = { tsv: '\t', semicolon: ';', csv: ',', pipe: '|' }[format];
   const records: string[][] = [];
   let row: string[] = [];
   let value = '';
