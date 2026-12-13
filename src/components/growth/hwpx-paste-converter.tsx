@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { convertHwpxBatch, HWPX_BATCH_MAX_FILE_BYTES } from '@/lib/hwpx-batch';
+import { docxMarkdownFence } from '@/lib/docx-input';
 import { generateBatchHwpx } from '@/lib/hwpx-batch-browser';
 import type { ToolLocale } from '@/lib/locale-paths';
 
@@ -27,6 +28,8 @@ const messages = {
 export function HwpxPasteConverter({ locale }: { locale: ToolLocale }) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [text, setText] = useState('');
+  const [unwrap, setUnwrap] = useState(false);
+  const fencedBody = useMemo(() => text.length <= HWPX_BATCH_MAX_FILE_BYTES ? docxMarkdownFence(text) : undefined, [text]);
   const [running, setRunning] = useState(false);
   const [issue, setIssue] = useState<PasteIssue>();
   const [result, setResult] = useState<{ url: string; name: string }>();
@@ -46,8 +49,10 @@ export function HwpxPasteConverter({ locale }: { locale: ToolLocale }) {
     setIssue(undefined);
     if (text.length > HWPX_BATCH_MAX_FILE_BYTES) { setIssue('size'); return; }
     if (!text.trim()) { setIssue('empty'); return; }
-    const input = new File([text], 'MDView-Markdown.md', { type: 'text/markdown' });
-    if (input.size > HWPX_BATCH_MAX_FILE_BYTES) { setIssue('size'); return; }
+    const original = new File([text], 'MDView-Markdown.md', { type: 'text/markdown' });
+    if (original.size > HWPX_BATCH_MAX_FILE_BYTES) { setIssue('size'); return; }
+    const input = unwrap && fencedBody !== undefined
+      ? new File([fencedBody], original.name, { type: original.type }) : original;
     const controller = new AbortController();
     job.current = controller;
     setRunning(true);
@@ -88,9 +93,19 @@ export function HwpxPasteConverter({ locale }: { locale: ToolLocale }) {
         className="mt-2 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 font-mono text-base"
         onChange={event => {
           setText(event.currentTarget.value);
+          setUnwrap(false);
           if (result) setPrevious(true);
           setIssue(undefined);
         }} />
+      {fencedBody !== undefined && <label className="mt-3 flex items-start gap-2 text-sm">
+        <input id="hwpx-paste-unwrap" type="checkbox" className="mt-1" checked={unwrap} disabled={running}
+          onChange={event => {
+            setUnwrap(event.currentTarget.checked);
+            if (result) setPrevious(true);
+            setIssue(undefined);
+          }} />
+        {ui('바깥쪽 마크다운 코드 블록 표시만 빼고 변환', 'Convert the Markdown inside the outer code fence')}
+      </label>}
       <div className="guide-actions mt-4">
         <button type="button" className="guide-button disabled:opacity-50" disabled={running || !text} onClick={() => void convert()}>
           {ui('붙여넣은 텍스트를 HWPX로 변환', 'Convert pasted text to HWPX')}

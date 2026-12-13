@@ -819,6 +819,7 @@ test('both Markdown-to-HWPX pages link to a separate paste input without changin
   const { HwpxPasteConverter } = load('../src/components/growth/hwpx-paste-converter.tsx', {
     '@/lib/hwpx-batch': { HWPX_BATCH_MAX_FILE_BYTES: 256 * 1024 },
     '@/lib/hwpx-batch-browser': {},
+    '@/lib/docx-input': load('../src/lib/docx-input.ts'),
   });
   for (const [locale, label] of [['ko', '붙여넣은 텍스트를 HWPX로 변환'], ['en', 'Convert pasted text to HWPX']]) {
     const out = renderToStaticMarkup(HwpxPasteConverterElement(locale));
