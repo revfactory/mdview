@@ -89,9 +89,9 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
       ['none', 'condition'].includes(get(e, text, 'display') ?? ''))) throw new Error('ODT_HIDDEN_STYLE');
   }
 
-  // Lists with an unknown/conflicting style or unsupported shape must not
-  // be mistaken for bullets. Only real one-level bullet lists get markers.
-  const bulletStyles = new Map<string, boolean>();
+  // Only unambiguous one-level bullet and decimal styles get markers.
+  type ListKind = 'bullet' | 'decimal' | 'unsupported';
+  const listStyles = new Map<string, ListKind>();
   for (const doc of [root, styles]) {
     if (!doc) continue;
     for (const container of doc.children) {
@@ -101,9 +101,19 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
         const name = get(definition, style, 'name');
         if (!name) continue;
         const first = [...definition.children].filter(e => get(e, text, 'level') === '1');
-        const bullet = first.length === 1 && is(first[0], text, 'list-level-style-bullet') &&
-          Boolean(get(first[0], text, 'bullet-char')?.trim());
-        bulletStyles.set(name, (bulletStyles.get(name) ?? true) && bullet);
+        const level = first.length === 1 ? first[0] : undefined;
+        let kind: ListKind = 'unsupported';
+        if (level && is(level, text, 'list-level-style-bullet') && get(level, text, 'bullet-char')?.trim()) {
+          kind = 'bullet';
+        } else if (level && is(level, text, 'list-level-style-number') &&
+          get(level, style, 'num-format') === '1' && get(level, style, 'num-suffix') === '.' &&
+          (get(level, style, 'num-prefix') ?? '') === '' &&
+          (get(level, text, 'start-value') ?? '1') === '1' &&
+          (get(level, text, 'display-levels') ?? '1') === '1') {
+          kind = 'decimal';
+        }
+        const existing = listStyles.get(name);
+        listStyles.set(name, existing === undefined || existing === kind ? kind : 'unsupported');
       }
     }
   }
@@ -112,16 +122,18 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
   const blocks: string[] = [];
   let synthesizedTableHeaders = false;
   let emitted = 0;
+  let previousDecimal: '.' | ')' | undefined;
   let expanded = 0;
   function charge(size: number) {
     expanded += size;
     if (expanded > maxOutput) throw new Error('ODT_SIZE');
   }
-  const append = (block: string) => {
+  const append = (block: string, decimal?: '.' | ')') => {
     if (!block) return;
     emitted += block.length + 2;
     if (emitted > maxOutput) throw new Error('ODT_SIZE');
     blocks.push(block);
+    previousDecimal = decimal;
   };
   function depthCheck(depth: number) {
     if (depth > maxDepth) throw new Error('ODT_SIZE');
@@ -238,28 +250,46 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
     const line = (cells: string[]) => '| ' + cells.join(' | ') + ' |';
     append([line(header), line(header.map(() => '---')), ...result.slice(headers).map(line)].join('\n'));
   }
-  function simpleBullets(list: Element, depth: number): boolean {
+  function simpleList(list: Element, depth: number): boolean {
     depthCheck(depth);
     const name = get(list, text, 'style-name');
-    if (!name || !bulletStyles.get(name) || !list.children.length ||
+    const kind = name ? listStyles.get(name) : undefined;
+    if (!kind || kind === 'unsupported' || !list.children.length ||
         get(list, text, 'continue-list') !== null) return false;
+    if (kind === 'decimal' && (get(list, text, 'continue-numbering') ?? 'false') !== 'false') return false;
     const items = [...list.children];
     if (items.some(item => !is(item, text, 'list-item') || hidden(item) ||
       get(item, text, 'start-value') !== null || item.children.length !== 1 ||
       !is(item.children[0], text, 'p'))) return false;
 
-    let size = 0;
-    const lines: string[] = [];
-    for (const item of items) {
+    // Separate adjacent ordered lists so a renderer does not merge their starts.
+    const delimiter = kind === 'decimal' ? (previousDecimal === '.' ? ')' : '.') : undefined;
+    let valueSize = 0;
+    const values = items.map(item => {
       signal?.throwIfAborted();
       const value = paragraph(item.children[0]);
+      valueSize += value.length;
+      if (valueSize > maxOutput) throw new Error('ODT_SIZE');
+      return value;
+    });
+    if (delimiter && values.some(value => !value)) {
+      // An empty or hidden item would renumber every item that follows it.
+      warnings.add('list');
+      for (const value of values) append(value);
+      return true;
+    }
+
+    let size = 0;
+    const lines: string[] = [];
+    for (const [index, value] of values.entries()) {
       if (!value) continue;
-      const line = '- ' + value.replaceAll('\n', '\n  ');
+      const marker = delimiter ? (index + 1) + delimiter + ' ' : '- ';
+      const line = marker + value.replaceAll('\n', '\n' + ' '.repeat(marker.length));
       size += line.length + 1;
       if (size > maxOutput) throw new Error('ODT_SIZE');
       lines.push(line);
     }
-    append(lines.join('\n'));
+    append(lines.join('\n'), delimiter);
     return true;
   }
   function scan(container: Element, depth: number, insideList = false) {
@@ -270,7 +300,7 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
       if (is(element, text, 'p') || is(element, text, 'h')) append(paragraph(element));
       else if (is(element, table, 'table')) markdownTable(element, depth + 1);
       else if (is(element, text, 'list')) {
-        if (insideList || !simpleBullets(element, depth + 1)) { warnings.add('list'); scan(element, depth + 1, true); }
+        if (insideList || !simpleList(element, depth + 1)) { warnings.add('list'); scan(element, depth + 1, true); }
       } else if (is(element, text, 'list-item') || is(element, text, 'list-header')) scan(element, depth + 1, true);
       else if (is(element, text, 'section')) {
         // External linked sections are not followed, not even when a local

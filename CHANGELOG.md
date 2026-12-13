@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.347] - 2026-12-13
+
+### Fixed
+- Keep simple single-level Writer numbered lists starting at 1 when converting ODT to Markdown. Continued, nested, and unsupported numbering still fall back to visible plain text with a warning.
+
 ## [0.3.346] - 2026-12-13
 
 ### Added

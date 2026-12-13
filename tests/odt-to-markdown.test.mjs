@@ -81,3 +81,45 @@ test('ODT ambiguous styles, nested, continued and numbered lists retain text wit
   assert.deepEqual(warnings, ['list', 'hidden']);
   assert.equal(markdown, 'conflict\n\nnumber\n\nunknown\n\ncontinued\n\nparent\n\nchild\n\nfirst paragraph\n\nsecond paragraph\n\n- visible\n');
 });
+
+const decimal = (name, attrs = {}) => t('list-style', {[uri('style') + 'name']: name},
+  t('list-level-style-number', {
+    [uri('text') + 'level']: '1', [uri('style') + 'num-format']: '1',
+    [uri('style') + 'num-suffix']: '.', ...attrs,
+  }));
+
+test('ODT preserves simple decimal list order, continuation indentation, and adjacent restarts', async () => {
+  const entries = Array.from({length: 9}, (_, i) => item(p('항목 ' + (i + 1))));
+  entries.push(item(p('코드 00123 [x]', t('line-break', {}), '설명 | 줄')));
+  const { markdown, warnings } = await run([
+    list('steps', ...entries), list('steps', item(p('다른 절차'))), p('본문'),
+  ], [decimal('steps')], [decimal('steps', {[uri('text') + 'start-value']: '1'})]);
+  assert.deepEqual(warnings, []);
+  assert.match(markdown, /^1\. 항목 1/m);
+  assert.match(markdown, /10\. 코드 00123 &#91;x&#93;  \n {4}설명 &#124; 줄/);
+  assert.match(markdown, /\n\n1\) 다른 절차\n\n본문\n$/);
+  const html = marked.parse(markdown, {gfm: true});
+  assert.equal((html.match(/<ol>/g) ?? []).length, 2);
+  assert.equal((html.match(/<li>/g) ?? []).length, 11);
+  assert.match(html, /<br>/);
+});
+
+test('ODT numbering with restarts inside a list, continuations, nondecimal labels or empty items stays plain', async () => {
+  const tx = key => uri('text') + key;
+  const st = key => uri('style') + key;
+  const { markdown, warnings } = await run([
+    t('list', {[tx('style-name')]: 'steps', [tx('continue-numbering')]: 'true'}, item(p('이어지는 번호'))),
+    list('steps', t('list-item', {[tx('start-value')]: '5'}, p('개별 시작값'))),
+    list('steps', item(p('빈 줄 앞')), item(p(' ')), item(p('빈 줄 뒤'))),
+    list('steps', item(p('보이는 항목')), item(t('p', {[tx('display')]: 'none'}, literal('숨김')))),
+    list('steps', item(p('부모'), list('steps', item(p('자식'))))),
+    list('roman', item(p('로마 숫자'))),
+    list('start', item(p('시작 7'))),
+    list('prefix', item(p('접두사'))),
+    list('conflict', item(p('다른 정의'))),
+  ], [decimal('steps'), decimal('roman', {[st('num-format')]: 'I'}), decimal('start', {[tx('start-value')]: '7'}),
+    decimal('prefix', {[st('num-prefix')]: 'Step '}), decimal('conflict')],
+    [style('conflict', 'bullet')]);
+  assert.deepEqual(warnings.sort(), ['hidden', 'list']);
+  assert.equal(markdown, '이어지는 번호\n\n개별 시작값\n\n빈 줄 앞\n\n빈 줄 뒤\n\n보이는 항목\n\n부모\n\n자식\n\n로마 숫자\n\n시작 7\n\n접두사\n\n다른 정의\n');
+});
