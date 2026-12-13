@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.342] - 2026-12-13
+
+### Added
+- Download the current HWP or HWPX import result as Markdown without first creating an editor document. The full extracted source and conversion warnings are preserved; editing remains an explicit separate choice.
+
 ## [0.3.341] - 2026-12-13
 
 ### Fixed

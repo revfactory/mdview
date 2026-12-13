@@ -154,7 +154,9 @@ test('HWP guide uses a separate static example while preserving the existing act
   assert.equal(example.hwpxExample, true);
   assert.equal(example.comparison, undefined);
   assert.match(example.paragraphs.join(' '), /제목은 일반 문장/);
-  assert.match(example.paragraphs.join(' '), /HTML 표로 저장/);
+  assert.match(example.paragraphs.join(' '), /단순한 표는 마크다운 표/);
+  assert.match(example.paragraphs.join(' '), /복합 표는 HTML 표/);
+  assert.ok(guide.steps.some(step => step.text.includes('편집 목록에 추가하지 않고')));
   assert.equal(guideActionHref(guide), '/?action=import-hwp&source=hwp-to-markdown');
 });
 
