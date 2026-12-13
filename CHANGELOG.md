@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.354] - 2026-12-13
+
+### Added
+- The Korean and English Markdown-to-text converters offer an explicit option to interpret Markdown inside one complete outer Markdown code fence. The source and default code handling are unchanged. Link to a separate editable HWPX workflow when a table's cells need to stay editable.
+
 ## [0.3.353] - 2026-12-13
 
 ### Added

@@ -26,6 +26,7 @@ export default function EnglishMarkdownText() {
         <h2>What stays in the text?</h2>
         <p>Headings, paragraphs, list order and code content stay. Table columns are separated with tabs. Links keep their labels and images keep their alt text. Source HTML remains literal text and never runs.</p>
         <p>Need to keep the formatting? Open the <Link href={localePaths.markdownViewer.en} className="guide-editor-link">Markdown viewer</Link>.</p>
+        <p>Need editable table cells rather than tab-separated text? <Link href={localePaths.markdownBatchToHancom.en + '#paste-markdown'} prefetch={false} className="guide-editor-link">Convert to Hancom HWPX</Link>. This page does not transfer your input.</p>
       </section>
     </EnglishToolShell>
   );

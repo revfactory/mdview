@@ -37,6 +37,7 @@ export default function MarkdownTextPage() {
           <h2>어떤 내용이 남나요?</h2>
           <p>제목과 본문, 목록의 순서, 코드 내용은 남습니다. 표의 각 열은 탭으로 나뉩니다. 링크는 표시 글자만, 이미지는 대체 텍스트만 남깁니다. 원문에 직접 쓴 HTML은 실행하지 않고 글자로 표시합니다.</p>
           <p>서식을 유지하고 싶다면 <Link href={localePaths.markdownViewer.ko} className="guide-editor-link">마크다운 뷰어</Link>를 이용하세요.</p>
+          <p>표의 셀을 직접 편집하려면 <Link href={localePaths.markdownBatchToHancom.ko + '#paste-markdown'} prefetch={false} className="guide-editor-link">한글 HWPX로 변환</Link>하세요. 이 페이지의 입력은 옮겨지지 않습니다.</p>
         </section>
       </main>
     </div>
