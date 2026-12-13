@@ -7,6 +7,7 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { PrintDocument, PrintReply } from '@/lib/markdown-print-input';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
+import { CopyMarkdownResult } from './copy-markdown-result';
 import { PreviewTextFind } from './preview-text-find';
 
 type PickerSource = 'guide' | 'repeat';
@@ -218,7 +219,10 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?:
           <button className="guide-button guide-button-secondary" type="button" onClick={downloadMarkdown}
             aria-describedby="hancom-markdown-download-help">{t('마크다운 (.md) 받기', 'Download Markdown (.md)')}</button>
         </div>
-        <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 .md로 받습니다. 파일을 다시 선택할 필요는 없습니다.', 'Download the text and basic tables of the file shown here as .md. No need to select the file again.')}</p>
+        <div data-hancom-copy-markdown className="mt-2">
+          <CopyMarkdownResult key={preview.id} markdown={preview.markdown} locale={locale} disabled={busy} />
+        </div>
+        <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 마크다운으로 복사하거나 .md로 받을 수 있습니다. 파일을 다시 선택할 필요는 없습니다.', 'Copy or download the text and basic tables shown here as Markdown. No need to select the file again.')}</p>
         {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
         </>}
       </div>
