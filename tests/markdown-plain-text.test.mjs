@@ -29,3 +29,10 @@ test('empty, controls and byte limit stop without a result', () => {
   assert.deepEqual(markdownToPlainText('a\0b'),{error:'invalid'});
   assert.deepEqual(markdownToPlainText('한'.repeat(90000)),{error:'limit'});
 });
+
+test('default keeps the body of a labeled Markdown fence literal, including formatting markers', () => {
+  const inner = '# 보고\n\n**중요**\n\n| ID | 값 |\n| --- | --- |\n| 00123 | 4 |\n\n```js\nx**2\n```';
+  const fenced = '````markdown\n' + inner + '\n````';
+  assert.deepEqual(markdownToPlainText(fenced), {text:inner+'\n',hasFallback:false});
+  assert.deepEqual(markdownToPlainText(inner), {text:'보고\n\n중요\n\nID\t값\n00123\t4\n\nx**2\n',hasFallback:false});
+});

@@ -1,11 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { docxMarkdownFence } from '@/lib/docx-input';
 import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
-type Result = { text: string; input: string; inputName: string; name: string; url: string; hasFallback: boolean };
+type Result = { text: string; input: string; inputName: string; unwrapped: boolean; name: string; url: string; hasFallback: boolean };
 
 function fileStem(name: string) {
   const normalized = name.normalize('NFC').replace(/\.(?:md|markdown)$/i, '')
@@ -41,6 +42,9 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [input, setInput] = useState('');
   const [inputName, setInputName] = useState('');
+  const [unwrap, setUnwrap] = useState(false);
+  const fencedBody = useMemo(() => input.length <= PRINT_INPUT_MAX ? docxMarkdownFence(input) : undefined, [input]);
+  const unwrapped = unwrap && fencedBody !== undefined;
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'read' | 'convert'>();
@@ -92,6 +96,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       if (text.includes('\0')) throw new Error('encoding');
       if (!text.trim()) throw new Error('empty');
       setInput(text);
+      setUnwrap(false);
       setInputName(file.name);
     });
   }
@@ -100,22 +105,22 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     if (active.current) return;
     void run('convert', async signal => {
       if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
-      const r = await prepare(input, signal);
+      const r = await prepare(unwrapped ? fencedBody : input, signal);
       signal.throwIfAborted();
       if ('error' in r) throw new Error(r.error);
       const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }));
       if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
       resultUrl.current = url;
-      setResult({ ...r, input, inputName, name: fileStem(inputName) + '.txt', url });
+      setResult({ ...r, input, inputName, unwrapped, name: fileStem(inputName) + '.txt', url });
     });
   }
-  const stale = result && (result.input !== input || result.inputName !== inputName);
+  const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped);
   return <section className="guide-section grid gap-4" aria-labelledby="markdown-text-title">
     <h2 id="markdown-text-title">{t('마크다운 입력', 'Enter Markdown')}</h2>
     <form onSubmit={convert} className="grid gap-3">
       <label htmlFor="markdown-text-input">{t('마크다운 붙여넣기', 'Paste Markdown')}</label>
       <textarea id="markdown-text-input" value={input} rows={8} className="w-full min-w-0 rounded-lg border p-3 font-mono text-base"
-        aria-describedby="markdown-text-limits" onChange={e => { stop(); setInput(e.currentTarget.value); setError(''); }} />
+        aria-describedby="markdown-text-limits" onChange={e => { stop(); setInput(e.currentTarget.value); setUnwrap(false); setError(''); }} />
       <label className="grid gap-1 text-sm">
         {t('또는 UTF-8 마크다운 파일 열기', 'Or open a UTF-8 Markdown file')}
         <input id="markdown-text-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border p-2 text-base"
@@ -124,6 +129,11 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       </label>
       {inputName && <p className="break-all text-sm">{t('파일:', 'File:')} <bdi>{inputName}</bdi></p>}
       <p id="markdown-text-limits" className="text-sm">{t('최대 256 KiB. 원본은 수정하거나 업로드하지 않습니다.', 'Up to 256 KiB. The original is not changed or uploaded.')}</p>
+      {fencedBody !== undefined && <label className="flex items-start gap-2 text-sm">
+        <input id="markdown-text-unwrap" type="checkbox" className="mt-1" checked={unwrap} disabled={!!busy}
+          onChange={e => { setUnwrap(e.currentTarget.checked); setError(''); }} />
+        {t('바깥쪽 마크다운 코드 블록 안의 글을 변환', 'Convert Markdown inside the outer code fence')}
+      </label>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!!busy || !input.trim()}>
           {t('일반 텍스트로 변환', 'Convert to plain text')}</button>
