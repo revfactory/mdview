@@ -68,7 +68,8 @@ test('matched single-line Markdown notes become editable native Word footnotes, 
   assert.match(await zip.file('word/settings.xml').async('string'), /<w:footnotePr><w:footnote w:id="0"\/><w:footnote w:id="1"\/>/);
   assert.match(rels, /Type="[^"]+\/settings" Target="settings\.xml"/);
   assert.match(rels, /Type="[^"]+\/footnotes" Target="footnotes\.xml"/);
-  assert.match(rels, /https:\/\/example\.org\/guide/);
+  const targets = Array.from(rels.matchAll(/\bTarget="([^"]*)"/g), match => match[1]);
+  assert.deepEqual(targets.filter(target => target.startsWith('https://')), ['https://example.org/guide']);
   assert.doesNotMatch(rels, /example\.invalid/);
   assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/word\/footnotes.xml" ContentType="[^"]+\.footnotes\+xml"/);
 });
