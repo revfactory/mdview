@@ -65,3 +65,14 @@ test('skip fictitious leap day, time-bearing, noncanonical and unsupported Excel
   }
   assert.equal(date('2957004', true), undefined);
 });
+
+test('year-first Excel date formats accept only consistent plain date separators', () => {
+  const date = exports.isXlsxWholeDatePattern;
+  for (const value of ['yyyy-mm-dd', 'yyyy/m/d', 'yyyy.mm.dd', 'YYYY/MM/DD', 'yyyy-m-dd', 'yyyy.mm.d']) {
+    assert.equal(date(value), true, value);
+  }
+  for (const value of ['yyyy-mm/dd', 'yyyy.mm.dd hh:mm', 'yyyy-mm-dd;@', '[Red]yyyy/mm/dd',
+    'yyyy"/"mm"/"dd', 'yyyy-mm-dd\n', 'yyyy-mm-dd ', 'yyyy-mmm-dd', '00000', 'mm/dd/yyyy', '']) {
+    assert.equal(date(value), false, value);
+  }
+});

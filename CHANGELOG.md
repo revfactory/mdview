@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.356] - 2026-12-13
+
+### Fixed
+- The optional date conversion in Korean and English Excel-to-Markdown now formats simple year-first slash and dot dates as YYYY-MM-DD, in addition to dash dates. The default stored-value output, timestamps, formulas, and complex formats are unchanged.
+
 ## [0.3.355] - 2026-12-13
 
 ### Added
