@@ -74,6 +74,12 @@ type SheetTable = { csv: string; range: string; rows: number; columns: number; m
 type NumberFormat = { zeroWidth: number; calendarDate: boolean };
 const rawNumber: NumberFormat = { zeroWidth: 0, calendarDate: false };
 
+// Match only complete, explicit year-first date formats. Do not try to
+// interpret Excel's sections, locale modifiers, literals or time tokens.
+export function isXlsxWholeDatePattern(pattern: string): boolean {
+  return /^yyyy([-./])m{1,2}\1d{1,2}(?![\s\S])/i.test(pattern);
+}
+
 export function xlsxCalendarDate(value: string, date1904: boolean): string | undefined {
   // Do not round away time, infer dates from text, or invent Excel's
   // non-existent 1900-02-29. Both epochs are converted without local time.
@@ -247,7 +253,7 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
       const pattern = attr(format, 'formatCode');
       customFormats.set(id, {
         zeroWidth: pattern.length >= 2 && pattern.length <= 16 && !/[^0]/.test(pattern) ? pattern.length : 0,
-        calendarDate: pattern.toLowerCase() === 'yyyy-mm-dd',
+        calendarDate: isXlsxWholeDatePattern(pattern),
       });
     }
     const cellFormats = one(styleSheet, ns, 'cellXfs', false);
