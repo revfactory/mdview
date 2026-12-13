@@ -35,7 +35,7 @@ export default function MarkdownPptxPage() {
         <MarkdownPptxConverter locale="ko" />
         <section className="guide-section mt-9">
           <h2>슬라이드를 어떻게 나누나요?</h2>
-          <p>최상위 <code>#</code> 또는 <code>##</code> 제목마다 새 슬라이드를 시작합니다. 하위 제목과 목록은 본문에 남습니다. 미리 나눈 초안이라면 구분선 방식을 골라, 앞뒤에 빈 줄을 둔 한 줄짜리 <code>---</code>로 새 슬라이드를 시작하세요. 긴 내용은 어느 방식에서나 다음 장으로 이어집니다. UTF-8 마크다운 96 KiB, 결과 64장까지 지원합니다.</p>
+          <p>최상위 <code>#</code> 또는 <code>##</code> 제목마다 새 슬라이드를 시작합니다. 하위 제목과 목록은 본문에 남습니다. 미리 나눈 초안이라면 구분선 방식을 골라, 앞뒤에 빈 줄을 둔 한 줄짜리 <code>---</code>로 새 슬라이드를 시작하세요. 긴 내용은 어느 방식에서나 다음 장으로 이어집니다. UTF-8 또는 BOM이 있는 UTF-16 마크다운을 열 수 있습니다. 원본 파일과 읽은 텍스트의 UTF-8 크기가 각각 96 KiB 이하여야 하며, 결과는 64장까지 지원합니다.</p>
           <pre className="my-4 overflow-auto rounded-lg bg-[var(--color-bg-secondary)] p-3"><code>{'# 문제\n\n- 사용자가 첫 화면에서 할 일을 찾기 어렵다.\n\n## 제안\n\n- 첫 버튼에 실제 작업 이름을 쓴다.'}</code></pre>
           <p>단순한 발표 초안을 만드는 도구입니다. 표·코드·HTML은 글자로 옮기고, 이미지와 링크 주소는 넣지 않습니다. 원래 디자인, 인라인 강조, 발표자 노트는 복원하지 않습니다.</p>
           <p>이미 PowerPoint 파일이 있다면 <Link href={localePaths.pptxToMarkdown.ko} className="guide-editor-link">PowerPoint → 마크다운</Link> 도구를 이용하세요.</p>
