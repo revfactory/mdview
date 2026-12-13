@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.343] - 2026-12-13
+
+### Fixed
+- Preserve explicit Word hyphens in identifiers and table cells, and keep adjacent runs with the same emphasis from adding stray Markdown asterisks.
+
 ## [0.3.342] - 2026-12-13
 
 ### Added

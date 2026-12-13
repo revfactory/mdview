@@ -449,3 +449,25 @@ test('missing, duplicate, unsupported, or misbound note text never gains a Markd
     assert.deepEqual(result, {markdown: 'Keep body\n', omitted: ['objects'], addedTableHeaders: false});
   }
 });
+
+test('Word adjacent emphasis runs render without literal Markdown delimiters', async () => {
+  const run = (text, ...format) => el('r', [el('rPr', format.map(f => el(f))), el('t', [], text)]);
+  const paragraph = el('p', [
+    run('품', 'b'), el('proofErr'), run('번 ', 'b'), run('A '), run('B', 'i', 'strike'),
+    run('C', 'i', 'strike'), run(' 유지 '), run('D ', 'b', 'i'), run(' E', 'b', 'i'),
+  ]);
+  const result = await convertBody([paragraph]);
+  assert.equal(result.markdown, '**품번** A ~~*BC*~~ 유지 ***D  E***\n');
+  assert.equal(new Marked({gfm: true}).parse(result.markdown),
+    '<p><strong>품번</strong> A <del><em>BC</em></del> 유지 <em><strong>D  E</strong></em></p>\n');
+});
+
+test('explicit Word hyphen characters survive in paragraphs and table cells', async () => {
+  const r = (...parts) => el('r', parts);
+  const t = text => el('t', [], text);
+  const item = el('p', [r(t('품번 AB')), r(el('noBreakHyphen')), r(t('00123'))]);
+  const cell = el('tc', [el('p', [r(t('inter'), el('softHyphen'), t('national'))])]);
+  const result = await convertBody([item, el('tbl', [row([c('품목')], true), row([cell])])]);
+  assert.equal(result.markdown, '품번 AB\u201100123\n\n| 품목 |\n| --- |\n| inter\u00adnational |\n');
+  assert.deepEqual(result.omitted, []);
+});
