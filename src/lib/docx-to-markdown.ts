@@ -109,6 +109,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const all = (e: Element, name: string) => [...e.children].filter(c => tag(c, name));
   const on = (e: Element | undefined) => !!e && !['false', '0', 'off'].includes(e.getAttributeNS(ns, 'val') ?? '');
   const val = (e?: Element) => e?.getAttributeNS(ns, 'val') ?? '';
+  // A literal visible hyphen is distinct from a discretionary line-break hint.
+  const wordHyphen = (e: Element) => e.children.length ? '' :
+    tag(e, 'noBreakHyphen') ? '\u2011' : tag(e, 'softHyphen') ? '\u00ad' : '';
   const hasNumericId = (value: string) => /^(?:0|[1-9][0-9]{0,8})$/.test(value);
 
   function flatBulletDefinitions() {
@@ -206,7 +209,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     if (placeholder && !['0', 'false', 'off'].includes(val(placeholder))) return;
     const items = [...contents[0].children];
     const textRun = (r: Element) => tag(r, 'r') && [...r.children].every(part =>
-      tag(part, 'rPr') || tag(part, 't') || tag(part, 'tab') || tag(part, 'br') || tag(part, 'cr'));
+      tag(part, 'rPr') || tag(part, 't') || tag(part, 'tab') || tag(part, 'br') || tag(part, 'cr') || !!wordHyphen(part));
     return items.every(item => kind === 'r' ? textRun(item) :
       tag(item, 'p') && [...item.children].every(part => tag(part, 'pPr') || textRun(part))) ? items : undefined;
   }
@@ -266,7 +269,11 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
           if (tag(t, 't') && !t.children.length) line += cleanText(t.textContent ?? '');
           else if (tag(t, 'br') || tag(t, 'cr')) line += '\n';
           else if (tag(t, 'tab')) line += ' ';
-          else return;
+          else {
+            const hyphen = wordHyphen(t);
+            if (!hyphen) return;
+            line += hyphen;
+          }
           if (line.length > maxNoteText) return;
         }
       }
@@ -336,7 +343,11 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         else mark(token);
       } else if (tag(token, 'tab')) text += ' ';
       else if (tag(token, 'br') || tag(token, 'cr')) text += '\n';
-      else mark(token);
+      else {
+        const hyphen = wordHyphen(token);
+        if (hyphen) text += hyphen;
+        else mark(token);
+      }
     }
     if (text.trim()) visible = true;
     const emphasis = bold && italic ? '***' : bold ? '**' : italic ? '*' : '';
@@ -349,8 +360,15 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const prop = child(p, 'pPr');
     const output: string[] = [];
     let strike = false;
+    let emphasis = '';
+    let inline: string[] = [];
     let pending: string[] = [];
+    const flushInline = () => {
+      if (inline.length) pending.push(wrap(inline.join(''), emphasis));
+      inline = [];
+    };
     const flush = () => {
+      flushInline();
       if (pending.length) output.push(wrap(pending.join(''), strike ? '~~' : ''));
       pending = [];
     };
@@ -358,10 +376,11 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       const part = run(r);
       if (!part || !part.text) return;
       if (part.strike !== strike) { flush(); strike = part.strike; }
+      if (part.emphasis !== emphasis) { flushInline(); emphasis = part.emphasis; }
       const lines = part.text.split('\n');
       for (const [i, line] of lines.entries()) {
         if (i > 0) { flush(); output.push(inlineBreak); }
-        pending.push(wrap(line, part.emphasis));
+        if (line) inline.push(line);
       }
     };
     for (const token of p.children) {
