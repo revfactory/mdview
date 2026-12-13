@@ -232,6 +232,17 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             }} />
           {t('페이지 범위 지정', 'Choose a page range')}
         </label>
+        {selected && !chooseRange && !stage && !passwordRetry && !scanOpen && (stale || !result) &&
+          <div className="grid gap-2">
+            <p id="pdf-whole-file-name" className="break-all text-sm">
+              {t('선택한 파일:', 'Selected file:')} <bdi>{selected.name}</bdi>
+            </p>
+            <button id="pdf-convert-whole" type="button" className="guide-button guide-button-primary w-fit disabled:opacity-50"
+              aria-describedby="pdf-whole-file-name pdf-direct-limits" disabled={opening}
+              onClick={() => { if (!current.current) void convert(selected); }}>
+              {t('선택한 PDF 전체 변환', 'Convert the whole selected PDF')}
+            </button>
+          </div>}
         <div id="pdf-range-fields" hidden={!chooseRange}>
           {chooseRange && <form onSubmit={event => {
             event.preventDefault();

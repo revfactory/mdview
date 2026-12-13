@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.348] - 2026-12-13
+
+### Fixed
+- In the Korean and English PDF-to-Markdown tools, turn off the page range and convert the whole selected PDF without choosing it again. The previous download stays available until a new result is ready.
+
 ## [0.3.347] - 2026-12-13
 
 ### Fixed
