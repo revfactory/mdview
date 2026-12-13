@@ -26,9 +26,9 @@ const output: Record<Format, { label: string; mime: string; load: () => Promise<
 
 export function ScanDocumentExport({ pages, markdownName, locale = 'ko', requestedFormat }: { pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format }) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
-  const supportedFormats: readonly Format[] = requestedFormat ? [requestedFormat] : locale === 'en' ? ['docx'] : formats;
+  const supportedFormats: readonly Format[] = requestedFormat ? [requestedFormat] : formats;
   const englishExport = (format: Format) => format === 'hwpx' ? 'HWPX' : 'Word';
-  const englishTarget = englishExport(requestedFormat ?? 'docx');
+  const englishTarget = requestedFormat ? englishExport(requestedFormat) : 'Word or HWPX';
   const [working, setWorking] = useState<Format>();
   const [urls, setUrls] = useState<Partial<Record<Format, string>>>({});
   const [status, setStatus] = useState('');
@@ -95,11 +95,11 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
     }
   }
 
-  if (!canExport) return <p className="guide-note text-sm">{ui("확인이 필요한 페이지가 있어 전체 Word·한글 파일을 만들지 않습니다. 마크다운으로 읽어낸 글자를 확인하거나 페이지 범위를 줄여 다시 인식하세요.", `Some pages need review, so a ${englishTarget} file won’t be created. Check the Markdown or run OCR on fewer pages.`)}</p>;
+  if (!canExport) return <p className="guide-note text-sm">{ui("확인이 필요한 페이지가 있어 전체 Word·한글 파일을 만들지 않습니다. 마크다운으로 읽어낸 글자를 확인하거나 페이지 범위를 줄여 다시 인식하세요.", `Some pages need review, so MDView won’t create a file in ${englishTarget} format. Check the Markdown or run OCR on fewer pages.`)}</p>;
 
   return (
     <div className="grid gap-2 py-2" role="group" aria-label={ui("인식한 글자를 Word·한글 파일로 저장", `Save recognized text as ${englishTarget}`)}>
-      <p className="text-sm">{ui("Word나 한컴오피스 한글에서 인식한 글자를 편집할 수 있습니다. 표, 그림, 원래 페이지 배치는 복원하지 않습니다.", `Edit the recognized text in ${requestedFormat === 'hwpx' ? 'Hancom Office' : 'Word'}. Tables, images, and the original layout are not recreated.`)}</p>
+      <p className="text-sm">{ui("Word나 한컴오피스 한글에서 인식한 글자를 편집할 수 있습니다. 표, 그림, 원래 페이지 배치는 복원하지 않습니다.", `Edit the recognized text in ${requestedFormat === 'hwpx' ? 'Hancom Office' : requestedFormat === 'docx' ? 'Word' : 'Word or Hancom Office'}. Tables, images, and the original layout are not recreated.`)}</p>
       <div className="flex flex-wrap gap-3">
         {supportedFormats.map(format => {
           const { label, download } = output[format];
@@ -118,8 +118,8 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
           active.current = null;
           pending?.abort();
           setWorking(undefined);
-          setStatus(ui(`${output[working].label} 만들기를 취소했습니다.`, "Word export canceled."));
-        }}>{ui(`${output[working].label} 작업 취소`, "Cancel Word export")}</button>}
+          setStatus(ui(`${output[working].label} 만들기를 취소했습니다.`, `${englishExport(working)} export canceled.`));
+        }}>{ui(`${output[working].label} 작업 취소`, `Cancel ${englishExport(working)} export`)}</button>}
       </div>
       <p role="status" className="text-sm">{status}</p>
       {error && <p role="alert" className="text-sm">{error}</p>}

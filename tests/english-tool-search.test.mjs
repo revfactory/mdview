@@ -102,6 +102,17 @@ test('explicit OCR PDF searches find scanned text or editable Word without widen
   assert.deepEqual(routes('OCR PDF to Word without losing images'), []);
 });
 
+test('English scanned PDF to HWPX queries find the dedicated OCR route, not legacy HWP or batch formats', () => {
+  for (const query of ['scanned PDF to editable Hancom HWPX', 'HWPX from a scanned PDF',
+    'OCR PDF to HWPX without uploading', 'PDF with OCR → Hancom Office']) {
+    assert.deepEqual(routes(query), ['scanned-pdf-to-markdown'], query);
+  }
+  for (const query of ['scanned PDF to HWP', 'batch scanned PDF to HWPX ZIP', 'scanned PDF to HWPX with the original layout']) {
+    assert.deepEqual(routes(query), [], query);
+  }
+  assert.deepEqual(routes('PDF to HWPX'), ['pdf-to-hwpx']);
+});
+
 test('Hancom searches separate one document from explicit batch or ZIP intent', () => {
   assert.deepEqual(routes('convert one Korean HWP file to editable Word without uploading it'), ['hwp-to-docx']);
   assert.deepEqual(routes('HWpX into Word'), ['hwp-to-docx']);

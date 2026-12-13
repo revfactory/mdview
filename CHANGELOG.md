@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.340] - 2026-12-13
+
+### Added
+- The English scanned PDF OCR tool now exports recognized text as editable Hancom HWPX as well as Word and Markdown. English tool search directs explicit scanned-PDF-to-HWPX queries to this converter. Office exports still require usable text on every selected page.
+
 ## [0.3.339] - 2026-12-12
 
 ### Added
