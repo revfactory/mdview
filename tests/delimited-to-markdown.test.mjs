@@ -205,3 +205,10 @@ test('opt-in spreadsheet cell breaks preserve CRLF, CR and LF without activating
   assert.equal(delimitedToMarkdown(csv, 'csv', true).normalizedWhitespaceCells, 2);
   assert.doesNotMatch(delimitedToMarkdown(csv, 'csv', true).markdown, /<br>/);
 });
+
+test('manually selected vertical bars split fields but keep quoted bars in their cells', () => {
+  const out = delimitedToMarkdown('코드|메모|끝\n00123|"red|blue"|\n00|=2+2|\n', 'pipe', true);
+  assert.equal(out.markdown, '| 코드 | 메모 | 끝 |\n| --- | --- | --- |\n| 00123 | red&#124;blue |  |\n| 00 | =2+2 |  |\n');
+  assert.equal(detectPastedDelimiter('name|id\nA|00123', true), 'unknown');
+  assert.match(delimitedToMarkdown('a|b\n1|2','lines',false).markdown, /a&#124;b/);
+});

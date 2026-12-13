@@ -10,7 +10,7 @@ import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEnco
 type Selection = DelimitedFileSelection | 'lines';
 type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: DelimitedFileSelection; preamble: boolean };
 type Input = { kind: 'file'; source: Source } | { kind: 'paste'; text: string };
-const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolon: ['세미콜론', 'semicolon'] } as const;
+const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolon: ['세미콜론', 'semicolon'], pipe: ['세로줄', 'vertical bar'] } as const;
 type Result = { input: Input; selection: Selection; delimiter: TableInputFormat; url: string; name: string; rows: number; columns: number };
 const MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 function sourceText(file: File, bytes: ArrayBuffer, text: string, encoding?: DelimitedLegacyEncoding): Source {
@@ -243,11 +243,12 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
         </div>}
         <label className="flex w-fit flex-wrap items-center gap-2">{t('구분 방식', 'Input layout')}
           <select id="csv-xlsx-delimiter" className="rounded-lg border p-2 text-base" value={activeFormat} disabled={!!busy}
-            onChange={event => { const value = event.currentTarget.value; if ((plainListAvailable && (value === 'auto' || value === 'lines')) || value === 'csv' || value === 'tsv' || value === 'semicolon') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
+            onChange={event => { const value = event.currentTarget.value; if ((plainListAvailable && (value === 'auto' || value === 'lines')) || value === 'csv' || value === 'tsv' || value === 'semicolon' || value === 'pipe') { if (mode === 'paste') setPasteFormat(value); else setFormat(value); setError(''); setNotice(''); } }}>
             {plainListAvailable && <option value="auto">{t('자동 감지', 'Auto-detect')}</option>}
             <option value="csv">{t('쉼표 (,)', 'Comma (,)')}</option>
             <option value="tsv">{t('탭', 'Tab')}</option>
             <option value="semicolon">{t('세미콜론 (;)', 'Semicolon (;)')}</option>
+            <option value="pipe">{t('세로줄 (|)', 'Vertical bar (|)')}</option>
             {plainListAvailable && <option value="lines">{t('줄마다 값 하나', 'One value per line')}</option>}
           </select>
         </label>
