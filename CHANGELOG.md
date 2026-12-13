@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.352] - 2026-12-13
+
+### Fixed
+- When a PDF has more than 200 pages, the Korean and English PDF-to-Markdown tools show the original page count and let you choose a range from the same file. The previous Markdown download stays available while you change the range.
+
 ## [0.3.351] - 2026-12-13
 
 ### Added

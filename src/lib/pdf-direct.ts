@@ -17,11 +17,13 @@ interface ConvertOptions {
   onProgress: (completed: number, total: number) => void;
 }
 
-export type PdfDirectFailure = { kind: 'no-text' | 'password' | 'other'; message: string };
+export type PdfDirectFailure = { kind: 'no-text' | 'password' | 'other'; message: string }
+  | { kind: 'needs-range'; message: string; pageCount: number };
 
 export function describeDirectPdfFailure(error: unknown, locale: 'ko' | 'en' = 'ko', passwordTried = false): PdfDirectFailure {
   const name = error instanceof Error ? error.name : '';
   if (error instanceof NoPdfTextError) return { kind: 'no-text', message: error.message };
+  if (error instanceof RangeRequiredError) return { kind: 'needs-range', message: error.message, pageCount: error.pageCount };
   if (error instanceof InputError) return { kind: 'other', message: error.message };
   if (name === 'PasswordException') {
     return { kind: 'password', message: passwordTried
@@ -35,6 +37,9 @@ export function describeDirectPdfFailure(error: unknown, locale: 'ko' | 'en' = '
 
 class InputError extends Error {}
 class NoPdfTextError extends Error {}
+class RangeRequiredError extends Error {
+  constructor(message: string, readonly pageCount: number) { super(message); }
+}
 
 export function directPdfOutputName(input: string, range?: PdfDirectRange, locale: 'ko' | 'en' = 'ko') {
   const title = locale === 'en' && !input.replace(/\.pdf$/i, '').trim() ? 'Untitled' : pdfTitleFromFileName(input);
@@ -105,7 +110,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
       throw new InputError(t(`이 PDF는 ${doc.numPages}페이지입니다. 범위를 확인해 주세요.`, `This PDF has ${doc.numPages} pages. Check the page range.`));
     }
     if (!range && doc.numPages > PDF_DIRECT_MAX_PAGES) {
-      throw new InputError(t(`이 PDF는 ${doc.numPages}페이지입니다. ‘페이지 범위 지정’을 켜고 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 골라 주세요.`, `This PDF has ${doc.numPages} pages. Enable Choose a page range and select up to ${PDF_DIRECT_MAX_PAGES} pages.`));
+      throw new RangeRequiredError(t(`이 PDF는 ${doc.numPages}페이지입니다. ‘페이지 범위 지정’을 켜고 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 골라 주세요.`, `This PDF has ${doc.numPages} pages. Enable Choose a page range and select up to ${PDF_DIRECT_MAX_PAGES} pages.`), doc.numPages);
     }
     onProgress(0, total ?? doc.numPages);
     const result = await extractPdfMarkdownResult(doc, { signal, onProgress, range, twoColumns, pageHeadingLocale: pageHeadings ? locale : undefined });

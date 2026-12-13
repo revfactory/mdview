@@ -11,7 +11,7 @@ const js = ts.transpileModule(code, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup(locale) {
+function setup(locale, { needsRange = false } = {}) {
   const state = [], refs = [], calls = [];
   let si, ri, reject;
   const exported = {};
@@ -37,12 +37,17 @@ function setup(locale) {
     '@/lib/pdf-scan-output': {ocrHandoffRange: () => false},
     '@/lib/pdf-to-markdown': {pdfCoverageNotice: () => '', pdfColumnNotice: () => ''},
     '@/lib/pdf-direct': {
-      directPdfMetaError: () => null,
+      PDF_DIRECT_MAX_PAGES: 200,
+      directPdfMetaError: file => file.name.endsWith('.pdf') ? null : 'Not a PDF',
       directPdfOutputName: (_name, range) => range ? 'pages-p1.md' : 'pages.md',
-      describeDirectPdfFailure: err => ({kind: 'other', message: err.message}),
+      describeDirectPdfFailure: err => err.pageCount
+        ? {kind: 'needs-range', pageCount: err.pageCount, message: err.message}
+        : {kind: 'other', message: err.message},
       async convertDirectPdf(file, options) {
         calls.push({file, range: options.range});
-        if (!options.range) await new Promise((_, bad) => { reject = bad; });
+        if (needsRange && file.name === 'long.pdf' && !options.range)
+          throw Object.assign(new Error('Range required'), {pageCount: 201});
+        if (!needsRange && !options.range) await new Promise((_, bad) => { reject = bad; });
         return {markdown: '# First', noTextPageCount: 0};
       },
     },
@@ -89,4 +94,44 @@ for (const locale of ['ko','en']) test('PDF can return from one page to the sele
   assert.equal(download().href, last);
   assert.ok(whole(), 'failed whole conversion should be retryable');
   URL.revokeObjectURL(last);
+});
+
+for (const locale of ['ko', 'en']) test('large PDF recovery preserves the selected file and previous download: ' + locale, async () => {
+  const { get, calls } = setup(locale, {needsRange:true});
+  const choose = (name) => {
+    const file = new File(['%PDF-1.7'], name, {type:'application/pdf'});
+    get(p => p.type === 'file').onChange({currentTarget:{files:[file], value:'unused'}});
+    return file;
+  };
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const toggle = checked => get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked}});
+  const button = () => get(p => p.id === 'pdf-use-page-range');
+  const download = () => get(p => p.download);
+  choose('previous.pdf');
+  await turn();
+  const previous = download().href;
+
+  const long = choose('long.pdf');
+  await turn();
+  assert.equal(calls[1].file, long);
+  assert.equal(download().href, previous);
+  assert.ok(button());
+  assert.equal(get(p => p.id === 'pdf-convert-whole'), undefined);
+  choose('wrong.txt');
+  assert.ok(button(), 'invalid replacement preserves the selected PDF');
+  button().onClick();
+  assert.equal(calls.length, 2, 'recovery opens controls but does not run extraction');
+  assert.equal(get(p => p.type === 'number' && p.required).max, 201);
+  get(p => p.type === 'number' && p.required).onChange({currentTarget:{value:'201'}});
+  get(p => typeof p.onSubmit === 'function').onSubmit({preventDefault(){}});
+  await turn();
+  assert.equal(calls[2].file, long);
+  assert.deepEqual(calls[2].range, {start:201, end:201});
+  assert.notEqual(download().href, previous);
+  toggle(false);
+  assert.ok(button(), 'known long PDF still needs a range');
+  choose('next.pdf');
+  await turn();
+  assert.equal(button(), undefined, 'new selection does not inherit the previous page count');
+  URL.revokeObjectURL(download().href);
 });

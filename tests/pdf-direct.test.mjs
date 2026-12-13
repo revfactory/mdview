@@ -62,7 +62,15 @@ test('returns partial coverage intact, progresses, destroys once and keeps Korea
 });
 test('cleans up when pages exceed cap, text is missing or loaded PDF is password-protected', async () => {
   const cap = setup({ pages: 201 });
-  await assert.rejects(cap.convertDirectPdf(good, opts()), /200페이지/);
+  await assert.rejects(cap.convertDirectPdf(good, opts()), error => {
+    assert.match(error.message, /200페이지/);
+    for (const locale of ['ko', 'en']) {
+      const failure = cap.describeDirectPdfFailure(error, locale);
+      assert.equal(failure.kind, 'needs-range');
+      assert.equal(failure.pageCount, 201);
+    }
+    return true;
+  });
   assert.deepEqual(cap.counts(), [1, 0, 1]);
   const scan = setup({ result: { ...output, markdown: '' } });
   await assert.rejects(scan.convertDirectPdf(good, opts()), error => {
@@ -114,7 +122,11 @@ test('out-of-bounds page and original page cap are checked before extracting and
   await assert.rejects(a.convertDirectPdf(good, { ...opts(), range: {start: 2, end: 3} }), /2페이지/);
   assert.deepEqual(a.counts(), [1, 0, 1]);
   const large = setup({ pages: 2001 });
-  await assert.rejects(large.convertDirectPdf(good, { ...opts(), range: {start: 1, end: 1} }), /2000페이지/);
+  await assert.rejects(large.convertDirectPdf(good, { ...opts(), range: {start: 1, end: 1} }), error => {
+    assert.match(error.message, /2000페이지/);
+    assert.equal(large.describeDirectPdfFailure(error).kind, 'other');
+    return true;
+  });
   assert.deepEqual(large.counts(), [1, 0, 1]);
 });
 
