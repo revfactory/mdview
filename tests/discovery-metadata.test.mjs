@@ -752,6 +752,11 @@ test('CSV-to-Excel canonicals are explicitly paired in both directions', () => {
 });
 
 test('direct-result favorites keep the complete allowed route collection in both languages', () => {
+  for (const [locale, page] of [['ko', hancomPrint], ['en', enHancomPrint]]) {
+    const reader = [...elements(page.default())].find(el => el.props.locale === locale && el.props.favorite);
+    assert.equal(reader?.props.favorite.props.tool, 'hancomToPdf');
+    assert.equal(reader?.props.favorite.props.locale, locale);
+  }
   const conversionCatalog = load('../src/lib/conversion-catalog.ts');
   const { ResultToolFavorite } = load('../src/components/growth/result-tool-favorite.tsx', {
     ...guideImports, '@/lib/conversion-catalog': conversionCatalog,
@@ -764,7 +769,7 @@ test('direct-result favorites keep the complete allowed route collection in both
     ko: Array.from(conversionCatalog.conversionTools, el => el.route).sort(),
   };
   for (const locale of ['ko','en']) {
-    for (const tool of ['csvToXlsx','markdownToWord']) {
+    for (const tool of ['csvToXlsx','markdownToWord','hancomToPdf']) {
       const { props } = ResultToolFavorite({ locale, tool });
       assert.deepEqual(Array.from(props.allowedRoutes).sort(), expected[locale]);
       assert.deepEqual(Array.from(props.entries, el => el.route), [localeModule.localePaths[tool][locale]]);

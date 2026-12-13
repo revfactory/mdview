@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.355] - 2026-12-13
+
+### Added
+- After opening a file in the Korean or English HWP/HWPX viewer, save the viewer in this browser's tool favorites to find it again. Only the tool address is saved, not the document; the favorite controls do not appear when printing.
+
 ## [0.3.354] - 2026-12-13
 
 ### Added
