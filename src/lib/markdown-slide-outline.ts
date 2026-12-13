@@ -1,5 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked';
 
+import { docxMarkdownFence } from './docx-input';
 import { SLIDE_MARKDOWN_MAX_BYTES, SLIDE_EXPORT_MAX_SLIDES, SLIDE_EXPORT_BODY_LINES } from './markdown-slide-limits';
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const parser = new Marked({ gfm: true });
@@ -8,6 +9,8 @@ type Kind = 'text' | 'bullet' | 'continuation' | 'subheading' | 'code';
 type SlideLine = { text: string; kind: Kind; depth: number };
 type OutlineSlide = { title: string; body: SlideLine[]; continued: boolean };
 type Warning = 'images' | 'links' | 'tables' | 'html' | 'nesting';
+export type SlideSplit = 'headings' | 'rules';
+export type SlideOutlineOptions = { split?: SlideSplit; unwrapFence?: boolean };
 export type SlideOutline = { slides: OutlineSlide[]; warnings: Warning[] };
 
 function clean(s: string) {
@@ -56,11 +59,13 @@ function wrapLines(value: string, width: number, keepSpaces = false) {
   return result;
 }
 
-export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko'): SlideOutline {
+export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko', options: SlideOutlineOptions = {}): SlideOutline {
   if (input.length > SLIDE_MARKDOWN_MAX_BYTES || new TextEncoder().encode(input).byteLength > SLIDE_MARKDOWN_MAX_BYTES) {
     throw new Error('SLIDE_MARKDOWN_LIMIT');
   }
-  const src = input.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
+  const source = options.unwrapFence ? docxMarkdownFence(input) ?? input : input;
+  const splitAtRules = options.split === 'rules';
+  const src = source.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   if (!src.trim()) throw new Error('SLIDE_MARKDOWN_EMPTY');
   const root = parser.lexer(src, parser.defaults);
   const warnings = new Set<Warning>();
@@ -126,11 +131,18 @@ export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko'):
       guard(depth);
       switch (token.type) {
         case 'space': case 'def': break;
-        case 'hr': add('—'); break;
+        case 'hr':
+          // A parser token avoids splitting inside code fences, lists or Setext titles.
+          if (splitAtRules && top && token.raw.trim() === '---') {
+            flush();
+            title = '';
+            continued = false;
+          } else add('—');
+          break;
         case 'heading': {
           const t = token as Tokens.Heading;
           const label = inline(t.tokens, t.text, depth + 1);
-          if (top && t.depth <= 2) start(label);
+          if (top && t.depth <= 2 && (!splitAtRules || (!title && !body.length && !continued))) start(label);
           else add(label, 'subheading', nesting);
           break;
         }

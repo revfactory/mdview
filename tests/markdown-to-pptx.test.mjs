@@ -12,8 +12,9 @@ const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.tra
   compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
 }).outputText).toString('base64');
 const limitsUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-limits.ts', import.meta.url), 'utf8'));
+const fenceUrl = moduleUrl(readFileSync(new URL('../src/lib/docx-input.ts', import.meta.url), 'utf8'));
 const outlineUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-outline.ts', import.meta.url), 'utf8')
-  .replace("'marked'", JSON.stringify(markedPath)).replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)));
+  .replace("'marked'", JSON.stringify(markedPath)).replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)).replace("'./docx-input'", JSON.stringify(fenceUrl)));
 const { markdownSlideOutline } = await import(outlineUrl);
 const { exportMarkdownPptx } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-to-pptx.ts', import.meta.url), 'utf8')
   .replace("'./markdown-slide-outline'", JSON.stringify(outlineUrl)).replace("'jszip'", JSON.stringify(zipPath))));
@@ -70,4 +71,36 @@ test('fails closed on empty or excessive input and respects a cancelled export',
   assert.throws(()=>markdownSlideOutline('한'.repeat(32769)),{message:'SLIDE_MARKDOWN_LIMIT'});
   assert.throws(()=>markdownSlideOutline(Array.from({length:65},()=>'# Heading').join('\n\n')),{message:'SLIDE_MARKDOWN_LIMIT'});
   await assert.rejects(exportMarkdownPptx('# Draft','en',AbortSignal.abort()),{name:'AbortError'});
+});
+
+test('optional exact --- boundaries ignore nested rules, setext headings and code blocks', () => {
+  const md = [
+    '---', '', '# 첫 장', '', '## 하위 제목', '', '00123', '', '> ---', '',
+    '```text', '---', '```', '', '---', '', '---', '', '다음 장', '---',
+    '', '끝', '', '***', '', '---',
+  ].join('\n');
+  const out = markdownSlideOutline(md, 'ko', { split: 'rules' });
+  assert.deepEqual(out.slides.map(s=>s.title), ['첫 장','다음 장']);
+  assert.deepEqual(out.slides[0].body.map(x=>x.text), ['하위 제목','00123','—','---']);
+  assert.deepEqual(out.slides[1].body.map(x=>x.text), ['끝','—']);
+  const leadingText = markdownSlideOutline('본문부터\n\n# 뒤늦은 제목\n\n---\n\n다음', 'ko', { split: 'rules' });
+  assert.deepEqual(leadingText.slides.map(s=>s.title), ['제목 없는 슬라이드','제목 없는 슬라이드']);
+  assert.deepEqual(leadingText.slides[0].body.map(x=>x.text), ['본문부터','뒤늦은 제목']);
+});
+
+test('an explicitly chosen full Markdown fence unwraps without changing mixed examples', async () => {
+  const wrapped = '````markdown\n# One\n\n- 00123\n\n---\n\n## Two\n\n```text\n---\n```\n````';
+  const keep = markdownSlideOutline(wrapped, 'en', { split: 'rules' });
+  assert.equal(keep.slides[0].title, 'Untitled slide');
+  assert.equal(keep.slides[0].body[0].kind, 'code');
+  const { outline, bytes } = await exportMarkdownPptx(wrapped, 'en', undefined, { split: 'rules', unwrapFence: true });
+  assert.deepEqual(outline.slides.map(s=>s.title), ['One','Two']);
+  assert.deepEqual(outline.slides[0].body.map(x=>x.text), ['00123']);
+  assert.deepEqual(outline.slides[1].body.map(x=>x.text), ['---']);
+  const z = await JSZip.loadAsync(bytes,{checkCRC32:true});
+  assert.ok(z.file('ppt/slides/slide2.xml'));
+  assert.equal(z.file('ppt/slides/slide3.xml'), null);
+  assert.equal(markdownSlideOutline(wrapped+'\n\nOutside', 'en', { split:'rules', unwrapFence:true }).slides[0].title,'Untitled slide');
+  assert.equal(markdownSlideOutline(wrapped.replace('markdown','text'), 'en', { split:'rules', unwrapFence:true }).slides[0].title,'Untitled slide');
+  assert.throws(()=>markdownSlideOutline(' '.repeat(100*1024)+wrapped,'en',{unwrapFence:true}),{message:'SLIDE_MARKDOWN_LIMIT'});
 });

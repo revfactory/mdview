@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.346] - 2026-12-13
+
+### Added
+- Choose how Markdown becomes PowerPoint slides: keep heading-based breaks or use standalone three-dash separators. When the whole draft is inside a tagged Markdown code fence, you can opt to convert its contents without editing the original.
+
 ## [0.3.345] - 2026-12-13
 
 ### Added

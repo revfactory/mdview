@@ -1,8 +1,9 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
-import type { SlideOutline } from '@/lib/markdown-slide-outline';
+import { docxMarkdownFence } from '@/lib/docx-input';
+import type { SlideOutline, SlideSplit } from '@/lib/markdown-slide-outline';
 
 type Result = {
   text: string;
@@ -10,11 +11,17 @@ type Result = {
   url: string;
   name: string;
   outline: SlideOutline;
+  split: SlideSplit;
+  unwrapFence: boolean;
 };
 
 export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
   const t = (ko: string, en: string) => locale === 'ko' ? ko : en;
   const [text, setText] = useState('');
+  const [split, setSplit] = useState<SlideSplit>('headings');
+  const [unwrapFence, setUnwrapFence] = useState(false);
+  const canUnwrap = useMemo(() => text.length <= SLIDE_MARKDOWN_MAX_BYTES && docxMarkdownFence(text) !== undefined, [text]);
+  const readAsMarkdown = unwrapFence && canUnwrap;
   const [source, setSource] = useState('');
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
@@ -75,6 +82,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
         if (decoded.includes('\0')) throw new Error();
       } catch { throw new Error('FILE_ENCODING'); }
       if (!decoded.trim()) throw new Error('SLIDE_MARKDOWN_EMPTY');
+      setUnwrapFence(false);
       setText(decoded);
       setSource(file.name);
     } catch (err) {
@@ -89,19 +97,19 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     try {
       const { exportMarkdownPptx, MARKDOWN_PPTX_MIME } = await import('@/lib/markdown-to-pptx');
       if (!owns(job)) return;
-      const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal);
+      const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal, { split, unwrapFence: readAsMarkdown });
       if (!owns(job)) return;
       const name = (source.replace(/\.(?:md|markdown)$/i, '').replace(/[\u0000-\u001f\u007f\\/]/g, '').trim().slice(0, 100) || 'markdown-slides') + '.pptx';
       const next = URL.createObjectURL(new Blob([bytes], { type: MARKDOWN_PPTX_MIME }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setResult({ text, source, url: next, name, outline });
+      setResult({ text, source, url: next, name, outline, split, unwrapFence: readAsMarkdown });
     } catch (err) {
       if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
   }
 
-  const stale = result && (result.text !== text || result.source !== source);
+  const stale = result && (result.text !== text || result.source !== source || result.split !== split || result.unwrapFence !== readAsMarkdown);
   const notices: Record<SlideOutline['warnings'][number], string> = {
     links: t('링크는 표시 글자만 옮겼습니다.', 'Links retain their labels, not their destinations.'),
     images: t('이미지는 넣지 않고 대체 텍스트만 옮겼습니다.', 'Images are not embedded; only the alt text is kept.'),
@@ -117,8 +125,22 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
         <label htmlFor="markdown-pptx-text" className="font-semibold">{t('발표 초안 붙여넣기', 'Paste a slide draft')}</label>
         <textarea id="markdown-pptx-text" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"
           value={text} rows={8} aria-describedby="markdown-pptx-help"
-          onChange={e => { stop(); setText(e.currentTarget.value); setError(''); }} />
-        <p className="text-sm" id="markdown-pptx-help">{t('맨 앞의 # 또는 ## 제목마다 새 슬라이드가 시작됩니다. 내용이 길면 다음 장으로 이어집니다.', 'Each top-level # or ## heading starts a new slide. Long sections continue on the next slide.')}</p>
+          onChange={e => { stop(); setUnwrapFence(false); setText(e.currentTarget.value); setError(''); }} />
+        <p className="text-sm" id="markdown-pptx-help">{t('내용이 길면 다음 장으로 이어집니다.', 'Long sections continue on the next slide.')}</p>
+        <label className="grid gap-1 text-sm">
+          {t('슬라이드 나누기', 'Split slides at')}
+          <select id="markdown-pptx-split" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-2 text-base"
+            value={split} onChange={e => { stop(); setSplit(e.currentTarget.value === 'rules' ? 'rules' : 'headings'); setError(''); }}>
+            <option value="headings">{t('# 또는 ## 제목', '# or ## headings')}</option>
+            <option value="rules">{t('한 줄짜리 --- 구분선', 'Standalone --- separators')}</option>
+          </select>
+        </label>
+        {split === 'rules' ? <p className="text-sm">{t('구분선 위아래에 빈 줄을 넣으세요. 코드 블록 안의 ---는 그대로 남습니다.', 'Leave a blank line before and after each separator. --- inside code blocks stays as text.')}</p> : null}
+        {canUnwrap ? <label className="flex min-w-0 items-start gap-2 rounded border border-[var(--color-border)] p-2 text-sm">
+          <input id="markdown-pptx-unwrap" type="checkbox" className="mt-1" checked={unwrapFence}
+            onChange={e => { stop(); setUnwrapFence(e.currentTarget.checked); setError(''); }} />
+          {t('바깥쪽 마크다운 코드 블록 표시만 빼고 변환', 'Convert the Markdown inside the outer code fence')}
+        </label> : null}
         <label className="grid gap-1 text-sm">
           {t('또는 UTF-8 마크다운 파일 열기', 'Or open a UTF-8 Markdown file')}
           <input id="markdown-pptx-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
@@ -137,7 +159,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3" data-markdown-pptx-result>
         <p className="break-all">{result.name} · {result.outline.slides.length}{t('장', ' slides')}</p>
-        {stale && <p className="guide-note">{t('아래 파일은 수정하기 전 입력으로 만든 결과입니다.', 'The file below was made from the previous input.')}</p>}
+        {stale && <p className="guide-note">{t('아래 파일은 이전 입력이나 설정으로 만든 결과입니다.', 'The file below was made from the previous input or settings.')}</p>}
         {result.outline.warnings.length > 0 ? <ul className="guide-note list-inside list-disc">
           {result.outline.warnings.map(key => <li key={key}>{notices[key]}</li>)}
         </ul> : null}
