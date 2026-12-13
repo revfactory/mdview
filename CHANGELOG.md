@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.358] - 2026-12-13
+
+### Changed
+- The Korean homepage opens the system file picker directly for PDFs, including on mobile. Selecting a file shows its name before MDView reads it or saves a local copy; canceling leaves the workspace unchanged.
+
 ## [0.3.357] - 2026-12-13
 
 ### Added

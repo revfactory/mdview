@@ -214,10 +214,9 @@ export default function Home() {
     setMdImport({ source: 'home', batch: true, initialFiles });
   }, []);
 
-  const handleWelcomePdfDrop = useCallback((initialFile: File) => {
+  const handleWelcomePdfFile = useCallback((initialFile: File) => {
     const ui = useUIStore.getState();
     if (ui.isMobile) ui.actions.closeSidebar();
-    analytics.startAction('import-pdf', 'home');
     setPdfImport({ source: 'home', initialFile });
   }, []);
 
@@ -943,7 +942,7 @@ export default function Home() {
               ) : (
                 <WelcomePanel onStart={(action) => handleStart(action, 'home')} onPasteMarkdown={handlePasteMarkdown}
                   onWelcomeMarkdownFile={handleWelcomeMarkdownFile} onDropMarkdownBatch={handleWelcomeMarkdownBatchDrop}
-                  onDropPdf={handleWelcomePdfDrop} onWelcomeHwpFile={handleWelcomeHwpFile} />
+                  onWelcomePdfFile={handleWelcomePdfFile} onWelcomeHwpFile={handleWelcomeHwpFile} />
               )}
             </div>
 

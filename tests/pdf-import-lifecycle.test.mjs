@@ -29,7 +29,7 @@ function setup({ opening, excerpt, destroyRejects = false, importError, dropped 
   function find(node, type) { if (!node || typeof node !== 'object') return; if (Array.isArray(node)) return node.map(child => find(child, type)).find(Boolean); return node.type === type ? node : find(node.props?.children, type); }
   const input = find(root, 'input');
   const confirm = find(root, 'button');
-  return { stateUpdates, confirm: confirm?.props.onClick, start: (f = file) => input.props.onChange({ target: { files: [f], value: 'test.pdf' } }), close: root.props.onClose, unmount: () => unmount(), counts: () => ({ destroyed, opened, imported }), loading, task, file };
+  return { stateUpdates, hasAlternatePicker: !!input, confirm: confirm?.props.onClick, start: (f = file) => input.props.onChange({ target: { files: [f], value: 'test.pdf' } }), close: root.props.onClose, unmount: () => unmount(), counts: () => ({ destroyed, opened, imported }), loading, task, file };
 }
 
 test('closing a pending PDF load destroys immediately and ignores late completion', async () => {
@@ -73,11 +73,12 @@ test('quota failure prioritizes backup and warns against clearing site data', as
   assert.equal(h.counts().destroyed, 1);
 });
 
-test('a landing drop does not read or store any PDF until explicitly confirmed', async () => {
+test('a preselected homepage file does not read or store any PDF until explicitly confirmed', async () => {
   const pending = setup({ dropped: true });
   await flush();
   assert.deepEqual(pending.counts(), { destroyed: 0, opened: 0, imported: 0 });
   assert.equal(typeof pending.confirm, 'function');
+  assert.equal(pending.hasAlternatePicker, false);
   pending.close();
   await flush();
   assert.deepEqual(pending.counts(), { destroyed: 0, opened: 0, imported: 0 });
