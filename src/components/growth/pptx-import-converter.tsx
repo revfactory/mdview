@@ -22,7 +22,7 @@ function errorText(code: string, english: boolean) {
     if (code === 'PPTX_RANGE_OUTSIDE') return 'One or more slide numbers are beyond the end of this presentation. Check the numbers.';
     if (code === 'PPTX_LIMIT') return 'Check the 16 MB and 500-slide source limits. If a slide is too complex, simplify the presentation and try again.';
     if (code === 'PPTX_EMPTY') return 'No visible slide text or supported tables found. The converter does not read text inside images or hidden slides.';
-    if (code === 'PPTX_TABLES_UNSUPPORTED') return 'No slide text was found, and the tables could not be converted. Empty, merged, and oversized tables are skipped.';
+    if (code === 'PPTX_TABLES_UNSUPPORTED') return 'No slide text was found, and the tables could not be converted. Empty, oversized, and unsupported tables are skipped.';
     if (code === 'DOCX_BROWSER') return 'This browser cannot unpack .pptx files. Try a current browser.';
     return 'Could not read this PowerPoint file. It may be damaged, password-protected, or unsupported.';
   }
@@ -34,7 +34,7 @@ function errorText(code: string, english: boolean) {
   if (code === 'PPTX_RANGE_OUTSIDE') return '자료의 마지막 슬라이드를 넘는 번호가 있습니다. 슬라이드 번호를 확인해 주세요.';
   if (code === 'PPTX_LIMIT') return '16 MB·원본 500장 한도를 확인하세요. 슬라이드 하나의 내용이 너무 많으면 자료를 간소화해 주세요.';
   if (code === 'PPTX_EMPTY') return '옮길 수 있는 슬라이드 글자나 표가 없습니다. 이미지에 들어 있는 글자와 숨긴 슬라이드는 읽지 않습니다.';
-  if (code === 'PPTX_TABLES_UNSUPPORTED') return '옮길 수 있는 글자가 없고, 표도 변환할 수 없었습니다. 병합한 셀이나 큰 표, 비어 있는 표는 옮기지 않습니다.';
+  if (code === 'PPTX_TABLES_UNSUPPORTED') return '옮길 수 있는 글자가 없고, 표도 변환할 수 없었습니다. 형식을 확인할 수 없는 표나 큰 표, 비어 있는 표는 옮기지 않습니다.';
   if (code === 'DOCX_BROWSER') return '이 브라우저는 .pptx 압축 풀기를 지원하지 않습니다. 최신 브라우저에서 다시 시도해 주세요.';
   return '이 PowerPoint 파일을 읽지 못했습니다. 손상되었거나 암호가 걸렸거나 지원하지 않는 형식일 수 있습니다.';
 }
@@ -277,7 +277,8 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           {result.hidden > 0 && t(` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.`, ` Hidden slides excluded: ${result.hidden}.`)}
           {result.withoutText > 0 && t(` 옮길 내용이 없는 ${result.withoutText}장은 건너뛰었습니다.`, ` Slides without convertible content skipped: ${result.withoutText}.`)}
           {result.tables > 0 && t(` 표 ${result.tables}개를 포함했습니다.`, ` Tables included: ${result.tables}.`)}
-          {result.skippedTables > 0 && t(` 병합, 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`, ` Unsupported tables skipped: ${result.skippedTables}.`)}
+          {(result.flattenedTables ?? 0) > 0 ? t(` 병합 표 ${result.flattenedTables}개는 일반 마크다운 표로 펼쳤습니다.`, ` Merged tables flattened: ${result.flattenedTables}.`) : null}
+          {result.skippedTables > 0 && t(` 크기, 빈 표 또는 형식 제한으로 표 ${result.skippedTables}개는 건너뛰었습니다.`, ` Unsupported tables skipped: ${result.skippedTables}.`)}
         </p>
         {!!result.omittedVisualSlides?.length && <div className="guide-note space-y-1" data-pptx-visual-warning>
           <p>{t('그림·차트 등 일부 시각 요소는 마크다운에 포함되지 않았습니다.', 'Some visual elements, such as pictures or charts, were not included in the Markdown.')}</p>

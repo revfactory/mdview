@@ -5,7 +5,7 @@ import { PptxImportConverter } from '@/components/growth/pptx-import-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'PowerPoint to Markdown Converter (.pptx to .md) | MDView';
-const description = 'Extract visible slide text, simple tables, and optional speaker notes from PowerPoint. Copy or download Markdown in your browser, without uploading or creating an account.';
+const description = 'Extract visible slide text, tables, and optional speaker notes from PowerPoint. Copy or download Markdown in your browser, without uploading or creating an account.';
 const alternates = localizedAlternates('pptxToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -19,7 +19,7 @@ export default function EnglishPptxToMarkdown() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
         <h1>Convert PowerPoint to Markdown</h1>
-        <p className="guide-lead">Open a PowerPoint .pptx file and extract slide titles, visible text, simple tables, and optional speaker notes. Preview, copy, or download a single Markdown file. No account or installation required.</p>
+        <p className="guide-lead">Open a PowerPoint .pptx file and extract slide titles, visible text, tables, and optional speaker notes. Preview, copy, or download a single Markdown file. No account or installation required.</p>
       </header>
       <PptxImportConverter locale="en" />
       <section className="guide-section mt-9">
@@ -28,7 +28,7 @@ export default function EnglishPptxToMarkdown() {
         <p>Slide numbers follow the original file. Text boxes follow their order in the file, not their position on the slide. Layout, styling, link destinations, charts, images, and items marked hidden are not carried over.</p>
         <p>Bullets set in the text box become Markdown lists. Numbered, picture, and slide-master-only bullets are extracted as text only.</p>
         <p>Speaker notes are off by default. After choosing a file, enable Include speaker notes and convert again to add the notes under each visible slide. Notes from hidden slides are never included.</p>
-        <p>Tables without merged cells keep row and column order. When the deck does not mark a usable header, the converter adds column labels and keeps the original first row as data. Empty tables and tables over 100 rows, 20 columns, or 1,000 cells are skipped.</p>
+        <p>Tables retain row and column order. For supported merged tables, the converter keeps the text once in the top-left cell of each merged area and leaves the covered cells blank. It adds column labels to flattened tables and tables without a usable header. Ambiguous or empty tables, and tables over 100 rows, 20 columns, or 1,000 cells, are skipped.</p>
         <p>Have several slide decks or other documents to combine? Use the <Link href={localePaths.mixedToMarkdown.en} className="guide-editor-link">mixed-file Markdown converter</Link>.</p>
       </section>
     </EnglishToolShell>

@@ -416,3 +416,47 @@ test('preserves text without inventing numbers for mixed, inherited, restarted o
   assert.doesNotMatch(markdown, /^\d+[.)] /m);
   for (const line of ['중첩','로마 숫자','알 수 없는 시작','중간 재시작','모호한 마커','자리 표시자','상속 스타일','일반 문장']) assert.ok(markdown.includes(line));
 });
+
+test('flattens a verified merged table once, maintaining positions without reading covered cells', async () => {
+  const merged = table([
+    ['항목 | A', 'COVERED_1', '00123'],
+    ['COVERED_2', 'COVERED_3', '결과'],
+    ['다음', '빈칸 전', ''],
+  ], {firstRow: '1', attrs: {
+    '0,0': {gridSpan: '2',rowSpan: '2'},
+    '0,1': {rowSpan: '2',hMerge: '1'},
+    '1,0': {gridSpan: '2',vMerge: 'true'},
+    '1,1': {hMerge: 'true',vMerge: '1'},
+  }});
+  for (const [locale, header] of [['ko', '열'], ['en', 'Column']]) {
+    const out = await convert(parts([slide([merged])]), undefined, locale);
+    assert.equal(out.tables, 1);
+    assert.equal(out.flattenedTables, 1);
+    assert.equal(out.skippedTables, 0);
+    const grid = marked.lexer(out.markdown).find(node => node.type === 'table');
+    assert.deepEqual(grid.header.map(c => c.text), [1,2,3].map(n => header + ' ' + n));
+    assert.deepEqual(grid.rows.map(row => row.map(c => c.text)),
+      [['항목 &#124; A', '', '00123'], ['', '', '결과'], ['다음', '빈칸 전', '']]);
+    assert.doesNotMatch(out.markdown, /COVERED_/);
+  }
+});
+
+test('skips inconsistent merged geometry without exposing orphan and overlap cell text', async () => {
+  const examples = [
+    { '0,0': {gridSpan: '2'} },
+    { '0,0': {gridSpan: '2'}, '0,1': {vMerge: '1'} },
+    { '0,0': {gridSpan: '3'}, '0,1': {hMerge: '1'} },
+    { '0,0': {gridSpan: '2'}, '0,1': {hMerge: '1', rowSpan: '2'} },
+    { '0,0': {rowSpan: '2'}, '0,1': {rowSpan: '0'}, '1,0': {vMerge: '1'} },
+    { '0,0': {rowSpan: '2'}, '1,0': {vMerge: '1',gridSpan: '2'} },
+    { '0,0': {hMerge: 'unexpected'} },
+    { '0,1': {rowSpan: '2'}, '1,0': {gridSpan: '2'}, '1,1': {hMerge: '1',vMerge: '1'} },
+  ];
+  for (const attrs of examples) {
+    const bad = table([['BAD1', 'BAD2'], ['BAD3', 'BAD4']], {attrs});
+    const result = await convert(parts([slide([shape('Keep'), bad])]));
+    assert.equal(result.tables, 0);
+    assert.equal(result.skippedTables, 1);
+    assert.equal(result.markdown, '## 슬라이드 1\n\nKeep\n');
+  }
+});

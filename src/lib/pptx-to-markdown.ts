@@ -154,8 +154,21 @@ function shapeBlocks(body: Element, ns: Convention, title: boolean) {
   return blocks;
 }
 
-/** Accept direct DrawingML grids only. Never infer a shifted cell layout from a merged grid. */
-function readTable(table: Element, ns: Convention, signal: AbortSignal | undefined, locale: 'ko' | 'en'): string | undefined {
+function tableSpan(cell: Element, key: 'rowSpan' | 'gridSpan') {
+  if (!cell.hasAttribute(key)) return 1;
+  const value = attr(cell, key).trim();
+  return /^[1-9]\d{0,2}$/.test(value) ? Number(value) : 0;
+}
+
+function tableMergeFlag(cell: Element, key: 'hMerge' | 'vMerge') {
+  if (!cell.hasAttribute(key)) return false;
+  const value = attr(cell, key).trim();
+  if (value === '1' || value === 'true') return true;
+  if (value === '0' || value === 'false') return false;
+}
+
+/** Use a bounded, explicit DrawingML grid. Never read text in covered cells. */
+function readTable(table: Element, ns: Convention, signal: AbortSignal | undefined, locale: 'ko' | 'en') {
   const grids = children(table, ns.a, 'tblGrid');
   const props = children(table, ns.a, 'tblPr');
   if (grids.length !== 1 || props.length > 1) return;
@@ -164,14 +177,38 @@ function readTable(table: Element, ns: Convention, signal: AbortSignal | undefin
   if (!width || width > maxTableColumns || !rows.length || rows.length > maxTableRows || rows.length * width > maxTableCells) return;
 
   const values: string[][] = [];
-  for (const row of rows) {
+  const owners = Array<{ y: number; x: number; down: number; across: number } | undefined>(rows.length * width);
+  let flattened = false;
+  for (const [y, row] of rows.entries()) {
     signal?.throwIfAborted();
     const cells = children(row, ns.a, 'tc');
     if (cells.length !== width) return;
     const valuesInRow: string[] = [];
-    for (const cell of cells) {
-      if (['rowSpan', 'gridSpan'].some(key => cell.hasAttribute(key) && attr(cell, key).trim() !== '1')
-        || ['hMerge', 'vMerge'].some(key => cell.hasAttribute(key) && !['0', 'false'].includes(attr(cell, key).trim()))) return;
+    for (const [x, cell] of cells.entries()) {
+      const down = tableSpan(cell, 'rowSpan'), across = tableSpan(cell, 'gridSpan');
+      const horizontal = tableMergeFlag(cell, 'hMerge'), vertical = tableMergeFlag(cell, 'vMerge');
+      if (!down || !across || horizontal === undefined || vertical === undefined) return;
+      const owner = owners[y * width + x];
+      if (owner) {
+        if (horizontal !== (x > owner.x) || vertical !== (y > owner.y) ||
+            (down !== 1 && (vertical || down !== owner.down)) ||
+            (across !== 1 && (horizontal || across !== owner.across))) return;
+        valuesInRow.push('');
+        continue;
+      }
+      if (horizontal || vertical || y + down > rows.length || x + across > width) return;
+      if (down > 1 || across > 1) {
+        flattened = true;
+        const origin = { y, x, down, across };
+        for (let row = y; row < y + down; row++) {
+          for (let col = x; col < x + across; col++) {
+            if (row === y && col === x) continue;
+            const index = row * width + col;
+            if (owners[index]) return;
+            owners[index] = origin;
+          }
+        }
+      }
       const body = children(cell, ns.a, 'txBody');
       if (body.length !== 1) return;
       valuesInRow.push(paragraphs(body[0], ns).join(' ').replace(/\n/g, ' '));
@@ -180,15 +217,19 @@ function readTable(table: Element, ns: Convention, signal: AbortSignal | undefin
   }
   if (!values.some(row => row.some(Boolean))) return;
   const firstRow = props[0] ? attr(props[0], 'firstRow').trim() : '';
-  const useFirstRow = ['1', 'true'].includes(firstRow) && values.length > 1 && values[0].some(Boolean);
+  const useFirstRow = !flattened && ['1', 'true'].includes(firstRow) && values.length > 1 && values[0].some(Boolean);
   const header = useFirstRow ? values[0] : Array.from({ length: width }, (_, i) => (locale === 'en' ? 'Column ' : '열 ') + (i + 1));
   const line = (row: string[]) => '| ' + row.join(' | ') + ' |';
-  return [line(header), line(Array.from({ length: width }, () => '---')), ...values.slice(Number(useFirstRow)).map(line)].join('\n');
+  const grid = [line(header), line(Array.from({ length: width }, () => '---')), ...values.slice(Number(useFirstRow)).map(line)].join('\n');
+  const note = locale === 'en'
+    ? 'Merged table: text stays in the top-left cell of each merged area; covered cells are blank.'
+    : '병합 표: 병합 영역의 왼쪽 위 셀에 글자를 두고, 병합에 포함된 나머지 칸은 비워 두었습니다.';
+  return { markdown: flattened ? note + '\n\n' + grid : grid, flattened };
 }
 
 function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefined, locale: 'ko' | 'en') {
   let title = '';
-  let tables = 0, skippedTables = 0, omittedVisuals = 0;
+  let tables = 0, flattenedTables = 0, skippedTables = 0, omittedVisuals = 0;
   const blocks: string[] = [];
   const childrenType = ['sp', 'grpSp', 'graphicFrame'] as const;
   const names = { sp: 'nvSpPr', grpSp: 'nvGrpSpPr', graphicFrame: 'nvGraphicFramePr' } as const;
@@ -216,7 +257,7 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
         const candidates = data.length === 1 ? children(data[0], ns.a, 'tbl') : [];
         if (candidates.length === 1 && attr(data[0], 'uri') === ns.a.replace(/\/main$/, '/table')) {
           const output = readTable(candidates[0], ns, signal, locale);
-          if (output) { blocks.push(output); tables++; }
+          if (output) { blocks.push(output.markdown); tables++; if (output.flattened) flattenedTables++; }
           else skippedTables++;
         } else if (el.getElementsByTagNameNS(ns.a, 'tbl').length) skippedTables++;
         else omittedVisuals++;
@@ -237,7 +278,7 @@ function readSlide(tree: Element, ns: Convention, signal: AbortSignal | undefine
     }
   }
   walk(tree, 0);
-  return { title, blocks, tables, skippedTables, omittedVisuals };
+  return { title, blocks, tables, flattenedTables, skippedTables, omittedVisuals };
 }
 
 type ReadNotesPart = (path: string, limit?: number) => Promise<Element>;
@@ -329,7 +370,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
   const encoder = new TextEncoder();
   const sections: string[] = [];
   const omittedVisualSlides: number[] = [];
-  let hidden = 0, withoutText = 0, tables = 0, skippedTables = 0, omittedVisuals = 0, bytes = 0;
+  let hidden = 0, withoutText = 0, tables = 0, flattenedTables = 0, skippedTables = 0, omittedVisuals = 0, bytes = 0;
   let notesIncluded = 0, notesSkipped = 0;
   for (const [index, item] of list.entries()) {
     signal?.throwIfAborted();
@@ -349,6 +390,7 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     const shapes = one(common, ns.p, 'spTree')!;
     const extracted = readSlide(shapes, ns, signal, locale);
     tables += extracted.tables;
+    flattenedTables += extracted.flattenedTables;
     skippedTables += extracted.skippedTables;
     const backgroundImage = children(common, ns.p, 'bg').some(bg => bg.getElementsByTagNameNS(ns.a, 'blipFill').length);
     const slideVisuals = extracted.omittedVisuals + Number(backgroundImage);
@@ -377,5 +419,5 @@ export async function pptxToMarkdown(file: File, signal?: AbortSignal, locale: '
     sections.push(section);
   }
   if (!sections.length) fail(notesSkipped ? 'PPTX_NOTES_UNREADABLE' : skippedTables ? 'PPTX_TABLES_UNSUPPORTED' : 'PPTX_EMPTY');
-  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(range ? { range } : {}), ...(selectedSlides ? { selectedSlides } : {}), ...(omittedVisuals > 0 ? { omittedVisuals, omittedVisualSlides } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
+  return { markdown: sections.join('\n'), count: sections.length, withoutText, hidden, tables, skippedTables, ...(flattenedTables ? { flattenedTables } : {}), ...(range ? { range } : {}), ...(selectedSlides ? { selectedSlides } : {}), ...(omittedVisuals > 0 ? { omittedVisuals, omittedVisualSlides } : {}), ...(includeNotes ? { notesIncluded, notesSkipped } : {}) };
 }

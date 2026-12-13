@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.344] - 2026-12-13
+
+### Added
+- Convert supported merged PowerPoint tables to Markdown. Text appears once in each merged area’s top-left cell, with covered cells left blank and ambiguous tables still skipped.
+
 ## [0.3.343] - 2026-12-13
 
 ### Fixed
