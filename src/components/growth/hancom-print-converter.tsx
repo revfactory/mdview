@@ -41,7 +41,7 @@ function preparePreview(source: string, signal: AbortSignal, readOnly: boolean) 
   });
 }
 
-export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?: ToolLocale; readingGuide?: ReadingGuide } = {}) {
+export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: { locale?: ToolLocale; readingGuide?: ReadingGuide; favorite?: ReactNode } = {}) {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
@@ -228,6 +228,10 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide }: { locale?:
       </div>
       <PreviewTextFind tool="hancom" key={`find-${preview.id}`} article={article} locale={locale} />
       <article key={`article-${preview.id}`} id="hancom-preview-text" ref={article} className={preview.readOnly ? 'md-print-paper md-print-screen' : 'md-print-paper'}>{renderPrintElements(preview.document.nodes, locale === 'en')}</article>
+      {favorite && <div className="md-print-screen mt-3 grid gap-1">
+        {favorite}
+        <p className="text-sm">{t('즐겨찾기에는 뷰어 주소만 저장됩니다. 문서는 저장하지 않습니다.', 'Only the viewer address is saved to favorites, not your document.')}</p>
+      </div>}
       <details className="md-print-screen mt-3">
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
         <div className="mt-2 flex flex-wrap gap-2">

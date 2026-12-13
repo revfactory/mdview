@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { HancomPrintConverter } from '@/components/growth/hancom-print-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -33,7 +34,7 @@ export default function HancomPrintPage() {
           편집기에 등록하거나 문서를 서버로 보내지 않으며, 원본 서식을 그대로 재현하는 뷰어는 아닙니다.</p>
         <a href="#iris-hwpx" className="guide-editor-link">IRIS 연구과제 제출용 한글 파일 안내</a>
       </header>
-      <HancomPrintConverter locale="ko" readingGuide={{
+      <HancomPrintConverter locale="ko" favorite={<ResultToolFavorite tool="hancomToPdf" locale="ko" />} readingGuide={{
         id: 'iris-hwpx',
         title: 'IRIS에서 HWP 파일을 제출하려면?',
         action: 'HWP·HWPX 파일 열어 읽기',

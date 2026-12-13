@@ -3,6 +3,7 @@ import { localePaths, type ToolLocale } from '@/lib/locale-paths';
 import { ToolFavoritesProvider, ToolFavoriteShortcut } from './tool-favorites';
 
 const titles = {
+  hancomToPdf: { ko: '한글 HWP·HWPX 뷰어', en: 'HWP and HWPX viewer' },
   csvToXlsx: { ko: 'CSV·TSV → 엑셀', en: 'CSV or TSV to Excel' },
   markdownToWord: { ko: '마크다운 → Word', en: 'Markdown to Word' },
 } as const;
