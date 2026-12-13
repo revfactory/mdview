@@ -225,3 +225,13 @@ test('Writer ODT is distinct from Word and points only to its implemented conver
   assert.deepEqual(toolsForSource('odt').map(tool => tool.route), ['/tools/odt-to-markdown']);
   assert.deepEqual(searchConversionTools('리브레오피스 odt 마크다운').map(tool => tool.route), ['/tools/odt-to-markdown']);
 });
+
+test('Markdown to PowerPoint appears as a separate directional task and outcome', () => {
+  const found = ['/tools/markdown-to-pptx'];
+  for (const query of ['마크다운 → 파워포인트', '마크다운을 파워포인트로 변환', 'md to pptx']) {
+    assert.deepEqual(searchConversionTools(query).map(t=>t.route), found);
+  }
+  assert.deepEqual(findConversionTools('markdown','pptx').map(t=>t.route), found);
+  assert.deepEqual(searchConversionTools('파워포인트 → 마크다운').map(t=>t.route), ['/tools/pptx-to-markdown']);
+  assert.deepEqual(searchConversionTools('마크다운 → 파워포인트','docx'), []);
+});

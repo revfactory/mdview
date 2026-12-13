@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.345] - 2026-12-13
+
+### Added
+- Turn a pasted Markdown outline or a UTF-8 Markdown file into an editable 16:9 PowerPoint. Headings start slides, long sections continue on new slides, and input stays in the browser.
+
 ## [0.3.344] - 2026-12-13
 
 ### Added

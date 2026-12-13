@@ -288,3 +288,10 @@ test('LibreOffice Writer ODT searches reach the new converter without claiming a
   assert.deepEqual(routes('Markdown to ODT'), []);
   assert.deepEqual(routes('batch ODT to Markdown'), []);
 });
+
+test('offers editable slides from Markdown without matching the reverse tool', () => {
+  for (const query of ['Markdown to PowerPoint','md to pptx','Markdown outline to editable PowerPoint']) {
+    assert.deepEqual(routes(query), ['markdown-to-pptx']);
+  }
+  assert.deepEqual(routes('PowerPoint to Markdown'), ['pptx-to-markdown']);
+});

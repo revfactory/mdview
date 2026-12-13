@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { createRequire } from 'node:module';
+import JSZip from 'jszip';
+import ts from 'typescript';
+
+const require = createRequire(import.meta.url);
+const markedPath = import.meta.resolve('marked');
+const zipPath = new URL('file://' + require.resolve('jszip')).href;
+const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(content, {
+  compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022},
+}).outputText).toString('base64');
+const limitsUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-limits.ts', import.meta.url), 'utf8'));
+const outlineUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-outline.ts', import.meta.url), 'utf8')
+  .replace("'marked'", JSON.stringify(markedPath)).replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)));
+const { markdownSlideOutline } = await import(outlineUrl);
+const { exportMarkdownPptx } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-to-pptx.ts', import.meta.url), 'utf8')
+  .replace("'./markdown-slide-outline'", JSON.stringify(outlineUrl)).replace("'jszip'", JSON.stringify(zipPath))));
+
+test('uses only top-level level-one and level-two headings as slide boundaries', () => {
+  const out = markdownSlideOutline('\ufeff# 발표 &amp; 검토\r\n\r\n- **요약** 00123\r\n  - 하위\r\n\r\n### 세부\r\n\r\n> ## 인용 안\r\n\r\n## 다음\r\n\r\n7. 일곱\r\n8. 여덟', 'ko');
+  assert.deepEqual(out.slides.map(s => s.title), ['발표 & 검토', '다음']);
+  assert.deepEqual(out.slides[0].body.map(({text,kind,depth}) => [text,kind,depth]), [
+    ['요약 00123','bullet',0],['하위','bullet',1],['세부','subheading',0],['인용 안','subheading',1],
+  ]);
+  assert.deepEqual(out.slides[1].body.map(t => t.text), ['7. 일곱','8. 여덟']);
+});
+
+test('continues a long section and preserves all lines, title and intact graphemes', () => {
+  const words = Array.from({length:22}, (_, i) => `item_${String(i).padStart(3,'0')}`);
+  const out = markdownSlideOutline('# Long\n\n'+words.join('\n\n')+'\n\n## Next\n\nDone');
+  assert.deepEqual(out.slides.map(x=>[x.title,x.body.length,x.continued]), [
+    ['Long',9,false],['Long',9,true],['Long',4,true],['Next',1,false],
+  ]);
+  assert.deepEqual(out.slides.slice(0,3).flatMap(s=>s.body.map(t=>t.text)),words);
+  const family = '👩‍👩‍👧‍👦';
+  const emoji = markdownSlideOutline(family.repeat(70));
+  const lines = emoji.slides[0].body;
+  assert.ok(lines.length > 1);
+  assert.ok(lines.every(line=>line.text === family.repeat([...new Intl.Segmenter().segment(line.text)].length)));
+  assert.equal(lines.map(x=>x.text).join(''),family.repeat(70));
+  const longTitle = '우리발표'.repeat(14);
+  const h = markdownSlideOutline('# '+longTitle).slides[0];
+  assert.equal(h.title + h.body.map(x=>x.text).join(''),longTitle);
+});
+
+test('creates editable text and a closed OPC package without link destinations or image payloads', async () => {
+  const md = '# 개요\n\n- A & B < C\n\n[visible label](https://links.example/test)\n\n![image label](https://assets.example/test.jpg)\n\n<div>not markup</div>\n\n| N | V |\n| -- | -- |\n| 00123 | yes |\n\n## 다음\n\nDone';
+  const { bytes, outline } = await exportMarkdownPptx(md,'ko');
+  assert.deepEqual(outline.warnings,['links','images','html','tables']);
+  const book = await JSZip.loadAsync(bytes,{checkCRC32:true});
+  const all = Object.values(book.files);
+  const texts = await Promise.all(all.map(file=>file.async('string')));
+  const one = await book.file('ppt/slides/slide1.xml').async('string');
+  assert.match(one, /<a:t>개요<\/a:t>/);
+  assert.match(one, /<a:buChar char="•"\/>/);
+  assert.match(one, /<a:t>A &amp; B &lt; C<\/a:t>/);
+  assert.match(one, /<a:t>&lt;div&gt;not markup&lt;\/div&gt;<\/a:t>/);
+  assert.match(one, /<a:t>00123 \| yes<\/a:t>/);
+  assert.match(one, /visible label/);
+  assert.match(one, /image label/);
+  assert.doesNotMatch(texts.join(''),/TargetMode|links\.example|assets\.example|<p:pic|<a:hlinkClick/);
+  assert.equal(all.length,14);
+  if (process.env.MDVIEW_PPTX_QA_OUTPUT) writeFileSync(process.env.MDVIEW_PPTX_QA_OUTPUT, Buffer.from(bytes));
+});
+
+test('fails closed on empty or excessive input and respects a cancelled export', async () => {
+  assert.throws(()=>markdownSlideOutline('   \n'),{message:'SLIDE_MARKDOWN_EMPTY'});
+  assert.throws(()=>markdownSlideOutline('한'.repeat(32769)),{message:'SLIDE_MARKDOWN_LIMIT'});
+  assert.throws(()=>markdownSlideOutline(Array.from({length:65},()=>'# Heading').join('\n\n')),{message:'SLIDE_MARKDOWN_LIMIT'});
+  await assert.rejects(exportMarkdownPptx('# Draft','en',AbortSignal.abort()),{name:'AbortError'});
+});
