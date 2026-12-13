@@ -26,7 +26,7 @@ export const outcomeFormats = [
 
 export type SourceFormat = typeof sourceFormats[number]['id'];
 type OutcomeFormat = typeof outcomeFormats[number]['id'];
-type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pptx' | 'pdf' | 'xlsx' | 'text' | 'html' | 'ocr-document' | 'ocr-image';
+type TargetFormat = 'markdown' | 'markdown-zip' | 'docx' | 'docx-zip' | 'hwpx' | 'hwpx-zip' | 'pptx' | 'pdf' | 'xlsx' | 'text' | 'plain-text' | 'html' | 'ocr-document' | 'ocr-image';
 type Tool = {
   from: SourceFormat; to: TargetFormat; route: `/tools/${string}` | `/guides/${string}`;
   target: string; title: string; description: string; copiesExtractedText?: true;
@@ -54,6 +54,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
   { from: 'markdown', to: 'docx-zip', route: '/tools/markdown-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 마크다운 → Word 일괄 변환', description: '마크다운 파일 최대 10개를 각각 Word로 변환하고 ZIP으로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
+  { from: 'markdown', to: 'plain-text', route: '/tools/markdown-to-text', target: '일반 텍스트 (.txt)', title: '마크다운 → 일반 텍스트', description: '서식 표시를 뺀 글을 복사하거나 TXT 파일로 받습니다.' },
   { from: 'markdown', to: 'pptx', route: '/tools/markdown-to-pptx', target: 'PowerPoint (.pptx)', title: '마크다운 → 파워포인트', description: '발표 개요를 붙여넣거나 .md 파일을 열어 편집 가능한 슬라이드로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
   { from: 'markdown', to: 'html', route: '/tools/markdown-viewer', target: '오프라인 HTML (.html)', title: '마크다운 → HTML', description: '미리보기의 제목과 표를 인터넷 없이 열 수 있는 HTML 파일로 받습니다.' },
@@ -71,7 +72,7 @@ const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
   markdown: ['markdown'], 'markdown-zip': ['markdown'],
   docx: ['docx'], 'docx-zip': ['docx'],
   hwpx: ['hwpx'], 'hwpx-zip': ['hwpx'], pptx: ['pptx'],
-  pdf: ['pdf'], xlsx: ['xlsx'], text: ['text', 'markdown'], html: ['html'],
+  pdf: ['pdf'], xlsx: ['xlsx'], 'plain-text': ['text'], text: ['text', 'markdown'], html: ['html'],
   'ocr-document': ['markdown', 'docx', 'hwpx'],
   'ocr-image': ['text', 'markdown', 'docx'],
 };
@@ -111,7 +112,7 @@ const outcomeSearchAliases: Record<OutcomeFormat, string> = {
   pptx: '파워포인트 powerpoint ppt pptx 슬라이드 발표자료',
   pdf: 'pdf',
   xlsx: '엑셀 excel xlsx',
-  text: '텍스트 글자 text',
+  text: '텍스트 글자 text plain txt 일반',
   html: 'html 오프라인',
 };
 
@@ -170,6 +171,10 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
   const batchSentence = explicitDirection.length === 1 &&
     value.trim().match(/^(.+?[을를])\s+(.+?(?:으로|로))(?:\s+(일괄|묶음))?(?:\s+(?:변환(?:하기)?|저장(?:하기)?|바꾸기))?$/u);
   const sentenceDirection = batchSentence && [batchSentence[1], batchSentence[2] + ' ' + (batchSentence[3] ?? '')];
+  if (sentenceDirection && matchesSide(searchTokens(sentenceDirection[0]), sourceSearchAliases.markdown)
+    && matchesSide(searchTokens(sentenceDirection[1]), outcomeSearchAliases.text)) {
+    return base.filter(tool => tool.route === '/tools/markdown-to-text');
+  }
   if (sentenceDirection && matchesSide(searchTokens(sentenceDirection[0]), sourceSearchAliases.markdown)
     && matchesSide(searchTokens(sentenceDirection[1]), outcomeSearchAliases.pptx)) {
     return base.filter(tool => tool.route === '/tools/markdown-to-pptx');

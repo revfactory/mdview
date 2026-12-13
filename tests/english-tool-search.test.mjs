@@ -295,3 +295,9 @@ test('offers editable slides from Markdown without matching the reverse tool', (
   }
   assert.deepEqual(routes('PowerPoint to Markdown'), ['pptx-to-markdown']);
 });
+
+test('Markdown to plain text finds the route but not the reverse direction', () => {
+  assert.deepEqual(routes('Markdown to plain text without uploading'), ['markdown-to-text']);
+  assert.deepEqual(routes('md to txt'), ['markdown-to-text']);
+  assert.deepEqual(routes('txt to md').includes('markdown-to-text'), false);
+});
