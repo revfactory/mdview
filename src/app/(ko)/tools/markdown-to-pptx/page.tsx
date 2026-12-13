@@ -9,7 +9,8 @@ const description = '마크다운 발표 초안을 붙여넣거나 .md 파일을
 const alternates = localizedAlternates('markdownToPptx', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
-  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView' },
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
 export default function MarkdownPptxPage() {

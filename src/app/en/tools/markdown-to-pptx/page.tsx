@@ -9,7 +9,8 @@ const description = 'Paste a Markdown outline or open a .md file and download an
 const alternates = localizedAlternates('markdownToPptx', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
-  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'en_US', siteName: 'MDView' },
+  openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'en_US', siteName: 'MDView', images: ['/logo.png'] },
+  twitter: { card: 'summary', title, description, images: ['/logo.png'] },
 };
 
 export default function EnglishMarkdownPptx() {

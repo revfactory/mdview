@@ -159,6 +159,12 @@ const enHome = load('../src/app/en/page.tsx', {
   '@/components/growth/english-tool-search': { EnglishToolSearch: 'div' },
 });
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
+const pptxExportImports = { '@/components/growth/markdown-pptx-converter': { MarkdownPptxConverter: 'section' } };
+const koPptxExport = load('../src/app/(ko)/tools/markdown-to-pptx/page.tsx', {
+  ...guideImports, ...pptxExportImports, '../../guides/guides.css': {},
+});
+const enPptxExport = load('../src/app/en/tools/markdown-to-pptx/page.tsx', { ...englishPageImports, ...pptxExportImports });
+
 const enHancomSingle = load('../src/app/en/tools/hwp-to-docx/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/hwp-to-docx/converter': { HwpWordConverter: 'form' },
 });
@@ -228,6 +234,8 @@ const pages = [
   { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
+  { path: '/tools/markdown-to-pptx', metadata: koPptxExport.metadata },
+  { path: '/en/tools/markdown-to-pptx', metadata: enPptxExport.metadata },
   { path: '/en/tools/markdown-batch-to-docx', metadata: enMarkdownWordBatch.metadata },
   { path: '/guides', metadata: index.metadata },
   { path: '/tools', metadata: tools.metadata },
@@ -865,4 +873,14 @@ test('ODS search and reciprocal alternates direct users to the actual Calc path'
   for (const query of ['ODS to Markdown', 'LibreOffice Calc to Markdown table', 'OpenOffice Calc to md']) {
     assert.deepEqual(Array.from(searchEnglishTools(finder.props.entries, query), e => e.route), [pair.en]);
   }
+});
+
+
+test('editable PowerPoint export pairs same-function pages and links the reverse direction', () => {
+  const { markdownToPptx, pptxToMarkdown } = localeModule.localePaths;
+  const expected = { ko: absolute(markdownToPptx.ko), en: absolute(markdownToPptx.en), 'x-default': absolute(markdownToPptx.ko) };
+  for (const tool of [koPptxExport, enPptxExport]) assert.deepEqual({ ...tool.metadata.alternates.languages }, expected);
+  assert.equal(enPptxExport.default().props.koHref, markdownToPptx.ko);
+  assert.ok([...elements(koPptxExport.default())].some(n => n.props.href === pptxToMarkdown.ko));
+  assert.ok([...elements(enPptxExport.default())].some(n => n.props.href === pptxToMarkdown.en));
 });
