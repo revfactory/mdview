@@ -68,10 +68,10 @@ test('task search finds aliases and preserves no-query filtering without guessin
 });
 
 
-test('copyable text filter includes direct PDF extraction and OCR, not ZIP or Word outputs', () => {
+test('copyable text filter includes direct PDF extraction, Markdown plain text and OCR, not ZIP or Word outputs', () => {
   const routes = (from, to) => findConversionTools(from, to).map(x => x.route);
   assert.deepEqual(routes('', 'text'), [
-    '/tools/pdf-to-markdown', '/tools/scanned-pdf-to-markdown', '/tools/image-to-text',
+    '/tools/pdf-to-markdown', '/tools/scanned-pdf-to-markdown', '/tools/markdown-to-text', '/tools/image-to-text',
   ]);
   assert.deepEqual(routes('pdf', 'text'), ['/tools/pdf-to-markdown']);
 });
@@ -234,4 +234,13 @@ test('Markdown to PowerPoint appears as a separate directional task and outcome'
   assert.deepEqual(findConversionTools('markdown','pptx').map(t=>t.route), found);
   assert.deepEqual(searchConversionTools('파워포인트 → 마크다운').map(t=>t.route), ['/tools/pptx-to-markdown']);
   assert.deepEqual(searchConversionTools('마크다운 → 파워포인트','docx'), []);
+});
+
+test('Markdown to plain text is directional and does not claim reverse conversion', () => {
+  const found = ['/tools/markdown-to-text'];
+  for (const query of ['마크다운을 일반 텍스트로 변환', '마크다운 → 일반 텍스트', 'md to txt']) {
+    assert.deepEqual(searchConversionTools(query).map(tool => tool.route), found);
+  }
+  assert.deepEqual(findConversionTools('markdown','text').map(tool => tool.route), found);
+  assert.deepEqual(searchConversionTools('txt → 마크다운').map(tool => tool.route), []);
 });

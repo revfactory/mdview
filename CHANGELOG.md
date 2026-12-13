@@ -12,6 +12,11 @@
 ### Documentation
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.351] - 2026-12-13
+
+### Added
+- Convert pasted Markdown or a UTF-8 Markdown file to plain text in Korean and English. Copy the result or save it as .txt without uploading. Titles, list order, code text, and tab-separated table cells stay readable.
+
 ## [0.3.350] - 2026-12-13
 
 ### Added

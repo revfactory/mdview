@@ -40,6 +40,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
   [localePaths.csvToXlsx.en]: { from: 'csv tsv txt', to: excel, task: 'delimiter leading zeros text semicolon' },
+  [localePaths.markdownToText.en]: { from: markdown, to: 'plain text txt', task: 'strip remove formatting copy' },
   [localePaths.markdownToPptx.en]: { from: markdown + ' outline draft', to: 'powerpoint ppt pptx slide slides presentation deck editable', task: 'export create' },
   [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation speaker notes', to: markdown + ' speaker notes', task: 'extract slide tables presentation' },
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },

@@ -164,6 +164,12 @@ const koPptxExport = load('../src/app/(ko)/tools/markdown-to-pptx/page.tsx', {
   ...guideImports, ...pptxExportImports, '../../guides/guides.css': {},
 });
 const enPptxExport = load('../src/app/en/tools/markdown-to-pptx/page.tsx', { ...englishPageImports, ...pptxExportImports });
+const textExportImports = { '@/components/growth/markdown-text-converter': { MarkdownTextConverter:'section' } };
+const koTextExport = load('../src/app/(ko)/tools/markdown-to-text/page.tsx', {
+  ...guideImports, ...textExportImports, '../../guides/guides.css': {},
+});
+const enTextExport = load('../src/app/en/tools/markdown-to-text/page.tsx', { ...englishPageImports, ...textExportImports });
+
 
 const enHancomSingle = load('../src/app/en/tools/hwp-to-docx/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/hwp-to-docx/converter': { HwpWordConverter: 'form' },
@@ -234,6 +240,8 @@ const pages = [
   { path: '/en/tools/markdown-table-to-xlsx', metadata: enMarkdownXlsx.metadata },
   { path: '/en/tools/xlsx-to-markdown', metadata: enXlsx.metadata },
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
+  { path: '/tools/markdown-to-text', metadata: koTextExport.metadata },
+  { path: '/en/tools/markdown-to-text', metadata: enTextExport.metadata },
   { path: '/tools/markdown-to-pptx', metadata: koPptxExport.metadata },
   { path: '/en/tools/markdown-to-pptx', metadata: enPptxExport.metadata },
   { path: '/en/tools/markdown-batch-to-docx', metadata: enMarkdownWordBatch.metadata },

@@ -42,6 +42,7 @@ const tools = [
     items: [
       [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown to preview it or download HTML to read offline.'],
       [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
+      [localePaths.markdownToText.en, 'Markdown to plain text', 'Remove formatting and copy or download a .txt file without uploading your Markdown.'],
       [localePaths.markdownToPptx.en, 'Markdown to PowerPoint', 'Paste a Markdown outline and download a 16:9 editable .pptx.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file. Download an editable .docx with optional clickable HTTPS links.'],
       [localePaths.markdownBatchToHancom.en, 'Markdown to Hancom HWPX', 'Paste Markdown or convert up to ten files to editable HWPX.'],
