@@ -260,9 +260,9 @@ test('TXT file requests distinguish actual downloads from copied PDF text', () =
 test('explicit different local formats reach mixed Markdown rather than no result', () => {
   const routes = (query, source, outcome) => searchConversionTools(query, source, outcome).map(x => x.route);
   const mixed = ['/tools/mixed-batch-to-markdown'];
-  for (const q of ['HWPX + XLSX → Markdown ZIP', '한글과 엑셀 → 마크다운', 'PDF·PPTX → 마크다운 ZIP', 'Word와 PDF → md', 'ODT, XLSX → 마크다운'])
+  for (const q of ['HWPX + XLSX → Markdown ZIP', '한글과 엑셀 → 마크다운', 'PDF·PPTX → 마크다운 ZIP', 'Word와 PDF → md', 'ODT, XLSX → 마크다운', 'HWPX ODS → 마크다운'])
     assert.deepEqual(routes(q), mixed, q);
-  for (const q of ['HWP·HWPX → 마크다운 ZIP', '엑셀 XLSX → 마크다운 ZIP', 'HWPX XLSX → PDF', '스캔 PDF XLSX → 마크다운', 'HWPX ODS → 마크다운'])
+  for (const q of ['HWP·HWPX → 마크다운 ZIP', '엑셀 XLSX → 마크다운 ZIP', 'HWPX XLSX → PDF', '스캔 PDF XLSX → 마크다운'])
     assert.ok(!routes(q).includes(mixed[0]), q);
   assert.deepEqual(routes('HWPX XLSX → Markdown ZIP', 'excel'), []);
   assert.deepEqual(routes('HWPX XLSX → Markdown ZIP', '', 'pdf'), []);

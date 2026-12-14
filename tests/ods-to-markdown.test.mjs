@@ -168,3 +168,31 @@ test('ODS bundle bounds aggregate UTF-8 bytes and does not turn abort into a par
     if (++calls === 2) controller.abort();
   }),/AbortError/);
 });
+
+const { odsWorkbookToMarkdown } = await import(moduleUrl('ods-workbook-markdown'));
+test('whole Calc workbook emits only visible sheet tables and separates unsupported sheets from blank sheets', async () => {
+  const book = await open([
+    sheet('Public [literal]',null,row(cell(p('Code')),cell(p('Memo'))),row(cell(p('00123')),cell(p('A',element('text','line-break',{}),'B')))),
+    sheet('HIDDEN NAME','hidden',row(cell(p('HIDDEN VALUE')))),
+    sheet('Blank',null,row(cell())),
+    sheet('One',null,row(cell(p('0099')))),
+    sheet('Unsupported',null,row(t('table-cell',{[a('table','number-columns-spanned')]:'2'},p('MERGED CONTENT')))),
+  ], [sheetStyle('hidden','false')]);
+  const output = await odsWorkbookToMarkdown(book, new AbortController().signal, 'en');
+  assert.deepEqual([output.converted, output.singleRow, output.empty, output.unsupported, output.warned], [2,1,1,1,0]);
+  assert.match(output.markdown, /## Public &#91;literal&#93;[\s\S]*\| 00123 \| A<br>B \|[\s\S]*## One[\s\S]*Column 1[\s\S]*0099/);
+  assert.doesNotMatch(output.markdown, /HIDDEN|MERGED CONTENT|## Unsupported|## Blank/);
+});
+
+test('whole Calc workbook accounts UTF-8 byte size, refuses silent truncation and honors cancellation between sheets', async () => {
+  const c = new AbortController();
+  let calls = 0;
+  const book = { names: ['A', 'B', 'C', 'D'], convert() { calls++; return { markdown: '한'.repeat(90_000), warnings: false }; } };
+  await assert.rejects(odsWorkbookToMarkdown(book, c.signal, 'ko'), /ODS_WORKBOOK_LIMIT/);
+  assert.equal(calls, 4);
+  calls = 0;
+  let visits = 0;
+  await assert.rejects(odsWorkbookToMarkdown(book, c.signal, 'ko', async () => { if (++visits === 2) c.abort(); }), { name: 'AbortError' });
+  assert.equal(calls, 1);
+  await assert.rejects(odsWorkbookToMarkdown({ names: Array(11).fill('A'), convert() { assert.fail('should not convert'); } }, new AbortController().signal, 'en'), /ODS_WORKBOOK_LIMIT/);
+});
