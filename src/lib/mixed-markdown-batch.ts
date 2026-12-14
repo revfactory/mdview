@@ -40,6 +40,8 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   const names = new Set<string>();
   let remaining = HWP_WORD_BATCH_OUTPUT_MAX;
   const encoder = new TextEncoder();
+  const t = (ko: string, en: string) => locale === 'en' ? en : ko;
+  const compare = t('. 원본과 비교해 주세요.', '. Compare with the original.');
 
   async function existingMarkdown(file: F): Promise<MarkdownItem> {
     if (!file.size || file.size > MIXED_MARKDOWN_SOURCE_MAX) return { file: file.name, error: 'size' };
@@ -121,12 +123,12 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     const bytes = encoder.encode(parsed.content);
     if (bytes.byteLength > remaining) return fail('output-limit');
     const warnings: string[] = [];
-    if (parsed.omittedPictures) warnings.push('그림 제외');
-    if (parsed.hasNestedTables) warnings.push('중첩 표가 다르게 표시될 수 있음');
-    if (parsed.warnings.length) warnings.push('일부 내용 확인 필요');
+    if (parsed.omittedPictures) warnings.push(t('그림 제외', 'Images were not included'));
+    if (parsed.hasNestedTables) warnings.push(t('중첩 표가 다르게 표시될 수 있음', 'Nested tables may look different'));
+    if (parsed.warnings.length) warnings.push(t('일부 내용 확인 필요', 'Some content needs review'));
     const warning = warnings.length > 0;
     return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning,
-      ...(warning ? { coverage: warnings.join(' · ') + '. 원본과 비교해 주세요.' } : {}),
+      ...(warning ? { coverage: warnings.join(' · ') + compare } : {}),
     } };
   }
   async function writer(file: F): Promise<MarkdownItem> {
@@ -171,13 +173,14 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
     const bytes = encoder.encode(result.markdown);
     const issues = [];
-    if (result.withoutText) issues.push(`옮기지 못한 슬라이드 ${result.withoutText}장`);
-    if (result.skippedTables) issues.push(`건너뛴 표 ${result.skippedTables}개`);
-    if (result.omittedVisuals) issues.push('그림·차트 등 시각 요소 제외');
-    const visibility = result.hidden ? ` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.` : '';
+    if (result.withoutText) issues.push(t(`옮기지 못한 슬라이드 ${result.withoutText}장`, `Slides not extracted: ${result.withoutText}`));
+    if (result.skippedTables) issues.push(t(`건너뛴 표 ${result.skippedTables}개`, `Tables skipped: ${result.skippedTables}`));
+    if (result.omittedVisuals) issues.push(t('그림·차트 등 시각 요소 제외', 'Pictures, charts or other visuals were omitted'));
+    const visibility = result.hidden ? t(` 숨긴 슬라이드 ${result.hidden}장은 제외했습니다.`, ` Hidden slides excluded: ${result.hidden}.`) : '';
     return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning: issues.length > 0,
-      ...(issues.length ? { coverage: issues.join(' · ') + '. 원본과 비교해 주세요.' } : {}),
-      advisory: '보이는 슬라이드의 제목·본문·기본 표만 옮겼습니다. 발표자 노트는 포함하지 않습니다.' + visibility,
+      ...(issues.length ? { coverage: issues.join(' · ') + compare } : {}),
+      advisory: t('보이는 슬라이드의 제목·본문·기본 표만 옮겼습니다. 발표자 노트는 포함하지 않습니다.',
+        'Only titles, text and basic tables from visible slides were included. Speaker notes are not included.') + visibility,
     } };
   }
 
@@ -190,15 +193,16 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
       const bytes = encoder.encode(result.markdown);
       const issues = [];
-      if (result.missingFormulas) issues.push(`저장된 결과가 없는 수식 ${result.missingFormulas}개`);
-      if (result.merged) issues.push('셀 병합 구조 제외');
-      if (result.normalizedWhitespaceCells) issues.push('셀 안 줄바꿈·탭을 공백으로 변경');
-      if (result.omittedVisuals) issues.push('그림·차트 등 시각 요소 제외');
+      if (result.missingFormulas) issues.push(t(`저장된 결과가 없는 수식 ${result.missingFormulas}개`, `Formulas without saved results: ${result.missingFormulas}`));
+      if (result.merged) issues.push(t('셀 병합 구조 제외', 'Merged-cell structure was omitted'));
+      if (result.normalizedWhitespaceCells) issues.push(t('셀 안 줄바꿈·탭을 공백으로 변경', 'Line breaks or tabs inside cells became spaces'));
+      if (result.omittedVisuals) issues.push(t('그림·차트 등 시각 요소 제외', 'Pictures, charts or other visuals were omitted'));
       return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning: issues.length > 0,
-        ...(issues.length ? { coverage: issues.join(' · ') + '. 원본과 비교해 주세요.' } : {}),
-        advisory: `표시된 워크시트 ${result.converted}개의 셀 값을 옮겼습니다. 숨긴 시트와 셀 서식은 제외합니다.` +
-          (result.empty ? ` 빈 시트 ${result.empty}개는 건너뛰었습니다.` : '') +
-          (result.singleRow ? ` 값이 한 행뿐인 시트 ${result.singleRow}개에는 제목 행을 추가했습니다.` : ''),
+        ...(issues.length ? { coverage: issues.join(' · ') + compare } : {}),
+        advisory: t(`표시된 워크시트 ${result.converted}개의 셀 값을 옮겼습니다. 숨긴 시트와 셀 서식은 제외합니다.`,
+          `Visible worksheets converted: ${result.converted}. Hidden sheets and cell formatting are not included.`) +
+          (result.empty ? t(` 빈 시트 ${result.empty}개는 건너뛰었습니다.`, ` Empty sheets skipped: ${result.empty}.`) : '') +
+          (result.singleRow ? t(` 값이 한 행뿐인 시트 ${result.singleRow}개에는 제목 행을 추가했습니다.`, ` Headers added to single-row sheets: ${result.singleRow}.`) : ''),
       } };
     } catch (error) {
       signal.throwIfAborted();
@@ -217,7 +221,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
       const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
-        ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal })
+        ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal, locale })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
         : [format === 'odt' ? await writer(file) : format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
           : format === 'csv' || format === 'tsv' ? await delimited(file, format) : await hancom(file)];
