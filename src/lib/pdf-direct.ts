@@ -14,6 +14,7 @@ interface ConvertOptions {
   twoColumns?: boolean;
   pageHeadings?: boolean;
   locale?: 'ko' | 'en';
+  onPageCount?: (count: number) => void;
   onProgress: (completed: number, total: number) => void;
 }
 
@@ -61,7 +62,7 @@ export function directPdfMetaError(file: { name: string; size: number; type?: st
   return meta && t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.');
 }
 
-export async function convertDirectPdf(file: File, { signal, onProgress, range, password, twoColumns, pageHeadings, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
+export async function convertDirectPdf(file: File, { signal, onProgress, onPageCount, range, password, twoColumns, pageHeadings, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();
   if (range && (!Number.isSafeInteger(range.start) || !Number.isSafeInteger(range.end) || range.start < 1 || range.end < range.start)) {
@@ -106,6 +107,7 @@ export async function convertDirectPdf(file: File, { signal, onProgress, range, 
     if (doc.numPages > PDF_DIRECT_MAX_SOURCE_PAGES) {
       throw new InputError(t(`원본은 최대 ${PDF_DIRECT_MAX_SOURCE_PAGES}페이지까지 열 수 있습니다. PDF를 나누어 다시 선택해 주세요.`, `The original PDF can have at most ${PDF_DIRECT_MAX_SOURCE_PAGES} pages. Split the file and try again.`));
     }
+    onPageCount?.(doc.numPages);
     if (range && range.end > doc.numPages) {
       throw new InputError(t(`이 PDF는 ${doc.numPages}페이지입니다. 범위를 확인해 주세요.`, `This PDF has ${doc.numPages} pages. Check the page range.`));
     }
