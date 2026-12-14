@@ -4,11 +4,14 @@ import { inspectMixedMarkdownSource, isMixedMarkdownSource, MIXED_MARKDOWN_SOURC
 type LocalFile = Pick<File, 'name' | 'size' | 'arrayBuffer'>;
 
 /** Validate before replacing a slot; leave the original files and their byte order alone. */
-export async function replaceMixedPdf<F extends LocalFile>(
-  files: readonly F[], index: number, replacement: F, signal: AbortSignal,
+type ReplaceableSource = 'pdf' | 'spreadsheet';
+
+export async function replaceMixedSource<F extends LocalFile>(
+  files: readonly F[], index: number, replacement: F, signal: AbortSignal, source: ReplaceableSource,
 ): Promise<F[]> {
   signal.throwIfAborted();
-  if (!Number.isInteger(index) || !/\.pdf$/i.test(files[index]?.name ?? '') ||
+  const sourcePattern = source === 'pdf' ? /\.pdf$/i : /\.(?:ods|xlsx)$/i;
+  if (!Number.isInteger(index) || !sourcePattern.test(files[index]?.name ?? '') ||
     !isMixedMarkdownSource(replacement.name) || !replacement.size || replacement.size > MIXED_MARKDOWN_SOURCE_MAX) {
     throw new Error('MIXED_REPLACEMENT');
   }
@@ -20,4 +23,10 @@ export async function replaceMixedPdf<F extends LocalFile>(
     throw new Error('MIXED_REPLACEMENT');
   }
   return next;
+}
+
+export function replaceMixedPdf<F extends LocalFile>(
+  files: readonly F[], index: number, replacement: F, signal: AbortSignal,
+): Promise<F[]> {
+  return replaceMixedSource(files, index, replacement, signal, 'pdf');
 }
