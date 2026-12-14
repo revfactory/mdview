@@ -162,3 +162,31 @@ test('HWPX table export skips external pictures without dropping neighboring cap
   assert.match(xml, /<hp:t>Neighbor<\/hp:t>/);
   assert.doesNotMatch(xml, /binaryItemIDRef|example\.org/);
 });
+
+test('HWPX keeps Markdown task states as editable text without changing ordinary bullets or code', async () => {
+  const xml = await exportSection([
+    '# 검토할 작업',
+    '',
+    '- [x] 검토 완료 00123',
+    '- [ ] 후속 확인 00042',
+    '- 일반 항목',
+    '',
+    '1. [X] 첫 확인',
+    '2. [ ] 두 번째 확인',
+    '',
+    '```md',
+    '- [x] 코드에 적힌 예시',
+    '```',
+  ].join('\n'));
+  const text = [...xml.matchAll(/<hp:t>([^<]*)<\/hp:t>/g)].map(([, value]) => value).filter(Boolean);
+  assert.deepEqual(text, [
+    '검토할 작업',
+    '• [x] 검토 완료 00123',
+    '• [ ] 후속 확인 00042',
+    '• 일반 항목',
+    '1. [x] 첫 확인',
+    '2. [ ] 두 번째 확인',
+    '- [x] 코드에 적힌 예시',
+  ]);
+  assert.doesNotMatch(xml, /<hp:(?:checkBox|ctrl)\b[^>]*checkBox|<input\b/);
+});
