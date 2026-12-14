@@ -48,11 +48,11 @@ test('web addresses are opt-in, retain source queries without duplicating visibl
   const before = markdownToPlainText(md);
   assert.ok(before.text);
   const withLinks = markdownToPlainText(md, true);
-  assert.match(withLinks.text, /공식 문서 \(https:\/\/example\.com\/path\?a=1&b=2\)/);
-  assert.match(withLinks.text, /http \(http:\/\/example\.com\/a\)/);
-  assert.equal(withLinks.text.match(/https:\/\/example\.com\/visible/g).length, 1);
+  assert.ok(withLinks.text.includes('공식 문서 (https://example.com/path?a=1&b=2)'));
+  assert.ok(withLinks.text.includes('http (http://example.com/a)'));
+  assert.equal(withLinks.text.split('https://example.com/visible').length - 1, 1);
   assert.doesNotMatch(withLinks.text, /image\.png|\.\.\/private|mailto:|user:password|ambiguous|javascript:/);
-  assert.doesNotMatch(before.text, /example\.com\/path/);
+  assert.ok(!before.text.includes('https://example.com/path'));
 });
 
 test('repeated web references cannot expand output without a bound', () => {
