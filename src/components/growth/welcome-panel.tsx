@@ -17,6 +17,7 @@ import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
 import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
 import { PasteMarkdownForm } from './paste-markdown-form';
+import { useToolFavoritesSnapshot } from './tool-favorites-storage';
 
 interface WelcomePanelProps {
   onStart: (action: EntryAction) => void;
@@ -30,6 +31,14 @@ const homeDropMax = 8 * 1024 * 1024;
 const WelcomeDocxConverter = lazy(() => import('./welcome-docx-converter'));
 const WelcomeOdsConverter = lazy(() => import('./welcome-ods-converter'));
 const WelcomeMixedConverter = lazy(() => import('./welcome-mixed-converter'));
+const WelcomeFavorites = lazy(() => import('./welcome-favorites').then(module => ({ default: module.WelcomeFavorites })));
+
+function SavedToolLinks() {
+  const saved = useToolFavoritesSnapshot('ko');
+  return saved && saved !== '[]' && saved.length <= 4096
+    ? <Suspense fallback={null}><WelcomeFavorites /></Suspense> : null;
+}
+
 const guides = [
   { href: '/tools/markdown-viewer', title: '마크다운 파일 미리보기', description: '편집기에 저장하지 않고 제목·표·코드 확인하기' },
   { href: '/guides/hwp-to-markdown', title: 'HWP·HWPX → 마크다운', description: '한글 파일을 열고, 편집 가능한 문서로 정리하기' },
@@ -277,6 +286,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           문서 변환 도구 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </Link>
       </nav>
+      <SavedToolLinks />
       <nav aria-label="글자 추출 도구" className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:flex sm:flex-wrap">
         {ocrTools.map(({ href, source, label, icon: Icon }) => (
           <Link key={href} href={href} prefetch={false}
