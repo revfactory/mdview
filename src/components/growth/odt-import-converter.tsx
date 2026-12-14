@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdtMarkdownResult } from '@/lib/odt-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
@@ -26,6 +27,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   const request = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const [output, setOutput] = useState<Output>();
+  const [dropActive, setDropActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
@@ -47,7 +49,31 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (file && !request.current) void convert(file);
+    if (file) start(file);
+  }
+
+  function start(file: File) {
+    if (request.current) return;
+    if (!/\.odt$/i.test(file.name)) {
+      setError(errorLabel(new Error('ODT_TYPE'), t));
+      setStatus('');
+      return;
+    }
+    void convert(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropActive(false);
+    if (request.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(t('Drop one Writer .odt file, not a folder or several files.', '폴더나 여러 파일 대신 Writer .odt 파일 하나만 놓아 주세요.'));
+      setStatus('');
+      return;
+    }
+    start(selection.files[0]);
   }
 
   async function convert(file: File) {
@@ -84,10 +110,23 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
 
   return <section className="guide-section grid gap-4" aria-labelledby="odt-heading">
     <h2 id="odt-heading">{t('Choose a Writer file', 'Writer 파일 선택')}</h2>
-    <div aria-busy={busy}>
+    <div data-odt-import-drop aria-busy={busy}
+      className={`min-w-0 rounded-lg border p-3 ${dropActive ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+      onDragOver={event => {
+        if (!hasLocalFiles(event.dataTransfer)) return;
+        event.preventDefault();
+        const enabled = !request.current;
+        event.dataTransfer.dropEffect = enabled ? 'copy' : 'none';
+        setDropActive(enabled);
+      }}
+      onDragLeave={event => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
+      }}
+      onDrop={drop}>
       <label htmlFor="odt-file" className="sr-only">{t('OpenDocument .odt file', '변환할 OpenDocument .odt 파일')}</label>
-      <input id="odt-file" type="file" accept=".odt,application/vnd.oasis.opendocument.text" aria-describedby="odt-limit"
+      <input id="odt-file" type="file" accept=".odt,application/vnd.oasis.opendocument.text" aria-describedby="odt-drop-help odt-limit"
         onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
+      <p id="odt-drop-help" className="mt-2 text-sm">{t('You can also drop one .odt file here.', '또는 .odt 파일 하나를 여기에 끌어놓으세요.')}</p>
       <p id="odt-limit" className="mt-2 text-sm">{t('One .odt file up to 16 MiB. Your original is not changed.', '.odt 파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
     </div>
     {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start" onClick={cancel}>{t('Cancel conversion', '변환 취소')}</button>}
