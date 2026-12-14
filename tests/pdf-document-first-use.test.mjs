@@ -49,12 +49,16 @@ test('PDF to Word keeps its last download until a new usable result, including c
     '@/lib/pdf-direct': {
       directPdfMetaError: f => f.name.endsWith('.pdf') && f.size > 0 ? null : 'Pick one valid PDF.',
       directPdfOutputName: n => n.replace('.pdf', '.md'),
-      describeDirectPdfFailure: e => ({ kind: e.name === 'PasswordException' ? 'password' : e.name === 'NoPdfTextError' ? 'no-text' : 'other', message: e.message }),
+      PDF_DIRECT_MAX_PAGES: 200,
+      describeDirectPdfFailure: e => e.name === 'RangeRequiredError'
+        ? { kind: 'needs-range', message: e.message, pageCount: 201 }
+        : ({ kind: e.name === 'PasswordException' ? 'password' : e.name === 'NoPdfTextError' ? 'no-text' : 'other', message: e.message }),
       convertDirectPdf: async (file, { signal, range, password }) => {
         attempts.push([file.name, range, password]);
-        if (file.name === 'locked.pdf' && password !== ' test-only ') {
+        if (file.name.startsWith('locked') && password !== ' test-only ') {
           throw Object.assign(new Error(password === undefined ? 'Use the opening password' : 'Wrong password'), {name: 'PasswordException'});
         }
+        if (file.name.includes('large') && !range) throw Object.assign(new Error('Needs range'), {name:'RangeRequiredError'});
         if (file.name === 'scan.pdf') throw Object.assign(new Error('No selectable text'),{name:'NoPdfTextError'});
         if (file.name === 'broken.pdf') throw new Error('Bad PDF');
         if (file.name === 'slow.pdf') await new Promise(resolve => { held = () => { assert.ok(signal.aborted); resolve(); }; });
@@ -62,7 +66,8 @@ test('PDF to Word keeps its last download until a new usable result, including c
       },
     },
     '@/lib/pdf-to-markdown': { pdfCoverageNotice: parsed => parsed.firstNoTextPages.length ? 'Partial text.' : '' },
-    '@/lib/pdf-word-range': { parsePdfWordRange: start => {
+    '@/lib/pdf-word-range': { parsePdfWordRange: (start, end, locale, sourcePages) => {
+      if (start === '201' && sourcePages === 201) return {start: 201, end: 201};
       if (start === '2') return {start: 2, end: 2};
       throw new Error('Bad range');
     } },
@@ -189,6 +194,33 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.deepEqual(revoked.slice(-2), [partial.href, previous.href]);
     download().onClick();
     assert.equal(downloadEvents, 2);
+
+    const prior = download();
+    pick([file('large.pdf')]);
+    await submit();
+    assert.equal(get(p => p.type === 'checkbox').checked, true);
+    assert.match(get(p => p.role === 'alert').children, /201 pages/);
+    assert.equal(download().href, prior.href);
+    assert.ok(!revoked.includes(prior.href));
+    get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '201' } });
+    await submit();
+    assert.equal(download().download, 'large.docx');
+    assert.deepEqual(attempts.at(-1), ['large.pdf', {start:201,end:201}, undefined]);
+
+    pick([file('locked-large.pdf')]);
+    assert.equal(get(p => p.type === 'checkbox').checked, false);
+    await submit();
+    const lockedPrompt = get(p => p.type === 'password');
+    lockedPrompt.ref.current = {value:' test-only '};
+    await submit();
+    assert.equal(get(p => p.type === 'checkbox').checked, true);
+    assert.equal(get(p => p.type === 'password').ref.current.value, '');
+    assert.match(get(p => p.role === 'alert').children, /opening password again/);
+    get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '201' } });
+    get(p => p.type === 'password').ref.current = {value:' test-only '};
+    await submit();
+    assert.equal(download().download, 'locked-large.docx');
+    assert.deepEqual(attempts.at(-1), ['locked-large.pdf', {start:201,end:201}, ' test-only ']);
 
   } finally {
     globalThis.URL = realUrl;

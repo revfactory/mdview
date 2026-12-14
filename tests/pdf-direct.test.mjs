@@ -142,6 +142,9 @@ test('PDF Word page range admits only 1-based decimal page numbers and caps each
   assert.throws(() => parsePdfWordRange('1800','2000'), /200페이지/);
   assert.throws(() => parsePdfWordRange('4','2','en'), /ascending order/);
   assert.throws(() => parsePdfWordRange('1','201','en'), /no more than 200 pages/);
+  assert.equal(JSON.stringify(parsePdfWordRange('201', '', 'en', 201)), '{"start":201,"end":201}');
+  assert.throws(() => parsePdfWordRange('202', '', 'en', 201), /1 to 201/);
+  assert.throws(() => parsePdfWordRange('1', '201', 'ko', 201), /200페이지/);
 });
 
 test('English input and extraction failures retain the same range boundaries', async () => {
