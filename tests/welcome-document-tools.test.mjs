@@ -35,6 +35,7 @@ function render() {
     '@/lib/markdown-batch-import': { MARKDOWN_BATCH_LIMITS: { count: 50 } },
     '@/lib/mixed-markdown-source': mixedExports,
     '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
+    './tool-favorites-storage': { useToolFavoritesSnapshot: () => '' },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));
@@ -159,4 +160,9 @@ test('the home file converter keeps its modal on a backdrop tap without disablin
   assert.deepEqual(controls({ closeOnBackdrop: false }), [undefined, false, onClose]);
   assert.deepEqual(controls({ dismissible: false }), [undefined, true, onClose]);
   assert.match(readFileSync(file, 'utf8'), /importModal\?\.kind === 'mixed' && createPortal\(\s*<Modal[^>]+closeOnBackdrop=\{false\}/);
+});
+
+test('a first visit has no empty favorites block or hard-coded saved tool links', () => {
+  const page = render();
+  assert.ok(!page.querySelector('nav[aria-label="즐겨찾는 변환 도구"]'));
 });

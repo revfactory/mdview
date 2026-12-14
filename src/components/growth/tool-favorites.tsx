@@ -1,8 +1,9 @@
 'use client';
 
 import Link from 'next/link';
-import { createContext, useCallback, useContext, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useId, useRef, useState, type ReactNode } from 'react';
 import { toolCatalogPaths, type ToolLocale } from '@/lib/locale-paths';
+import { toolFavoritesKey, TOOL_FAVORITES_UPDATE, useToolFavoritesSnapshot } from './tool-favorites-storage';
 import { parseToolFavorites, toggleToolFavorite, TOOL_FAVORITES_LIMIT } from '@/lib/tool-favorites';
 
 type FavoriteEntry = { route: string; title: string };
@@ -14,32 +15,16 @@ type FavoritesContext = {
   toggle: (route: string) => boolean;
 };
 const Favorites = createContext<FavoritesContext | null>(null);
-const getServerSnapshot = () => '';
-const UPDATE_EVENT = 'mdview:tool-favorites-change';
 
 export function ToolFavoritesProvider({ locale, entries, allowedRoutes, children }: {
   locale: ToolLocale; entries: readonly FavoriteEntry[]; allowedRoutes?: readonly string[]; children: ReactNode;
 }) {
-  const key = `mdview:tool-favorites:${locale}:v1`;
+  const key = toolFavoritesKey(locale);
   const [message, setMessage] = useState('');
   const byRoute = new Map(entries.map(({ route, title }) => [route, title]));
   // A single-result control renders one label but must preserve the full catalog.
   const allowed = new Set(allowedRoutes ?? byRoute.keys());
-  const subscribe = useCallback((notify: () => void) => {
-    function onStorage(event: StorageEvent) {
-      if (event.key === key || event.key === null) notify();
-    }
-    window.addEventListener('storage', onStorage);
-    window.addEventListener(UPDATE_EVENT, notify);
-    return () => {
-      window.removeEventListener('storage', onStorage);
-      window.removeEventListener(UPDATE_EVENT, notify);
-    };
-  }, [key]);
-  const getSnapshot = useCallback(() => {
-    try { return window.localStorage.getItem(key) ?? ''; } catch { return ''; }
-  }, [key]);
-  const raw = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  const raw = useToolFavoritesSnapshot(locale);
   const favorites = parseToolFavorites(raw, allowed);
   const en = locale === 'en';
 
@@ -56,7 +41,7 @@ export function ToolFavoritesProvider({ locale, entries, allowedRoutes, children
         return false;
       }
       storage.setItem(key, JSON.stringify(next.favorites));
-      window.dispatchEvent(new Event(UPDATE_EVENT));
+      window.dispatchEvent(new Event(TOOL_FAVORITES_UPDATE));
       setMessage(next.kind === 'saved' ? (en ? `Saved: ${title}` : `즐겨찾기에 추가: ${title}`)
         : (en ? `Removed: ${title}` : `즐겨찾기에서 삭제: ${title}`));
       return true;
@@ -89,10 +74,11 @@ export function ToolFavoriteButton({ route }: { route: string }) {
   );
 }
 
-export function ToolFavoritesPanel() {
+export function ToolFavoritesPanel({ show = 'always' }: { show?: 'always' | 'saved' | 'empty' }) {
   const { entries, favorites, locale, message, toggle } = useFavorites();
   const heading = useRef<HTMLHeadingElement>(null);
   const id = useId();
+  if ((show === 'saved' && !favorites.length) || (show === 'empty' && favorites.length)) return null;
   const en = locale === 'en';
   return (
     <aside id="favorite-tools" className="guide-section guide-note grid min-w-0 gap-2" aria-labelledby={id}>

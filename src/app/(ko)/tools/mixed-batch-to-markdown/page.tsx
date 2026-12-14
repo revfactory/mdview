@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import '../../guides/guides.css';
 
 const title = '한글·PDF·Word·PPTX·엑셀·CSV 일괄 마크다운 변환 | MDView';
@@ -32,7 +33,7 @@ export default function MixedMarkdownBatchPage() {
           <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), Writer(.odt), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV를 함께 고르면 파일마다 .md를 만듭니다.
             작성해 둔 마크다운도 함께 골라 ZIP 또는 하나의 .md로 받거나, 변환을 완료한 파일은 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
         </header>
-        <LocalDocumentBatchConverter direction="mixed-markdown" />
+        <LocalDocumentBatchConverter direction="mixed-markdown" favorite={<ResultToolFavorite tool="mixedToMarkdown" locale="ko" />} />
         <section className="guide-section mt-9">
           <h2>어디까지 옮길 수 있나요?</h2>
           <p>회의록과 발표 자료를 한 문서나 AI 입력으로 정리한다면 <Link href="/guides/meeting-files-to-markdown" prefetch={false}

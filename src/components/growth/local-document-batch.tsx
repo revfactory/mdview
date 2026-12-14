@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { CopyMixedToolLink } from './copy-mixed-tool-link';
-import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
 import { localePaths, type ToolLocale } from '@/lib/locale-paths';
 import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
@@ -246,8 +246,8 @@ const BUNDLE_FILENAME = 'MDView-Markdown-Bundle.md';
 type EditorTarget = 'files' | 'bundle';
 type Output = { rows: Row[]; archive?: string; bundle?: string; bundleText?: string; bundleTooLarge?: boolean; nativeCount: number; hasConversion: boolean; recovered: number; editorFiles: File[]; editorBundle?: File; sample: boolean };
 
-export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedFiles }: {
-  direction: Direction; locale?: ToolLocale; droppedFiles?: readonly File[];
+export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedFiles, favorite }: {
+  direction: Direction; locale?: ToolLocale; droppedFiles?: readonly File[]; favorite?: ReactNode;
 }) {
   const hwpWord = direction === 'hwp-word';
   const hwpWordEn = locale === 'en' && hwpWord;
@@ -789,6 +789,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
           </li>)}
         </ol>
         {mixedMarkdown && !stagedSingle && output.nativeCount > 0 && <CopyMixedToolLink locale={locale} />}
+        {!output.sample && output.hasConversion && !busy && favorite}
       </section>}
     </form>
   );

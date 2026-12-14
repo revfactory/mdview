@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Convert mixed meeting files to Markdown | MDView';
@@ -22,7 +23,7 @@ export default function EnglishMixedMarkdownPage() {
         <p className="guide-lead">Choose Hancom HWP/HWPX, text PDF, Word DOCX, Writer ODT, PowerPoint PPTX, Excel XLSX, CSV, or TSV files together.
           Add existing Markdown notes, then download a ZIP or one combined file. Your source files stay in this browser.</p>
       </header>
-      <LocalDocumentBatchConverter direction="mixed-markdown" locale="en" />
+      <LocalDocumentBatchConverter direction="mixed-markdown" locale="en" favorite={<ResultToolFavorite tool="mixedToMarkdown" locale="en" />} />
       <section className="guide-section mt-9">
         <p>Only Hancom files? <Link href={localePaths.hancomBatchToMarkdown.en} className="guide-editor-link">Batch convert HWP or HWPX to Markdown</Link>.</p>
         <h2>Check what was extracted before sharing</h2>
