@@ -61,13 +61,13 @@ export function previewOcrImage(file: File, signal: AbortSignal) {
   return rasterImage(file, 0, signal, true);
 }
 
-export async function recognizeImage(file: File, rotation: ImageRotation, language: OcrLanguage, signal: AbortSignal, onRecognize: () => void) {
+export async function recognizeImage(file: File, rotation: ImageRotation, language: OcrLanguage, signal: AbortSignal, stages: { onPreparing: () => void; onRecognizing: () => void }) {
   const { png } = await rasterImage(file, rotation, signal);
   signal.throwIfAborted();
-  onRecognize();
+  stages.onPreparing();
   const engine = ocrClient(signal, language);
   try {
-    const result = await engine.recognize(png);
+    const result = await engine.recognize(png, stages.onRecognizing);
     signal.throwIfAborted();
     return { ...result, text: result.text.replace(/\r\n?/g, '\n').replace(/[\u0000\u000b\u000c]/g, '').trim() };
   } finally {

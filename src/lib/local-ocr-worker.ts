@@ -5,7 +5,7 @@ type Recognized = { text: string; confidence: number };
 
 export function ocrClient(signal: AbortSignal, language: OcrLanguage = 'mixed') {
   const worker = new Worker('/ocr-v7/relay.mjs?mode=2', { type: 'module' });
-  let pending: { resolve(value: Recognized): void; reject(reason: unknown): void } | undefined;
+  let pending: { onRecognizing?: () => void; resolve(value: Recognized): void; reject(reason: unknown): void } | undefined;
   let disposed = false;
   const close = (reason: unknown = new ScanWorkerError()) => {
     if (disposed) return;
@@ -23,6 +23,12 @@ export function ocrClient(signal: AbortSignal, language: OcrLanguage = 'mixed') 
     // Dedicated Worker: the implicit port is the one opened above.
     if (!event.isTrusted || event.origin !== '' || event.source !== null || !pending) return;
     const result: unknown = event.data;
+    if (typeof result === 'object' && result && 'kind' in result && result.kind === 'recognizing') {
+      const onRecognizing = pending.onRecognizing;
+      pending.onRecognizing = undefined;
+      onRecognizing?.();
+      return;
+    }
     if (typeof result !== 'object' || !result || !('kind' in result)
       || result.kind !== 'result' || !('text' in result) || typeof result.text !== 'string'
       || result.text.length > 150_000 || !('confidence' in result)
@@ -36,12 +42,12 @@ export function ocrClient(signal: AbortSignal, language: OcrLanguage = 'mixed') 
     resolve({ text: result.text, confidence: result.confidence });
   };
   return {
-    recognize(png: Blob): Promise<Recognized> {
+    recognize(png: Blob, onRecognizing?: () => void): Promise<Recognized> {
       signal.throwIfAborted();
       if (disposed || pending) throw new ScanWorkerError();
       return new Promise((resolve, reject) => {
-        pending = { resolve, reject };
-        try { worker.postMessage({ kind: 'recognize', png, language }); }
+        pending = { onRecognizing, resolve, reject };
+        try { worker.postMessage({ kind: 'recognize', png, language, ...(onRecognizing ? { reportProgress: true } : {}) }); }
         catch { close(); }
       });
     },

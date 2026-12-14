@@ -40,6 +40,7 @@ self.onmessage = async event => {
       engineLanguage = language;
       await engine.setParameters({ tessedit_pageseg_mode: '6' });
     }
+    if (request.reportProgress === true) self.postMessage({ kind: 'recognizing' });
     const result = await engine.recognize(request.png);
     const { text, confidence } = result.data;
     if (typeof text !== 'string' || text.length > 150_000 || !Number.isFinite(confidence)) {

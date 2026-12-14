@@ -167,8 +167,16 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     setCopyStatus('');
     setStage(t('Opening the image…', '이미지를 여는 중…'));
     try {
-      const recognized = await recognizeImage(file, rotation, language, controller.signal, () => {
-        if (active.current === run) setStage(t('Recognizing text in the image…', '이미지 속 글자를 인식하는 중…'));
+      const recognized = await recognizeImage(file, rotation, language, controller.signal, {
+        onPreparing: () => {
+          if (active.current === run) setStage(t(
+            'Preparing text recognition… The first run may need to download language data.',
+            '글자 인식 도구를 준비하는 중… 처음에는 언어 데이터를 내려받느라 시간이 걸릴 수 있습니다.',
+          ));
+        },
+        onRecognizing: () => {
+          if (active.current === run) setStage(t('Recognizing text in the image…', '이미지 속 글자를 인식하는 중…'));
+        },
       });
       if (active.current !== run) return;
       if (!recognized.text) {

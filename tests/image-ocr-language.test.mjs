@@ -8,19 +8,20 @@ const source = readFileSync(new URL('../public/ocr-v7/relay.mjs', import.meta.ur
   .replace('import.meta.url', JSON.stringify('https://mdview.example/ocr-v7/relay.mjs'));
 
 function relay() {
-  const models = [], responses = [];
-  const self = { postMessage: value => responses.push(value) };
+  const models = [], responses = [], steps = [];
+  const self = { postMessage: value => { responses.push(value); steps.push(value.kind); } };
   const Tesseract = { async createWorker(languages) {
     models.push(Array.from(languages));
+    steps.push('create');
     return {
-      async setParameters() {},
-      async recognize() { return { data: { text: 'Synthetic OCR', confidence: 95 } }; },
+      async setParameters() { steps.push('configure'); },
+      async recognize() { steps.push('ocr'); return { data: { text: 'Synthetic OCR', confidence: 95 } }; },
     };
   } };
   vm.runInNewContext(source, { self, Tesseract, Blob, URL });
-  return { models, responses, async recognize(language) {
+  return { models, responses, steps, async recognize(language, reportProgress) {
     await self.onmessage({ isTrusted: true, origin: '', source: null, data: {
-      kind: 'recognize', png: new Blob(['synthetic'], { type: 'image/png' }), language,
+      kind: 'recognize', png: new Blob(['synthetic'], { type: 'image/png' }), language, reportProgress,
     } });
   } };
 }
@@ -46,4 +47,16 @@ test('OCR relay rejects unknown language without fetching a model and prevents s
   assert.deepEqual(worker.models, [['eng']]);
   assert.equal(worker.responses[1].kind, 'result');
   assert.equal(worker.responses[2].kind, 'error');
+});
+
+test('OCR progress is opt-in and starts after engine setup, before reading the image', async () => {
+  const worker = relay();
+  await worker.recognize('mixed', true);
+  await worker.recognize('mixed', true);
+  await worker.recognize('mixed');
+  assert.deepEqual(worker.steps, [
+    'create', 'configure', 'recognizing', 'ocr', 'result',
+    'recognizing', 'ocr', 'result',
+    'ocr', 'result',
+  ]);
 });
