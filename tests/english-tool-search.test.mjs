@@ -301,3 +301,11 @@ test('Markdown to plain text finds the route but not the reverse direction', () 
   assert.deepEqual(routes('md to txt'), ['markdown-to-text']);
   assert.deepEqual(routes('txt to md').includes('markdown-to-text'), false);
 });
+
+test('English search finds the actual image TXT download without implying a PDF TXT export', () => {
+  for (const query of ['JPG to TXT', 'screenshot to .txt', 'extract txt from a photo']) {
+    assert.deepEqual(routes(query), ['image-to-text'], query);
+  }
+  assert.deepEqual(routes('PDF to TXT'), []);
+  assert.deepEqual(routes('image to DOCX'), ['image-to-text']);
+});
