@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.362] - 2026-12-14
+
+### Added
+- Hancom → Word now accepts one local HWP/HWPX file dropped onto the converter in Korean and English. Selecting by drop does not start conversion; rejected drops and pending conversions leave the current selection and previous download intact.
+
 ## [0.3.361] - 2026-12-14
 
 ### Changed
