@@ -432,3 +432,26 @@ test('cancelling a mixed ODT parser aborts before the next file', async () => {
   }), { name: 'AbortError' });
   assert.equal(advanced, false);
 });
+
+test('mixed English diagnostics distinguish omitted content while keeping partial files downloadable', async () => {
+  const signal = new AbortController().signal;
+  const rows = await convertMixedMarkdownBatch(['slides.pptx', 'report.pdf', 'form.hwpx', 'numbers.xlsx'].map(n => file(n)), {
+    signal, locale: 'en',
+    readPptx: async () => ({ markdown: '## Slide 1\n\n00123', count: 1, hidden: 1, withoutText: 0,
+      tables: 0, skippedTables: 1, omittedVisuals: 1 }),
+    readPdf: async () => data('Page text', 1),
+    readHwp: async () => ({ content: '# Form', warnings: ['private diagnostic'], hasNestedTables: true, omittedPictures: true }),
+    readXlsx: async () => ({ markdown: '| 00123 |', converted: 1, empty: 1, singleRow: 1,
+      missingFormulas: 1, merged: true, normalizedWhitespaceCells: 0 }),
+  });
+  assert.deepEqual(rows.map(r => r.output.name), ['slides-partial.md', 'report-partial.md', 'form-partial.md', 'numbers-partial.md']);
+  assert.match(rows[0].output.coverage, /Tables skipped: 1.*visuals were omitted/);
+  assert.match(rows[0].output.advisory, /Speaker notes are not included.*Hidden slides excluded: 1/);
+  assert.match(rows[1].output.coverage, /No text found on page 2/);
+  assert.match(rows[2].output.coverage, /Images were not included.*Nested tables may look different/);
+  assert.match(rows[3].output.coverage, /Formulas without saved results: 1.*Merged-cell/);
+  assert.match(rows[3].output.advisory, /Hidden sheets.*Empty sheets skipped: 1.*single-row sheets: 1/);
+  assert.doesNotMatch(JSON.stringify(rows), /[가-힣]|private diagnostic/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
+  assert.equal(await zip.file('slides-partial.md').async('string'), '## Slide 1\n\n00123');
+});

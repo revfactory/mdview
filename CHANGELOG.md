@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.378] - 2026-12-15
+
+### Fixed
+- The English mixed-file Markdown tool now writes English PowerPoint section headings and gives file-specific English notices for omitted content, including PDF pages without text and excluded slides, images and spreadsheet content.
+
 ## [0.3.377] - 2026-12-15
 
 ### Changed

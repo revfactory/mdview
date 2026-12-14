@@ -181,11 +181,11 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     return convertMixedMarkdownBatch(files, {
       readMarkdown: file => file.arrayBuffer(),
       readTable: file => file.arrayBuffer(),
-      readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
+      readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, locale, onProgress() {} }),
       readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       readOdt: async (file, sourceSignal) => (await import('@/lib/odt-to-markdown')).convertOdtFile(file, sourceSignal, locale),
       readHwp: parseMixedBatchHwpFile,
-      readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
+      readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal, locale),
       readXlsx: async (file, sourceSignal) => {
         const [{ openXlsxFile }, { workbookToMarkdown }] = await Promise.all([
           import('@/lib/xlsx-to-markdown'), import('@/lib/xlsx-workbook-markdown'),
@@ -726,11 +726,11 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
               : profile.issue[row.error]}</p> : <>
               <p className="break-all">{row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel}: <bdi>{row.name}</bdi></p>
-              {row.warning && <p className="text-sm">{en ? (wordHwpxEn ? 'Some formatting may differ. Compare the result with the original Word file.' : hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfWordEn ? 'Some PDF pages had no selectable text or could not be read. Compare the recovered text with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : /\.(?:csv|tsv|odt)$/i.test(row.file) && row.coverage ? row.coverage : mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
+              {row.warning && <p className="text-sm">{en ? (wordHwpxEn ? 'Some formatting may differ. Compare the result with the original Word file.' : hwpWordEn ? 'Some images, layout or formatting may not be present. Compare the result with the original.' : pdfWordEn ? 'Some PDF pages had no selectable text or could not be read. Compare the recovered text with the original.' : pdfMarkdownEn ? row.coverage ?? 'Some pages had no selectable text and were not extracted.' : docxMarkdownEn ? row.coverage ?? profile.recovery : row.coverage ?? mixedNotesEn(row.file)) : row.coverage ?? '옮기지 못한 서식이나 내용이 있을 수 있습니다. 원본과 비교해 주세요.'}</p>}
               {mixedMarkdown && isMixedMarkdownSource(row.file) && <p className="text-sm">
                 {ui('Original Markdown included without conversion.', '기존 마크다운의 내용은 변환하지 않고 포함했습니다.')}
               </p>}
-              {row.advisory && (!en || docxMarkdownEn || (mixedMarkdown && /\.(?:docx|csv|tsv|odt)$/i.test(row.file))) && <p className="text-sm">{row.advisory}</p>}
+              {row.advisory && (!en || docxMarkdownEn || mixedMarkdown) && <p className="text-sm">{row.advisory}</p>}
               <a href={row.url} download={row.name} className={`guide-button ${stagedSingle ? "guide-button-primary" : "guide-button-secondary"} justify-self-start`}
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
