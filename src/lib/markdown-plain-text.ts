@@ -49,9 +49,9 @@ function blocks(nodes: PrintNode[]) {
   return nodes.map(block).filter(text => text.trim()).join('\n\n');
 }
 
-export function markdownToPlainText(source: string): PlainTextReply {
+export function markdownToPlainText(source: string, keepWebAddresses = false): PlainTextReply {
   if (source.includes('\0')) return { error: 'invalid' };
-  const parsed = prepareMarkdownPrint(source);
+  const parsed = prepareMarkdownPrint(source, false, keepWebAddresses);
   if ('error' in parsed) return parsed;
   const text = blocks(parsed.nodes);
   return text ? { text: text + '\n', hasFallback: parsed.hasFallback } : { error: 'empty' };

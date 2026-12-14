@@ -36,3 +36,26 @@ test('default keeps the body of a labeled Markdown fence literal, including form
   assert.deepEqual(markdownToPlainText(fenced), {text:inner+'\n',hasFallback:false});
   assert.deepEqual(markdownToPlainText(inner), {text:'보고\n\n중요\n\nID\t값\n00123\t4\n\nx**2\n',hasFallback:false});
 });
+
+
+test('web addresses are opt-in, retain source queries without duplicating visible URLs, and stay plain text', () => {
+  const md = [
+    '[공식 문서][docs]', '[http](http://example.com/a)', '<https://example.com/visible>',
+    '![caption](https://example.com/image.png)', '[relative](../private)', '[email](mailto:someone@example.com)',
+    '[credentials](https://user:password@example.com/page)', '[bad](https:///ambiguous)',
+    '[unsafe](javascript:alert)', '\n[docs]: https://example.com/path?a=1&amp;b=2',
+  ].join('\n\n');
+  const labels = ['공식 문서', 'http', 'https://example.com/visible', 'caption', 'relative', 'email', 'credentials', 'bad', 'unsafe'];
+  assert.deepEqual(markdownToPlainText(md), { text: labels.join('\n\n') + '\n', hasFallback: true });
+  assert.deepEqual(markdownToPlainText(md, true), {
+    text: ['공식 문서 (https://example.com/path?a=1&b=2)', 'http (http://example.com/a)', ...labels.slice(2)].join('\n\n') + '\n',
+    hasFallback: true,
+  });
+});
+
+test('repeated web references cannot expand output without a bound', () => {
+  const target = 'https://example.com/' + 'x'.repeat(1950);
+  const source = ('[doc][ref] ').repeat(220) + '\n\n[ref]: ' + target;
+  assert.ok(markdownToPlainText(source).text);
+  assert.deepEqual(markdownToPlainText(source, true), {error:'limit'});
+});

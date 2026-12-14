@@ -75,13 +75,26 @@ function readHancomTable(raw: string, depth: number, visit: (depth: number) => v
   return { tag: 'table', children: [{ tag: 'tbody', children: rows }] };
 }
 
-export function prepareMarkdownPrint(input: string, hancomReadOnly = false): PrintReply {
+// Only the plain-text caller opts into emitting a web address as literal text.
+function plainWebAddress(raw: string): string | undefined {
+  const address = entityText(raw);
+  if (address.length > 2048 || !/^https?:\/\/[^/]/i.test(address) || /[\s\p{C}<>"\\]/u.test(address)) return;
+  try {
+    const parsed = new URL(address);
+    if ((parsed.protocol === 'http:' || parsed.protocol === 'https:') &&
+        parsed.hostname && !parsed.username && !parsed.password) return address;
+  } catch { /* Keep the label only. */ }
+}
+
+export function prepareMarkdownPrint(input: string, hancomReadOnly = false, includePlainWebAddresses = false): PrintReply {
   if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) return { error: 'limit' };
   const cleaned = input.replace(/^\uFEFF/, '');
   if (!cleaned.trim()) return { error: 'empty' };
   let hasFallback = false;
   let extractedTables = 0;
   let count = 0;
+  let extraLinkBytes = 0;
+  const encoder = includePlainWebAddresses ? new TextEncoder() : undefined;
   const limit = new RangeError('print document limit');
   const visit = (depth: number) => {
     if (depth > MAX_DEPTH || ++count > MAX_NODES) throw limit;
@@ -164,7 +177,17 @@ export function prepareMarkdownPrint(input: string, hancomReadOnly = false): Pri
           hasFallback = true;
           const t = token as Tokens.Link;
           // URLs never become href/src or print actions.
-          result.push(node('span', t.tokens.length ? inner(t.tokens) : [entityText(t.text)]));
+          const label = t.tokens.length ? inner(t.tokens) : [entityText(t.text)];
+          const address = includePlainWebAddresses ? plainWebAddress(t.href) : undefined;
+          if (address && address !== entityText(t.text) && encoder) {
+            const suffix = t.text.trim() ? ` (${address})` : address;
+            extraLinkBytes += encoder.encode(suffix).byteLength;
+            // Repeated references can amplify a long destination far beyond input size.
+            if (extraLinkBytes > PRINT_INPUT_MAX) throw limit;
+            visit(depth + 1);
+            label.push(suffix);
+          }
+          result.push(node('span', label));
           break;
         }
         case 'image': {
