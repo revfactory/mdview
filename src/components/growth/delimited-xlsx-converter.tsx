@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { copiedSpreadsheet, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
 import { TABLE_MAX_BYTES, type TableInputFormat } from '@/lib/delimited-to-markdown';
 import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
@@ -21,6 +22,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [mode, setMode] = useState<Input['kind']>('file');
   const [pasted, setPasted] = useState('');
+  const [copied, setCopied] = useState<CopiedSpreadsheet>();
   const [pasteFormat, setPasteFormat] = useState<Selection>('auto');
   const [source, setSource] = useState<Source>();
   const [format, setFormat] = useState<Selection>('csv');
@@ -235,7 +237,34 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
           <label htmlFor="csv-xlsx-paste">{t('붙여넣을 표 텍스트', 'Table text to paste')}</label>
           <textarea id="csv-xlsx-paste" className="w-full min-w-0 rounded-lg border p-2 font-mono text-base"
             rows={5} value={pasted} disabled={!!busy} spellCheck={false} aria-describedby="csv-xlsx-paste-help"
-            onChange={event => { setPasted(event.currentTarget.value); setError(''); setNotice(''); }} />
+            onPaste={event => {
+              if (current.current) return;
+              const table = copiedSpreadsheet(event.clipboardData.getData('text/html'));
+              setCopied(table);
+              if (!table) return;
+              // Keep ordinary plain paste and make the cell-shaped alternative explicit.
+              event.preventDefault();
+              const input = event.currentTarget;
+              const plain = event.clipboardData.getData('text/plain');
+              const next = pasted.slice(0, input.selectionStart) + plain + pasted.slice(input.selectionEnd);
+              if (plain && next.length <= TABLE_MAX_BYTES && new TextEncoder().encode(next).length <= TABLE_MAX_BYTES) {
+                setPasted(next);
+                const position = input.selectionStart + plain.length;
+                requestAnimationFrame(() => input.setSelectionRange(position, position));
+              }
+              setError('');
+              setNotice('');
+            }}
+            onChange={event => { setPasted(event.currentTarget.value); setCopied(undefined); setError(''); setNotice(''); }} />
+          {copied && <div className="grid gap-2">
+            <p className="text-sm">{t(
+              `복사한 표에서 ${copied.rows}행 × ${copied.columns}열을 찾았습니다. 아래 버튼을 누르면 현재 입력을 이 표의 셀 텍스트로 바꿉니다. 서식은 포함하지 않습니다.`,
+              `Found a copied table with ${copied.rows} rows × ${copied.columns} columns. Use it to replace the current input with the cell text. Formatting is not included.`,
+            )}</p>
+            <button type="button" className="guide-button guide-button-secondary w-fit" disabled={!!busy} onClick={() => {
+              setPasted(copied.tsv); setPasteFormat('tsv'); setCopied(undefined); setError(''); setNotice('');
+            }}>{t('복사한 표 구조 사용', 'Use copied table structure')}</button>
+          </div>}
           <p id="csv-xlsx-paste-help" className="text-sm">{t(
             '스프레드시트에서 복사한 셀은 보통 탭으로 구분됩니다. 앞자리 0은 복사된 텍스트에 있을 때만 보존됩니다. 최대 256 KiB·501행·50열.',
             'Spreadsheet cells often paste with tabs between them. Leading zeros are preserved only if present in the pasted text. Up to 256 KiB, 501 rows and 50 columns.',

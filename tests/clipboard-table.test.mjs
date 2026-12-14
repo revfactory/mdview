@@ -51,3 +51,40 @@ test('fixed Markdown table delimiters are recognized without treating plain pipe
   assert.equal(isLiteralMarkdownTable('결정 | 기한'), false);
   assert.equal(isLiteralMarkdownTable(' '.repeat(299_999) + '|'), false);
 });
+
+const loadClipboardModule = (path, requires = {}) => {
+  const tsSource = readFileSync(new URL('../src/lib/' + path + '.ts', import.meta.url), 'utf8');
+  const compiled = ts.transpileModule(tsSource, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const loaded = {};
+  vm.runInNewContext(compiled, { exports: loaded, require: name => requires[name] ?? require(name), TextEncoder });
+  return loaded;
+};
+const limits = loadClipboardModule('table-file-limits');
+const delimited = loadClipboardModule('delimited-to-markdown', { './table-file-limits': limits });
+const { copiedSpreadsheet } = loadClipboardModule('clipboard-spreadsheet', { './delimited-to-markdown': delimited });
+const clipboard = html => copiedSpreadsheet(html, createDocument());
+
+test('copied sheet retains text, leading zeros, embedded breaks and blank final cells in TSV', () => {
+  const rich = '<google-sheets-html-origin><table><tr><td>코드</td><td>메모</td><td></td></tr>' +
+    '<tr><td>00123</td><td><span>첫 줄</span><br><a href="https://example.invalid/">둘째 줄 "인용"</a></td><td></td></tr>' +
+    '<tr><td>=1+1</td><td> a&#9;b </td><td></td></tr></table></google-sheets-html-origin>';
+  const result = clipboard(rich);
+  assert.equal(result.rows, 3);
+  assert.equal(result.columns, 3);
+  assert.deepEqual(JSON.parse(JSON.stringify(delimited.parseRecords(result.tsv, 'tsv'))), [
+    ['코드', '메모', ''], ['00123', '첫 줄\n둘째 줄 "인용"', ''], ['=1+1', ' a\tb ', ''],
+  ]);
+  assert.doesNotMatch(result.tsv, /example\.invalid|<a/);
+});
+
+test('rich clipboard alternative declines nested, merged, inconsistent, hidden and unsupported cell structure', () => {
+  const good = '<table><tr><td>A</td><td>B</td></tr></table>';
+  for (const html of [good + good, good.replace('<tr>', '<tr style="display:none">'),
+    good.replace('<td>', '<td rowspan="0">'), good.replace('<td>', '<td colspan="2">'),
+    good.replace('</table>', '<tr><td>ragged</td></tr></table>'), good.replace('A', good), good.replace('A', '<img src="/do-not-load">'),
+    good.replace('A', '<script>bad()</script>'), good.replace('A', '<span hidden>secret</span>'),
+    good.replace('A', '<div>different layout</div>'), good.replace('A', 'x'.repeat(32768)),
+    good.replace('<tr><td>A</td><td>B</td></tr>', '<tr><td>a</td></tr>'.repeat(502))]) {
+    assert.equal(clipboard(html), undefined, html.slice(0, 75));
+  }
+});
