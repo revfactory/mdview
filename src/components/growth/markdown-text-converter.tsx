@@ -6,7 +6,7 @@ import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
-type Result = { text: string; input: string; inputName: string; unwrapped: boolean; name: string; url: string; hasFallback: boolean };
+type Result = { text: string; input: string; inputName: string; unwrapped: boolean; keepWebAddresses: boolean; name: string; url: string; hasFallback: boolean };
 
 function fileStem(name: string) {
   const normalized = name.normalize('NFC').replace(/\.(?:md|markdown)$/i, '')
@@ -15,7 +15,7 @@ function fileStem(name: string) {
   return !stem || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)/i.test(stem) ? 'markdown' : stem;
 }
 
-function prepare(source: string, signal: AbortSignal): Promise<PlainTextReply> {
+function prepare(source: string, keepWebAddresses: boolean, signal: AbortSignal): Promise<PlainTextReply> {
   signal.throwIfAborted();
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL('../../workers/markdown-plain-text.worker.ts', import.meta.url));
@@ -34,7 +34,7 @@ function prepare(source: string, signal: AbortSignal): Promise<PlainTextReply> {
     };
     worker.onerror = error;
     worker.onmessageerror = error;
-    try { worker.postMessage(source); } catch { error(); }
+    try { worker.postMessage({ source, keepWebAddresses }); } catch { error(); }
   });
 }
 
@@ -43,6 +43,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const [input, setInput] = useState('');
   const [inputName, setInputName] = useState('');
   const [unwrap, setUnwrap] = useState(false);
+  const [keepWebAddresses, setKeepWebAddresses] = useState(false);
   const fencedBody = useMemo(() => input.length <= PRINT_INPUT_MAX ? docxMarkdownFence(input) : undefined, [input]);
   const unwrapped = unwrap && fencedBody !== undefined;
   const [result, setResult] = useState<Result>();
@@ -105,16 +106,16 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     if (active.current) return;
     void run('convert', async signal => {
       if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
-      const r = await prepare(unwrapped ? fencedBody : input, signal);
+      const r = await prepare(unwrapped ? fencedBody : input, keepWebAddresses, signal);
       signal.throwIfAborted();
       if ('error' in r) throw new Error(r.error);
       const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }));
       if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
       resultUrl.current = url;
-      setResult({ ...r, input, inputName, unwrapped, name: fileStem(inputName) + '.txt', url });
+      setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url });
     });
   }
-  const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped);
+  const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped || result.keepWebAddresses !== keepWebAddresses);
   return <section className="guide-section grid gap-4" aria-labelledby="markdown-text-title">
     <h2 id="markdown-text-title">{t('마크다운 입력', 'Enter Markdown')}</h2>
     <form onSubmit={convert} className="grid gap-3">
@@ -134,6 +135,11 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
           onChange={e => { setUnwrap(e.currentTarget.checked); setError(''); }} />
         {t('바깥쪽 마크다운 코드 블록 안의 글을 변환', 'Convert Markdown inside the outer code fence')}
       </label>}
+      <label className="flex min-h-11 items-center gap-2 text-sm">
+        <input id="markdown-text-web-addresses" type="checkbox" checked={keepWebAddresses} disabled={!!busy}
+          onChange={e => { setKeepWebAddresses(e.currentTarget.checked); setError(''); }} />
+        {t('링크 이름 옆에 웹 주소 남기기', 'Keep web addresses beside link labels')}
+      </label>
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!!busy || !input.trim()}>
           {t('일반 텍스트로 변환', 'Convert to plain text')}</button>
@@ -146,7 +152,10 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     {error && <p role="alert" className="guide-note">{error}</p>}
     {result && <div className="grid min-w-0 gap-3">
       {stale && <p id="markdown-text-previous" className="guide-note">{t('아래는 이전 입력의 결과입니다.', 'This result is from the previous input.')}</p>}
-      {result.hasFallback && <p className="text-sm">{t('링크 주소는 제외하고 이미지의 대체 텍스트만 옮깁니다. 원문의 HTML은 실행하지 않습니다.', 'Only link labels and image alt text are kept. Source HTML stays inert as text.')}</p>}
+      {result.hasFallback && <p className="text-sm">{result.keepWebAddresses
+        ? t('HTTP(S) 링크 주소는 글자로만 옮깁니다. 이미지 주소와 지원하지 않는 링크 주소는 제외합니다. 원문의 HTML은 실행하지 않습니다.',
+          'HTTP(S) link addresses are copied as text only. Image addresses and unsupported link destinations are left out. Source HTML stays inert.')
+        : t('링크 주소는 제외하고 이미지의 대체 텍스트만 옮깁니다. 원문의 HTML은 실행하지 않습니다.', 'Only link labels and image alt text are kept. Source HTML stays inert as text.')}</p>}
       <label htmlFor="markdown-text-output">{t('텍스트 미리보기', 'Text preview')}</label>
       <textarea id="markdown-text-output" readOnly value={result.text.slice(0, 16000)} rows={8} className="w-full min-w-0 rounded-lg border p-3 font-mono text-base" />
       {result.text.length > 16000 && <p className="text-sm">{t('미리보기는 일부만 표시합니다. 복사·다운로드에는 전체가 포함됩니다.', 'The preview is shortened. Copy or download for the full text.')}</p>}
