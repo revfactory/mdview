@@ -122,6 +122,28 @@ test('one-row Word header stays a header, but blank and merged rows are not synt
   }
 });
 
+test('strict Markdown batch can keep one-row grids without relaxing coverage warnings', async () => {
+  const options = { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: 'en' };
+  const data = await convert([row([c('00123'), c(''), c('A|B')])], 'Start', 'End', options);
+  assert.deepEqual(data.omitted, []);
+  assert.equal(data.addedTableHeaders, true);
+  assert.deepEqual(onlyTable(data.markdown)?.rows[0].map(cell => cell.text), ['00123', '', 'A|B']);
+  const header = await convert([row([c('Name')], true)], 'Start', undefined, options);
+  assert.equal(header.addedTableHeaders, false);
+  assert.deepEqual(onlyTable(header.markdown)?.header.map(cell => cell.text), ['Name']);
+  const merged = await convert([row([c('Merged', [wp('gridSpan', '2')])])], 'Start', undefined, options);
+  assert.deepEqual(merged.omitted, ['table']);
+  assert.equal(onlyTable(merged.markdown), undefined);
+  const warning = await convertBody([p('Start'), el('ins', [p('not extracted')]), el('altChunk'),
+    el('tbl', [row([c('0007')])])], options);
+  assert.deepEqual(warning.omitted, ['revision', 'objects']);
+  assert.equal(onlyTable(warning.markdown)?.rows[0][0].text, '0007');
+  assert.doesNotMatch(warning.markdown, /not extracted/);
+  const strictDefault = await convert([row([c('0007')])], 'Start', undefined, { strictContent: true });
+  assert.deepEqual(strictDefault.omitted, ['table']);
+  assert.equal(onlyTable(strictDefault.markdown), undefined);
+});
+
 test('merged and multi-header tables keep existing plain-text fallback', async () => {
   for (const [rows, expected] of [
     [[row([c('제목', [el('gridSpan')])]), row([c('본문')])], '제목\n\n본문\n'],
