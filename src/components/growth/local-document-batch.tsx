@@ -182,7 +182,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       readMarkdown: file => file.arrayBuffer(),
       readTable: file => file.arrayBuffer(),
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, onProgress() {} }),
-      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, headerLocale: locale }),
+      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       readOdt: async (file, sourceSignal) => (await import('@/lib/odt-to-markdown')).convertOdtFile(file, sourceSignal, locale),
       readHwp: parseMixedBatchHwpFile,
       readPptx: async (file, sourceSignal) => (await import('@/lib/pptx-to-markdown')).pptxToMarkdown(file, sourceSignal),
@@ -201,7 +201,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertDocxMarkdownBatch(files, {
-      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, headerLocale: locale }),
+      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       signal, onProgress, locale,
     });
   }

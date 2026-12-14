@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.374] - 2026-12-14
+
+### Fixed
+- Word and mixed-file batch conversions keep simple one-row Word tables in their Markdown ZIPs. Blank cells and leading zeros stay in place, while complex tables and tracked changes still report incomplete extraction.
+
 ## [0.3.373] - 2026-12-14
 
 ### Fixed

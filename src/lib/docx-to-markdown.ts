@@ -31,6 +31,7 @@ type DocxExtractionOptions = {
   headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
   joinTableCellParagraphs?: boolean;
+  preserveSingleRowTables?: boolean;
   preserveStrikethrough?: boolean;
   preserveSimpleBullets?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
@@ -501,7 +502,9 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const rows = all(t, 'tr');
     const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
     // Multiple Word header rows cannot be represented by a single GFM header.
-    let rectangular = (options.renderRectangularTable || !options.strictContent ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    // Strict Markdown batches can preserve the grid without relaxing extraction of other content.
+    const minimumRows = options.renderRectangularTable || (options.preserveSingleRowTables ?? !options.strictContent) ? 1 : 2;
+    let rectangular = rows.length >= minimumRows && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
     if (options.strictContent && child(child(t, 'tblPr'), 'tblPrChange')) omit.add('revision');
     let width = 0;
     let joinedParagraphs = false;
