@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.365] - 2026-12-14
+
+### Added
+- Korean and English CSV-to-Markdown can keep quoted line breaks inside table cells as HTML line breaks in the Markdown download or clipboard. The default still uses spaces, and the editor handoff is disabled when needed to avoid losing preserved breaks.
+
 ## [0.3.364] - 2026-12-14
 
 ### Fixed

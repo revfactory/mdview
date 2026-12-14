@@ -26,3 +26,12 @@ test('TXT file and encoding retry use the same selector as the initial file read
   assert.match(ui, /delimitedTableFileInput\(name, value\)/);
   assert.match(ui, /setFormatSelection\(\{ value: delimiter, fromFile: true \}\)/);
 });
+
+test('CSV cell line breaks are opt-in and cannot be lost through the editor handoff', () => {
+  assert.match(ui, /const \[keepCellLineBreaks, setKeepCellLineBreaks\] = useState\(false\)/);
+  assert.match(ui, /preserveCellLineBreaks = delimiter !== 'lines' && keepCellLineBreaks/);
+  assert.match(ui, /delimitedToMarkdown\(input, delimiter, header, \{ allowSingleColumn, headerLanguage: locale, preserveCellLineBreaks \}\)/);
+  assert.match(ui, /preserveCellLineBreaks && data.markdown.includes\('<br>'\)/);
+  assert.match(ui, /restart\(true\); setKeepCellLineBreaks/);
+  assert.match(ui, /!reading && !result.keptCellLineBreaks\) void openInEditor\(result\)/);
+});
