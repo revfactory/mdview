@@ -145,6 +145,23 @@ function obsidianWordRoute(from: readonly string[], to: readonly string[]) {
     ? '/tools/markdown-batch-to-docx' : '/tools/markdown-to-docx';
 }
 
+// A mixed request needs two genuinely different supported source families.
+const mixedSearchSources = [
+  '한글 한컴 hwp hwpx hancom', 'pdf', '워드 word docx',
+  '작성기 writer odt', '파워포인트 pptx powerpoint', '엑셀 excel xlsx', 'csv tsv',
+];
+function hasMixedSearchSources(from: readonly string[]) {
+  const groups = new Set<number>();
+  for (const word of from) {
+    if (['및', '그리고', '함께', '혼합', ...batchMarkers].includes(word)) continue;
+    const token = word.replace(/(?:와|과)$/u, '');
+    const group = mixedSearchSources.findIndex(terms => matchesSide([token], terms));
+    if (group === -1) return false;
+    groups.add(group);
+  }
+  return groups.size > 1;
+}
+
 export const TOOL_SEARCH_MAX_LENGTH = 100;
 
 /** Client-only lookup; returns public catalog routes, never the search query. */
@@ -207,6 +224,10 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
         && matchesSide(from, 'csv tsv pdf word docx 혼합 묶음 여러 여러개 일괄')
         && matchesSide(to, '마크다운 markdown md zip')
         && (to.includes('zip') || from.some(token => ['pdf', 'word', 'docx', '혼합', '묶음', '여러', '여러개', '일괄'].includes(token)))) {
+        return base.filter(tool => tool.from === 'mixed-documents');
+      }
+      if (hasMixedSearchSources(from) && to.some(token => ['마크다운', 'markdown', 'md'].includes(token))
+        && matchesSide(to, '마크다운 markdown md zip')) {
         return base.filter(tool => tool.from === 'mixed-documents');
       }
       const fromFormat = withoutBatchMarkers(from), toFormat = withoutBatchMarkers(to);

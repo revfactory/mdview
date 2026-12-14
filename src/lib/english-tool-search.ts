@@ -176,6 +176,20 @@ function isMarkdownToWordWithLinks(tokens: string[]) {
     && hasAll(base.to, word + ' editable');
 }
 
+// Aliases of one source (for example “Excel XLSX”) do not count as a mix.
+function isMixedLocalToMarkdown({ from, to }: Direction) {
+  if (!to.some(isMarkdown) || !hasAll(to, markdown + ' zip')) return false;
+  const sources = [hancom, 'pdf', word, 'writer odt', 'powerpoint pptx', excel, 'csv tsv'];
+  const groups = new Set<number>();
+  for (const token of from) {
+    if (['and', 'mixed', 'together', ...batchModifiers].includes(token)) continue;
+    const group = sources.findIndex(source => hasAll([token], source));
+    if (group === -1) return false;
+    groups.add(group);
+  }
+  return groups.size > 1;
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
@@ -207,6 +221,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
     && (direction.to.includes('zip') || direction.from.some(token => ['pdf', 'docx', 'word', 'mixed', ...batchModifiers].includes(token)))) {
     return entries.filter(entry => entry.route === localePaths.mixedToMarkdown.en);
   }
+  if (direction && isMixedLocalToMarkdown(direction)) return entries.filter(entry => entry.route === localePaths.mixedToMarkdown.en);
   return entries.filter(entry => {
     if (!direction && entry.route === localePaths.mixedToMarkdown.en
       && query.some(token => token === 'csv' || token === 'tsv')
