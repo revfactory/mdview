@@ -16,7 +16,7 @@ const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼�
 const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
 type FormatSelection = TableInputFormat | 'auto' | 'csv-single';
 type LegacyFile = { bytes: ArrayBuffer; name: string; previewEncoding?: DelimitedLegacyEncoding };
-type Result = DelimitedMarkdownResult & { url: string; name: string; title: string };
+type Result = DelimitedMarkdownResult & { url: string; name: string; title: string; keptCellLineBreaks: boolean };
 
 function errorMessage(error: unknown, english: boolean) {
   if (english) {
@@ -50,6 +50,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean }>({ value: 'auto' });
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
+  const [keepCellLineBreaks, setKeepCellLineBreaks] = useState(false);
   const [reading, setReading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [legacyFile, setLegacyFile] = useState<LegacyFile>();
@@ -196,12 +197,14 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
           : english ? 'Could not detect the delimiter. Choose one that matches the source, or choose One value per line for a plain-text list.' : '구분 기호를 확인하지 못했습니다. 원본에 맞는 기호를 고르거나 일반 텍스트 목록이면 ‘줄마다 값 하나’를 선택하세요.');
         return;
       }
-      const data = delimitedToMarkdown(input, delimiter, header, { allowSingleColumn, headerLanguage: locale });
+      const preserveCellLineBreaks = delimiter !== 'lines' && keepCellLineBreaks;
+      const data = delimitedToMarkdown(input, delimiter, header, { allowSingleColumn, headerLanguage: locale, preserveCellLineBreaks });
+      const keptCellLineBreaks = preserveCellLineBreaks && data.markdown.includes('<br>');
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
       discardSavedResult();
-      setResult({ ...data, url, name: 'table.md', title: '마크다운 표' });
+      setResult({ ...data, url, name: 'table.md', title: '마크다운 표', keptCellLineBreaks });
       setStale(false);
       setStatus(format === 'auto' && delimiter !== 'lines'
         ? english ? englishDelimiterLabels[delimiter] + ' detected. Markdown is ready.' : delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.'
@@ -293,8 +296,19 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
               onChange={event => { if (locked.current) return; restart(true); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
           </div>
-          {format === 'csv-single' && <p className="text-sm">{english ? 'Quoted commas and line breaks stay within the same cell. Unquoted commas still separate columns.' : '큰따옴표 안의 쉼표와 줄바꿈은 같은 셀에 남습니다. 따옴표 밖의 쉼표는 열을 나눕니다.'}</p>}
+          {format === 'csv-single' && <p className="text-sm">{english ? 'Quoted commas and line breaks do not create extra columns or rows. Unquoted commas separate columns.' : '큰따옴표 안의 쉼표나 줄바꿈은 열이나 행을 나누지 않습니다. 따옴표 밖의 쉼표는 열을 나눕니다.'}</p>}
           {format === 'lines' && <p className="text-sm">{english ? 'Each line is one cell. Quotes, commas, and semicolons are kept as text. Turn off the header option if the first line is data.' : '한 줄을 셀 하나로 처리합니다. 따옴표·쉼표·세미콜론은 글자로 유지합니다. 첫 줄부터 데이터라면 첫 행 제목 옵션을 끄세요.'}</p>}
+          {format !== 'lines' && <div className="grid gap-1">
+            <label htmlFor="table-cell-line-breaks" className="flex min-h-11 w-fit items-center gap-2">
+              <input id="table-cell-line-breaks" type="checkbox" checked={keepCellLineBreaks} disabled={reading}
+                aria-describedby="table-cell-line-breaks-help"
+                onChange={event => { if (locked.current) return; restart(true); setKeepCellLineBreaks(event.currentTarget.checked); }} />
+              {english ? 'Keep line breaks inside cells' : '셀 안의 줄바꿈 유지'}
+            </label>
+            <p id="table-cell-line-breaks-help" className="text-sm">{english
+              ? 'Use a Markdown viewer that supports HTML line breaks. Tabs inside cells still become spaces.'
+              : 'HTML 줄바꿈을 지원하는 마크다운 뷰어에서 볼 수 있습니다. 셀 안의 탭은 여전히 공백으로 바뀝니다.'}</p>
+          </div>}
           <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949 and Shift_JIS (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns (or one column in CSV and plain-text line modes)' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열 (CSV 1열 허용 및 줄마다 값 하나 모드에서 1열 가능)'}</p>
           <button type="submit" disabled={reading || awaitingEncoding} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
         </fieldset>
@@ -303,7 +317,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
         {(stale || awaitingEncoding) && <p id="table-stale-result" className="guide-note">{english ? 'This is the previous table. Convert again to use your new input.' : '아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.'}</p>}
-        {result.normalizedWhitespaceCells > 0 && <p className="guide-note">{english ? 'Line breaks or tabs within cells were replaced with spaces to fit the table format.' : '표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.'}</p>}
+        {result.normalizedWhitespaceCells > 0 && <p className="guide-note">{result.keptCellLineBreaks
+          ? (english ? 'Tabs within cells were replaced with spaces.' : '셀 안의 탭을 공백으로 바꿨습니다.')
+          : (english ? 'Line breaks or tabs within cells were replaced with spaces to fit the table format.' : '표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.')}</p>}
         <div>
           <label htmlFor="table-result" className="block font-semibold">{english ? 'Markdown result' : '마크다운 결과'}</label>
           <textarea id="table-result" rows={8} readOnly value={result.markdown.slice(0, 12000)}
@@ -314,13 +330,15 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download="table.md" className="guide-button guide-button-primary"
             aria-describedby={stale || awaitingEncoding ? 'table-stale-result' : undefined}>{english ? (stale || awaitingEncoding ? 'Download previous .md' : 'Download .md') : (stale || awaitingEncoding ? '이전 .md 다운로드' : '.md 다운로드')}</a>
-          {!english && <button type="button" disabled={stale || awaitingEncoding || reading || opening}
-            onClick={() => { if (!stale && !awaitingEncoding && !reading) void openInEditor(result); }}
+          {!english && <button type="button" disabled={stale || awaitingEncoding || reading || opening || result.keptCellLineBreaks}
+            onClick={() => { if (!stale && !awaitingEncoding && !reading && !result.keptCellLineBreaks) void openInEditor(result); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>}
         </div>
-        {!english && <p id="table-edit-storage" className="text-sm">편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {!english && <p id="table-edit-storage" className="text-sm">{result.keptCellLineBreaks
+          ? '줄바꿈을 보존하려면 .md 파일로 받으세요. 편집기에서 열려면 줄바꿈 유지 옵션을 끄고 다시 변환하세요.'
+          : '편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.'}</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
       <DelimitedTableExample locale={locale} />
