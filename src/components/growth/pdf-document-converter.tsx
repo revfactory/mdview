@@ -8,7 +8,7 @@ import { DOCX_MIME } from '@/lib/docx-input';
 import { buildHwpWord } from '@/lib/hwp-word-browser';
 import { buildPdfHwpx } from '@/lib/pdf-hwpx-browser';
 import { WORD_HWPX_MIME } from '@/lib/word-to-hwpx-input';
-import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectRange } from '@/lib/pdf-direct';
+import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, PDF_DIRECT_MAX_PAGES, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
@@ -36,6 +36,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const t = (ko: string, en: string) => english ? en : ko;
   const [file, setFile] = useState<File>();
   const [rangeEnabled, setRangeEnabled] = useState(false);
+  const [rangeSourcePages, setRangeSourcePages] = useState<number>();
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [stage, setStage] = useState<Stage>();
@@ -84,9 +85,9 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     if (bounded) setScanSource({ file: source, range: bounded });
   }
 
-  function invalidate() {
+  function invalidate(keepPasswordPrompt = false) {
     if (passwordInput.current) passwordInput.current.value = '';
-    setNeedsPassword(false);
+    if (!keepPasswordPrompt) setNeedsPassword(false);
     const pending = job.current;
     job.current = null;
     pending?.abort();
@@ -124,6 +125,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     if (message) { setSelectionError(message); return; }
     invalidate();
     setRangeEnabled(false);
+    setRangeSourcePages(undefined);
     setStart('');
     setEnd('');
     setFile(next);
@@ -153,14 +155,15 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     if (!file || job.current || scanOpen) return;
     const password = needsPassword ? passwordInput.current?.value : undefined;
     if (needsPassword && !password) return;
-    invalidate();
+    invalidate(needsPassword);
     let range: PdfDirectRange | undefined;
     try {
-      if (rangeEnabled) range = parsePdfWordRange(start, end, locale);
+      if (rangeEnabled) range = parsePdfWordRange(start, end, locale, rangeSourcePages);
     } catch (problem) {
       setError(problem instanceof Error ? problem.message : t('페이지 범위를 확인해 주세요.', 'Check the page range.'));
       return;
     }
+    setNeedsPassword(false);
     const controller = new AbortController();
     job.current = controller;
     setStage({ phase: 'reading', done: 0, total: 0 });
@@ -211,9 +214,19 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     } catch (problem) {
       if (job.current !== controller) return;
       const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
-      setNeedsPassword(failure.kind === 'password');
-      setError(failure.message);
-      if (failure.kind === 'no-text') offerScan(file, range, password);
+      if (failure.kind === 'needs-range') {
+        setRangeSourcePages(failure.pageCount);
+        setRangeEnabled(true);
+        setNeedsPassword(password !== undefined);
+        const instruction = password === undefined
+          ? t('변환할 페이지를 입력한 뒤 다시 변환하세요.', 'Enter the pages to convert, then try again.')
+          : t('변환할 페이지와 PDF 열기 암호를 다시 입력하세요.', 'Enter the page range and the PDF opening password again.');
+        setError(t(`이 PDF는 ${failure.pageCount}페이지입니다. ${instruction}`, `This PDF has ${failure.pageCount} pages. ${instruction}`));
+      } else {
+        setNeedsPassword(failure.kind === 'password');
+        setError(failure.message);
+        if (failure.kind === 'no-text') offerScan(file, range, password);
+      }
     } finally {
       if (job.current === controller) { job.current = null; setStage(undefined); }
     }
@@ -266,7 +279,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       {file && <p className="min-w-0 break-all text-sm">{t('선택한 파일:', 'Selected file:')} {file.name}</p>}
       <label className="flex min-h-11 w-fit items-center gap-2">
         <input type="checkbox" checked={rangeEnabled} disabled={!file || scanOpen}
-          onChange={event => { invalidate(); setRangeEnabled(event.currentTarget.checked); }} />
+          onChange={event => { invalidate(needsPassword); setRangeEnabled(event.currentTarget.checked); }} />
         {t('페이지 범위 지정', 'Choose a page range')}
       </label>
       {rangeEnabled && (
@@ -275,14 +288,18 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           <div className="flex flex-wrap gap-3">
             <label className="grid gap-1 text-sm">{t('시작 페이지', 'First page')}
               <input className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
-                inputMode="numeric" value={start} onChange={event => { invalidate(); setStart(event.currentTarget.value); }} />
+                inputMode="numeric" value={start} onChange={event => { invalidate(needsPassword); setStart(event.currentTarget.value); }} />
             </label>
             <label className="grid gap-1 text-sm">{t('끝 페이지', 'Last page')}
               <input className="min-h-11 w-28 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 text-base"
-                inputMode="numeric" value={end} onChange={event => { invalidate(); setEnd(event.currentTarget.value); }} />
+                inputMode="numeric" value={end} onChange={event => { invalidate(needsPassword); setEnd(event.currentTarget.value); }} />
             </label>
           </div>
-          <p id={`${target.prefix}-range-help`} className="text-sm">{t('끝을 비우면 시작 페이지 한 장만 변환합니다.', 'Leave the last page blank to convert just the first page you entered.')}</p>
+          <p id={`${target.prefix}-range-help`} className="text-sm">
+            {rangeSourcePages !== undefined && <>{t(
+              `원본 ${rangeSourcePages}페이지 중 한 번에 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 변환할 수 있습니다. `,
+              `The PDF has ${rangeSourcePages} pages. Convert up to ${PDF_DIRECT_MAX_PAGES} per run. `,
+            )}</>}{t('끝을 비우면 시작 페이지 한 장만 변환합니다.', 'Leave the last page blank to convert just the first page you entered.')}</p>
         </fieldset>
       )}
       {needsPassword && <div className="guide-note grid min-w-0 gap-2">

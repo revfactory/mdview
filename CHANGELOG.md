@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.364] - 2026-12-14
+
+### Fixed
+- PDF → Word and PDF → HWPX open the page range controls and show the total page count when a PDF exceeds the 200-page conversion limit. Choose pages without reopening the PDF; the previous download stays available until a new Office file is ready.
+
 ## [0.3.363] - 2026-12-14
 
 ### Added
