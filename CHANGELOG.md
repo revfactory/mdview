@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.370] - 2026-12-14
+
+### Added
+- Markdown to plain text accepts UTF-16LE and UTF-16BE Markdown files with a BOM alongside UTF-8. Oversized or undecodable input does not replace the draft or previous TXT output.
+
 ## [0.3.369] - 2026-12-14
 
 ### Changed

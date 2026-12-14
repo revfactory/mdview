@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { docxMarkdownFence } from '@/lib/docx-input';
 import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
+import { decodeImportedText } from '@/lib/text-import-encoding';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
@@ -91,10 +92,10 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       if (file.size > PRINT_INPUT_MAX) throw new Error('limit');
       const bytes = await file.arrayBuffer();
       signal.throwIfAborted();
-      let text: string;
-      try { text = new TextDecoder('utf-8', { fatal: true }).decode(bytes); }
-      catch { throw new Error('encoding'); }
-      if (text.includes('\0')) throw new Error('encoding');
+      const decoded = decodeImportedText(bytes);
+      if (decoded.kind !== 'decoded') throw new Error('encoding');
+      const { text } = decoded;
+      if (new TextEncoder().encode(text).length > PRINT_INPUT_MAX) throw new Error('limit');
       if (!text.trim()) throw new Error('empty');
       setInput(text);
       setUnwrap(false);
@@ -123,13 +124,13 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       <textarea id="markdown-text-input" value={input} rows={8} className="w-full min-w-0 rounded-lg border p-3 font-mono text-base"
         aria-describedby="markdown-text-limits" onChange={e => { stop(); setInput(e.currentTarget.value); setUnwrap(false); setError(''); }} />
       <label className="grid gap-1 text-sm">
-        {t('또는 UTF-8 마크다운 파일 열기', 'Or open a UTF-8 Markdown file')}
+        {t('또는 마크다운 파일 열기', 'Or open a Markdown file')}
         <input id="markdown-text-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border p-2 text-base"
           aria-describedby="markdown-text-limits"
           onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file); }} />
       </label>
       {inputName && <p className="break-all text-sm">{t('파일:', 'File:')} <bdi>{inputName}</bdi></p>}
-      <p id="markdown-text-limits" className="text-sm">{t('최대 256 KiB. 원본은 수정하거나 업로드하지 않습니다.', 'Up to 256 KiB. The original is not changed or uploaded.')}</p>
+      <p id="markdown-text-limits" className="text-sm">{t('UTF-8 또는 BOM이 있는 UTF-16을 열 수 있습니다. 최대 256 KiB이며 원본을 수정하거나 업로드하지 않습니다.', 'Supports UTF-8 and UTF-16 with a BOM. Up to 256 KiB. The original is not changed or uploaded.')}</p>
       {fencedBody !== undefined && <label className="flex items-start gap-2 text-sm">
         <input id="markdown-text-unwrap" type="checkbox" className="mt-1" checked={unwrap} disabled={!!busy}
           onChange={e => { setUnwrap(e.currentTarget.checked); setError(''); }} />
