@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.373] - 2026-12-14
+
+### Fixed
+- Word to Markdown keeps simple one-row tables as tables, including blank cells and text such as 00123. A row without a Word header remains data under generated column labels.
+
 ## [0.3.372] - 2026-12-14
 
 ### Fixed

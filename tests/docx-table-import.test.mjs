@@ -97,11 +97,35 @@ test('explicit Word header is preserved without generating labels', async () => 
   assert.deepEqual(onlyTable(result.markdown).rows[0].map(cell => cell.text), ['00004']);
 });
 
-test('merged, multi-header and single-row tables keep existing plain-text fallback', async () => {
+test('one-row Word tables retain labels, blank cells and leading zeros in either locale', async () => {
+  for (const [headerLocale, headers] of [['ko', ['열 1', '열 2', '열 3']], ['en', ['Column 1', 'Column 2', 'Column 3']]]) {
+    const result = await convert([row([c('품번 | ID'), c(''), c('00123')])], 'Before', 'After', { headerLocale });
+    const table = onlyTable(result.markdown);
+    assert.deepEqual(table?.header.map(cell => cell.text), headers);
+    assert.deepEqual(table.rows.map(cells => cells.map(cell => cell.text)), [['품번 | ID', '', '00123']]);
+    assert.deepEqual(result.omitted, []);
+    assert.equal(result.addedTableHeaders, true);
+    assert.ok(result.markdown.startsWith('Before\n\n') && result.markdown.endsWith('\n\nAfter\n'));
+  }
+});
+
+test('one-row Word header stays a header, but blank and merged rows are not synthesized', async () => {
+  const header = await convert([row([c('Category'), c('번호')], true)]);
+  assert.equal(header.addedTableHeaders, false);
+  assert.deepEqual(header.omitted, []);
+  assert.deepEqual(onlyTable(header.markdown)?.header.map(cell => cell.text), ['Category', '번호']);
+  assert.deepEqual(onlyTable(header.markdown)?.rows, []);
+  for (const cells of [[c(''), c('')], [c('Merged', [wp('gridSpan', '2')])]]) {
+    const result = await convert([row(cells)], 'Before');
+    assert.equal(onlyTable(result.markdown), undefined);
+    assert.deepEqual(result.omitted, ['table']);
+  }
+});
+
+test('merged and multi-header tables keep existing plain-text fallback', async () => {
   for (const [rows, expected] of [
     [[row([c('제목', [el('gridSpan')])]), row([c('본문')])], '제목\n\n본문\n'],
     [[row([c('제목')], true), row([c('둘째')], true)], '제목\n\n둘째\n'],
-    [[row([c('단일')])], '단일\n'],
   ]) {
     const result = await convert(rows);
     assert.deepEqual(result, {markdown: expected, omitted: ['table'], addedTableHeaders: false});

@@ -501,7 +501,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const rows = all(t, 'tr');
     const hasHeader = on(child(child(rows[0], 'trPr'), 'tblHeader'));
     // Multiple Word header rows cannot be represented by a single GFM header.
-    let rectangular = (options.renderRectangularTable ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
+    let rectangular = (options.renderRectangularTable || !options.strictContent ? rows.length > 0 : rows.length > 1) && rows.slice(1).every(row => !on(child(child(row, 'trPr'), 'tblHeader')));
     if (options.strictContent && child(child(t, 'tblPr'), 'tblPrChange')) omit.add('revision');
     let width = 0;
     let joinedParagraphs = false;
