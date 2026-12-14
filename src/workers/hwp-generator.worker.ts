@@ -1,10 +1,18 @@
 /// <reference lib="webworker" />
 
 import JSZip from 'jszip';
-import { marked } from 'marked';
+import { Marked } from 'marked';
 import { getSmallEmbeddedRasterSize } from '../lib/embedded-raster';
 
 declare const self: DedicatedWorkerGlobalScope;
+
+// HWPX paragraphs do not carry browser form controls. Render only Markdown's
+// tokenized task markers as editable text before extracting the paragraph.
+const hancomMarkdown = new Marked({
+  renderer: {
+    checkbox({ checked }) { return checked ? '[x] ' : '[ ] '; },
+  },
+});
 
 interface GenerateMessage {
   type: 'generate';
@@ -821,7 +829,7 @@ async function generateHwpx(markdown: string, options: GenerateMessage['options'
   postProgress(10, '마크다운 변환 중...');
 
   // Convert markdown to HTML
-  const html = await marked(markdown, { async: true });
+  const html = await hancomMarkdown.parse(markdown, { async: true });
 
   postProgress(30, 'HTML 구조 분석 중...');
 
