@@ -43,7 +43,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const scanButton = useRef<HTMLButtonElement>(null);
   const closeScanButton = useRef<HTMLButtonElement>(null);
   const keyboardOpenedScan = useRef(false);
-  const [rangeRequiredPages, setRangeRequiredPages] = useState<number>();
+  const [pageCount, setPageCount] = useState<number>();
+  const rangeRequiredPages = pageCount && pageCount > PDF_DIRECT_MAX_PAGES ? pageCount : undefined;
   const rangeStartInput = useRef<HTMLInputElement>(null);
   const focusRange = useRef(false);
 
@@ -92,7 +93,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     setSelectionError('');
     setScanSource(undefined);
     setSelected(file);
-    setRangeRequiredPages(undefined);
+    setPageCount(undefined);
     setPasswordRetry(undefined);
     setStale(true);
     clearOpenError();
@@ -138,6 +139,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         password,
         twoColumns: useTwoColumns,
         pageHeadings: usePageHeadings,
+        onPageCount: count => { if (live()) setPageCount(count); },
         onProgress: (completed, total) => {
           if (live()) setStage({ name: file.name, completed, total });
         },
@@ -159,7 +161,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
         if (failure.kind === 'password') setPasswordRetry({ file, range });
         if (failure.kind === 'no-text') offerScan(file, range);
-        if (failure.kind === 'needs-range') setRangeRequiredPages(failure.pageCount);
+        if (failure.kind === 'needs-range') setPageCount(failure.pageCount);
         setError(failure);
       }
     } finally {
@@ -276,20 +278,23 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
           }}>
             <fieldset disabled={scanOpen || !!stage || opening} className="grid gap-3">
               <legend className="text-sm">{t('원본 PDF의 페이지 순서 기준 (첫 장 = 1)', 'Use the original PDF page order (first page = 1)')}</legend>
-              {rangeRequiredPages && <p id="pdf-range-source-pages" className="text-sm">{t(
-                `원본은 총 ${rangeRequiredPages}페이지입니다. 한 번에 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 선택하세요.`,
-                `The original has ${rangeRequiredPages} pages. Choose up to ${PDF_DIRECT_MAX_PAGES} pages at a time.`,
+              {pageCount && <p id="pdf-range-source-pages" className="text-sm">{t(
+                `원본은 총 ${pageCount}페이지입니다.`,
+                `Pages in the original PDF: ${pageCount}.`,
+              )}{rangeRequiredPages && t(
+                ` 한 번에 최대 ${PDF_DIRECT_MAX_PAGES}페이지를 선택하세요.`,
+                ` Choose up to ${PDF_DIRECT_MAX_PAGES} pages at a time.`,
               )}</p>}
               <div className="mt-2 grid min-w-0 grid-cols-2 gap-3">
                 <label className="grid min-w-0 gap-1 text-sm">{t('시작 페이지', 'First page')}
-                  <input ref={rangeStartInput} required type="number" min={1} max={rangeRequiredPages} step={1} inputMode="numeric" value={fromPage}
-                    aria-describedby={rangeRequiredPages ? "pdf-range-source-pages" : undefined}
+                  <input ref={rangeStartInput} required type="number" min={1} max={pageCount} step={1} inputMode="numeric" value={fromPage}
+                    aria-describedby={pageCount ? "pdf-range-source-pages" : undefined}
                     onChange={event => { setFromPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">{t('끝 페이지 (선택)', 'Last page (optional)')}
-                  <input type="number" min={1} max={rangeRequiredPages} step={1} inputMode="numeric" value={toPage}
-                    aria-describedby={rangeRequiredPages ? "pdf-range-source-pages" : undefined}
+                  <input type="number" min={1} max={pageCount} step={1} inputMode="numeric" value={toPage}
+                    aria-describedby={pageCount ? "pdf-range-source-pages" : undefined}
                     onChange={event => { setToPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>

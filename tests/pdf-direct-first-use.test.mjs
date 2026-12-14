@@ -11,7 +11,7 @@ const js = ts.transpileModule(code, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup(locale, { needsRange = false } = {}) {
+function setup(locale, { needsRange = false, reportPageCount = false } = {}) {
   const state = [], refs = [], calls = [];
   let si, ri, reject;
   const exported = {};
@@ -45,6 +45,7 @@ function setup(locale, { needsRange = false } = {}) {
         : {kind: 'other', message: err.message},
       async convertDirectPdf(file, options) {
         calls.push({file, range: options.range});
+        if (reportPageCount) options.onPageCount?.(file.name === 'another.pdf' ? 1 : 3);
         if (needsRange && file.name === 'long.pdf' && !options.range)
           throw Object.assign(new Error('Range required'), {pageCount: 201});
         if (!needsRange && !options.range) await new Promise((_, bad) => { reject = bad; });
@@ -134,4 +135,26 @@ for (const locale of ['ko', 'en']) test('large PDF recovery preserves the select
   await turn();
   assert.equal(button(), undefined, 'new selection does not inherit the previous page count');
   URL.revokeObjectURL(download().href);
+});
+
+for (const locale of ['ko', 'en']) test('known page count bounds range inputs and resets for a different file: ' + locale, async () => {
+  const {get, calls} = setup(locale, {needsRange:true, reportPageCount:true});
+  const pick = name => get(p => p.type === 'file').onChange({currentTarget:{files:[new File(['%PDF-1.7'], name)], value:''}});
+  const toggle = checked => get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked}});
+  const rangeMax = () => get(p => p.type === 'number' && p.required)?.max;
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  pick('short.pdf');
+  await turn();
+  const previous = get(p => typeof p.download === 'string').href;
+  toggle(true);
+  assert.equal(rangeMax(), 3);
+  assert.ok(get(p => p.id === 'pdf-range-source-pages'));
+  pick('wrong.txt');
+  assert.equal(rangeMax(), 3);
+  assert.equal(calls.length, 1);
+  pick('another.pdf');
+  assert.equal(rangeMax(), undefined);
+  assert.equal(calls.length, 1, 'range selection must not start extraction automatically');
+  assert.equal(get(p => typeof p.download === 'string').href, previous);
+  URL.revokeObjectURL(previous);
 });

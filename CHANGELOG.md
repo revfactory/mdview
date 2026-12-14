@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.377] - 2026-12-15
+
+### Changed
+- PDF to Markdown shows the original page count in the range controls after opening a readable PDF, including shorter files. The range inputs use that count and reset their bounds for a new file.
+
 ## [0.3.376] - 2026-12-15
 
 ### Fixed
