@@ -309,3 +309,10 @@ test('English search finds the actual image TXT download without implying a PDF 
   assert.deepEqual(routes('PDF to TXT'), []);
   assert.deepEqual(routes('image to DOCX'), ['image-to-text']);
 });
+
+test('explicit different local source formats find the mixed Markdown tool', () => {
+  for (const query of ['HWPX + XLSX to Markdown ZIP', 'Hancom and Excel to Markdown', 'PDF and PowerPoint to MD ZIP', 'Word and PDF to Markdown', 'ODT and XLSX to markdown'])
+    assert.deepEqual(routes(query), ['mixed-batch-to-markdown'], query);
+  for (const query of ['HWP and HWPX to Markdown ZIP', 'Excel XLSX to Markdown ZIP', 'HWPX XLSX to PDF', 'scanned PDF and XLSX to Markdown', 'HWPX and ODS to Markdown'])
+    assert.ok(!routes(query).includes('mixed-batch-to-markdown'), query);
+});
