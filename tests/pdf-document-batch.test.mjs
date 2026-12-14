@@ -391,7 +391,7 @@ test('mixed Writer ODT files share ordered ZIP names and keep partial results se
   assert(sources.isMixedMarkdownConvertible('회의.ODT'));
   assert(sources.MIXED_MARKDOWN_ACCEPT.split(',').includes('.odt'));
   assert(!sources.isMixedMarkdownConvertible('template.ott'));
-  assert(!sources.isMixedMarkdownConvertible('workbook.ods'));
+  assert(sources.isMixedMarkdownConvertible('workbook.ods'));
   const files = ['report.odt', 'REPORT.docx', 'partial.ODT', 'encrypted.odt', 'large.odt', 'limit.odt', 'tail.pdf'];
   const signal = new AbortController().signal;
   const seen = [];
@@ -470,4 +470,26 @@ test('PDF batch distinguishes a known opening-password prompt from damaged input
   const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
   assert.deepEqual(Object.keys(zip.files), ['open.md']);
   assert.equal(await zip.file('open.md').async('string'), 'Exact 00123');
+});
+
+test('mixed ODS keeps workbook order, flags partial sheets, and preserves the rest of the ZIP', async () => {
+  const names = ['calc.ods', 'other.ODS', 'failed.ods', 'tail.pdf'];
+  const calls = [];
+  const signal = new AbortController().signal;
+  const rows = await convertMixedMarkdownBatch(names.map(n => file(n)), {
+    signal, locale: 'en',
+    readPdf: async f => { calls.push(f.name); return data('PDF 0042'); },
+    readOds: async f => {
+      calls.push(f.name);
+      if (f.name === 'failed.ods') throw Error('ODS_COMPLEX');
+      return { markdown: '## Sheet A\n\n| 00123 |\n', converted: 1, empty: 1, singleRow: 1, unsupported: f.name === 'other.ODS' ? 1 : 0, warned: 0 };
+    },
+  });
+  assert.deepEqual(calls, names);
+  assert.deepEqual(rows.map(r => r.error ?? r.output.name), ['calc.md','other-partial.md','unreadable','tail.md']);
+  assert.match(rows[0].output.advisory,/Visible Calc worksheets converted: 1.*Empty sheets skipped: 1.*single-row sheets: 1/);
+  assert.match(rows[1].output.coverage,/Unsupported sheets skipped: 1/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['calc.md','other-partial.md','tail.md']);
+  assert.match(await zip.file('calc.md').async('string'), /00123/);
 });

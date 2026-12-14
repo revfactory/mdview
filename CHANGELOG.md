@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.382] - 2026-12-15
+
+### Added
+- Convert LibreOffice Calc ODS alongside other files in the Korean and English mixed Markdown tool. Visible sheets get their own headings in one Markdown file per workbook; hidden sheets are not included, and unsupported sheets are reported as partial results.
+
 ## [0.3.381] - 2026-12-15
 
 ### Added

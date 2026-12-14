@@ -179,7 +179,7 @@ function isMarkdownToWordWithLinks(tokens: string[]) {
 // Aliases of one source (for example “Excel XLSX”) do not count as a mix.
 function isMixedLocalToMarkdown({ from, to }: Direction) {
   if (!to.some(isMarkdown) || !hasAll(to, markdown + ' zip')) return false;
-  const sources = [hancom, 'pdf', word, 'writer odt', 'powerpoint pptx', excel, 'csv tsv'];
+  const sources = [hancom, 'pdf', word, 'writer odt', 'calc ods', 'powerpoint pptx', excel, 'csv tsv'];
   const groups = new Set<number>();
   for (const token of from) {
     if (['and', 'mixed', 'together', ...batchModifiers].includes(token)) continue;
