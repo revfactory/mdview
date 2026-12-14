@@ -244,3 +244,15 @@ test('Markdown to plain text is directional and does not claim reverse conversio
   assert.deepEqual(findConversionTools('markdown','text').map(tool => tool.route), found);
   assert.deepEqual(searchConversionTools('txt → 마크다운').map(tool => tool.route), []);
 });
+
+test('TXT file requests distinguish actual downloads from copied PDF text', () => {
+  const routes = query => searchConversionTools(query).map(tool => tool.route);
+  assert.deepEqual(routes('PDF → TXT'), []);
+  assert.deepEqual(routes('스캔 PDF → TXT'), []);
+  for (const query of ['사진 → TXT', 'JPG to .txt', '이미지를 TXT로 저장']) {
+    assert.deepEqual(routes(query), ['/tools/image-to-text'], query);
+  }
+  assert.deepEqual(findConversionTools('', 'txt').map(tool => tool.route), ['/tools/markdown-to-text','/tools/image-to-text']);
+  assert.deepEqual(findConversionTools('pdf','txt').map(tool => tool.route), []);
+  assert.deepEqual(routes('PDF에서 글자 추출'), ['/tools/pdf-to-markdown','/tools/scanned-pdf-to-markdown']);
+});

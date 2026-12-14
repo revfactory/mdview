@@ -21,6 +21,7 @@ export const outcomeFormats = [
   { id: 'pdf', label: 'PDF' },
   { id: 'xlsx', label: '엑셀 (.xlsx)' },
   { id: 'text', label: '복사할 텍스트' },
+  { id: 'txt', label: '텍스트 파일 (.txt)' },
   { id: 'html', label: '오프라인 HTML (.html)' },
 ] as const;
 
@@ -63,7 +64,7 @@ export const conversionTools = [
   { from: 'csv', to: 'markdown', route: '/tools/csv-to-markdown', target: '마크다운 (.md)', title: 'CSV·복사한 셀 → 마크다운', description: 'CSV·TSV 파일이나 붙여넣은 표를 마크다운으로 변환합니다.' },
   { from: 'csv', to: 'xlsx', route: '/tools/csv-to-xlsx', target: '엑셀 (.xlsx)', title: 'CSV·TSV → 엑셀', description: 'CSV·TSV 파일을 열거나 복사한 표를 붙여넣어 엑셀로 변환합니다. 앞자리 0과 셀 안 줄바꿈은 텍스트로 보존합니다.' },
   { from: 'pptx', to: 'markdown', route: '/tools/pptx-to-markdown', target: '마크다운 (.md)', title: 'PowerPoint → 마크다운', description: '슬라이드 제목·본문·기본 표와 선택한 발표자 노트를 순서대로 읽습니다.' },
-  { from: 'image', to: 'ocr-image', route: '/tools/image-to-text', target: '텍스트 복사·마크다운 (.md)·Word (.docx)', title: '이미지 글자 인식 (OCR)', description: '사진이나 화면 캡처에서 글자를 읽고, 인식 신뢰도가 충분하면 편집 가능한 Word로도 받습니다.' },
+  { from: 'image', to: 'ocr-image', route: '/tools/image-to-text', target: '텍스트 (.txt)·마크다운 (.md)·Word (.docx)', title: '이미지 글자 인식 (OCR)', description: '사진이나 화면 캡처에서 글자를 읽어 복사하거나 TXT로 받습니다. 인식 신뢰도가 충분하면 편집 가능한 Word로도 받습니다.' },
 ] as const satisfies readonly Tool[];
 
 export type CatalogToolRoute = typeof conversionTools[number]['route'];
@@ -72,9 +73,9 @@ const outputs: Record<TargetFormat, readonly OutcomeFormat[]> = {
   markdown: ['markdown'], 'markdown-zip': ['markdown'],
   docx: ['docx'], 'docx-zip': ['docx'],
   hwpx: ['hwpx'], 'hwpx-zip': ['hwpx'], pptx: ['pptx'],
-  pdf: ['pdf'], xlsx: ['xlsx'], 'plain-text': ['text'], text: ['text', 'markdown'], html: ['html'],
+  pdf: ['pdf'], xlsx: ['xlsx'], 'plain-text': ['text', 'txt'], text: ['text', 'markdown'], html: ['html'],
   'ocr-document': ['markdown', 'docx', 'hwpx'],
-  'ocr-image': ['text', 'markdown', 'docx'],
+  'ocr-image': ['text', 'txt', 'markdown', 'docx'],
 };
 
 function toolOutcomes(tool: Tool): readonly OutcomeFormat[] {
@@ -112,7 +113,8 @@ const outcomeSearchAliases: Record<OutcomeFormat, string> = {
   pptx: '파워포인트 powerpoint ppt pptx 슬라이드 발표자료',
   pdf: 'pdf',
   xlsx: '엑셀 excel xlsx',
-  text: '텍스트 글자 text plain txt 일반',
+  text: '텍스트 글자 text plain 일반',
+  txt: 'txt',
   html: 'html 오프라인',
 };
 

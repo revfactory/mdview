@@ -27,7 +27,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfBatchToMarkdown.en]: { from: 'pdf pdfs text selectable batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
-  [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg webp', to: [markdown, text, word, 'editable'].join(' '), task: 'ocr extract recognize picture' },
+  [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg webp', to: [markdown, text, word, 'txt editable'].join(' '), task: 'ocr extract recognize picture' },
   [localePaths.wordBatchToMarkdown.en]: { from: word + ' batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.wordBatchToHancom.en]: {
     from: [word, 'microsoft', ...batchModifiers].join(' '),
