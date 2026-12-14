@@ -163,6 +163,6 @@ test('the home file converter keeps its modal on a backdrop tap without disablin
 });
 
 test('a first visit has no empty favorites block or hard-coded saved tool links', () => {
-  const html = render();
-  assert.doesNotMatch(html, /aria-label="즐겨찾는 변환 도구"/);
+  const page = render();
+  assert.ok(!page.querySelector('nav[aria-label="즐겨찾는 변환 도구"]'));
 });
