@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.380] - 2026-12-15
+
+### Added
+- Korean and English CSV-to-Excel paste can use a copied HTML table's cell structure as an explicit alternative to plain paste, preserving leading zeros, blank cells and line breaks as text without carrying over formatting or links.
+
 ## [0.3.379] - 2026-12-15
 
 ### Added
