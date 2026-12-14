@@ -14,7 +14,13 @@ import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-sc
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
 type Run = { controller: AbortController; timer: number };
 type Selected = { file: File; source: ImageInputSource; revision: number };
-type Result = { text: string; url: string; name: string; confidence: number; language: OcrLanguage };
+type ResultUrls = { markdown: string; plain: string };
+type Result = { text: string; urls: ResultUrls; name: string; confidence: number; language: OcrLanguage };
+
+function revokeResultUrls(urls: ResultUrls) {
+  URL.revokeObjectURL(urls.markdown);
+  URL.revokeObjectURL(urls.plain);
+}
 
 function OcrImagePreview({ file, rotation, locale }: { file: File; rotation: ScanRotation; locale: ToolLocale }) {
   const [preview, setPreview] = useState<{ url: string; width: number; height: number } | 'error'>();
@@ -75,7 +81,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const editing = draft !== undefined;
   const [copyStatus, setCopyStatus] = useState('');
   const active = useRef<Run | null>(null);
-  const outputUrl = useRef<string | null>(null);
+  const outputUrls = useRef<ResultUrls | null>(null);
   const textBox = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const selectionRevision = useRef(0);
@@ -89,8 +95,22 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
   useEffect(() => () => {
     stop();
-    if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
+    if (outputUrls.current) revokeResultUrls(outputUrls.current);
   }, []);
+
+  function makeResultUrls(text: string): ResultUrls {
+    const markdown = URL.createObjectURL(new Blob([scanTextBlock(text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
+    try {
+      const plain = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
+      const urls = { markdown, plain };
+      if (outputUrls.current) revokeResultUrls(outputUrls.current);
+      outputUrls.current = urls;
+      return urls;
+    } catch (error) {
+      URL.revokeObjectURL(markdown);
+      throw error;
+    }
+  }
 
   useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
@@ -155,12 +175,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         setError(t('No text found. Crop to the text or adjust the rotation, then try again.', '글자를 찾지 못했습니다. 글자가 있는 부분만 자르거나 회전을 조정해 다시 시도해 주세요.'));
         return;
       }
-      const url = URL.createObjectURL(new Blob([scanTextBlock(recognized.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
-      if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
-      outputUrl.current = url;
+      const urls = makeResultUrls(recognized.text);
       setEditStatus('');
       setEditError('');
-      setResult({ text: recognized.text, url, name: imageOcrName(file.name), confidence: recognized.confidence, language });
+      setResult({ text: recognized.text, urls, name: imageOcrName(file.name), confidence: recognized.confidence, language });
       const confident = isImageOcrConfident(recognized.confidence);
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
       if (confident) analytics.imageOcrReady(source);
@@ -190,11 +208,16 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         return;
       }
       if (correction.text !== result.text) {
-        const url = URL.createObjectURL(new Blob([scanTextBlock(correction.text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
-        if (outputUrl.current) URL.revokeObjectURL(outputUrl.current);
-        outputUrl.current = url;
+        let urls: ResultUrls;
+        try {
+          urls = makeResultUrls(correction.text);
+        } catch {
+          setEditError(t('Could not prepare downloads for the correction. Your previous result is unchanged.',
+            '수정한 글자의 다운로드를 준비하지 못했습니다. 이전 결과는 그대로입니다.'));
+          return;
+        }
         // Preserve OCR confidence: manual edits do not unlock Word export.
-        setResult({ ...result, text: correction.text, url });
+        setResult({ ...result, text: correction.text, urls });
       }
     }
     setDraft(undefined);
@@ -207,9 +230,9 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (!result || editing) return;
     try {
       await navigator.clipboard.writeText(result.text);
-      if (outputUrl.current === result.url && !active.current) setCopyStatus(t('Text copied.', '글자를 복사했습니다.'));
+      if (outputUrls.current === result.urls && !active.current) setCopyStatus(t('Text copied.', '글자를 복사했습니다.'));
     } catch {
-      if (outputUrl.current !== result.url || active.current) return;
+      if (outputUrls.current !== result.urls || active.current) return;
       textBox.current?.focus();
       textBox.current?.select();
       setCopyStatus(t('Could not copy automatically. The text is selected so you can copy it manually.', '자동 복사할 수 없어 글자를 선택했습니다. 기기의 복사 기능을 사용하세요.'));
@@ -289,7 +312,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <div hidden={editing}>
         <div className="flex flex-wrap gap-3">
           <button className="guide-button guide-button-secondary" type="button" disabled={!!stage} onClick={() => void copyText()}>{t('Copy text', '글자 복사')}</button>
-          <a className="guide-button guide-button-primary" href={result.url} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>
+          <a className="guide-button guide-button-secondary" href={result.urls.plain} download={result.name.replace(/\.md$/, '.txt')}>
+            {t('Download plain text (.txt)', '일반 텍스트 받기 (.txt)')}
+          </a>
+          <a className="guide-button guide-button-primary" href={result.urls.markdown} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>
         </div>
         <p role="status">{copyStatus}</p>
       </div>
@@ -316,7 +342,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <p role="status" className="text-sm">{editStatus}</p>
       {editError && <p role="alert" className="text-sm">{editError}</p>}
       <div hidden={editing}>
-        <ImageWordExport key={result.url} text={result.text} confidence={result.confidence}
+        <ImageWordExport key={result.urls.markdown} text={result.text} confidence={result.confidence}
           markdownName={result.name} locale={locale} recognizing={!!stage || editing} />
       </div>
     </section>}
