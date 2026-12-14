@@ -12,7 +12,7 @@ import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
-import { replaceMixedPdf } from '@/lib/mixed-pdf-replacement';
+import { replaceMixedSource } from '@/lib/mixed-pdf-replacement';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
 import { canSaveConvertedBatch, prepareMarkdownBatch } from '@/lib/markdown-batch-import';
 
@@ -296,7 +296,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   const stagedDrop = mixedMarkdown && droppedFiles !== undefined;
   const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
   const stagedSingle = stagedDrop && files.length === 1;
-  const canReplacePdf = mixedMarkdown && !stagedSingle;
+  const canReplaceSource = mixedMarkdown && !stagedSingle;
   const singlePdfPath = (direction === 'pdf-word' ? localePaths.pdfToWord
     : direction === 'pdf-hwpx' ? localePaths.pdfToHancom : localePaths.pdfToMarkdown)[locale];
   const [busy, setBusy] = useState(false);
@@ -417,10 +417,10 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
     setError('');
   }
 
-  async function replacePdf(event: ChangeEvent<HTMLInputElement>, index: number) {
+  async function replaceSource(event: ChangeEvent<HTMLInputElement>, index: number, source: 'pdf' | 'spreadsheet') {
     const replacement = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!replacement || !canReplacePdf || !output || output.sample ||
+    if (!replacement || !canReplaceSource || !output || output.sample ||
       job.current || editorJob.current || output.rows[index]?.file !== files[index]?.name) return;
 
     const controller = new AbortController();
@@ -430,11 +430,12 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
     setError('');
     setNotice(ui('Checking the replacement Markdown…', '교체할 마크다운 파일을 확인하는 중입니다.'));
     try {
-      const next = await replaceMixedPdf(files, index, replacement, controller.signal);
+      const next = await replaceMixedSource(files, index, replacement, controller.signal, source);
       if (job.current !== controller || controller.signal.aborted) return;
       clearOutput();
       setFiles(next);
-      setNotice(ui('Replaced only that PDF in the selection. Convert again to get the updated downloads.',
+      setNotice(source === 'spreadsheet' ? ui('Replaced only that workbook in the selection. Convert again to get the updated downloads.',
+        '선택 목록에서 해당 스프레드시트만 교체했습니다. 새 결과를 받으려면 다시 변환하세요.') : ui('Replaced only that PDF in the selection. Convert again to get the updated downloads.',
         '선택 목록에서 해당 PDF만 교체했습니다. 새 결과를 받으려면 다시 변환하세요.'));
       requestAnimationFrame(() => convertButton.current?.focus());
     } catch (problem) {
@@ -769,7 +770,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                   '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}</p>
               </div>
             )}
-            {canReplacePdf && !output.sample && /\.pdf$/i.test(row.file) &&
+            {canReplaceSource && !output.sample && /\.pdf$/i.test(row.file) &&
               (!('error' in row) || row.error === 'no-text' || row.error === 'pdf-password' || row.error === 'pdf-range') && (
                 <div className="grid gap-2 text-sm">
                   <p id={profile.id + '-replace-help-' + i}>{ui(
@@ -780,7 +781,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                     <input type="file" accept=".md,.markdown" data-mixed-pdf-replacement
                       aria-describedby={profile.id + '-replace-help-' + i} disabled={busy || editorSaving}
                       className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
-                      onChange={event => { void replacePdf(event, i); }} />
+                      onChange={event => { void replaceSource(event, i, 'pdf'); }} />
                   </label>
                 </div>
               )}
@@ -798,6 +799,20 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
             {mixedMarkdown && /\.xlsx$/i.test(row.file) && ('error' in row || row.warning) && (
               <p className="text-sm">{ui('To try worksheets one at a time, use the ', '워크시트별로 확인하려면 ')}<Link href={en ? localePaths.xlsxToMarkdown.en : localePaths.xlsxToMarkdown.ko} prefetch={false}
                 className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('Excel to Markdown tool (new tab)', '엑셀 시트 변환 (새 탭)')}</Link>{ui(' and choose the original workbook again.', '에서 원본을 다시 선택하세요.')}</p>
+            )}
+            {canReplaceSource && !output.sample && /\.(?:ods|xlsx)$/i.test(row.file) && ('error' in row || row.warning) && (
+              <div className="grid gap-2 text-sm">
+                <p id={profile.id + '-workbook-replace-help-' + i}>{ui(
+                  'Save the sheets you need as one Markdown file and review it first. This replaces the entire workbook in the batch, not just one sheet. Download any earlier results you want to keep first.',
+                  '필요한 시트를 마크다운 파일 하나로 저장한 뒤 내용을 검토하세요. 일부 시트가 아니라 일괄 목록의 스프레드시트 전체를 교체합니다. 필요한 기존 결과는 먼저 다운로드하세요.',
+                )}</p>
+                <label className="grid gap-1 font-semibold">{ui('Replace this workbook with reviewed Markdown', '이 스프레드시트를 검토한 마크다운으로 교체')}
+                  <input type="file" accept=".md,.markdown" data-mixed-workbook-replacement
+                    aria-describedby={profile.id + '-workbook-replace-help-' + i} disabled={busy || editorSaving}
+                    className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
+                    onChange={event => { void replaceSource(event, i, 'spreadsheet'); }} />
+                </label>
+              </div>
             )}
           </li>)}
         </ol>

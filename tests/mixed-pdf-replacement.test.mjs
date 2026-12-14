@@ -14,7 +14,7 @@ function moduleUrl(path, replace = []) {
 const source = moduleUrl('../src/lib/mixed-markdown-source.ts');
 // Use the real shared count and total byte limits.
 const batch = moduleUrl('../src/lib/hwp-batch.ts');
-const { replaceMixedPdf } = await import(moduleUrl('../src/lib/mixed-pdf-replacement.ts', [
+const { replaceMixedPdf, replaceMixedSource } = await import(moduleUrl('../src/lib/mixed-pdf-replacement.ts', [
   ["'./hwp-batch'", JSON.stringify(batch)],
   ["'./mixed-markdown-source'", JSON.stringify(source)],
 ]));
@@ -53,4 +53,20 @@ test('rejects an oversized batch before reading and ignores a canceled file read
   await assert.rejects(replaceMixedPdf(files.slice(0, 1), 0, {
     name: 'review.md', size: 1, arrayBuffer: async () => { c.abort(); return new Uint8Array([65]).buffer; },
   }, c.signal), { name: 'AbortError' });
+});
+
+test('a reviewed Markdown file replaces only the chosen workbook, not another source type', async () => {
+  const files = ['other.pdf', 'calc.ODS', 'table.XLSX', 'notes.md'].map(name => new File(['original'], name));
+  const reviewed = new File(['# 검토한 시트\n00123\n'], 'reviewed.md');
+  const signal = new AbortController().signal;
+  for (const slot of [1, 2]) {
+    const next = await replaceMixedSource(files, slot, reviewed, signal, 'spreadsheet');
+    assert.deepEqual(next, files.map((f, i) => i === slot ? reviewed : f));
+    assert.equal(await files[slot].text(), 'original');
+  }
+  for (const slot of [0, 3]) {
+    await assert.rejects(replaceMixedSource(files, slot, reviewed, signal, 'spreadsheet'), /MIXED_REPLACEMENT/);
+  }
+  await assert.rejects(replaceMixedSource(files, 1, new File(['   '], 'empty.md'), signal, 'spreadsheet'), /MIXED_REPLACEMENT/);
+  await assert.rejects(replaceMixedPdf(files, 1, reviewed, signal), /MIXED_REPLACEMENT/);
 });
