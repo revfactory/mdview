@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.375] - 2026-12-14
+
+### Fixed
+- A tap outside the home file-to-Markdown dialog no longer discards the selection or generated downloads. Close and Escape still dismiss the dialog intentionally.
+
 ## [0.3.374] - 2026-12-14
 
 ### Fixed

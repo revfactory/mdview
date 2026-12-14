@@ -138,3 +138,25 @@ test('the primary PDF action selects one file outside the desktop drop zone and 
   assert.equal(input?.hasAttribute('multiple'), false);
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
 });
+
+test('the home file converter keeps its modal on a backdrop tap without disabling explicit close', () => {
+  const source = readFileSync(new URL('../src/components/ui/modal.tsx', import.meta.url), 'utf8');
+  const js = ts.transpileModule(source, { compilerOptions: {
+    target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
+    jsx: ts.JsxEmit.ReactJSX,
+  } }).outputText;
+  const exported = {};
+  const react = { ...React, useRef: () => ({ current: null }), useEffect() {}, useCallback: callback => callback };
+  new Function('exports', 'require', js)(exported, path => path === 'react' ? react : require(path));
+  const onClose = () => {};
+  function controls(props) {
+    const modal = exported.Modal({ open: true, onClose, title: 'Convert', ...props });
+    const [backdrop, content] = modal.props.children;
+    const [, close] = content.props.children[0].props.children;
+    return [backdrop.props.onClick, close.props.disabled, close.props.onClick];
+  }
+  assert.deepEqual(controls({}), [onClose, false, onClose]);
+  assert.deepEqual(controls({ closeOnBackdrop: false }), [undefined, false, onClose]);
+  assert.deepEqual(controls({ dismissible: false }), [undefined, true, onClose]);
+  assert.match(readFileSync(file, 'utf8'), /importModal\?\.kind === 'mixed' && createPortal\(\s*<Modal[^>]+closeOnBackdrop=\{false\}/);
+});

@@ -11,6 +11,7 @@ export interface ModalProps {
   title?: string;
   size?: ModalSize;
   dismissible?: boolean;
+  closeOnBackdrop?: boolean;
   children: ReactNode;
 }
 
@@ -28,7 +29,7 @@ function focusableControls(dialog: HTMLElement) {
   );
 }
 
-export function Modal({ open, onClose, title, size = 'md', dismissible = true, children }: ModalProps) {
+export function Modal({ open, onClose, title, size = 'md', dismissible = true, closeOnBackdrop = true, children }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const handleKeyDown = useCallback(
     (e: KeyboardEvent) => {
@@ -91,7 +92,7 @@ export function Modal({ open, onClose, title, size = 'md', dismissible = true, c
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/40 backdrop-blur-sm animate-[fade-in_200ms_ease-out]"
-        onClick={dismissible ? onClose : undefined}
+        onClick={dismissible && closeOnBackdrop ? onClose : undefined}
       />
 
       {/* Content */}

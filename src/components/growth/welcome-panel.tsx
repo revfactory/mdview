@@ -317,7 +317,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           </ErrorBoundary>
         </Modal>, document.body)}
       {importModal?.kind === 'mixed' && createPortal(
-        <Modal open title={importModal.files.length === 1 ? "파일을 마크다운으로 변환" : "여러 파일을 마크다운으로 변환"} size="lg" onClose={closeImport}>
+        <Modal open title={importModal.files.length === 1 ? "파일을 마크다운으로 변환" : "여러 파일을 마크다운으로 변환"} size="lg" onClose={closeImport} closeOnBackdrop={false}>
           <ErrorBoundary fallback={<div role="alert" className="space-y-2">
             <p>마크다운 변환 도구를 불러오지 못했습니다. 원본 파일은 바뀌지 않았습니다.</p>
             <Link href="/tools/mixed-batch-to-markdown" target="_blank" rel="noopener noreferrer" prefetch={false}
