@@ -33,6 +33,7 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
   let release;
   const { XlsxTableConverter } = load('../src/components/growth/xlsx-converter.tsx', {
     '@/lib/local-file-drop': load('../src/lib/local-file-drop.ts'),
+    '@/lib/xlsx-markdown-download-name': load('../src/lib/xlsx-markdown-download-name.ts'),
     '@/lib/xlsx-converter-messages': load('../src/lib/xlsx-converter-messages.ts'),
     '@/lib/analytics': { analytics: { xlsxMarkdownReady() {} } },
     '@/hooks/use-open-converted-markdown': { useOpenConvertedMarkdown: () => ({
@@ -42,7 +43,7 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
       reads.push(file.name);
       if (file.name === 'broken.xlsx') throw Error('Invalid fixture');
       if (file.name === 'pending.xlsx') await new Promise(resolve => { release = resolve; });
-      return { sheets: [{ name: 'Sheet1' }], load: async () => ({ csv: file.name, rows: 2, columns: 1 }) };
+      return { sheets: [{ name: 'Sheet1' }], load: async () => ({ csv: file.name, rows: 2, columns: 1, range: 'B2:B3' }) };
     } },
     '@/lib/delimited-to-markdown': { delimitedToMarkdown: csv => ({ markdown: csv }), DelimitedTableError: Error },
     '@/lib/xlsx-workbook-markdown': { XlsxSheetConversionError: class extends Error {} },
@@ -72,6 +73,7 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
     await drop([f('first.xlsx')]);
     await fire(container.querySelector('form'), 'submit');
     const old = container.querySelector('a[download]').getAttribute('href');
+    assert.equal(container.querySelector('a[download]').getAttribute('download'), 'first-Sheet1-B2-B3.md');
     assert.match(container.querySelector('[data-xlsx-result-source]').textContent, /first\.xlsx/);
     await drop([f('empty.xlsx', 0)]);
     assert.match(container.querySelector('[role=alert]').textContent, /empty.*previous workbook/);
@@ -88,9 +90,11 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
     assert.match(container.querySelector('[data-xlsx-source]').textContent, /second\.xlsx/);
     assert.match(container.querySelector('[data-xlsx-result-source]').textContent, /first\.xlsx/);
     assert.equal(container.querySelector('a[download]').getAttribute('href'), old);
+    assert.equal(container.querySelector('a[download]').getAttribute('download'), 'first-Sheet1-B2-B3.md');
     assert.equal((await fetch(old)).status, 200);
     await fire(container.querySelector('form'), 'submit');
     assert.match(container.querySelector('[data-xlsx-result-source]').textContent, /second\.xlsx/);
+    assert.equal(container.querySelector('a[download]').getAttribute('download'), 'second-Sheet1-B2-B3.md');
     await assert.rejects(fetch(old));
   } finally {
     await act(async () => root.unmount());

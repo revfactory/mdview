@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+import { xlsxMarkdownDownloadName } from '@/lib/xlsx-markdown-download-name';
 import { xlsxConverterMessages } from '@/lib/xlsx-converter-messages';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
@@ -15,7 +16,7 @@ import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
 type Scope = 'single' | 'selected' | 'all';
-type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; calendarDates?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
+type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; downloadName: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; calendarDates?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
 function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (err instanceof XlsxSheetConversionError) {
@@ -148,7 +149,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (scope === 'selected' && !selected.length) return;
     const controller = restart();
     try {
-      let result: Omit<Output, 'url' | 'sourceName' | 'preserveCellLineBreaks'>;
+      let result: Omit<Output, 'url' | 'downloadName' | 'sourceName' | 'preserveCellLineBreaks'>;
       if (scope !== 'single') {
         const converted = await workbookToMarkdown(workbook, header, controller.signal, locale, keepZeroPadding,
           scope === 'selected' ? selected : undefined, preserveCellLineBreaks, formatCalendarDates);
@@ -165,11 +166,14 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         result = { ...data, ...parsed, omittedVisuals: Number(!!data.omittedVisuals), reverseLimits, name, title };
       }
       if (job.current !== controller) return;
+      const downloadName = xlsxMarkdownDownloadName(sourceName, result.workbook
+        ? { workbook: result.workbook.scope, converted: result.workbook.converted }
+        : { sheet: result.name, range: result.range });
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
       discardSavedResult();
-      setOutput({ ...result, sourceName, url: next, preserveCellLineBreaks });
+      setOutput({ ...result, sourceName, downloadName, url: next, preserveCellLineBreaks });
       setStale(false);
       setStatus(scope === 'single' ? copy.ready : copy.readyWorkbook);
       analytics.xlsxMarkdownReady();
@@ -320,7 +324,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           {output.markdown.length > 12000 && <p className="text-sm">{copy.truncation}</p>}
         </div>
         <div className="flex flex-wrap gap-3">
-          <a href={output.url} download={output.workbook?.scope === "selected" ? "selected-sheets.md" : output.workbook ? "workbook.md" : "table.md"} className={stale ? "guide-button guide-button-secondary" : "guide-button guide-button-primary"}
+          <a href={output.url} download={output.downloadName} className={stale ? "guide-button guide-button-secondary" : "guide-button guide-button-primary"}
             aria-describedby={stale ? "xlsx-previous-result" : undefined}>{stale ? copy.previousDownload(output.range) : copy.download}</a>
           {!english && !hasPreservedBreaks && <button type="button" disabled={busy || stale || opening}
             onClick={() => { if (!job.current && !stale) void openInEditor(output); }}
