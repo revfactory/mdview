@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { readSlideMarkdownBytes } from '@/lib/markdown-slide-file';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
 import { docxMarkdownFence } from '@/lib/docx-input';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { SlideOutline, SlideSplit } from '@/lib/markdown-slide-outline';
 
 type Result = {
@@ -68,6 +69,18 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     if (code === 'FILE_TYPE') return t('.md 또는 .markdown 파일을 선택해 주세요.', 'Choose a .md or .markdown file.');
     if (code === 'FILE_ENCODING') return t('파일을 UTF-8 마크다운으로 저장하거나 텍스트를 붙여넣어 주세요.', 'Save the file as UTF-8 Markdown or paste the text directly.');
     return t('PowerPoint 파일을 만들지 못했습니다. 입력을 확인하고 다시 시도해 주세요.', 'Could not create the PowerPoint file. Check the source and try again.');
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (current.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(t('마크다운 파일 한 개를 놓으세요. 폴더는 열 수 없습니다.', 'Drop one Markdown file, not a folder.'));
+      return;
+    }
+    void read(selection.files[0]);
   }
 
   async function read(file: File) {
@@ -137,11 +150,23 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
             onChange={e => { stop(); setUnwrapFence(e.currentTarget.checked); setError(''); }} />
           {t('바깥쪽 마크다운 코드 블록 표시만 빼고 변환', 'Convert the Markdown inside the outer code fence')}
         </label> : null}
-        <label className="grid gap-1 text-sm">
-          {t('또는 마크다운 파일 열기 (UTF-8 또는 BOM이 있는 UTF-16)', 'Or open a Markdown file (UTF-8 or UTF-16 with a BOM)')}
-          <input id="markdown-pptx-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
-            onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file); }} />
-        </label>
+        <div data-markdown-pptx-drop className="grid min-w-0 gap-1 rounded-lg border border-dashed border-[var(--color-border)] p-3"
+          onDragOver={event => {
+            if (!hasLocalFiles(event.dataTransfer)) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = current.current ? 'none' : 'copy';
+          }}
+          onDrop={drop}>
+          <label className="grid gap-1 text-sm">
+            {t('마크다운 파일 한 개를 여기로 끌어다 놓거나 선택하세요.', 'Drop one Markdown file here or choose a file.')}
+            <input id="markdown-pptx-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
+              aria-describedby="markdown-pptx-file-encoding"
+              onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; if (file) void read(file); }} />
+          </label>
+          <p id="markdown-pptx-file-encoding" className="text-sm">
+            {t('UTF-8 또는 BOM이 있는 UTF-16 파일을 열 수 있습니다.', 'Supports UTF-8 and UTF-16 files with a BOM.')}
+          </p>
+        </div>
         {source && <p className="break-all text-sm">{t('선택한 파일:', 'Loaded file:')} {source}</p>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" disabled={!!busy || !text.trim()} className="guide-button guide-button-primary disabled:opacity-50">
