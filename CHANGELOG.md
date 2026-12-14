@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.361] - 2026-12-14
+
+### Changed
+- Excel → Markdown downloads identify the source workbook and the worksheet/cell range or multi-sheet scope in the filename. A previous result keeps its own filename while another file or selection is being tried.
+
 ## [0.3.360] - 2026-12-13
 
 ### Fixed
