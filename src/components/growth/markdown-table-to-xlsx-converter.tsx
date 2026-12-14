@@ -106,7 +106,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     if (busy || packing) return;
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
-      setUnwrapped(undefined);
       setError(t('Drop one Markdown or text file, not a folder.', '폴더가 아닌 마크다운 또는 텍스트 파일 하나를 놓으세요.') + inputKept);
       return;
     }
@@ -114,7 +113,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   }
 
   async function openFile(file: File) {
-    setUnwrapped(undefined);
     if (!/\.(md|markdown|txt)$/i.test(file.name)) {
       setError(t('Choose an .md, .markdown, or .txt file.', '.md, .markdown, .txt 파일을 선택하세요.') + inputKept);
       return;
@@ -180,10 +178,6 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
         const candidate = !fromFence && code === 'table' ? recovery?.(markdown) : undefined;
         if (candidate !== undefined) {
           setUnwrapped(candidate);
-          setError(t(
-            'Your Markdown is wrapped in one code block. Convert the tables inside without changing the original text.',
-            '마크다운 전체가 코드 블록 하나로 감싸져 있습니다. 원문은 그대로 두고 블록 안의 표를 변환할 수 있습니다.',
-          ));
           return;
         }
         const index = problem && typeof problem === 'object' && 'tableIndex' in problem ? problem.tableIndex : undefined;
@@ -252,13 +246,12 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
                 source.slice(0, field.selectionStart) + text.replace(/\r\n?/g, '\n') + source.slice(field.selectionEnd),
               )) {
                 event.preventDefault();
-                setUnwrapped(undefined);
                 setError(errors.inputSize + inputKept);
               }
             }}
             onChange={event => {
               if (!markdownExceedsXlsxInputLimit(event.target.value)) update(event.target.value);
-              else { setUnwrapped(undefined); setError(errors.inputSize); }
+              else setError(errors.inputSize + inputKept);
             }} />
           {(!source || source === sample) && (!result || result.example) && <button type="button" className="guide-editor-link mt-2" onClick={() => update(sample)}>{t('Fill in an example', '예제 채우기')}</button>}
         </div>
@@ -272,11 +265,15 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       <p role="status">{packing ? t('Creating the selected worksheet…', '선택한 시트 파일을 만드는 중입니다…') : busy ? t('Working…', '처리 중입니다.') : result && active && !previous ? (result.sheets.length > 1
         ? t(result.sheets.length + ' tables converted to ' + result.sheets.length + ' sheets.', '표 ' + result.sheets.length + '개를 시트 ' + result.sheets.length + '개로 변환했습니다.')
         : t(dimensions(active) + ' converted.', dimensions(active) + '을 변환했습니다.')) + t(' Ready to download.', ' 다운로드할 수 있습니다.') : ''}</p>
-      {error && <div className="guide-note grid gap-2">
-        <p role="alert">{error}</p>
-        {unwrapped !== undefined && <button type="button" data-md-table-fence-export
-          className="guide-button guide-button-secondary justify-self-start"
-          onClick={() => void makeWorkbook(unwrapped, true)}>{t('Convert tables inside the code block', '코드 블록 안의 표 변환')}</button>}
+      {error && <p role="alert" className="guide-note">{error}</p>}
+      {unwrapped !== undefined && <div className="guide-note grid gap-2">
+        <p role="status">{t(
+          'Your Markdown is wrapped in one code block. Convert the tables inside without changing the original text.',
+          '마크다운 전체가 코드 블록 하나로 감싸져 있습니다. 원문은 그대로 두고 블록 안의 표를 변환할 수 있습니다.',
+        )}</p>
+        <button type="button" data-md-table-fence-export disabled={busy || packing}
+          className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
+          onClick={() => void makeWorkbook(unwrapped, true)}>{t('Convert tables inside the code block', '코드 블록 안의 표 변환')}</button>
       </div>}
       {result && active && (
         <div className="grid min-w-0 gap-3">

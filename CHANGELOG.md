@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.372] - 2026-12-14
+
+### Fixed
+- Markdown table to Excel keeps the option to convert tables inside an AI answer’s outer code block after a rejected replacement file or oversize paste. The original draft and previous workbook stay available.
+
 ## [0.3.371] - 2026-12-14
 
 ### Added
