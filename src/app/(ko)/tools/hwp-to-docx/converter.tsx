@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import { parseBatchHwpFile } from '@/lib/hwp-batch-browser';
@@ -37,7 +38,23 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
-    if (!file) return;
+    if (file) selectFile(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (job.current) return;
+    const dropped = readLocalFileDrop(event.dataTransfer);
+    if (dropped.kind !== 'files' || dropped.files.length !== 1) {
+      setError(t('폴더나 여러 파일 대신 한글 파일 하나를 놓아 주세요. 기존 선택과 결과는 그대로입니다.',
+        'Drop one Hancom file, not a folder or multiple files. Your previous selection and result are unchanged.'));
+      return;
+    }
+    selectFile(dropped.files[0]);
+  }
+
+  function selectFile(file: File) {
     try {
       const details = hwpWordFileDetails(file);
       const pending = job.current;
@@ -117,12 +134,18 @@ export function HwpWordConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
 
   return (
     <form className="guide-section grid gap-4" onSubmit={convert} aria-label={t('한글 Word 변환', 'Hancom to Word converter')} aria-busy={!!stage}>
-      <div>
+      <div data-hwp-word-drop className="rounded-lg border border-dashed border-[var(--color-border)] p-3"
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = job.current ? 'none' : 'copy';
+        }} onDrop={drop}>
         <label htmlFor="hwp-word-file" className="mb-2 block font-semibold">{t('한글 파일 열기', 'Choose a Hancom file')}</label>
-        <input id="hwp-word-file" type="file" accept=".hwp,.hwpx" aria-describedby="hwp-word-limits"
+        <input id="hwp-word-file" type="file" accept=".hwp,.hwpx" aria-describedby="hwp-word-limits hwp-word-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
           onChange={choose} />
         <p id="hwp-word-limits" className="mt-2 text-sm">{t('.hwp 또는 .hwpx 한 개 · 파일 20 MB 이하 · 읽어낸 본문 256 KB 이하', 'One .hwp or .hwpx file · Up to 20 MB · Up to 256 KB of extracted text')}</p>
+        <p id="hwp-word-drop-help" className="mt-1 text-sm">{t('또는 한글 파일 하나를 여기에 놓으세요.', 'Or drop one Hancom file here.')}</p>
       </div>
       {selection && <p className="min-w-0 break-all text-sm">{t('선택한 파일:', 'Selected file:')} {selection.file.name}</p>}
       <div className="flex flex-wrap items-center gap-3">
