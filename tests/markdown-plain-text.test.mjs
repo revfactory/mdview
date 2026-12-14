@@ -45,14 +45,12 @@ test('web addresses are opt-in, retain source queries without duplicating visibl
     '[credentials](https://user:password@example.com/page)', '[bad](https:///ambiguous)',
     '[unsafe](javascript:alert)', '\n[docs]: https://example.com/path?a=1&amp;b=2',
   ].join('\n\n');
-  const before = markdownToPlainText(md);
-  assert.ok(before.text);
-  const withLinks = markdownToPlainText(md, true);
-  assert.ok(withLinks.text.includes('공식 문서 (https://example.com/path?a=1&b=2)'));
-  assert.ok(withLinks.text.includes('http (http://example.com/a)'));
-  assert.equal(withLinks.text.split('https://example.com/visible').length - 1, 1);
-  assert.doesNotMatch(withLinks.text, /image\.png|\.\.\/private|mailto:|user:password|ambiguous|javascript:/);
-  assert.ok(!before.text.includes('https://example.com/path'));
+  const labels = ['공식 문서', 'http', 'https://example.com/visible', 'caption', 'relative', 'email', 'credentials', 'bad', 'unsafe'];
+  assert.deepEqual(markdownToPlainText(md), { text: labels.join('\n\n') + '\n', hasFallback: true });
+  assert.deepEqual(markdownToPlainText(md, true), {
+    text: ['공식 문서 (https://example.com/path?a=1&b=2)', 'http (http://example.com/a)', ...labels.slice(2)].join('\n\n') + '\n',
+    hasFallback: true,
+  });
 });
 
 test('repeated web references cannot expand output without a bound', () => {
