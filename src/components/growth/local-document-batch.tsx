@@ -24,6 +24,8 @@ const wordIssues: Record<HwpWordBatchError, string> = {
   limit: '본문이 너무 크거나 구조가 복잡합니다. 문서를 나눠 다시 시도하세요.',
   failed: 'Word 파일을 만들지 못했습니다.',
   'no-text': '선택할 수 있는 글자가 없습니다. 이미지로 된 PDF는 스캔 PDF 글자 인식을 이용하세요.',
+  'pdf-password': '이 PDF를 열려면 암호가 필요합니다.',
+  'pdf-range': '이 PDF는 일괄 변환의 200페이지 한도를 넘었습니다.',
   timeout: '읽는 데 시간이 오래 걸립니다. 단일 변환에서 페이지 범위를 줄여 보세요.',
   'output-limit': '결과 합계 16 MiB 한도에 도달했습니다. 이 파일만 따로 변환해 보세요.',
 };
@@ -47,6 +49,8 @@ const mixedIssuesEn: typeof wordIssues = {
   limit: 'Content exceeds a conversion limit. Try a smaller file or convert worksheets individually.',
   failed: 'Could not produce Markdown.',
   'no-text': 'This PDF has no selectable text. Run OCR first, then try the text PDF again.',
+  'pdf-password': 'This PDF requires its opening password.',
+  'pdf-range': 'This PDF exceeds the batch limit of 200 pages.',
   timeout: 'Reading took too long. Split the file and retry.',
   'output-limit': 'The batch reached the 16 MiB output limit. Convert this file separately.',
 };
@@ -286,6 +290,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   const [files, setFiles] = useState<File[]>(() => stagedDrop ? [...(droppedFiles ?? [])] : []);
   const stagedSingle = stagedDrop && files.length === 1;
   const canReplacePdf = mixedMarkdown && !stagedSingle;
+  const singlePdfPath = (direction === 'pdf-word' ? localePaths.pdfToWord
+    : direction === 'pdf-hwpx' ? localePaths.pdfToHancom : localePaths.pdfToMarkdown)[locale];
   const [busy, setBusy] = useState(false);
   const [stopRequested, setStopRequested] = useState(false);
   const [notice, setNotice] = useState('');
@@ -734,6 +740,18 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
               <a href={row.url} download={row.name} className={`guide-button ${stagedSingle ? "guide-button-primary" : "guide-button-secondary"} justify-self-start`}
                 aria-label={ui(`Download ${row.name}`, `${row.name} 받기`)}>{(row.kind !== 'markdown' || (markdown && !row.warning) ? profile.target : recoveryLabel) + ui(' download', ' 받기')}</a>
             </>}
+            {'error' in row && (row.error === 'pdf-password' || row.error === 'pdf-range') && (
+              <p className="text-sm">
+                <Link href={singlePdfPath} prefetch={false} className="guide-editor-link" target="_blank" rel="noopener noreferrer">
+                  {ui('Open the single-PDF converter (new tab)', 'PDF 단일 변환 열기 (새 탭)')}
+                </Link>
+                {row.error === 'pdf-password'
+                  ? ui('. Select this PDF again and enter its known opening password. This batch stays here.',
+                    '에서 이 PDF를 다시 선택하고 알고 있는 열기 암호를 입력하세요. 이 탭의 일괄 결과는 그대로 유지됩니다.')
+                  : ui('. Select this PDF again and choose a smaller page range. This batch stays here.',
+                    '에서 이 PDF를 다시 선택하고 더 작은 페이지 범위를 지정하세요. 이 탭의 일괄 결과는 그대로 유지됩니다.')}
+              </p>
+            )}
             {mixedMarkdown && /\.pdf$/i.test(row.file) && (!('error' in row) || row.error === 'no-text') && (
               <div className="grid gap-2 text-sm">
                 <p>{ui('If a scanned page is missing text or only its header or page number was extracted, open the ',
@@ -742,7 +760,11 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                   className="guide-editor-link" target="_blank" rel="noopener noreferrer">{ui('scanned PDF OCR tool (new tab)', '스캔 PDF 글자 인식 (새 탭)')}</Link>
                 {ui('. It reads English and Korean. Choose the original PDF again and select full-page OCR for the affected pages. This result stays here.',
                   '에서 원본 PDF를 다시 선택한 뒤 해당 페이지에 전체 페이지 인식을 실행하세요. 이 탭의 결과는 그대로 유지됩니다.')}</p>
-                {!output.sample && canReplacePdf && <>
+              </div>
+            )}
+            {canReplacePdf && !output.sample && /\.pdf$/i.test(row.file) &&
+              (!('error' in row) || row.error === 'no-text' || row.error === 'pdf-password' || row.error === 'pdf-range') && (
+                <div className="grid gap-2 text-sm">
                   <p id={profile.id + '-replace-help-' + i}>{ui(
                     'Check the Markdown against the entire PDF before replacing it. This replaces the whole PDF in the batch, not just some pages. Download any results you want to keep first.',
                     '교체하기 전에 마크다운을 PDF 전체와 비교하세요. 일부 페이지가 아니라 이 PDF 전체를 대신합니다. 필요한 기존 결과는 먼저 다운로드하세요.',
@@ -753,9 +775,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                       className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base"
                       onChange={event => { void replacePdf(event, i); }} />
                   </label>
-                </>}
-              </div>
-            )}
+                </div>
+              )}
             {mixedMarkdown && /\.(?:csv|tsv)$/i.test(row.file) && ('error' in row || row.warning) && (
               <p className="text-sm">{ui('For more delimiter, encoding, and header options, use the ', '구분자·인코딩·제목 행을 직접 설정하려면 ')}
                 <Link href={localePaths.csvToMarkdown[locale]} prefetch={false} className="guide-editor-link"

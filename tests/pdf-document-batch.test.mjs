@@ -455,3 +455,19 @@ test('mixed English diagnostics distinguish omitted content while keeping partia
   const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
   assert.equal(await zip.file('slides-partial.md').async('string'), '## Slide 1\n\n00123');
 });
+
+test('PDF batch distinguishes a known opening-password prompt from damaged inputs', async () => {
+  const signal = new AbortController().signal;
+  const rows = await convertPdfDocumentBatch(['open.pdf','locked.pdf','damaged.pdf'].map(n => file(n)), 'markdown', {
+    signal, read: async input => {
+      if (input.name === 'locked.pdf') throw Object.assign(Error('private parser message'), { name: 'PasswordException' });
+      if (input.name === 'damaged.pdf') throw Object.assign(Error('private parser message'), { name: 'InvalidPDFException' });
+      return data('Exact 00123');
+    },
+  });
+  assert.deepEqual(rows.map(r => r.error ?? r.output.name), ['open.md','pdf-password','unreadable']);
+  assert.doesNotMatch(JSON.stringify(rows), /private parser message/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
+  assert.deepEqual(Object.keys(zip.files), ['open.md']);
+  assert.equal(await zip.file('open.md').async('string'), 'Exact 00123');
+});

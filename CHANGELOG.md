@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.379] - 2026-12-15
+
+### Added
+- PDF batch results distinguish PDFs that require their opening password from PDFs above the batch page limit, and link to the matching single-file converter without leaving the batch. In the mixed Markdown tool, reviewed Markdown can replace only the affected PDF.
+
 ## [0.3.378] - 2026-12-15
 
 ### Fixed

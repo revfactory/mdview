@@ -42,8 +42,10 @@ export async function convertPdfDocumentBatch<F extends Input, T extends Format>
         controller.signal.throwIfAborted();
       } catch (reason) {
         signal.throwIfAborted();
-        return fail(controller.signal.aborted ? 'timeout' :
-          describeDirectPdfFailure(reason).kind === 'no-text' ? 'no-text' : 'unreadable');
+        if (controller.signal.aborted) return fail('timeout');
+        const kind = describeDirectPdfFailure(reason).kind;
+        return fail(kind === 'no-text' ? 'no-text' : kind === 'password' ? 'pdf-password'
+          : kind === 'needs-range' ? 'pdf-range' : 'unreadable');
       }
       if (!parsed.markdown.trim()) return fail('no-text');
       const coverage = pdfCoverageNotice(parsed, locale);
