@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.369] - 2026-12-14
+
+### Changed
+- Korean and English image OCR distinguish preparing the language tools from reading the image. First-time users can see why the initial wait may be longer, while cancel and previous downloads still work.
+
 ## [0.3.368] - 2026-12-14
 
 ### Fixed

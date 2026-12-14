@@ -33,7 +33,7 @@ function harness({ width = 1200, height = 600, verify = () => 'image/png', durin
       if (key === './local-ocr-worker') return {
         ocrClient() {
           calls.push('createWorker');
-          return { async recognize() { return { text: '  Report\r\n00123  ' }; }, close() { calls.push('closeWorker'); } };
+          return { async recognize(_png, onRecognizing) { onRecognizing(); return { text: '  Report\r\n00123  ' }; }, close() { calls.push('closeWorker'); } };
         },
       };
       throw new Error(key);
@@ -70,10 +70,13 @@ test('invalid raster never reaches a decoder, and aborted decode closes the bitm
 
 test('recognition still rotates the normal-size raster and starts the existing worker only after rendering', async () => {
   const h = harness();
-  const result = await h.recognizeImage(sample, 90, 'eng', signal, () => h.calls.push('recognizing'));
+  const result = await h.recognizeImage(sample, 90, 'eng', signal, {
+    onPreparing: () => h.calls.push('preparing'),
+    onRecognizing: () => h.calls.push('recognizing'),
+  });
   assert.equal(result.text, 'Report\n00123');
   assert.ok(h.calls.some(call => Array.isArray(call) && call[1] === Math.PI / 2));
-  assert.ok(h.calls.indexOf('closeBitmap') < h.calls.indexOf('recognizing'));
-  assert.ok(h.calls.indexOf('recognizing') < h.calls.indexOf('createWorker'));
+  assert.deepEqual(h.calls.slice(-4), ['preparing', 'createWorker', 'recognizing', 'closeWorker']);
+  assert.ok(h.calls.indexOf('closeBitmap') < h.calls.indexOf('preparing'));
   assert.equal(h.calls.at(-1), 'closeWorker');
 });
