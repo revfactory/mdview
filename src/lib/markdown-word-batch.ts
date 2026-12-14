@@ -1,7 +1,7 @@
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT } from './docx-input';
 import { decodeImportedText } from './text-import-encoding';
 import { reservePortableBatchName } from './hwp-batch';
-import type { LocalDocumentBatchItem } from './hwp-word-batch';
+import type { HwpWordBatchError, LocalDocumentBatchItem } from './hwp-word-batch';
 
 export const MARKDOWN_WORD_BATCH_MAX_FILES = 10;
 export const MARKDOWN_WORD_BATCH_MAX_FILE_BYTES = DOCX_MAX_INPUT;
@@ -9,8 +9,8 @@ export const MARKDOWN_WORD_BATCH_MAX_INPUT_BYTES = 1024 * 1024;
 export const MARKDOWN_WORD_BATCH_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 type Input = Pick<File, 'name' | 'size' | 'arrayBuffer'>;
-export type MarkdownWordBatchItem = LocalDocumentBatchItem<'docx'>;
-type ErrorCode = Extract<MarkdownWordBatchItem, { error: unknown }>['error'];
+type ErrorCode = Exclude<HwpWordBatchError, 'pdf-password' | 'pdf-range'>;
+export type MarkdownWordBatchItem = LocalDocumentBatchItem<'docx', ErrorCode>;
 export type MarkdownWordReply =
   | { bytes: ArrayBuffer; hasFallback: boolean }
   | { error: 'empty' | 'limit' | 'failed' | 'timeout' };

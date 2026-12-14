@@ -6,9 +6,9 @@ export const HWP_WORD_BATCH_OUTPUT_MAX = 16 * 1024 * 1024;
 const HWP_FORMAT = /\.(?:hwp|hwpx)$/i;
 
 type Input = Pick<File, 'name' | 'size'>;
-export type HwpWordBatchError = 'format' | 'size' | 'unreadable' | 'empty' | 'limit' | 'failed' | 'output-limit' | 'no-text' | 'timeout';
+export type HwpWordBatchError = 'format' | 'size' | 'unreadable' | 'empty' | 'limit' | 'failed' | 'output-limit' | 'no-text' | 'timeout' | 'pdf-password' | 'pdf-range';
 type LocalDocumentBatchOutput<T extends 'docx' | 'hwpx' | 'markdown'> = { name: string; kind: T | 'markdown'; bytes: Uint8Array<ArrayBuffer>; warning: boolean; coverage?: string; advisory?: string };
-export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx' | 'markdown'> = { file: string; output: LocalDocumentBatchOutput<T> } | { file: string; error: HwpWordBatchError };
+export type LocalDocumentBatchItem<T extends 'docx' | 'hwpx' | 'markdown', E extends HwpWordBatchError = HwpWordBatchError> = { file: string; output: LocalDocumentBatchOutput<T> } | { file: string; error: E };
 export type HwpWordBatchItem = LocalDocumentBatchItem<'docx'>;
 
 type Dependencies<F extends Input> = {
