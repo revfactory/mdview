@@ -55,6 +55,7 @@ const tools = [
     title: 'Convert office and table files',
     items: [
       [localePaths.csvToXlsx.en, 'CSV or TSV to Excel', 'Open a CSV or TSV file or paste a copied table. Keep leading zeros and in-cell line breaks in .xlsx.'],
+      [localePaths.pdfBatchToHancom.en, 'Batch PDF to Hancom HWPX', 'Convert up to ten text PDFs to editable HWPX and download a ZIP.'],
       [localePaths.pdfToHancom.en, 'PDF to Hancom HWPX', 'Convert selected pages of a text PDF to an editable .hwpx for Hancom Office.'],
       [localePaths.pdfToWord.en, 'PDF to Word', 'Convert selected pages of a text PDF to an editable .docx.'],
       [localePaths.pdfBatchToWord.en, 'Batch PDF to Word', 'Convert up to ten PDFs with selectable text to editable .docx files in one ZIP.'],
