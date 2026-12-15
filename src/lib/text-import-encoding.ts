@@ -9,7 +9,7 @@ export function decodeImportedText(bytes: ArrayBuffer, korean = false): DecodedT
   return decodeText(bytes, korean ? 'euc-kr' : undefined);
 }
 
-export type DelimitedLegacyEncoding = 'euc-kr' | 'shift_jis';
+export type DelimitedLegacyEncoding = 'euc-kr' | 'shift_jis' | 'windows-1252';
 
 export function decodeLegacyDelimitedText(bytes: ArrayBuffer, encoding: DelimitedLegacyEncoding): DecodedText {
   return decodeText(bytes, encoding);

@@ -28,7 +28,7 @@ export default function EnglishCsvToXlsxPage() {
         <p>Keep the first row, empty cells and quoted line breaks. Even a value starting with = is stored as text, not a formula. If a record has the wrong number of columns, the converter points to the record instead of shifting or filling cells.</p>
         <h2>Convert a text list to one Excel column</h2>
         <p>Open a TXT file or paste a list and choose “One value per line” under Input layout. Items with commas stay in one cell. No header row is added.</p>
-        <p>If an older Korean or Japanese file cannot be read as UTF-8, choose CP949 or Shift_JIS and check the text before converting. The converter cannot restore zeros or formulas already lost in your source file.</p>
+        <p>If an older export cannot be read as UTF-8, choose CP949 for Korean, Shift_JIS for Japanese, or Windows-1252 for Western European Windows files. Check the preview before converting. The converter cannot restore zeros or formulas already lost in your source file.</p>
         <p>For Markdown output, use <Link href={localePaths.csvToMarkdown.en} className="guide-editor-link">CSV to Markdown</Link>.</p>
       </section>
     </EnglishToolShell>
