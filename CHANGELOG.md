@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.387] - 2026-12-15
+
+### Fixed
+- English tool search now finds the local Markdown-to-text converter for explicit Windows-compatible TXT, UTF-8 BOM, and CRLF text requests without implying UTF-16 or CP949 output.
+
 ## [0.3.386] - 2026-12-15
 
 ### Fixed

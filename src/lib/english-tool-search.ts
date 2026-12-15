@@ -196,6 +196,12 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   if (!query.length) return [];
   if (isMarkdownToWordWithLinks(tokens)) return entries.filter(entry => entry.route === localePaths.markdownToWord.en);
   const direction = directed(tokens);
+  if (direction && direction.from.some(isMarkdown) && hasAll(direction.from, markdown)
+    && direction.to.some(token => token === 'txt' || token === 'text')
+    && direction.to.some(token => ['windows', 'crlf', 'bom'].includes(token))
+    && hasAll(direction.to, 'plain text txt windows compatible utf 8 bom crlf line endings')) {
+    return entries.filter(entry => entry.route === localePaths.markdownToText.en);
+  }
   if (direction && isMarkdownToHtml(direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   const hancomReadQuery = meaningful(tokens.join(' ').replace(viewerPrivacy, '').split(' '));
