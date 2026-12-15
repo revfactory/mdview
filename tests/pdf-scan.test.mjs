@@ -27,6 +27,16 @@ test('direct PDF OCR handoff keeps the original first page and stays within scan
   }
 });
 
+test('mixed PDF OCR starts at the first gap without including selectable pages', () => {
+  const pair = range => range && [range.start, range.end];
+  assert.deepEqual(pair(api.ocrMissingTextRange([2])), [2,2]);
+  assert.deepEqual(pair(api.ocrMissingTextRange([2,3,5,6])), [2,3]);
+  assert.deepEqual(pair(api.ocrMissingTextRange([8,9,10,11,12,13])), [8,12]);
+  assert.deepEqual(pair(api.ocrMissingTextRange([1999,2000,2001])), [1999,2000]);
+  assert.equal(api.ocrMissingTextRange([]), undefined);
+  assert.equal(api.ocrMissingTextRange([0,2]), undefined);
+});
+
 test('next OCR range is consecutive, clipped to the real PDF count, and never extends a finished or invalid range', () => {
   const pair = range => range && [range.start, range.end];
   assert.deepEqual(pair(api.nextScanRange({start:1,end:5},7)), [6,7]);

@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
-import { ocrHandoffRange } from '@/lib/pdf-scan-output';
+import { ocrHandoffRange, ocrMissingTextRange } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
@@ -154,7 +154,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       setResult({ url, name, markdown: data.markdown, coverage: pdfCoverageNotice(data, locale), columnNotice: pdfColumnNotice(data, locale), supportsOcr: password === undefined });
       setStale(false);
       setMessage(t('마크다운 파일을 받을 수 있습니다.', 'Your Markdown file is ready.'));
-      if (password === undefined) offerScan(file, range);
+      if (password === undefined) offerScan(file, ocrMissingTextRange(data.firstNoTextPages) ?? range);
       analytics.pdfMarkdownReady(data.noTextPageCount > 0);
     } catch (problem) {
       if (live()) {

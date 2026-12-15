@@ -34,7 +34,7 @@ function setup(locale, { needsRange = false, reportPageCount = false } = {}) {
     '@/lib/analytics': { analytics: {pdfMarkdownReady() {}, pdfMarkdownDownload() {}} },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: {en: '/en/ocr', ko: '/ocr'} } },
     '@/lib/local-file-drop': {},
-    '@/lib/pdf-scan-output': {ocrHandoffRange: () => false},
+    '@/lib/pdf-scan-output': {ocrHandoffRange: () => false, ocrMissingTextRange: () => undefined},
     '@/lib/pdf-to-markdown': {pdfCoverageNotice: () => '', pdfColumnNotice: () => ''},
     '@/lib/pdf-direct': {
       PDF_DIRECT_MAX_PAGES: 200,
