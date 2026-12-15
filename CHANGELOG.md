@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.402] - 2026-12-16
+
+### Fixed
+- Find in Markdown and Hancom previews treats composed and decomposed Korean and accented letters as the same text. Matches highlight the original characters across inline formatting without rewriting the document.
+
 ## [0.3.401] - 2026-12-16
 
 ### Added
