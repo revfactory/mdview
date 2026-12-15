@@ -6,6 +6,7 @@ const titles = {
   mixedToMarkdown: { ko: '여러 문서 → 마크다운', en: 'Mixed files to Markdown' },
   hancomToPdf: { ko: '한글 HWP·HWPX 뷰어', en: 'HWP and HWPX viewer' },
   csvToXlsx: { ko: 'CSV·TSV → 엑셀', en: 'CSV or TSV to Excel' },
+  markdownBatchToHancom: { ko: '마크다운 → 한글', en: 'Markdown to Hancom HWPX' },
   markdownToWord: { ko: '마크다운 → Word', en: 'Markdown to Word' },
 } as const;
 

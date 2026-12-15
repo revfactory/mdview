@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { convertHwpxBatch, HWPX_BATCH_MAX_FILE_BYTES } from '@/lib/hwpx-batch';
 import { docxMarkdownFence } from '@/lib/docx-input';
 import { generateBatchHwpx } from '@/lib/hwpx-batch-browser';
@@ -25,7 +25,7 @@ const messages = {
   },
 } satisfies Record<ToolLocale, Record<PasteIssue, string>>;
 
-export function HwpxPasteConverter({ locale }: { locale: ToolLocale }) {
+export function HwpxPasteConverter({ locale, favorite }: { locale: ToolLocale; favorite?: ReactNode }) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [text, setText] = useState('');
   const [unwrap, setUnwrap] = useState(false);
@@ -114,6 +114,10 @@ export function HwpxPasteConverter({ locale }: { locale: ToolLocale }) {
           ? ui('이전에 만든 HWPX 다운로드', 'Download previous HWPX')
           : ui('변환한 HWPX 다운로드', 'Download converted HWPX')}</a>}
       </div>
+      {result && !previous && favorite && <div className="mt-3">
+        {favorite}
+        <p className="text-sm">{ui('즐겨찾기에는 도구 주소만 저장됩니다. 문서는 저장하지 않습니다.', 'Only the tool address is saved to favorites, not your document.')}</p>
+      </div>}
       <p role="status" className="mt-3 empty:sr-only">{running ? ui('HWPX 파일을 만드는 중입니다.', 'Creating the HWPX file…') :
         result && !previous ? ui('변환이 완료되었습니다.', 'The HWPX file is ready.') : ''}</p>
       {issue && <p role="alert" className="mt-3 font-bold">{messages[locale][issue]}</p>}
