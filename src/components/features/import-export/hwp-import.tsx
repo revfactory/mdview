@@ -16,6 +16,8 @@ interface HwpImportProps {
   onImportComplete: (content: string, title: string) => void | Promise<void>;
 }
 
+const previewLimit = 2000;
+
 export function HwpImport({ open, initialFile, autoReadInitialFile = false, onClose, onImportComplete }: HwpImportProps) {
   const { importFile, progress, progressMessage, isImporting, error, reset } = useHwpImport();
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
@@ -368,6 +370,22 @@ export function HwpImport({ open, initialFile, autoReadInitialFile = false, onCl
               </div>
             )}
 
+            {result.content.trim() && (
+              <details className="rounded-lg border border-[var(--color-border)] px-3">
+                <summary className="min-h-11 cursor-pointer content-center text-sm font-medium">
+                  변환 결과 미리보기
+                </summary>
+                <pre data-hwp-import-preview tabIndex={0} aria-label="변환한 마크다운 원문 미리보기"
+                  className="max-h-40 overflow-auto whitespace-pre-wrap break-words rounded border border-[var(--color-border)] p-2 text-xs">
+                  {result.content.length > previewLimit
+                    ? result.content.slice(0, previewLimit).replace(/[\uD800-\uDBFF]$/u, '')
+                    : result.content}
+                </pre>
+                {result.content.length > previewLimit && <p className="py-2 text-xs text-[var(--color-text-muted)]">
+                  일부만 미리보기로 표시합니다. 마크다운 파일에는 변환한 내용 전체가 들어 있습니다.
+                </p>}
+              </details>
+            )}
             <p id="hwp-import-download-help" className="text-xs text-[var(--color-text-muted)]">
               마크다운 파일만 받으면 편집 문서 목록에는 추가되지 않습니다.
             </p>

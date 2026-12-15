@@ -159,3 +159,24 @@ test('a failed HWP download keeps the imported text and editing available', () =
   assert.equal(h.saves(), 0);
   assert.ok(findTextAction(h.root, '편집할 문서 열기'));
 });
+
+test('HWP result preview is collapsed, bounded, and does not shorten the real download', async () => {
+  const content = 'A'.repeat(1999) + '😀' + '\nEND';
+  const h = render(false, null, { ready: { content, warnings: [] }, file: { name: 'test.hwpx' } });
+  function find(node, predicate) {
+    if (!node || typeof node !== 'object') return;
+    if (Array.isArray(node)) return node.map(n => find(n, predicate)).find(Boolean);
+    if (predicate(node)) return node;
+    return find(node.props?.children, predicate);
+  }
+  const details = find(h.root, n => n.type === 'details');
+  assert.ok(details);
+  assert.equal(details.props.open, undefined);
+  const pre = find(details, n => n.type === 'pre');
+  assert.equal(pre.props.children, 'A'.repeat(1999));
+  assert.equal(pre.props.tabIndex, 0);
+  assert.equal(h.saves(), 0);
+  findTextAction(h.root, '마크다운 (.md) 받기').props.onClick();
+  assert.equal(await h.blobs[0].text(), content);
+  assert.equal(h.saves(), 0);
+});
