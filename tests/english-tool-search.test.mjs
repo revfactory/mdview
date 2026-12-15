@@ -338,3 +338,15 @@ test('batch PDF to Hancom preserves single, scan and reverse-direction intent', 
   assert.deepEqual(routes('scanned PDF to HWPX'), ['scanned-pdf-to-markdown']);
   assert.deepEqual(routes('HWPX to PDF'), ['hwp-to-pdf']);
 });
+
+test('explicit text PDF page searches reach a single range-capable tool', () => {
+  assert.deepEqual(routes('PDF pages 2-3 to Word'), ['pdf-to-docx']);
+  assert.deepEqual(routes('Extract selected pages from a PDF as Markdown'), ['pdf-to-markdown']);
+  assert.deepEqual(routes('PDF page range to editable HWPX'), ['pdf-to-hwpx']);
+  assert.deepEqual(routes('PDF pages 2 to 3 into .md without uploading'), ['pdf-to-markdown']);
+  for (const query of ['scanned PDF pages to Word', 'batch PDF pages to Word', 'PDF pages to CSV',
+    'PDF pages 2 and 5 to Word', 'PDF pages 8-2 to Word', 'PDF pages 1-201 to Word',
+    'PDF page 2001 to Markdown', 'PDF page range to Word without losing images']) {
+    assert.deepEqual(routes(query), [], query);
+  }
+});
