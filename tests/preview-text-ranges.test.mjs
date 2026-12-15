@@ -52,3 +52,21 @@ test('search caps Ranges and reports whether later matches were omitted', () => 
   assert.equal(capped.ranges.length, PREVIEW_FIND_MAX_MATCHES);
   assert.equal(capped.limited, true);
 });
+
+test('canonical Korean and Latin search uses original UTF-16 ranges across inline nodes', () => {
+  const leading = '😀 서류 '.normalize('NFD');
+  const [left, right] = ['한'.normalize('NFD').slice(0, 1), '한'.normalize('NFD').slice(1) + '글 · Cafe\u0301 0017'];
+  const other = '한글 · Café 0021';
+  const dom = root(elt('P', text(leading + left), elt('STRONG', text(right))), elt('P', text(other)));
+  for (const q of ['한글 · café', '한글 · café'.normalize('NFD')]) {
+    const matched = findPreviewTextRanges(dom, q).ranges;
+    assert.equal(matched.length, 2);
+    assert.deepEqual(matched[0].start, [leading + left, leading.length]);
+    assert.deepEqual(matched[0].end, [right, right.indexOf(' 0017')]);
+    assert.deepEqual(matched[1].start, [other, 0]);
+    assert.deepEqual(matched[1].end, [other, other.indexOf(' 0021')]);
+  }
+  assert.deepEqual(findPreviewTextRanges(dom, '0017').ranges[0].start, [right, right.indexOf('0017')]);
+  assert.equal(findPreviewTextRanges(dom, 'Cafe').ranges.length, 0);
+  assert.equal(findPreviewTextRanges(dom, '００１７').ranges.length, 0);
+});
