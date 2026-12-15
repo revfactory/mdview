@@ -1,4 +1,4 @@
-import { readCsvFileTable, type TableDelimiter } from './delimited-to-markdown';
+import { pipeCsvRecoveryColumns, readCsvFileTable, type TableDelimiter } from './delimited-to-markdown';
 
 export type DelimitedFileSelection = TableDelimiter | 'auto';
 
@@ -12,5 +12,9 @@ export function defaultDelimitedFileSelection(name: string): DelimitedFileSelect
 export function delimitedTableFileInput(name: string, text: string) {
   const format = defaultDelimitedFileSelection(name);
   const csv = format === 'csv' ? readCsvFileTable(text) : undefined;
-  return { text: csv?.text ?? text, delimiter: csv?.delimiter ?? format, preamble: csv?.hasPreamble ?? false };
+  const pipeColumns = csv?.delimiter === 'csv' && !csv.hasPreamble ? pipeCsvRecoveryColumns(text) : undefined;
+  return {
+    text: csv?.text ?? text, delimiter: csv?.delimiter ?? format, preamble: csv?.hasPreamble ?? false,
+    ...(pipeColumns === undefined ? {} : { pipeColumns }),
+  };
 }

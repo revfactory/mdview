@@ -135,6 +135,32 @@ export function readCsvFileTable(raw: string): { text: string; delimiter: 'csv' 
   return { text: raw, delimiter: detectCsvDelimiter(raw), hasPreamble: false };
 }
 
+// Recovery only: leave a valid CSV alone, including intentional single columns.
+export function pipeCsvRecoveryColumns(raw: string): number | undefined {
+  if (!raw.includes('|') || /^\uFEFF?sep=/i.test(raw)) return undefined;
+  try {
+    parseRecords(raw, 'csv');
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof DelimitedTableError)) throw error;
+    if (error.code !== 'shape' && error.code !== 'quote') return undefined;
+  }
+  try {
+    const rows = parseRecords(raw, 'pipe');
+    if (rows.length < 2 || rows[0].length < 2) return undefined;
+    if (raw.includes('\t')) {
+      try {
+        if (parseRecords(raw, 'tsv')[0].length > 1) return undefined;
+      } catch (error) {
+        if (!(error instanceof DelimitedTableError)) throw error;
+      }
+    }
+    return rows[0].length;
+  } catch (error) {
+    if (!(error instanceof DelimitedTableError)) throw error;
+  }
+}
+
 export type PastedDelimiter = TableDelimiter | 'ambiguous' | 'unknown';
 
 // Only infer a separator when one parse matches the actual rectangular table.

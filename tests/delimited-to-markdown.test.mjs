@@ -10,7 +10,7 @@ const limitsUrl = 'data:text/javascript;base64,' + Buffer.from(limitsJs).toStrin
 const src = readFileSync(new URL('../src/lib/delimited-to-markdown.ts', import.meta.url), 'utf8')
   .replaceAll('./table-file-limits', limitsUrl);
 const js = ts.transpileModule(src, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { delimitedToMarkdown, detectCsvDelimiter, detectPastedDelimiter, readCsvFileTable, pipeCsvRecoveryColumns, TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('CSV BOM and CRLF, quoting, Korean, trailing empties and signed values keep record structure', () => {
   const r = delimitedToMarkdown('\uFEFF지역,내용,금액,비고\r\n"부산, A","문자 ""인용""",0,\r\n제주,완료,-5,\r\n', 'csv', true);
@@ -211,4 +211,17 @@ test('manually selected vertical bars split fields but keep quoted bars in their
   assert.equal(out.markdown, '| 코드 | 메모 | 끝 |\n| --- | --- | --- |\n| 00123 | red&#124;blue |  |\n| 00 | =2+2 |  |\n');
   assert.equal(detectPastedDelimiter('name|id\nA|00123', true), 'unknown');
   assert.match(delimitedToMarkdown('a|b\n1|2','lines',false).markdown, /a&#124;b/);
+});
+
+test('pipe recovery is opt-in for invalid comma CSV with a rectangular alternative', () => {
+  const legacy = new TextDecoder('windows-1252').decode(Buffer.from(
+    '636f64657c6c6162656c7c756e69740d0a30313031323130307c436166e92c206d6f756c757c7069e86365730d0a30303132333030307c4372e86d6520802c20667261ee6368657c0d0a', 'hex',
+  ));
+  assert.equal(readCsvFileTable(legacy).delimiter, 'csv');
+  assert.throws(() => delimitedToMarkdown(legacy, 'csv', true), { code: 'shape' });
+  assert.equal(pipeCsvRecoveryColumns(legacy), 3);
+  assert.match(delimitedToMarkdown(legacy, 'pipe', true).markdown, /00123000 .* Crème €, fraîche \|  \|/);
+  for (const source of ['a|b\nc|d', 'a,b|c\nd,e|f', 'sep=,\na|b\nc,d|e', 'a|b\nc,d|e|f', 'a|b\tx\nc,d|e\ty', 'a|b\nc|d\x00']) {
+    assert.equal(pipeCsvRecoveryColumns(source), undefined, source);
+  }
 });
