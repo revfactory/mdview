@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { HwpxPasteConverter } from '@/components/growth/hwpx-paste-converter';
 import { HwpxBatchConverter } from '@/app/(ko)/tools/markdown-to-hwpx-batch/converter';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
@@ -24,7 +25,7 @@ export default function EnglishMarkdownToHwpxBatchPage() {
         <a href="#paste-markdown" className="guide-button guide-button-secondary">Paste Markdown</a>
       </header>
       <HwpxBatchConverter locale="en" />
-      <HwpxPasteConverter locale="en" />
+      <HwpxPasteConverter locale="en" favorite={<ResultToolFavorite tool="markdownBatchToHancom" locale="en" />} />
       <section className="guide-section mt-9">
         <h2>What carries over?</h2>
         <p>Headings, body text, lists, and basic tables become editable content in an A4 HWPX document. Remote and relative image links are not imported. Review the layout before submitting the result. This tool does not produce the older .hwp format.</p>

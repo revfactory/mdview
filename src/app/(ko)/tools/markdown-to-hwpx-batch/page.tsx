@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { HwpxPasteConverter } from '@/components/growth/hwpx-paste-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpxBatchConverter } from './converter';
@@ -34,7 +35,7 @@ export default function HwpxBatchPage() {
           <a href="#paste-markdown" className="guide-button guide-button-secondary">마크다운 붙여넣기</a>
         </section>
         <HwpxBatchConverter locale="ko" />
-        <HwpxPasteConverter locale="ko" />
+        <HwpxPasteConverter locale="ko" favorite={<ResultToolFavorite tool="markdownBatchToHancom" locale="ko" />} />
         <section className="guide-section mt-9">
           <h2>변환 후 확인할 점</h2>
           <p>제목, 본문, 목록, 기본 표를 A4 문서로 옮기는 용도입니다. 외부 주소나 상대 경로의 그림은 가져오지 않습니다. 복잡한 서식은 결과를 열어 확인하세요.</p>
