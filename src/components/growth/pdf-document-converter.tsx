@@ -12,7 +12,7 @@ import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directP
 import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
-import { ocrHandoffRange } from '@/lib/pdf-scan-output';
+import { ocrHandoffRange, ocrMissingTextRange } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
@@ -183,9 +183,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       const coverage = pdfCoverageNotice(parsed, locale);
       if (coverage) {
         recovery(true);
-        const firstMissing = parsed.firstNoTextPages[0];
-        // For an all-pages attempt, start at the first page missing text, not page one.
-        offerScan(file, range ?? (firstMissing === undefined ? undefined : { start: firstMissing, end: firstMissing }), password);
+        offerScan(file, ocrMissingTextRange(parsed.firstNoTextPages) ?? range, password);
         setError(coverage + t(` ${label} 파일은 만들지 않았습니다. 글자가 있는 페이지만 선택해 주세요.`,
           ` No ${englishLabel} file was created. Choose pages with selectable text.`));
         return;
