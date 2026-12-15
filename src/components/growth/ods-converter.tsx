@@ -1,6 +1,7 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdsBook, OdsResult } from '@/lib/ods-to-markdown';
 import { ODS_BUNDLE_MAX_SHEETS } from '@/lib/ods-sheet-bundle';
@@ -102,6 +103,19 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     }
   }
 
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    if (request.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setStatus('');
+      setError(t('Drop one .ods workbook, not multiple files or a folder.', '폴더나 여러 파일 대신 .ods 파일 한 개를 놓아 주세요.'));
+      return;
+    }
+    void readFile(selection.files[0]);
+  }
+
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const next = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
@@ -190,11 +204,18 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
         className="guide-button guide-button-primary w-fit disabled:opacity-50">{t('Read selected file', '선택한 파일 읽기')}</button>
     </div>}
     <form onSubmit={convert} className="grid gap-3">
-      <label htmlFor="ods-file">{t('OpenDocument spreadsheet (.ods)', 'OpenDocument 스프레드시트 (.ods)')}</label>
-      <input id="ods-file" type="file" accept=".ods,application/vnd.oasis.opendocument.spreadsheet" aria-describedby="ods-limit"
-        onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
-      <p id="ods-limit" className="text-sm">{t('One .ods up to 8 MiB. Convert one sheet at a time, up to 501 rows and 50 columns, subject to the text size limit.',
-        '최대 8 MiB인 .ods 파일 하나. 한 번에 한 시트를 변환하며 최대 501행·50열과 텍스트 크기 제한이 적용됩니다.')}</p>
+      <div data-ods-file-drop className="grid min-w-0 gap-2 rounded-lg border border-dashed border-[var(--color-border)] p-3"
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          event.dataTransfer.dropEffect = request.current ? 'none' : 'copy';
+        }} onDrop={drop}>
+        <label htmlFor="ods-file">{t('Drop or choose a Calc spreadsheet (.ods)', 'Calc 스프레드시트(.ods) 하나를 놓거나 선택하세요')}</label>
+        <input id="ods-file" type="file" accept=".ods,application/vnd.oasis.opendocument.spreadsheet" aria-describedby="ods-limit"
+          onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
+        <p id="ods-limit" className="text-sm">{t('One .ods up to 8 MiB. Convert one sheet at a time, up to 501 rows and 50 columns, subject to the text size limit.',
+          '최대 8 MiB인 .ods 파일 하나. 한 번에 한 시트를 변환하며 최대 501행·50열과 텍스트 크기 제한이 적용됩니다.')}</p>
+      </div>
       {source && <p className="break-all text-sm"><bdi>{source.name}</bdi></p>}
       {source && <label className="grid gap-2">{t('Visible sheet', '표시된 시트')}
         <select id="ods-sheet" className="min-h-11 rounded-lg border bg-[var(--color-bg)] px-3 text-base"
