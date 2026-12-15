@@ -18,6 +18,19 @@ export function ocrHandoffRange(range?: ScanRange): ScanRange | null {
   return validScanRange(bounded) ? bounded : null;
 }
 
+// Start at the first contiguous run known to lack extractable text. Do not
+// include intervening text pages or exceed the bounded OCR range.
+export function ocrMissingTextRange(pages: readonly number[]): ScanRange | undefined {
+  const start = pages[0];
+  if (!Number.isSafeInteger(start) || start < 1 || start > SCAN_MAX_SOURCE_PAGES) return undefined;
+  let end = start;
+  for (let i = 1; i < Math.min(pages.length, SCAN_MAX_PAGES); i++) {
+    if (pages[i] !== end + 1 || pages[i] > SCAN_MAX_SOURCE_PAGES) break;
+    end = pages[i];
+  }
+  return { start, end };
+}
+
 export function validScanRange({ start, end }: ScanRange) {
   return Number.isSafeInteger(start) && Number.isSafeInteger(end)
     && start >= 1 && start <= end && end <= SCAN_MAX_SOURCE_PAGES && end - start < SCAN_MAX_PAGES;
