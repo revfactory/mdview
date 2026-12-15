@@ -194,12 +194,29 @@ function isMixedLocalToMarkdown({ from, to }: Direction) {
   return groups.size > 1;
 }
 
+// An explicit range belongs to the single-PDF tools, not batch or OCR.
+// This only routes to the tool; the user still enters the range there.
+function selectedPdfPagesRoute({ from, to }: Direction) {
+  if (!from.includes('pdf') || !from.some(token => token === 'page' || token === 'pages' || token === 'range')) return;
+  const numbers = from.filter(token => /^\d+$/.test(token)).map(Number);
+  const sourceWords = from.filter(token => !/^\d+$/.test(token));
+  if (!hasAll(sourceWords, 'pdf single one selectable text page pages range selected specific extract') ||
+    numbers.length > 2 || numbers.some(page => page < 1 || page > 2000) ||
+    (numbers.length === 2 && (numbers[1] < numbers[0] || numbers[1] - numbers[0] >= 200))) return;
+  if (to.some(isMarkdown) && hasAll(to, markdown)) return localePaths.pdfToMarkdown.en;
+  if (to.some(token => token === 'word' || token === 'docx') && hasAll(to, word + ' editable')) return localePaths.pdfToWord.en;
+  if (to.some(token => token === 'hancom' || token === 'hangul' || token === 'hwpx')
+    && hasAll(to, 'hancom hangul hwpx editable korean office')) return localePaths.pdfToHancom.en;
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
   if (isMarkdownToWordWithLinks(tokens)) return entries.filter(entry => entry.route === localePaths.markdownToWord.en);
   const direction = directed(tokens);
+  const selectedPdfRoute = direction && selectedPdfPagesRoute(direction);
+  if (selectedPdfRoute) return entries.filter(entry => entry.route === selectedPdfRoute);
   if (direction && direction.from.some(isMarkdown) && hasAll(direction.from, markdown)
     && direction.to.some(token => token === 'txt' || token === 'text')
     && direction.to.some(token => ['windows', 'crlf', 'bom'].includes(token))
