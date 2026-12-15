@@ -76,7 +76,7 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   }
 
   return (
-    <form className="mt-3 flex flex-col gap-3" aria-busy={saving} onSubmit={handleSubmit}>
+    <form className="mt-3 flex flex-col gap-3" aria-busy={saving} data-paste-draft={markdown.length > 0 || tableAlternative !== null ? 'present' : undefined} onSubmit={handleSubmit}>
       <label htmlFor={id} className="text-sm">마크다운 텍스트</label>
       <textarea
         ref={fieldRef}
@@ -137,26 +137,49 @@ export function PasteMarkdownForm(props: PasteMarkdownFormProps) {
 export function PasteMarkdownDialog({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
+  const discardDescription = useId();
+  const keepButton = useRef<HTMLButtonElement>(null);
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   function dismiss() {
     // Close before unmounting so the browser can restore the initiating control.
     dialogRef.current?.close();
     onCancel();
   }
+  function requestDismiss() {
+    const form = dialogRef.current?.querySelector('form');
+    if (form?.getAttribute('aria-busy') === 'true') return;
+    if (form?.dataset.pasteDraft === 'present') setConfirmDiscard(true);
+    else dismiss();
+  }
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
+  useEffect(() => {
+    if (confirmDiscard) keepButton.current?.focus();
+    else dialogRef.current?.querySelector('textarea')?.focus();
+  }, [confirmDiscard]);
 
   return (
     <dialog ref={dialogRef} data-file-modal aria-labelledby={titleId}
       className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-lg overflow-y-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg)] p-5 text-[var(--color-text)] shadow-xl backdrop:bg-black/45"
       onCancel={(event) => {
         event.preventDefault();
-        if (!dialogRef.current?.querySelector('form[aria-busy="true"]')) dismiss();
+        if (confirmDiscard) setConfirmDiscard(false);
+        else requestDismiss();
       }}
     >
       <h2 id={titleId} className="text-lg font-semibold">마크다운 붙여넣기</h2>
-      <PasteFields onCreate={onCreate} onCancel={dismiss} />
+      <div hidden={confirmDiscard}>
+        <PasteFields onCreate={onCreate} onCancel={requestDismiss} />
+      </div>
+      {confirmDiscard && <div className="mt-3 grid gap-3">
+        <p id={discardDescription}>아직 문서로 저장하지 않은 내용이 있습니다. 지금 닫으면 이 입력을 잃습니다.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button ref={keepButton} type="button" aria-describedby={discardDescription} onClick={() => setConfirmDiscard(false)}>계속 작성</Button>
+          <Button type="button" variant="secondary" onClick={dismiss}>입력 버리고 닫기</Button>
+        </div>
+      </div>}
     </dialog>
   );
 }

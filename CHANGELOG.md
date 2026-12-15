@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.393] - 2026-12-15
+
+### Fixed
+- Protect unsaved input when closing the paste-as-new-document dialog. Users can keep editing or explicitly discard the draft without changing the active document.
+
 ## [0.3.392] - 2026-12-15
 
 ### Added
