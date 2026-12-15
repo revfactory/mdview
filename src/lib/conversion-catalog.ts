@@ -185,11 +185,11 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
   }
 
   const explicitDirection = value.split(/(?:→|->|\bto\b|에서)/u);
-  // A Korean sentence may use object and destination particles instead of
-  // an arrow. Only fall back to this form for explicit batch tasks below.
-  const batchSentence = explicitDirection.length === 1 &&
-    value.trim().match(/^(.+?[을를])\s+(.+?(?:으로|로))(?:\s+(일괄|묶음))?(?:\s+(?:변환(?:하기)?|저장(?:하기)?|바꾸기))?$/u);
-  const sentenceDirection = batchSentence && [batchSentence[1], batchSentence[2] + ' ' + (batchSentence[3] ?? '')];
+  // An object particle plus a destination particle is directional just like
+  // an arrow. Keep unsupported directions from falling back to keyword hits.
+  const koreanSentence = explicitDirection.length === 1 &&
+    value.trim().match(/^(.+?[을를])\s+(.+?(?:으로|로))(?:\s+(일괄|묶음))?(?:\s*(?:변환(?:하기)?|저장(?:하기)?|바꾸기))?$/u);
+  const sentenceDirection = koreanSentence && [koreanSentence[1], koreanSentence[2] + ' ' + (koreanSentence[3] ?? '')];
   if (sentenceDirection && matchesSide(searchTokens(sentenceDirection[0]), sourceSearchAliases.markdown)
     && matchesSide(searchTokens(sentenceDirection[1]), outcomeSearchAliases.text)) {
     return base.filter(tool => tool.route === '/tools/markdown-to-text');
@@ -198,9 +198,7 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     && matchesSide(searchTokens(sentenceDirection[1]), outcomeSearchAliases.pptx)) {
     return base.filter(tool => tool.route === '/tools/markdown-to-pptx');
   }
-  const directional = sentenceDirection && sentenceDirection.some(side =>
-    searchTokens(side.replace(/여러\s+개/gu, '여러개')).some(token => batchMarkers.includes(token)))
-    ? sentenceDirection : explicitDirection;
+  const directional = sentenceDirection || explicitDirection;
   if (directional.length === 2) {
     const [from, to] = directional.map(side => searchTokens(side.replace(/여러\s+개/gu, '여러개')));
     const obsidianRoute = obsidianWordRoute(from, to);

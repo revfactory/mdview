@@ -268,3 +268,22 @@ test('explicit different local formats reach mixed Markdown rather than no resul
   assert.deepEqual(routes('HWPX XLSX → Markdown ZIP', '', 'pdf'), []);
   assert.deepEqual(routes('HWPX XLSX → Markdown ZIP', 'mixed-documents', 'markdown'), mixed);
 });
+
+test('natural Korean object and destination particles preserve the exact conversion direction', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(tool => tool.route);
+  const equalDirection = [
+    ['한글 파일을 PDF로 저장하기', '한글 → PDF'],
+    ['PDF를 한글로 변환', 'PDF → 한글'],
+    ['PDF 파일을 워드로 바꾸기', 'PDF → 워드'],
+    ['마크다운 파일을 TXT로 저장', '마크다운 → TXT'],
+    ['PDF와 워드를 마크다운으로 변환', 'PDF와 워드 → 마크다운'],
+    ['엑셀 파일을 마크다운으로 변환', '엑셀 → 마크다운'],
+    ['사진을 TXT로 저장', '사진 → TXT'],
+    ['한글을 PDF로바꾸기', '한글 → PDF'],
+  ];
+  for (const [query, arrow] of equalDirection) assert.deepEqual(routes(query), routes(arrow), query);
+  for (const query of ['워드 파일을 PDF로 변환', 'TXT를 사진으로 저장', 'PDF를 한컴독스로 업로드', '한글을 PDF로 공유하기']) {
+    assert.deepEqual(routes(query), [], query);
+  }
+  assert.deepEqual(routes('PDF 파일을 워드로 변환', 'hanword'), []);
+});
