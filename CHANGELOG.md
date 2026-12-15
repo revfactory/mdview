@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.390] - 2026-12-15
+
+### Fixed
+- Quick Open finds canonically equivalent Korean titles (and accented Latin titles) even when an imported filename stores decomposed characters. Stored titles, document IDs, and content are unchanged.
+
 ## [0.3.389] - 2026-12-15
 
 ### Improved
