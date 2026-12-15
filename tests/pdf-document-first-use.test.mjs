@@ -37,7 +37,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     },
     'next/link': 'a',
     'next/dynamic': () => 'mock-scan-converter',
-    '@/lib/pdf-scan-output': { ocrHandoffRange: range => range ?? {start: 1, end: 1} },
+    '@/lib/pdf-scan-output': { ...load('../src/lib/pdf-scan-output.ts', {}) },
     '@/lib/analytics': { analytics: { pdfWordReady() {}, pdfWordDownload() { downloadEvents++; } } },
     '@/lib/docx-input': {},
     '@/lib/word-to-hwpx-input': {},
@@ -62,13 +62,13 @@ test('PDF to Word keeps its last download until a new usable result, including c
         if (file.name === 'scan.pdf') throw Object.assign(new Error('No selectable text'),{name:'NoPdfTextError'});
         if (file.name === 'broken.pdf') throw new Error('Bad PDF');
         if (file.name === 'slow.pdf') await new Promise(resolve => { held = () => { assert.ok(signal.aborted); resolve(); }; });
-        return { markdown: file.name, firstNoTextPages: file.name === 'mixed.pdf' ? [5] : [] };
+        return { markdown: file.name, firstNoTextPages: file.name === 'mixed.pdf' ? [5, 6, 8] : [] };
       },
     },
     '@/lib/pdf-to-markdown': { pdfCoverageNotice: parsed => parsed.firstNoTextPages.length ? 'Partial text.' : '' },
     '@/lib/pdf-word-range': { parsePdfWordRange: (start, end, locale, sourcePages) => {
       if (start === '201' && sourcePages === 201) return {start: 201, end: 201};
-      if (start === '2') return {start: 2, end: 2};
+      if (start === '2') return {start: 2, end: end === '9' ? 9 : 2};
       throw new Error('Bad range');
     } },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: { en: '/ocr' } } },
@@ -171,7 +171,11 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.equal(downloadEvents, 1);
     const mixed = file('mixed.pdf');
     pick([mixed]);
+    get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
+    get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '2' } });
+    get(p => p.inputMode === 'numeric' && p.value === '').onChange({ currentTarget: { value: '9' } });
     await submit();
+    assert.deepEqual(attempts.at(-1), ['mixed.pdf', {start:2,end:9}, undefined]);
     const partial = download();
     assert.equal(partial.download,'mixed-partial.md');
     const retained = get(p => p.download === 'locked.docx');
@@ -182,7 +186,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.equal(downloadEvents, 1);
     assert.ok(!revoked.includes(previous.href));
     get(p => p['aria-controls'] === 'pdf-word-inline-ocr').onClick({detail:1});
-    assert.deepEqual(get(p => p.handoff).handoff,{file:mixed,range:{start:5,end:5}});
+    assert.deepEqual(get(p => p.handoff).handoff,{file:mixed,range:{start:5,end:6}});
     assert.equal(get(p => p.officeFormat).officeFormat,'docx');
     assert.equal(download().href,partial.href);
     get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});

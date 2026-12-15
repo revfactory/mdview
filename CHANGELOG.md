@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.400] - 2026-12-16
+
+### Fixed
+- PDF to Word and PDF to HWPX now start same-file OCR at the first consecutive pages without selectable text, including within a manually selected range. Partial Markdown and earlier Office downloads are preserved.
+
 ## [0.3.399] - 2026-12-16
 
 ### Fixed
