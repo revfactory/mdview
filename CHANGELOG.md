@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.386] - 2026-12-15
+
+### Fixed
+- Korean conversion search now follows the direction in natural requests like “한글 파일을 PDF로 저장하기”. It stops offering reverse tools for unsupported requests such as Word to PDF.
+
 ## [0.3.385] - 2026-12-15
 
 ### Added
