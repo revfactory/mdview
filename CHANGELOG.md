@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.392] - 2026-12-15
+
+### Added
+- English batch PDF to Hancom HWPX: convert up to ten PDFs with selectable text locally and download individual editable files or a ZIP. Per-file failures and recovery Markdown remain separate. English search distinguishes batch, single-file, and scanned-PDF tasks.
+
 ## [0.3.391] - 2026-12-15
 
 ### Added

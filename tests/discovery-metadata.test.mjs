@@ -105,7 +105,7 @@ const pdfHwpx = load('../src/app/(ko)/tools/pdf-to-hwpx/page.tsx', {
   ...guideImports, '@/lib/locale-paths': localeModule, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
 });
 const pdfHwpxBatch = load('../src/app/(ko)/tools/pdf-batch-to-hwpx/page.tsx', {
-  ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
+  ...guideImports, '@/lib/locale-paths': localeModule, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
 });
 const mixedMarkdownBatch = load('../src/app/(ko)/tools/mixed-batch-to-markdown/page.tsx', {
   ...guideImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' }, '../../guides/guides.css': {},
@@ -199,6 +199,9 @@ const enPdfMarkdownBatch = load('../src/app/en/tools/pdf-batch-to-markdown/page.
 const enPdfHwpx = load('../src/app/en/tools/pdf-to-hwpx/page.tsx', {
   ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' },
 });
+const enPdfHwpxBatch = load('../src/app/en/tools/pdf-batch-to-hwpx/page.tsx', {
+  ...englishPageImports, '@/components/growth/local-document-batch': { LocalDocumentBatchConverter: 'section' },
+});
 const enPdfWord = load('../src/app/en/tools/pdf-to-docx/page.tsx', { ...englishPageImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' } });
 const enPdfMarkdown = load('../src/app/en/tools/pdf-to-markdown/page.tsx', { ...englishPageImports, '@/components/growth/pdf-range-example': { PdfRangeExample: 'aside' }, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' } });
 const enImageOcr = load('../src/app/en/tools/image-to-text/page.tsx', {
@@ -233,6 +236,7 @@ const pages = [
   { path: '/en/tools/pdf-batch-to-markdown', metadata: enPdfMarkdownBatch.metadata },
   { path: '/en/tools/pdf-to-docx', metadata: enPdfWord.metadata },
   { path: '/en/tools/pdf-to-hwpx', metadata: enPdfHwpx.metadata },
+  { path: '/en/tools/pdf-batch-to-hwpx', metadata: enPdfHwpxBatch.metadata },
   { path: '/en/tools/markdown-viewer', metadata: enViewer.metadata },
   { path: '/en/tools/markdown-to-pdf', metadata: enPdf.metadata },
   { path: '/en/tools/csv-to-markdown', metadata: enCsv.metadata },
@@ -897,4 +901,14 @@ test('editable PowerPoint export pairs same-function pages and links the reverse
   assert.equal(enPptxExport.default().props.koHref, markdownToPptx.ko);
   assert.ok([...elements(koPptxExport.default())].some(n => n.props.href === pptxToMarkdown.ko));
   assert.ok([...elements(enPptxExport.default())].some(n => n.props.href === pptxToMarkdown.en));
+});
+
+
+test('PDF batch HWPX exposes reciprocal canonical language alternates without moving Korean URLs', () => {
+  const ko = 'https://www.mdview.kr/tools/pdf-batch-to-hwpx';
+  const en = 'https://www.mdview.kr/en/tools/pdf-batch-to-hwpx';
+  for (const [page, canonical] of [[pdfHwpxBatch, ko], [enPdfHwpxBatch, en]]) {
+    assert.equal(page.metadata.alternates.canonical, canonical);
+    assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  }
 });

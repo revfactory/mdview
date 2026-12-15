@@ -18,6 +18,10 @@ const batchOrZipMarkers = new Set([...batchModifiers, 'zip']);
 const excel = 'excel xlsx workbook spreadsheet';
 const text = 'text copy plain';
 const terms: Record<EnglishToolRoute, Terms> = {
+  [localePaths.pdfBatchToHancom.en]: {
+    from: ['pdf pdfs selectable text', ...batchModifiers].join(' '),
+    to: ['hancom hangul hwpx editable korean office zip', ...batchModifiers, ...separatePdfWordOutputs].join(' '),
+  },
   [localePaths.pdfToHancom.en]: { from: 'pdf selectable text one single', to: 'hancom hangul hwpx editable korean office', task: 'selected pages range' },
   [localePaths.pdfToWord.en]: { from: 'pdf selectable text', to: word + ' editable', task: 'extract selected pages range' },
   [localePaths.pdfBatchToWord.en]: {
@@ -233,10 +237,20 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
       && query.some(token => token === 'csv' || token === 'tsv')
       && !query.some(token => ['mixed', 'batch', 'zip', 'combine', 'pdf', 'word', 'docx', 'xlsx', 'pptx', 'hwp', 'hwpx'].includes(token))) return false;
     const vocabulary = terms[entry.route];
+    if (entry.route === localePaths.pdfBatchToHancom.en) {
+      const input = direction?.from ?? query;
+      const target = direction?.to ?? query;
+      if (!input.some(token => token === 'pdf' || token === 'pdfs')
+        || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))
+        || !(input.includes('pdfs') || [...input, ...target].some(token => batchOrZipMarkers.has(token))
+          || target.some(token => separatePdfWordOutputs.includes(token)))) return false;
+    }
     if (entry.route === localePaths.pdfToHancom.en) {
       const input = direction?.from ?? query;
       const target = direction?.to ?? query;
-      if (!input.includes('pdf') || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))) return false;
+      if (!input.includes('pdf') || !target.some(token => ['hancom', 'hangul', 'hwpx'].includes(token))
+        || [...input, ...target].some(token => batchOrZipMarkers.has(token))
+        || target.some(token => separatePdfWordOutputs.includes(token))) return false;
     }
     if (entry.route === localePaths.wordBatchToHancom.en) {
       const input = direction?.from ?? query;

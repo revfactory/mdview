@@ -329,3 +329,12 @@ test('finds the supported Windows text download without implying other encodings
     'Markdown to CRLF', 'Markdown to Windows compatible',
   ]) assert.deepEqual(routes(query), [], query);
 });
+
+
+test('batch PDF to Hancom preserves single, scan and reverse-direction intent', () => {
+  assert.deepEqual(routes('PDF to HWPX'), ['pdf-to-hwpx']);
+  assert.deepEqual(routes('batch PDF to HWPX'), ['pdf-batch-to-hwpx']);
+  assert.deepEqual(routes('multiple PDFs to editable Hancom HWPX ZIP'), ['pdf-batch-to-hwpx']);
+  assert.deepEqual(routes('scanned PDF to HWPX'), ['scanned-pdf-to-markdown']);
+  assert.deepEqual(routes('HWPX to PDF'), ['hwp-to-pdf']);
+});
