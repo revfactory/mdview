@@ -32,8 +32,10 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
   const documents = useDocuments();
 
   const filtered = useMemo(() => {
-    const key = query.toLowerCase();
-    return (documents ?? []).filter(doc => doc.title.toLowerCase().includes(key));
+    if (!query) return documents ?? [];
+    // Match canonically equivalent filenames without changing the stored title.
+    const key = query.normalize('NFC').toLowerCase();
+    return (documents ?? []).filter(doc => doc.title.normalize('NFC').toLowerCase().includes(key));
   }, [documents, query]);
   const visibleCount = Math.min(visibleLimit, filtered.length);
 
