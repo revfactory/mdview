@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.394] - 2026-12-15
+
+### Added
+- CSV, TSV, and TXT table converters to Markdown or XLSX can explicitly retry Western European Windows-1252 files after a failed UTF-8 read. Preview the decoded text before converting; no encoding is guessed.
+
 ## [0.3.393] - 2026-12-15
 
 ### Fixed

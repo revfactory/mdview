@@ -223,6 +223,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
           {source && (source.text === undefined || source.encoding) && <div className="flex flex-wrap gap-2">
             <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('euc-kr')}>CP949</button>
             <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('shift_jis')}>Shift_JIS / Windows-31J</button>
+            <button className="guide-button guide-button-secondary" type="button" disabled={!!busy} onClick={() => retry('windows-1252')}>{t('서유럽 Windows (Windows-1252)', 'Western European Windows (Windows-1252)')}</button>
           </div>}
           {source?.delimiter === 'auto' && source.text && <p className="text-sm">{t(
             'TXT 파일은 탭·쉼표·세미콜론 중 하나로 읽을 수 있을 때만 자동으로 열을 나눕니다. 구분 기호를 직접 선택할 수도 있습니다.',

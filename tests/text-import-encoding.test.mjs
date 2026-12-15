@@ -47,3 +47,14 @@ test('legacy choice rejects malformed bytes and does not override a Unicode BOM'
   }
   assert.equal(retry('fffe00ac').text, '가');
 });
+
+
+test('Windows-1252 never auto-guesses and preserves Western punctuation on explicit retry', () => {
+  const retry = (hex) => exports.decodeLegacyDelimitedText(Uint8Array.from(Buffer.from(hex, 'hex')).buffer, 'windows-1252');
+  const csv = '4c6162656c3b436f64650d0a436166e9209720803b30303132330d0a';
+  assert.equal(decode(csv).kind, 'needs-encoding');
+  assert.equal(retry(csv).text, 'Label;Code\r\nCafé — €;00123\r\n');
+  assert.equal(retry('410042').kind, 'unsupported');
+  assert.equal(retry('efbbbfe9').kind, 'unsupported');
+  assert.equal(retry('fffe00ac').text, '가');
+});

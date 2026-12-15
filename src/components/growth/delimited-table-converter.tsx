@@ -13,7 +13,7 @@ import { delimitedTableFileInput } from '@/lib/delimited-table-file';
 
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons', pipe: 'Vertical bars' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)', pipe: '세로줄(|)' };
-const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J' };
+const legacyLabels: Record<DelimitedLegacyEncoding, string> = { 'euc-kr': 'CP949', shift_jis: 'Shift_JIS / Windows-31J', 'windows-1252': 'Windows-1252' };
 type FormatSelection = TableInputFormat | 'auto' | 'csv-single';
 type LegacyFile = { bytes: ArrayBuffer; name: string; previewEncoding?: DelimitedLegacyEncoding };
 type Result = DelimitedMarkdownResult & { url: string; name: string; title: string; keptCellLineBreaks: boolean };
@@ -277,6 +277,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
             <div className="flex flex-wrap gap-3">
               <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('euc-kr')}>{english ? 'Retry with Korean Windows encoding (CP949)' : '한글 Windows 인코딩(CP949)으로 다시 읽기'}</button>
               <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('shift_jis')}>{english ? 'Retry with Japanese encoding (Shift_JIS / Windows-31J)' : '일본어 인코딩(Shift_JIS / Windows-31J)으로 다시 읽기'}</button>
+              <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('windows-1252')}>{english ? 'Retry with Western European Windows encoding (Windows-1252)' : '서유럽 Windows 인코딩(Windows-1252)으로 다시 읽기'}</button>
               <button type="button" className="guide-button guide-button-secondary" onClick={() => { if (!locked.current) { setLegacyFile(undefined); setError(''); } }}>{legacyFile.previewEncoding ? english ? 'Keep current text' : '현재 텍스트 유지' : english ? 'Cancel opening file' : '파일 읽기 취소'}</button>
             </div>
             {legacyFile.previewEncoding && <p role="status" className="text-sm">{english
@@ -309,7 +310,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
               ? 'Use a Markdown viewer that supports HTML line breaks. Tabs inside cells still become spaces.'
               : 'HTML 줄바꿈을 지원하는 마크다운 뷰어에서 볼 수 있습니다. 셀 안의 탭은 여전히 공백으로 바뀝니다.'}</p>
           </div>}
-          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949 and Shift_JIS (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns (or one column in CSV and plain-text line modes)' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열 (CSV 1열 허용 및 줄마다 값 하나 모드에서 1열 가능)'}</p>
+          <p id="table-converter-limits" className="text-sm">{english ? 'UTF-8 or UTF-16 with BOM · CP949, Shift_JIS and Windows-1252 (manual retry) · Up to 256 KB, 501 rows including headers, and 2–50 columns (or one column in CSV and plain-text line modes)' : 'UTF-8 · BOM이 있는 UTF-16 · CP949·Shift_JIS·Windows-1252(수동으로 다시 읽기) · 최대 256 KB · 제목 포함 501행 · 2~50열 (CSV 1열 허용 및 줄마다 값 하나 모드에서 1열 가능)'}</p>
           <button type="submit" disabled={reading || awaitingEncoding} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{english ? 'Convert to Markdown' : '마크다운 표로 변환'}</button>
         </fieldset>
       </form>
