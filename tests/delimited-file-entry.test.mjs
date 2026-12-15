@@ -24,7 +24,7 @@ test('TXT file and encoding retry use the same selector as the initial file read
   assert.match(ui, /applyFileText\(decoded\.text, file\.name\)/);
   assert.match(ui, /applyFileText\(decoded\.text, name\)/);
   assert.match(ui, /delimitedTableFileInput\(name, value\)/);
-  assert.match(ui, /setFormatSelection\(\{ value: delimiter, fromFile: true \}\)/);
+  assert.match(ui, /setFormatSelection\(\{ value: delimiter, fromFile: true, pipeColumns \}\)/);
 });
 
 test('CSV cell line breaks are opt-in and cannot be lost through the editor handoff', () => {

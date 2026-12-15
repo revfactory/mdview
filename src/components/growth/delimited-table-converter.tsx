@@ -47,7 +47,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
   const [input, setInput] = useState('');
-  const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean }>({ value: 'auto' });
+  const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean; pipeColumns?: number }>({ value: 'auto' });
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
   const [keepCellLineBreaks, setKeepCellLineBreaks] = useState(false);
@@ -141,10 +141,10 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       setError(english ? 'The decoded text exceeds 256 KB. Your previous input was kept.' : '파일을 텍스트로 읽은 결과가 256 KB를 초과합니다. 기존 입력은 그대로 두었습니다.');
       return false;
     }
-    const { text, delimiter, preamble } = delimitedTableFileInput(name, value);
+    const { text, delimiter, preamble, pipeColumns } = delimitedTableFileInput(name, value);
     restart(true);
     setInput(text);
-    setFormatSelection({ value: delimiter, fromFile: true });
+    setFormatSelection({ value: delimiter, fromFile: true, pipeColumns });
     if (preamble) {
       setStatus(english
         ? 'Used the first-line sep= setting. That line is not part of the table. Check the preview before converting.'
@@ -268,7 +268,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                   return;
                 }
                 restart();
-                if (!text && formatSelection.fromFile) setFormatSelection({ value: 'auto' });
+                setFormatSelection(selection => !text && selection.fromFile
+                  ? { value: 'auto' }
+                  : selection.pipeColumns ? { ...selection, pipeColumns: undefined } : selection);
                 setInput(text);
               }}
               className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
@@ -297,6 +299,16 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
             <label className="flex items-center gap-2 py-2"><input type="checkbox" checked={header}
               onChange={event => { if (locked.current) return; restart(true); setHeader(event.target.checked); }} />{english ? 'Use the first row as column headers' : '첫 행을 제목으로 사용'}</label>
           </div>
+          {format === 'csv' && formatSelection.pipeColumns && !reading && !awaitingEncoding && <div className="grid gap-2">
+            <p className="text-sm">{english
+              ? `This CSV does not form a comma-separated table. Vertical bars (|) would give ${formatSelection.pipeColumns} columns. Check that this matches the source.`
+              : `쉼표로는 표를 만들 수 없습니다. 세로줄(|)로 나누면 ${formatSelection.pipeColumns}열입니다. 원본과 일치하는지 확인하세요.`}</p>
+            <button type="button" className="guide-button guide-button-secondary w-fit" onClick={() => {
+              if (locked.current) return;
+              restart(true);
+              setFormatSelection({ value: 'pipe', fromFile: true });
+            }}>{english ? 'Use vertical bars (|)' : '세로줄(|) 사용'}</button>
+          </div>}
           {format === 'csv-single' && <p className="text-sm">{english ? 'Quoted commas and line breaks do not create extra columns or rows. Unquoted commas separate columns.' : '큰따옴표 안의 쉼표나 줄바꿈은 열이나 행을 나누지 않습니다. 따옴표 밖의 쉼표는 열을 나눕니다.'}</p>}
           {format === 'lines' && <p className="text-sm">{english ? 'Each line is one cell. Quotes, commas, and semicolons are kept as text. Turn off the header option if the first line is data.' : '한 줄을 셀 하나로 처리합니다. 따옴표·쉼표·세미콜론은 글자로 유지합니다. 첫 줄부터 데이터라면 첫 행 제목 옵션을 끄세요.'}</p>}
           {format !== 'lines' && <div className="grid gap-1">

@@ -9,7 +9,7 @@ import type { ToolLocale } from '@/lib/locale-paths';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 
 type Selection = DelimitedFileSelection | 'lines';
-type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: DelimitedFileSelection; preamble: boolean };
+type Source = { file: File; bytes: ArrayBuffer; text?: string; encoding?: DelimitedLegacyEncoding; delimiter: DelimitedFileSelection; preamble: boolean; pipeColumns?: number };
 type Input = { kind: 'file'; source: Source } | { kind: 'paste'; text: string };
 const delimiterNames = { tsv: ['탭', 'tab'], csv: ['쉼표', 'comma'], semicolon: ['세미콜론', 'semicolon'], pipe: ['세로줄', 'vertical bar'] } as const;
 type Result = { input: Input; selection: Selection; delimiter: TableInputFormat; url: string; name: string; rows: number; columns: number };
@@ -282,6 +282,15 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
             {plainListAvailable && <option value="lines">{t('줄마다 값 하나', 'One value per line')}</option>}
           </select>
         </label>
+        {mode === 'file' && activeFormat === 'csv' && source?.pipeColumns && !busy && <div className="grid gap-2">
+          <p className="text-sm">{t(
+            `쉼표로는 표를 만들 수 없습니다. 세로줄(|)로 나누면 ${source.pipeColumns}열입니다. 원본과 일치하는지 확인하세요.`,
+            `This CSV does not form a comma-separated table. Vertical bars (|) would give ${source.pipeColumns} columns. Check that this matches the source.`,
+          )}</p>
+          <button type="button" className="guide-button guide-button-secondary w-fit" onClick={() => {
+            setFormat('pipe'); setError(''); setNotice('');
+          }}>{t('세로줄(|) 사용', 'Use vertical bars (|)')}</button>
+        </div>}
         {activeFormat === 'lines' && <p className="text-sm">{t(
           '각 줄을 엑셀 A열의 셀 하나에 저장합니다. 쉼표·탭·따옴표를 나누거나 없애지 않으며, 빈 줄도 행으로 남깁니다.',
           'Each line becomes one cell in column A. Commas, tabs and quotation marks stay as text, and blank lines stay as rows.',
