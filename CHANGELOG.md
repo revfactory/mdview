@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.403] - 2026-12-16
+
+### Added
+- After opening an HWP or HWPX file from the editor homepage, preview the converted Markdown text before deciding to download or save an editable copy. For long documents, the expandable preview is shortened; the download and saved copy still contain the full conversion.
+
 ## [0.3.402] - 2026-12-16
 
 ### Fixed
