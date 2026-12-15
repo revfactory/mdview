@@ -14,6 +14,7 @@ const moduleUrl = (name, imports = {}) => {
   }).outputText).toString('base64');
 };
 const delimited = moduleUrl('delimited-to-markdown', { './table-file-limits': moduleUrl('table-file-limits') });
+const { insertClipboardPlainText } = await import(moduleUrl('clipboard-spreadsheet', { './delimited-to-markdown': delimited }));
 const xlsx = moduleUrl('markdown-table-to-xlsx', {
   jszip: import.meta.resolve('jszip'), marked: import.meta.resolve('marked'),
   './markdown-xlsx-limits': moduleUrl('markdown-xlsx-limits'),
@@ -141,4 +142,15 @@ test('an explicitly selected vertical bar preserves quoted bars, identifier zero
   assert.equal(resolvePastedXlsxDelimiter('a|b\n1|2'), 'tsv');
   assert.deepEqual((await delimitedToXlsx('a|b\n1|2', 'lines')).rows, [['a|b'], ['1|2']]);
   await assert.rejects(delimitedToXlsx('a|b\nragged', 'pipe'), {code:'shape',record:2});
+});
+
+test('repeated spreadsheet paste uses visible textarea offsets and normalized caret', () => {
+  const existing = 'Code\tName\n00123\tFirst';
+  const replacement = insertClipboardPlainText(existing, 0, existing.length, 'Code\tName\r\n00999\tSecond');
+  assert.deepEqual(replacement, { value: 'Code\tName\n00999\tSecond', caret: 'Code\tName\n00999\tSecond'.length });
+  const start = existing.lastIndexOf('First');
+  const insert = insertClipboardPlainText(existing, start, start, '한글\r둘\r\n');
+  assert.deepEqual(insert, { value: 'Code\tName\n00123\t한글\n둘\nFirst', caret: start + 5 });
+  assert.equal(insertClipboardPlainText(existing, 0, existing.length, ''), undefined);
+  assert.equal(insertClipboardPlainText(existing, 0, 0, '한'.repeat(90000)), undefined);
 });
