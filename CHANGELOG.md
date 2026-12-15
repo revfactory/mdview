@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.396] - 2026-12-15
+
+### Fixed
+- Keep Quick Open and its “show more documents” control reachable on short screens. The results scroll within the dialog without hiding search or navigation controls.
+
 ## [0.3.395] - 2026-12-15
 
 ### Fixed
