@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
-import { copiedSpreadsheet, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
+import { copiedSpreadsheet, insertClipboardPlainText, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
 import { TABLE_MAX_BYTES, type TableInputFormat } from '@/lib/delimited-to-markdown';
 import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
@@ -246,12 +246,10 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
               // Keep ordinary plain paste and make the cell-shaped alternative explicit.
               event.preventDefault();
               const input = event.currentTarget;
-              const plain = event.clipboardData.getData('text/plain');
-              const next = pasted.slice(0, input.selectionStart) + plain + pasted.slice(input.selectionEnd);
-              if (plain && next.length <= TABLE_MAX_BYTES && new TextEncoder().encode(next).length <= TABLE_MAX_BYTES) {
-                setPasted(next);
-                const position = input.selectionStart + plain.length;
-                requestAnimationFrame(() => input.setSelectionRange(position, position));
+              const next = insertClipboardPlainText(input.value, input.selectionStart, input.selectionEnd, event.clipboardData.getData('text/plain'));
+              if (next) {
+                setPasted(next.value);
+                requestAnimationFrame(() => input.setSelectionRange(next.caret, next.caret));
               }
               setError('');
               setNotice('');

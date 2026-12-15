@@ -12,6 +12,16 @@ function hidden(el: Element): boolean {
 
 export type CopiedSpreadsheet = { tsv: string; rows: number; columns: number };
 
+// Selection offsets are from the live textarea, whose line breaks are LF even
+// when React's previous value or the clipboard contains CRLF.
+export function insertClipboardPlainText(value: string, start: number, end: number, raw: string) {
+  if (!raw || raw.length > 2 * TABLE_MAX_BYTES) return;
+  const plain = raw.replace(/\r\n?/g, '\n');
+  const next = value.slice(0, start) + plain + value.slice(end);
+  if (next.length > TABLE_MAX_BYTES || new TextEncoder().encode(next).length > TABLE_MAX_BYTES) return;
+  return { value: next, caret: start + plain.length };
+}
+
 /** An optional text-only alternative to ordinary clipboard paste. Never mounts HTML. */
 export function copiedSpreadsheet(html: string, doc: Document = document): CopiedSpreadsheet | undefined {
   if (!html || html.length > 2 * TABLE_MAX_BYTES || !/<table[\s>]/i.test(html)) return;

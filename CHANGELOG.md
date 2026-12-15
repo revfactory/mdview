@@ -13,6 +13,11 @@
 - Send English README visitors directly to the English HWPX, spreadsheet, mixed-file and PDF tools, and label Korean editor and guide links separately. No converter or version change.
 - Link directly to the Korean and English LibreOffice/OpenOffice Writer and Calc converters from the README files. Converter behavior and version are unchanged.
 
+## [0.3.399] - 2026-12-16
+
+### Fixed
+- Replacing a selection with copied spreadsheet text in CSV to Excel no longer leaves stray characters after Windows-style line breaks. The copied-cell alternative and previous download stay available.
+
 ## [0.3.398] - 2026-12-16
 
 ### Fixed
