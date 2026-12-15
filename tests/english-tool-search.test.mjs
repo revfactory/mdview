@@ -316,3 +316,16 @@ test('explicit different local source formats find the mixed Markdown tool', () 
   for (const query of ['HWP and HWPX to Markdown ZIP', 'Excel XLSX to Markdown ZIP', 'HWPX XLSX to PDF', 'scanned PDF and XLSX to Markdown'])
     assert.ok(!routes(query).includes('mixed-batch-to-markdown'), query);
 });
+
+test('finds the supported Windows text download without implying other encodings or input formats', () => {
+  for (const query of [
+    'convert Markdown to Windows-compatible TXT',
+    'md to txt with CRLF line endings',
+    'Markdown to UTF-8 BOM plain text',
+  ]) assert.deepEqual(routes(query), ['markdown-to-text'], query);
+  for (const query of [
+    'Markdown to UTF-16 TXT', 'Markdown to Windows CP949 TXT',
+    'PDF to Windows-compatible TXT', 'TXT to Markdown with CRLF',
+    'Markdown to CRLF', 'Markdown to Windows compatible',
+  ]) assert.deepEqual(routes(query), [], query);
+});
