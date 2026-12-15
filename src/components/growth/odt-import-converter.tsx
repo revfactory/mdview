@@ -6,7 +6,8 @@ import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdtMarkdownResult } from '@/lib/odt-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
 
-type Output = OdtMarkdownResult & { name: string; url: string };
+type Output = OdtMarkdownResult & { name: string; url: string; isSample: boolean };
+const sampleFile = 'mdview-writer-sample.odt';
 type Translate = (en: string, ko: string) => string;
 
 function errorLabel(error: unknown, t: Translate) {
@@ -59,7 +60,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       setStatus('');
       return;
     }
-    void convert(file);
+    void convert(() => file);
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -76,14 +77,24 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     start(selection.files[0]);
   }
 
-  async function convert(file: File) {
+  function trySample() {
+    if (request.current || output) return;
+    void convert(async signal => {
+      const response = await fetch('/examples/' + sampleFile, { signal });
+      if (!response.ok) throw new Error('ODT_SAMPLE');
+      return new File([await response.arrayBuffer()], sampleFile, { type: 'application/vnd.oasis.opendocument.text' });
+    }, true);
+  }
+
+  async function convert(getFile: (signal: AbortSignal) => File | Promise<File>, isSample = false) {
     const job = new AbortController();
     request.current = job;
     setBusy(true);
     setPrevious(!!output);
     setError('');
-    setStatus(t('Reading your document…', '문서를 읽는 중입니다.'));
+    setStatus(isSample ? t('Reading the sample…', '예제 문서를 읽는 중입니다.') : t('Reading your document…', '문서를 읽는 중입니다.'));
     try {
+      const file = await getFile(job.signal);
       const { convertOdtFile } = await import('@/lib/odt-to-markdown');
       const result = await convertOdtFile(file, job.signal, locale);
       if (request.current !== job) return;
@@ -93,12 +104,12 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setOutput({ ...result, url: next, name });
+      setOutput({ ...result, url: next, name, isSample });
       setPrevious(false);
-      setStatus(t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
+      setStatus(isSample ? t('The sample Markdown is ready.', '예제 마크다운을 받을 수 있습니다.') : t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
     } catch (error) {
       if (request.current !== job) return;
-      setError(errorLabel(error, t));
+      setError(isSample ? t('Could not open the sample. Try again or choose your own .odt file.', '예제를 열지 못했습니다. 다시 시도하거나 직접 .odt 파일을 선택해 주세요.') : errorLabel(error, t));
       setStatus('');
     } finally {
       if (request.current === job) {
@@ -129,11 +140,18 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       <p id="odt-drop-help" className="mt-2 text-sm">{t('You can also drop one .odt file here.', '또는 .odt 파일 하나를 여기에 끌어놓으세요.')}</p>
       <p id="odt-limit" className="mt-2 text-sm">{t('One .odt file up to 16 MiB. Your original is not changed.', '.odt 파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
     </div>
+    {(!output || output.isSample) && <div className="guide-note grid gap-2">
+      <p>{t('No .odt file handy? See how a heading, checklist and table convert.', '.odt 파일이 없다면 예제로 제목, 목록, 표가 어떻게 바뀌는지 확인해 보세요.')}</p>
+      {!output && <button type="button" disabled={busy} onClick={trySample}
+        className="guide-button guide-button-secondary w-fit disabled:opacity-50">{t('Convert a sample .odt', '예제 .odt 변환')}</button>}
+      {output?.isSample && <a href={'/examples/' + sampleFile} download={sampleFile}
+        className="guide-editor-link w-fit">{t('Download the original sample .odt', '예제 원본 .odt 받기')}</a>}
+    </div>}
     {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start" onClick={cancel}>{t('Cancel conversion', '변환 취소')}</button>}
     <p role="status">{status}</p>
     {error && <p role="alert" className="guide-note">{error}</p>}
     {output && <div className="grid min-w-0 gap-3">
-      <p className="break-all font-semibold"><bdi>{output.name}</bdi></p>
+      <p className="break-all font-semibold">{output.isSample && t('Sample result: ', '예제 결과: ')}<bdi>{output.name}</bdi></p>
       {previous && <p id="odt-previous" className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
       {!!output.warnings.length && <p className="guide-note">
         {output.warnings.includes('list') && t('Unsupported list formats were copied as plain text. ', '지원하지 않는 목록 형식은 일반 텍스트로 옮겼습니다. ')}
