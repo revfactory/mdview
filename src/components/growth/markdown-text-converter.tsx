@@ -7,7 +7,7 @@ import { decodeImportedText } from '@/lib/text-import-encoding';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
-type Result = { text: string; input: string; inputName: string; unwrapped: boolean; keepWebAddresses: boolean; name: string; url: string; hasFallback: boolean };
+type Result = { text: string; input: string; inputName: string; unwrapped: boolean; keepWebAddresses: boolean; name: string; url: string; windowsUrl: string; hasFallback: boolean };
 
 function fileStem(name: string) {
   const normalized = name.normalize('NFC').replace(/\.(?:md|markdown)$/i, '')
@@ -51,12 +51,15 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<'read' | 'convert'>();
   const active = useRef<AbortController | null>(null);
-  const resultUrl = useRef<string | null>(null);
+  const resultUrls = useRef<string[]>([]);
+  function releaseResultUrls() {
+    for (const url of resultUrls.current) URL.revokeObjectURL(url);
+    resultUrls.current = [];
+  }
   useEffect(() => () => {
     active.current?.abort();
     active.current = null;
-    if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
-    resultUrl.current = null;
+    releaseResultUrls();
   }, []);
   function stop() {
     active.current?.abort();
@@ -110,10 +113,13 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       const r = await prepare(unwrapped ? fencedBody : input, keepWebAddresses, signal);
       signal.throwIfAborted();
       if ('error' in r) throw new Error(r.error);
-      const url = URL.createObjectURL(new Blob([r.text], { type: 'text/plain;charset=utf-8' }));
-      if (resultUrl.current) URL.revokeObjectURL(resultUrl.current);
-      resultUrl.current = url;
-      setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url });
+      const type = 'text/plain;charset=utf-8';
+      releaseResultUrls();
+      const url = URL.createObjectURL(new Blob([r.text], { type }));
+      resultUrls.current.push(url);
+      const windowsUrl = URL.createObjectURL(new Blob(['\uFEFF', r.text.replace(/\r\n|[\r\n]/g, '\r\n')], { type }));
+      resultUrls.current.push(windowsUrl);
+      setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url, windowsUrl });
     });
   }
   const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped || result.keepWebAddresses !== keepWebAddresses);
@@ -161,8 +167,15 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       <textarea id="markdown-text-output" readOnly value={result.text.slice(0, 16000)} rows={8} className="w-full min-w-0 rounded-lg border p-3 font-mono text-base" />
       {result.text.length > 16000 && <p className="text-sm">{t('미리보기는 일부만 표시합니다. 복사·다운로드에는 전체가 포함됩니다.', 'The preview is shortened. Copy or download for the full text.')}</p>}
       {!stale && <CopyMarkdownResult key={result.url} markdown={result.text} kind="plain" disabled={!!busy} locale={locale} />}
-      <a href={result.url} download={result.name} className="guide-button guide-button-primary w-fit" aria-describedby={stale ? 'markdown-text-previous' : undefined}>
-        {stale ? t('이전 .txt 다운로드', 'Download previous .txt') : t('텍스트 다운로드 (.txt)', 'Download text (.txt)')}</a>
+      <div className="flex flex-wrap gap-2">
+        <a href={result.url} download={result.name} className="guide-button guide-button-primary w-fit" aria-describedby={stale ? 'markdown-text-previous' : undefined}>
+          {stale ? t('이전 .txt 다운로드', 'Download previous .txt') : t('텍스트 다운로드 (.txt)', 'Download text (.txt)')}</a>
+        <a href={result.windowsUrl} download={result.name.replace(/\.txt$/, '-windows.txt')} className="guide-button guide-button-secondary w-fit"
+          aria-describedby={stale ? 'markdown-text-previous markdown-text-windows-help' : 'markdown-text-windows-help'}>
+          {stale ? t('이전 Windows용 .txt', 'Previous Windows-compatible .txt') : t('Windows용 .txt', 'Windows-compatible .txt')}</a>
+      </div>
+      <p id="markdown-text-windows-help" className="text-sm">{t('일부 Windows 도구가 요구하는 UTF-8 BOM과 CRLF 줄바꿈을 사용합니다. 복사할 텍스트와 기본 .txt는 바뀌지 않습니다.',
+        'Uses a UTF-8 BOM and CRLF line endings for tools that require them. The copied text and standard .txt are unchanged.')}</p>
     </div>}
   </section>;
 }
