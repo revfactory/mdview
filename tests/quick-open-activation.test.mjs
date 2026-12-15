@@ -237,3 +237,32 @@ test('document selection does not steal the new editor focus when the modal clos
     assert.equal(focus(), newEditor);
   });
 });
+
+const largeLibrary = Array.from({length: 121}, (_, i) => ({
+  ...fixtures[0], id: String(i), title: 'Document ' + i,
+}));
+
+test('quick open initially renders 50 and arrows continue onto the next batch', async () => {
+  await mounted(async ({input, key, buttons, selected}) => {
+    assert.equal(buttons().length, 50);
+    for (let i = 0; i < 50; i++) await key(input(), 'ArrowDown');
+    assert.equal(buttons().length, 100);
+    await key(input(), 'Enter');
+    assert.deepEqual(selected, ['50']);
+  }, largeLibrary);
+});
+
+test('load more is the final tab stop and focuses the first newly shown document', async () => {
+  await mounted(async ({container, input, key, activate, buttons, focus}) => {
+    const more = () => Array.from(container.querySelectorAll('button')).find(b => b.textContent === '문서 더 보기');
+    assert.equal((await key(input(), 'Tab', {shiftKey: true})).defaultPrevented, true);
+    assert.equal(focus(), more());
+    await activate(more());
+    assert.equal(buttons().length, 100);
+    assert.equal(focus(), buttons()[50]);
+    await activate(more());
+    assert.equal(buttons().length, 121);
+    assert.equal(focus(), buttons()[100]);
+    assert.equal(more(), undefined);
+  }, largeLibrary);
+});
