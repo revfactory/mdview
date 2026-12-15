@@ -12,6 +12,7 @@ function harness(path, extra = {}, globals = {}) {
     useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback: fn => fn,
+    useMemo: fn => fn(),
     useEffect(fn) { fn(); },
     useLayoutEffect() {},
   };
@@ -91,16 +92,17 @@ for (const state of compositionStates) {
     const props = { open: true, onSelectDocument: id => selected.push(id), onClose: () => closed++ };
     const render = () => find(h.render('QuickOpen', props, true), n => n.props?.role === 'dialog');
     // Inspect after each arrow so accidental down/up changes cannot cancel out.
+    const target = { matches: selector => selector.split(', ').includes('input'), closest: () => null };
     const selectedButton = () => find(render(), n => n.type === 'button' && /\sbg-\[var\(--color-accent-light\)\]/.test(n.props.className));
     const first = selectedButton();
     for (const name of ['ArrowDown', 'ArrowUp', 'Enter', 'Escape']) {
-      const event = key(name, state); render().props.onKeyDown(event); assert.equal(event.prevented, false); assert.equal(event.stopped, false);
+      const event = key(name, state, { target }); render().props.onKeyDown(event); assert.equal(event.prevented, false); assert.equal(event.stopped, false);
       assert.deepEqual(selectedButton().props.children, first.props.children);
     }
     assert.deepEqual(selected, []); assert.equal(closed, 0);
     render().props.onKeyDown(key('Enter')); assert.deepEqual(selected, ['0']);
-    render().props.onKeyDown(key('ArrowDown'));
-    render().props.onKeyDown(key('ArrowUp', state));
+    render().props.onKeyDown(key('ArrowDown', {}, { target }));
+    render().props.onKeyDown(key('ArrowUp', state, { target }));
     render().props.onKeyDown(key('Enter')); assert.deepEqual(selected, ['0', '1']);
     const escape = key('Escape'); render().props.onKeyDown(escape);
     assert.equal(escape.stopped, true); assert.equal(closed, 3);

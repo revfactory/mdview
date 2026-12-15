@@ -1,10 +1,12 @@
 'use client';
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Search, FileText, Clock, X } from 'lucide-react';
 import { useDocuments } from '@/hooks/use-documents';
 import { formatDistanceToNow } from 'date-fns';
 import { ko } from 'date-fns/locale';
+
+const RESULT_BATCH_SIZE = 50;
 
 interface QuickOpenProps {
   open: boolean;
@@ -20,15 +22,20 @@ export function QuickOpen(props: QuickOpenProps) {
 function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }: QuickOpenProps) {
   const [query, setQuery] = useState('');
   const [requestedIndex, setSelectedIndex] = useState(0);
+  const [visibleLimit, setVisibleLimit] = useState(RESULT_BATCH_SIZE);
+  const focusRowOnRender = useRef(false);
+  const moreRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const restoreFocus = useRef(true);
   const documents = useDocuments();
 
-  const filtered = (documents ?? []).filter((doc) =>
-    doc.title.toLowerCase().includes(query.toLowerCase())
-  );
+  const filtered = useMemo(() => {
+    const key = query.toLowerCase();
+    return (documents ?? []).filter(doc => doc.title.toLowerCase().includes(key));
+  }, [documents, query]);
+  const visibleCount = Math.min(visibleLimit, filtered.length);
 
   const selectedIndex = Math.min(requestedIndex, Math.max(0, filtered.length - 1));
 
@@ -47,8 +54,11 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
   useEffect(() => {
     if (!listRef.current) return;
     const items = listRef.current.querySelectorAll('[data-quick-open-item]');
-    items[selectedIndex]?.scrollIntoView({ block: 'nearest' });
-  }, [selectedIndex]);
+    const item = items[selectedIndex] as HTMLButtonElement | undefined;
+    if (focusRowOnRender.current && item) item.focus({ preventScroll: true });
+    focusRowOnRender.current = false;
+    item?.scrollIntoView({ block: 'nearest' });
+  }, [selectedIndex, visibleCount]);
 
   const handleSelect = useCallback(
     (id: string, viaKeyboard: boolean) => {
@@ -69,7 +79,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
           const first = inputRef.current;
           if (!first) return;
           const items = listRef.current?.querySelectorAll<HTMLButtonElement>('[data-quick-open-item]');
-          const last = items?.item(items.length - 1) ?? closeRef.current ?? first;
+          const last = moreRef.current ?? items?.item(items.length - 1) ?? closeRef.current ?? first;
           if (e.shiftKey ? e.target === first : e.target === last) {
             e.preventDefault();
             (e.shiftKey ? last : first).focus();
@@ -77,13 +87,16 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
           break;
         }
         case 'ArrowDown':
+        case 'ArrowUp': {
+          if (!(e.target as HTMLElement)?.matches('input, [data-quick-open-item]')) return;
           e.preventDefault();
-          setSelectedIndex(Math.min(selectedIndex + 1, Math.max(0, filtered.length - 1)));
+          const next = Math.max(0, Math.min(selectedIndex + (e.key === 'ArrowDown' ? 1 : -1), filtered.length - 1));
+          if (next === selectedIndex) return;
+          focusRowOnRender.current = (e.target as HTMLElement).matches('[data-quick-open-item]');
+          if (next >= visibleLimit) setVisibleLimit(visibleLimit + RESULT_BATCH_SIZE);
+          setSelectedIndex(next);
           break;
-        case 'ArrowUp':
-          e.preventDefault();
-          setSelectedIndex(Math.max(selectedIndex - 1, 0));
-          break;
+        }
         case 'Enter':
           // Focused buttons own their native Enter click, not the highlighted row.
           if ((e.target as HTMLElement)?.closest('button')) return;
@@ -99,7 +112,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
           break;
       }
     },
-    [filtered, selectedIndex, handleSelect, onClose]
+    [filtered, selectedIndex, visibleLimit, handleSelect, onClose]
   );
 
   return (
@@ -129,6 +142,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
             value={query}
             onChange={(e) => {
               setQuery(e.target.value);
+              setVisibleLimit(RESULT_BATCH_SIZE);
               setSelectedIndex(0);
             }}
             className="min-w-0 flex-1 bg-transparent text-sm text-[var(--color-text)] placeholder:text-[var(--color-text-placeholder)] outline-none"
@@ -152,12 +166,13 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
               {query ? '검색 결과가 없습니다' : '문서가 없습니다'}
             </div>
           ) : (
-            filtered.map((doc, index) => (
+            filtered.slice(0, visibleCount).map((doc, index) => (
               <button
                 key={doc.id}
                 data-quick-open-item
                 onClick={(event) => handleSelect(doc.id, event.detail === 0)}
                 onMouseEnter={() => setSelectedIndex(index)}
+                onFocus={() => setSelectedIndex(index)}
                 className={`
                   w-full flex items-center gap-3 px-4 py-2.5 text-left transition-all duration-100 cursor-pointer
                   ${index === selectedIndex ? 'bg-[var(--color-accent-light)]' : 'hover:bg-[var(--color-surface-hover)]'}
@@ -192,6 +207,20 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
             ))
           )}
         </div>
+
+        {visibleCount < filtered.length && (
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[var(--color-border)] px-4">
+            <p role="status" className="text-xs text-[var(--color-text-muted)]">
+              {filtered.length.toLocaleString('ko-KR')}개 중 {visibleCount.toLocaleString('ko-KR')}개 표시
+            </p>
+            <button type="button" ref={moreRef} className="min-h-11 rounded px-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface)]"
+              onClick={() => {
+                focusRowOnRender.current = true;
+                setVisibleLimit(visibleLimit + RESULT_BATCH_SIZE);
+                setSelectedIndex(visibleCount);
+              }}>문서 더 보기</button>
+          </div>
+        )}
 
         {/* Footer hint */}
         {filtered.length > 0 && (
