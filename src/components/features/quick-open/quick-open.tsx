@@ -118,7 +118,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15vh]">
+    <div className="fixed inset-0 z-50 flex items-start justify-center pt-[15dvh] pb-2">
       {/* Backdrop */}
       <div
         className="absolute inset-0 bg-black/40 backdrop-blur-[2px] animate-[fade-in_150ms_ease-out]"
@@ -127,14 +127,14 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
 
       {/* Card */}
       <div
-        className="relative w-full max-w-lg mx-4 bg-[var(--color-bg)] rounded-xl shadow-2xl border border-[var(--color-border)] overflow-hidden will-change-transform animate-[scale-in_150ms_cubic-bezier(0.16,1,0.3,1)]"
+        className="relative flex max-h-full w-full max-w-lg flex-col mx-4 bg-[var(--color-bg)] rounded-xl shadow-2xl border border-[var(--color-border)] overflow-y-auto overscroll-contain will-change-transform animate-[scale-in_150ms_cubic-bezier(0.16,1,0.3,1)]"
         role="dialog"
         aria-modal="true"
         aria-label="빠른 문서 열기"
         onKeyDown={handleKeyDown}
       >
         {/* Search Input */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--color-border)]">
+        <div className="flex shrink-0 items-center gap-3 px-4 py-3 border-b border-[var(--color-border)]">
           <Search className="w-5 h-5 text-[var(--color-text-muted)] shrink-0" />
           <input
             ref={inputRef}
@@ -161,7 +161,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
         {/* Results List */}
         <div
           ref={listRef}
-          className="max-h-[320px] overflow-y-auto py-1"
+          className="min-h-12 max-h-[320px] overflow-y-auto overscroll-contain py-1"
         >
           {filtered.length === 0 ? (
             <div className="px-4 py-8 text-center text-sm text-[var(--color-text-muted)]">
@@ -211,7 +211,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
         </div>
 
         {visibleCount < filtered.length && (
-          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[var(--color-border)] px-4">
+          <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-[var(--color-border)] px-4">
             <p role="status" className="text-xs text-[var(--color-text-muted)]">
               {filtered.length.toLocaleString('ko-KR')}개 중 {visibleCount.toLocaleString('ko-KR')}개 표시
             </p>
@@ -226,7 +226,7 @@ function QuickOpenContent({ onClose, onSelectDocument, focusListOnOpen = false }
 
         {/* Footer hint */}
         {filtered.length > 0 && (
-          <div className="flex items-center gap-4 px-4 py-2 border-t border-[var(--color-border)] text-[10px] text-[var(--color-text-muted)]">
+          <div className="flex shrink-0 items-center gap-4 px-4 py-2 border-t border-[var(--color-border)] text-[10px] text-[var(--color-text-muted)]">
             <span><kbd className="px-1 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)]">↑↓</kbd> 탐색</span>
             <span><kbd className="px-1 py-0.5 rounded bg-[var(--color-surface)] border border-[var(--color-border)]">Enter</kbd> 열기</span>
           </div>
