@@ -11,6 +11,7 @@ import { DOCX_MIME } from '@/lib/docx-input';
 import { HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
 import type { HwpWordBatchError, LocalDocumentBatchItem } from '@/lib/hwp-word-batch';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+import { isPdfFileName } from '@/lib/pdf-file';
 import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
 import { replaceMixedSource } from '@/lib/mixed-pdf-replacement';
 import { makeLocalMarkdownBundle } from '@/lib/local-markdown-bundle';
@@ -291,6 +292,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   const archiveHelpId = `${profile.id}-archive-help`;
   const extractArchive = ui('Extract the ZIP on your device, then choose the individual .hwp or .hwpx files.', 'ZIP 압축을 푼 뒤 안에 있는 .hwp 또는 .hwpx 파일을 선택하세요.');
   const mixedMarkdown = direction === 'mixed-markdown';
+  const pdfBatch = pdfMarkdown || direction === 'pdf-word' || direction === 'pdf-hwpx';
+  const acceptsDrop = mixedMarkdown || pdfBatch;
+  const dropHelpId = mixedMarkdown ? 'mixed-batch-drop-help' : `${profile.id}-drop-help`;
   const markdown = pdfMarkdown || docxMarkdown || mixedMarkdown;
   const partialZip = mixedMarkdown ? 'MDView-Mixed-Partial-Markdown.zip' : docxMarkdown ? 'MDView-Word-Partial-Markdown.zip'
     : pdfMarkdown ? 'MDView-PDF-Partial-Markdown.zip' : 'MDView-Recovered-Markdown.zip';
@@ -335,7 +339,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
   }, []);
 
   useEffect(() => {
-    if (!mixedMarkdown) return;
+    if (!acceptsDrop) return;
     function resetDrag() { setDragging(false); }
     function preventNavigation(event: globalThis.DragEvent) {
       const { dataTransfer, target } = event;
@@ -356,7 +360,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       window.removeEventListener('dragend', resetDrag);
       window.removeEventListener('blur', resetDrag);
     };
-  }, [mixedMarkdown]);
+  }, [acceptsDrop]);
 
   function clearOutput() {
     for (const url of urls.current) URL.revokeObjectURL(url);
@@ -410,6 +414,11 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       setError(problem instanceof HwpBatchLimitError && problem.code === 'count'
         ? ui('Choose at most 10 files. Your selection is unchanged.', '한 번에 최대 10개까지 선택할 수 있습니다. 기존 선택은 유지했습니다.')
         : ui('Keep the total under 50 MiB. Your selection is unchanged.', '파일 합계는 50 MB 이하로 선택하세요. 기존 선택은 유지했습니다.'));
+      return;
+    }
+    if (pdfBatch && !next.some(file => isPdfFileName(file.name) && file.size > 0 && file.size <= profile.inputMb * 1024 * 1024)) {
+      setError(ui('Choose at least one non-empty .pdf file up to 25 MiB. Your selection and results are unchanged.',
+        '비어 있지 않은 25 MiB 이하의 PDF 파일을 한 개 이상 선택하세요. 기존 선택과 변환 결과는 유지했습니다.'));
       return;
     }
     if (mixedMarkdown && !next.some(file => isMixedMarkdownSource(file.name) || isMixedMarkdownConvertible(file.name))) {
@@ -599,7 +608,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
 
   return (
     <form className="guide-section grid min-w-0 gap-4" aria-label={profile.form} onSubmit={convert}>
-      <div {...(mixedMarkdown ? {
+      <div {...(acceptsDrop ? {
         ref: dropZone,
         'data-dragging': dragging && !busy && !editorSaving,
         className: 'guide-batch-drop rounded-lg border-2 border-dashed border-[var(--color-border)] p-3',
@@ -611,12 +620,15 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
         onDrop: drop,
       } : {})}>
         <label htmlFor={profile.id} className="mb-2 block font-semibold">{ui('Choose files to convert', '변환할 ' + profile.input + ' 파일 선택')}</label>
-        {mixedMarkdown && <p id="mixed-batch-drop-help" className="mb-2 text-sm">
-          {ui('Drop files here or use the picker. Choosing new files replaces the previous selection and results.', '파일을 이곳에 끌어놓거나 선택하세요. 새 파일로 바꾸면 이전 선택과 변환 결과가 바뀝니다.')}
+        {acceptsDrop && <p id={dropHelpId} className="mb-2 text-sm">
+          {pdfBatch
+            ? ui('Drop PDF files here or use the picker, then start conversion. A new selection replaces the previous results.',
+              'PDF 파일을 이곳에 끌어놓거나 선택한 뒤 변환을 시작하세요. 새 파일을 선택하면 이전 결과를 바꿉니다.')
+            : ui('Drop files here or use the picker. Choosing new files replaces the previous selection and results.', '파일을 이곳에 끌어놓거나 선택하세요. 새 파일로 바꾸면 이전 선택과 변환 결과가 바뀝니다.')}
         </p>}
         <input id={profile.id} type="file" multiple
           accept={profile.accept} disabled={busy || editorSaving}
-          onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : mixedMarkdown ? ' mixed-batch-drop-help' : '')}
+          onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : acceptsDrop ? ` ${dropHelpId}` : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfNativeEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : (docxMarkdownEn || wordHwpxEn) ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/ODT/PPTX 16 MiB, XLSX·ODS 8 MiB, CSV/TSV 256 KiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·ODT·PPTX 16 MiB/파일 · XLSX·ODS 8 MiB/파일 · CSV·TSV 256 KiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
         {mixedMarkdown && files.length > 0 && <div className="mt-3 grid gap-2">
