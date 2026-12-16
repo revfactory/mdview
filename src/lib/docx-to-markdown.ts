@@ -34,6 +34,7 @@ type DocxExtractionOptions = {
   preserveSingleRowTables?: boolean;
   preserveStrikethrough?: boolean;
   preserveSimpleBullets?: boolean;
+  preserveSimpleDecimalLists?: boolean;
   renderRectangularTable?: (cells: readonly (readonly string[])[], hasHeader: boolean) => string;
   renderSpannedTable?: (cells: readonly (readonly WordGridInputCell[])[], hasHeader: boolean, declaredColumns?: number) => string | undefined;
 };
@@ -115,6 +116,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     tag(e, 'noBreakHyphen') ? '\u2011' : tag(e, 'softHyphen') ? '\u00ad' : '';
   const hasNumericId = (value: string) => /^(?:0|[1-9][0-9]{0,8})$/.test(value);
 
+  // Strict extractors keep their existing fidelity checks. Only Markdown
+  // consumers explicitly opt into these list markers on the strict path.
+  const preserveDecimalLists = options.preserveSimpleDecimalLists ?? !options.strictContent;
+
   function flatListDefinitions() {
     const result = new Map<string, true | number>();
     if (!listParts) return result;
@@ -145,7 +150,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
           format.length === 1 && marker.length === 1;
         let kind: true | number | undefined;
         if (supported && val(format[0]) === 'bullet' && simpleBulletGlyphs.has(val(marker[0]))) kind = true;
-        if (supported && !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable &&
+        if (supported && preserveDecimalLists && !options.renderRectangularTable && !options.renderSpannedTable &&
             all(def, 'lvl').length === 1 && val(format[0]) === 'decimal' && val(marker[0]) === '%1.' &&
             !child(level, 'pStyle') && !child(level, 'lvlRestart') && !child(format[0], 'format')) {
           const starts = all(level, 'start');
