@@ -564,3 +564,32 @@ test('explicit Word hyphen characters survive in paragraphs and table cells', as
   assert.equal(result.markdown, '품번 AB\u201100123\n\n| 품목 |\n| --- |\n| inter\u00adnational |\n');
   assert.deepEqual(result.omitted, []);
 });
+
+test('Word Markdown export can preserve native soft breaks and internal blank paragraphs in table cells', async () => {
+  const multi = el('tc', [
+    el('p', [el('r', [el('t', [], '첫째'), el('br'), el('t', [], '둘째 | 상세')])]),
+    p(''), p('Literal <br> and <img>'),
+  ]);
+  const rows = [row([c('ID'), c('Memo')], true), row([c('00123'), multi]), row([c('00004'), c('')])];
+  const ordinary = await convert(rows);
+  assert.deepEqual(ordinary.omitted, ['format']);
+  assert.doesNotMatch(ordinary.markdown, /<br>/);
+  const kept = await convert(rows, 'Before', 'After', {preserveTableCellLineBreaks: true});
+  const table = onlyTable(kept.markdown);
+  assert.deepEqual(table.rows.map(cells => cells.map(cell => cell.text)), [
+    ['00123', '첫째<br>둘째 | 상세<br><br>Literal &lt;br&gt; and &lt;img&gt;'], ['00004', ''],
+  ]);
+  assert.deepEqual(kept.omitted, []);
+  assert.match(kept.markdown, /^Before\n\n\| ID \| Memo \|[\s\S]+\n\nAfter\n$/);
+});
+
+test('Word line-break option leaves merged-table text fallback and alternate renderers intact', async () => {
+  const merged = el('tc', [el('tcPr', [wp('gridSpan', '2')]), p('A'), p(''), p('B')]);
+  const result = await convert([row([merged])], '', '', {preserveTableCellLineBreaks: true});
+  assert.deepEqual(result, {markdown: 'A B\n', addedTableHeaders: false, omitted: ['table']});
+  const alternate = await convert([row([c('A')]), row([c('B')])], '', '', {
+    preserveTableCellLineBreaks: true,
+    renderRectangularTable: (rows) => JSON.stringify(rows),
+  });
+  assert.equal(alternate.markdown, '[["A"],["B"]]\n');
+});
