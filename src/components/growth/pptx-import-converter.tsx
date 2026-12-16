@@ -10,9 +10,15 @@ import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
 import { parsePptxRange, parsePptxSlideList, pptxMarkdownOutputName, PPTX_MAX_SLIDE_LIST_LENGTH, type PptxSlideSelection } from '@/lib/pptx-slide-range';
 
-type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string };
+type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string; example: boolean };
+
+const sampleUrl = '/examples/mdview-powerpoint-sample.pptx';
+const pptxMime = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 function errorText(code: string, english: boolean) {
+  if (code === 'PPTX_EXAMPLE') return english
+    ? 'Could not load the sample. Try again or choose your own .pptx file.'
+    : '예제 파일을 불러오지 못했습니다. 다시 시도하거나 내 .pptx 파일을 선택하세요.';
   if (english) {
     if (code === 'PPTX_DROP_COUNT') return 'Drop one PowerPoint .pptx file, not a folder or several files.';
     if (code === 'PPTX_NOTES_UNREADABLE') return 'The speaker notes could not be read, and these slides have no other convertible content.';
@@ -49,7 +55,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<Result>();
-  const [source, setSource] = useState<File>();
+  const [source, setSource] = useState<{ file: File; example: boolean }>();
   const [includeNotes, setIncludeNotes] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
   const [selectionMode, setSelectionMode] = useState<'range' | 'list'>('range');
@@ -94,7 +100,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     }
     clearNotesResult();
     setIncludeNotes(false);
-    setSource(file);
+    setSource({ file, example: false });
     if (!chooseRange) { void convert(file); return; }
     current.current?.abort();
     current.current = null;
@@ -126,10 +132,10 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       try { selection = selectionMode === 'list' ? parsePptxSlideList(slideNumbers) : parsePptxRange(first, last); }
       catch { setError('PPTX_RANGE_INVALID'); return; }
     }
-    void convert(source, selection, includeNotes);
+    void convert(source.file, selection, includeNotes, source.example);
   }
 
-  async function convert(file: File, selection?: PptxSlideSelection, withNotes = false) {
+  async function convert(file?: File, selection?: PptxSlideSelection, withNotes = false, example = false) {
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -138,8 +144,24 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     setBusy(true);
     setStale(true);
     setError('');
-    setNotice(t('PowerPoint 슬라이드를 읽는 중입니다.', 'Reading PowerPoint slides…'));
+    setNotice(!file
+      ? t('PowerPoint 예제를 불러오는 중입니다.', 'Loading the PowerPoint sample…')
+      : t('PowerPoint 슬라이드를 읽는 중입니다.', 'Reading PowerPoint slides…'));
     try {
+      if (!file) {
+        let blob: Blob;
+        try {
+          const response = await fetch(sampleUrl, { signal: job.signal });
+          if (!response.ok) throw new Error('PPTX_EXAMPLE');
+          blob = await response.blob();
+        } catch {
+          throw new Error('PPTX_EXAMPLE');
+        }
+        if (!live()) return;
+        file = new File([blob], 'mdview-powerpoint-sample.pptx', { type: pptxMime });
+        setSource({ file, example: true });
+        setChooseRange(false);
+      }
       const { pptxToMarkdown } = await import('@/lib/pptx-to-markdown');
       const data = await pptxToMarkdown(file, job.signal, locale, selection, withNotes);
       if (!live()) return;
@@ -149,10 +171,10 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       objectUrl.current = url;
       if (old) URL.revokeObjectURL(old);
       discardSavedResult();
-      setResult({ ...data, name, url });
+      setResult({ ...data, name, url, example });
       setStale(false);
       setNotice(t('마크다운 파일을 받을 수 있습니다.', 'Your Markdown file is ready.'));
-      analytics.pptxMarkdownReady();
+      if (!example) analytics.pptxMarkdownReady();
     } catch (problem) {
       if (live()) {
         const code = problem instanceof Error ? problem.message : 'PPTX_INVALID';
@@ -186,14 +208,22 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
         <h2 id="pptx-import-title">{t('PowerPoint 파일 선택', 'Choose a PowerPoint file')}</h2>
         <label className="sr-only" htmlFor="pptx-import-file">{t('변환할 PowerPoint 파일', 'PowerPoint file to convert')}</label>
         <input id="pptx-import-file" type="file"
-          accept=".pptx,application/vnd.openxmlformats-officedocument.presentationml.presentation"
+          accept={`.pptx,${pptxMime}`}
           onChange={select} disabled={opening} aria-describedby="pptx-import-limits pptx-import-drop-help"
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
         <p id="pptx-import-drop-help" className="mt-2 text-sm">{t('PowerPoint 파일을 이곳에 끌어놓거나 파일 선택 버튼을 이용하세요.', 'Drop a PowerPoint file here or use the file picker.')}</p>
         <p id="pptx-import-limits" className="mt-2 text-sm">{t('.pptx 파일 한 개 · 최대 16 MB·원본 500장 · 한 번에 최대 100장', 'One .pptx · up to 16 MB and 500 original slides · up to 100 slides per conversion')}</p>
+        {!source && <div className="mt-3 space-y-1">
+          <button type="button" disabled={busy || opening} className="guide-button guide-button-secondary disabled:opacity-50"
+            onClick={() => { if (!current.current && !locked.current) void convert(undefined, undefined, false, true); }}>
+            {t('예제 PowerPoint 변환', 'Convert sample PowerPoint')}
+          </button>
+          <p className="text-sm">{t('내 파일 없이 제목·표가 있는 예제를 마크다운으로 받아 보세요.',
+            'Download Markdown from a sample with slide titles and a table, no file needed.')}</p>
+        </div>}
       </div>
       <form onSubmit={submit} className="grid gap-2" aria-label={t('슬라이드 범위', 'Slide range')}>
-        {source && <p className="break-all text-sm" data-pptx-active-file>{t('선택한 파일: ', 'Selected file: ')}<bdi>{source.name}</bdi></p>}
+        {source && <p className="break-all text-sm" data-pptx-active-file>{t('선택한 파일: ', 'Selected file: ')}<bdi>{source.file.name}</bdi></p>}
         <label className="flex min-h-11 w-fit items-center gap-2">
           <input type="checkbox" checked={chooseRange} disabled={busy || opening}
             onChange={event => { changeSelection(); setChooseRange(event.currentTarget.checked); }} />
@@ -269,6 +299,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
       </div>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
+        {result.example && <p className="text-sm">{t('예제 변환 결과', 'Sample conversion result')}</p>}
         {stale && <p className="guide-note">{t('아래는 이전 파일 또는 이전 범위의 결과입니다.', 'The result below is from the previous file or slide range.')}</p>}
         {result.selectedSlides && <p className="break-words text-sm">{t('지정한 원본 슬라이드:', 'Requested original slides:')} {result.selectedSlides.join(', ')}</p>}
         {result.range && <p className="text-sm">{t('선택한 원본 슬라이드:', 'Selected original slides:')} {result.range.start}–{result.range.end}</p>}
@@ -293,7 +324,7 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
           {!!result.notesSkipped && t(` ${result.notesSkipped}장의 노트는 형식이나 크기 제한으로 읽지 못했습니다.`, ` Notes could not be read for ${result.notesSkipped} slides.`)}
         </p>}
         {!stale && <CopyMarkdownResult locale={locale} key={result.url} markdown={result.markdown} disabled={opening}
-          onCopied={() => analytics.officeMarkdownCopied('pptx')} />}
+          onCopied={() => { if (!result.example) analytics.officeMarkdownCopied('pptx'); }} />}
         <div>
           <label htmlFor="pptx-import-preview" className="block font-semibold">{t('마크다운 미리보기', 'Markdown preview')}</label>
           <textarea id="pptx-import-preview" className="mt-2 w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-sm"
@@ -302,12 +333,12 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">{english ? (stale ? 'Download previous .md' : 'Download Markdown (.md)') : (stale ? '이전 .md 다운로드' : '.md 다운로드')}</a>
-          {!english && <button type="button" onClick={() => { if (!current.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
+          {!english && !result.example && <button type="button" onClick={() => { if (!current.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="pptx-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>}
         </div>
-        {!english && <p id="pptx-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {!english && !result.example && <p id="pptx-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
