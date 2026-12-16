@@ -216,6 +216,22 @@ test('validates typed range bounds and makes an empty last slide select only one
     assert.throws(() => parsePptxRange(a,b), {message:'PPTX_RANGE_INVALID'});
 });
 
+test('PowerPoint Markdown download names retain scope and notes under a portable byte budget', async () => {
+  const { pptxMarkdownOutputName } = await import(rangeModule);
+  const short = '팀 발표.PPTX';
+  assert.equal(pptxMarkdownOutputName(short, {}), '팀 발표.md');
+  assert.equal(pptxMarkdownOutputName(short, { range: {start:3,end:3} }), '팀 발표-s3.md');
+  assert.equal(pptxMarkdownOutputName(short, { range: {start:3,end:7}, notesIncluded:1 }), '팀 발표-s3-7-with-notes.md');
+  assert.equal(pptxMarkdownOutputName('CON.발표.pptx', {}), '_CON.발표.md');
+  assert.equal(pptxMarkdownOutputName('... .pptx', {}), 'slides.md');
+  const name = pptxMarkdownOutputName('가나다'.repeat(27)+'가.PPTX', { selectedSlides:[1,3], notesIncluded:2 });
+  assert.match(name, /^[가나다]+-selected-slides-with-notes\.md$/);
+  assert.ok(Buffer.byteLength(name) <= 240);
+  const emoji = pptxMarkdownOutputName('📊'.repeat(90)+'.pptx', {notesIncluded:1});
+  assert.match(emoji, /^(?:📊)+-with-notes\.md$/u);
+  assert.ok(Buffer.byteLength(emoji) <= 240);
+});
+
 function attachNotes(archive, slideNumber, notesNumber, shapes, { owner = slideNumber, targetMode } = {}) {
   const relationship = (type, target, other = {}) => el('rel:Relationship', [], { Type: ns.r + '/' + type, Target: target, ...other });
   const links = (...items) => el('rel:Relationships', items);

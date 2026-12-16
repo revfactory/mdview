@@ -8,7 +8,7 @@ import { localePaths } from '@/lib/locale-paths';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { pptxToMarkdown } from '@/lib/pptx-to-markdown';
-import { parsePptxRange, parsePptxSlideList, PPTX_MAX_SLIDE_LIST_LENGTH, type PptxSlideSelection } from '@/lib/pptx-slide-range';
+import { parsePptxRange, parsePptxSlideList, pptxMarkdownOutputName, PPTX_MAX_SLIDE_LIST_LENGTH, type PptxSlideSelection } from '@/lib/pptx-slide-range';
 
 type Result = Awaited<ReturnType<typeof pptxToMarkdown>> & { name: string; url: string };
 
@@ -142,9 +142,8 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
     try {
       const { pptxToMarkdown } = await import('@/lib/pptx-to-markdown');
       const data = await pptxToMarkdown(file, job.signal, locale, selection, withNotes);
-      const { range, selectedSlides } = data;
       if (!live()) return;
-      const name = (file.name.replace(/\.pptx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'slides') + (range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end) : selectedSlides ? '-selected-slides' : '') + (data.notesIncluded ? '-with-notes' : '') + '.md';
+      const name = pptxMarkdownOutputName(file.name, data);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       const old = objectUrl.current;
       objectUrl.current = url;
