@@ -54,20 +54,24 @@ export function HwpxBatchConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
 
   function select(list: File[]) {
     if (job.current) return;
+    const invalid = checkHwpxBatch(list);
+    if (invalid) {
+      const limit = invalid === 'count'
+        ? ui(`파일은 ${HWPX_BATCH_MAX_FILES}개까지 고를 수 있습니다.`, `Choose up to ${HWPX_BATCH_MAX_FILES} files.`)
+        : ui(`한 번에 선택한 파일의 합계는 ${toMB(HWPX_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`,
+          `The selected files can total up to ${toMB(HWPX_BATCH_MAX_INPUT_BYTES)} MiB.`);
+      setError(files.length
+        ? ui(`${limit} 이전에 선택한 파일과 변환 결과는 그대로입니다.`, `${limit} Your previous selection and results are unchanged.`)
+        : limit);
+      return;
+    }
     clearRowDownloads();
     setArchive(undefined);
     setResults([]);
     setError('');
     setStatus('');
     setDone(0);
-    const invalid = checkHwpxBatch(list);
-    setFiles(invalid ? [] : list);
-    if (invalid) {
-      setError(invalid === 'count'
-        ? ui(`파일은 ${HWPX_BATCH_MAX_FILES}개까지 고를 수 있습니다.`, `Choose up to ${HWPX_BATCH_MAX_FILES} files.`)
-        : ui(`한 번에 선택한 파일의 합계는 ${toMB(HWPX_BATCH_MAX_INPUT_BYTES)}MB까지입니다.`,
-          `The selected files can total up to ${toMB(HWPX_BATCH_MAX_INPUT_BYTES)} MiB.`));
-    }
+    setFiles(list);
   }
 
   async function convert() {
