@@ -60,6 +60,8 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
   const [error, setError] = useState('');
   const [status, setStatus] = useState('');
   const [results, setResults] = useState<ResultSummary[]>([]);
+  const [failedAttempt, setFailedAttempt] = useState<Extract<HwpBatchItem, { error: string }>[]>([]);
+  const [previous, setPrevious] = useState(false);
   const [archive, setArchive] = useState<string>();
   const [bundle, setBundle] = useState<SourceBundle>();
   const [review, setReview] = useState<Review>();
@@ -140,13 +142,9 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       return;
     }
     setSelectionError('');
-    resetSavedRows();
-    clearRowDownloads();
-    setArchive(undefined);
-    setBundle(undefined);
+    setFailedAttempt([]);
+    if (results.length) setPrevious(true);
     closeReview();
-    setBundleTooLarge(false);
-    setResults([]);
     setError('');
     setStatus('');
     setDone(0);
@@ -176,14 +174,10 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
     const controller = new AbortController();
     job.current = controller;
     setRunning(true);
-    resetSavedRows();
     setSelectionError('');
-    setResults([]);
-    clearRowDownloads();
-    setArchive(undefined);
-    setBundle(undefined);
+    setFailedAttempt([]);
+    if (results.length) setPrevious(true);
     closeReview();
-    setBundleTooLarge(false);
     setError('');
     setStatus(ui('파일을 읽고 있습니다.', 'Reading your files…'));
     setDone(0);
@@ -196,8 +190,13 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         },
       });
       const outputs = items.filter(item => item.outputName !== undefined);
+      if (!outputs.length) {
+        setFailedAttempt(items.filter((item): item is Extract<HwpBatchItem, { error: string }> => item.error !== undefined));
+        setStatus(ui(`0개 변환 완료, ${items.length}개 실패`, `Results: 0. Failed: ${items.length}.`));
+        return;
+      }
       let zip: Blob | undefined;
-      if (outputs.length) {
+      {
         setStatus(ui('ZIP 파일을 만드는 중입니다.', 'Preparing the ZIP…'));
         try { zip = await createHwpBatchZip(items); } catch { /* Publish the individual files even if packaging fails. */ }
       }
@@ -209,17 +208,24 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         if (blob.size <= REVIEW_MAX_BYTES) reviewBlobs.set(item.outputName, blob);
         return blob;
       });
+      let archiveUrl: string | undefined;
+      if (zip) {
+        try { archiveUrl = URL.createObjectURL(zip); } catch { /* Per-file downloads remain available. */ }
+      }
+      // Only a downloadable new result replaces the last batch.
+      clearRowDownloads();
+      resetSavedRows();
+      closeReview();
+      setPrevious(false);
       rowDownloads.current = release;
       setResults(items.map(({ fileName, outputName, warnings, omittedPictures, error }) => ({
         fileName, outputName, warnings, omittedPictures, error, downloadUrl: outputName === undefined ? undefined : urls.get(outputName),
         reviewBlob: outputName === undefined ? undefined : reviewBlobs.get(outputName),
       })));
-      let archiveUrl: string | undefined;
-      if (zip) {
-        try { archiveUrl = URL.createObjectURL(zip); } catch { /* Per-file downloads remain available. */ }
-      }
+      setArchive(archiveUrl);
+      setBundle(undefined);
+      setBundleTooLarge(false);
       if (archiveUrl) {
-        setArchive(archiveUrl);
         analytics.hwpBatchZipReady();
       } else if (outputs.length) {
         setError(ui('ZIP을 만들지 못했습니다. 변환된 파일을 아래에서 하나씩 받을 수 있습니다.', 'Could not create the ZIP. Download individual results below.'));
@@ -255,7 +261,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
 
   async function saveEditableCopy(result: ResultSummary) {
     const data = editableBatchResult(result);
-    if (en || job.current || savingRef.current || !data || savedUrls.current.has(data.url)) return;
+    if (en || previous || job.current || savingRef.current || !data || savedUrls.current.has(data.url)) return;
     savingRef.current = true;
     setSavingUrl(data.url);
     setSaveErrorUrl(undefined);
@@ -303,7 +309,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
       <div className="mt-2 min-w-0">
         <button type="button" className="guide-button guide-button-secondary" aria-expanded={!!active}
           aria-controls={active ? id : undefined} aria-label={ui(`미리보기·복사: ${name}`, `Preview or copy: ${name}`)}
-          onClick={() => void openReview(url, blob)}>{ui('미리보기·복사', 'Preview or copy')}</button>
+          disabled={running} onClick={() => void openReview(url, blob)}>{ui('미리보기·복사', 'Preview or copy')}</button>
         {active && <div id={id} className="mt-2 grid min-w-0 gap-2">
           {active.state === 'loading' && <p role="status">{ui('결과를 여는 중입니다.', 'Opening the result…')}</p>}
           {active.state === 'error' && <p role="alert">{ui('미리보기를 열지 못했습니다. 대신 .md 파일을 받으세요.', 'Could not open the preview. Download the .md file instead.')}</p>}
@@ -347,7 +353,7 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
           if (!dragDepth.current) setDragging(false);
         }}>
         <label className="block text-sm font-bold" htmlFor="hwp-batch-files">{ui('HWP·HWPX 파일 선택', 'Choose HWP or HWPX files')}</label>
-        <p id="hwp-batch-drop-help" className="mt-1">{ui('파일을 이곳으로 끌어놓거나 선택하세요. 새로 선택하면 기존 파일 목록과 결과를 바꿉니다.', 'Drop files here or choose them from your device. A new selection replaces previous files and results.')}</p>
+        <p id="hwp-batch-drop-help" className="mt-1">{ui('파일을 이곳으로 끌어놓거나 선택하세요. 이전 결과는 새 결과를 받을 수 있을 때까지 유지됩니다.', 'Drop files here or choose them from your device. The last results stay available until new results can be downloaded.')}</p>
         <input id="hwp-batch-files" type="file" multiple accept=".hwp,.hwpx" aria-describedby="batch-limits hwp-batch-drop-help"
           className="mt-2 block w-full max-w-full text-sm file:mr-2 file:rounded-lg file:border file:border-[var(--color-border)] file:bg-[var(--color-bg)] file:px-3 file:py-3"
           disabled={running || savingUrl !== undefined} onChange={event => {
@@ -365,10 +371,17 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         <button type="button" className="guide-button disabled:opacity-50" disabled={running || savingUrl !== undefined || !files.length}
           onClick={() => void convert()}>{ui('마크다운으로 변환', 'Convert to Markdown')}</button>
         {running && <button type="button" className="guide-button guide-button-secondary" onClick={() => job.current?.abort()}>{ui('취소', 'Cancel')}</button>}
-        {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip">{ui('변환 결과 ZIP 다운로드', 'Download results ZIP')}</a>}
+        {archive && <a className="guide-button guide-button-secondary" href={archive} download="MDView-Markdown.zip"
+          aria-describedby={previous ? 'hwp-batch-previous' : undefined}>
+          {previous ? ui('이전 ZIP 다운로드', 'Download previous ZIP') : ui('변환 결과 ZIP 다운로드', 'Download results ZIP')}</a>}
         {bundle && <a className="guide-button guide-button-secondary" href={bundle.url} download="MDView-Sources.md"
-          aria-describedby="hwp-source-bundle-note" onClick={() => analytics.hwpBatchBundleDownload()}>{ui('본문 묶음 .md 다운로드', 'Download one Markdown source bundle')}</a>}
+          aria-describedby={previous ? 'hwp-batch-previous hwp-source-bundle-note' : 'hwp-source-bundle-note'}
+          onClick={() => analytics.hwpBatchBundleDownload()}>{previous ? ui('이전 본문 묶음 다운로드', 'Download previous source bundle')
+            : ui('본문 묶음 .md 다운로드', 'Download one Markdown source bundle')}</a>}
       </div>
+      {previous && <p id="hwp-batch-previous" className="mt-2 text-sm">{ui(
+        '받을 수 있는 파일은 현재 선택이 아니라 이전 변환 결과입니다.',
+        'The available downloads are from the previous conversion, not the current selection.')}</p>}
       {results.some(result => result.omittedPictures) && <p className="guide-note">{ui('그림이 있는 파일은 본문만 다운로드됩니다. 아래 파일 목록에서 확인하세요.', 'Pictures are not included. Check the marked files below.')}</p>}
       {bundle && <p id="hwp-source-bundle-note" className="mt-2 text-sm">{ui('변환에 성공한 본문과 원본 파일명을 선택 순서대로 한 파일에 담습니다. 각 본문은 텍스트 블록으로 표시되며, 표 서식을 편집하려면 개별 .md를 이용하세요.',
         'Each result is a separate text block labeled with its original filename, in selection order. Download individual .md files to edit table formatting.')}</p>}
@@ -377,16 +390,20 @@ export function HwpBatchConverter({ locale = 'ko' }: { locale?: ToolLocale }) {
         `The source bundle exceeds ${toMB(HWP_SOURCE_BUNDLE_MAX_BYTES)} MiB. Use the ZIP or individual downloads instead.`)}</p>}
       {running && <progress className="mt-3 block max-w-full" max={files.length} value={done} aria-label={ui('변환 진행률', 'Conversion progress')} />}
       <p role="status" className="mt-3">{status}</p>
-      {!en && results.some(editableBatchResult) && <p id={reviewId + '-save-help'} className="mt-3 text-sm">
+      {failedAttempt.length > 0 && <ul aria-label={ui('현재 파일의 변환 오류', 'Errors from the current selection')}
+        className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
+        {failedAttempt.map((item, index) => <li key={index}><strong>{item.fileName}</strong>{' · '}{(en ? messagesEn : messages)[item.error]}</li>)}
+      </ul>}
+      {!previous && !en && results.some(editableBatchResult) && <p id={reviewId + '-save-help'} className="mt-3 text-sm">
         선택한 결과만 이 브라우저의 문서 목록에 새 사본으로 저장합니다. 원본 파일과 다른 변환 결과는 그대로 남습니다.
       </p>}
-      {savedResults.size > 0 && <p role="status" className="mt-2 text-sm">
+      {!previous && savedResults.size > 0 && <p role="status" className="mt-2 text-sm">
         사본 {savedResults.size}개를 저장했습니다.{' '}
         <a className="guide-editor-link" href="/" target="_blank" rel="noopener noreferrer">MDView 문서 목록 열기 (새 탭)</a>
       </p>}
-      {results.length > 0 && <ul aria-label={ui('파일별 변환 결과', 'Per-file results')} className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
+      {results.length > 0 && <ul aria-label={previous ? ui('이전 파일별 결과', 'Previous per-file results') : ui('파일별 변환 결과', 'Per-file results')} className="mt-3 space-y-2 text-sm [overflow-wrap:anywhere]">
         {results.map((result, index) => {
-          const editable = !en && editableBatchResult(result);
+          const editable = !previous && !en && editableBatchResult(result);
           const alreadySaved = editable && savedResults.has(editable.url);
           return <li key={index}>
           <strong>{result.fileName}</strong>{' · '}
