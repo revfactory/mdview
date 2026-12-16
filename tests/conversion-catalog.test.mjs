@@ -287,3 +287,19 @@ test('natural Korean object and destination particles preserve the exact convers
   }
   assert.deepEqual(routes('PDF 파일을 워드로 변환', 'hanword'), []);
 });
+
+test('Korean selected-PDF-page intent reaches the single range-capable converter', () => {
+  const cases = [
+    ['PDF 2~3페이지만 워드로', '/tools/pdf-to-docx'],
+    ['PDF에서 2-3쪽만 한글로 변환', '/tools/pdf-to-hwpx'],
+    ['텍스트 PDF ５페이지 마크다운으로', '/tools/pdf-to-markdown'],
+    ['PDF 특정 페이지를 워드로', '/tools/pdf-to-docx'],
+    ['PDF 파일에서 2–3 페이지 .docx로 변환해 줘', '/tools/pdf-to-docx'],
+  ];
+  for (const [query, route] of cases) assert.deepEqual(searchConversionTools(query).map(x => x.route), [route], query);
+  for (const query of ['PDF 0페이지만 워드로', 'PDF 3~2페이지만 워드로', '여러 PDF 2쪽만 워드로', '스캔 PDF 2쪽만 워드로', 'PDF 2쪽만 HWP로', 'PDF 2쪽만 파워포인트로'])
+    assert.deepEqual(searchConversionTools(query).map(x => x.route), [], query);
+  assert.deepEqual(searchConversionTools(cases[0][0], 'scan', 'docx'), []);
+  assert.deepEqual(searchConversionTools(cases[0][0], 'pdf', 'hwpx'), []);
+  assert.deepEqual(searchConversionTools(cases[0][0], 'pdf', 'docx').map(x => x.route), [cases[0][1]]);
+});
