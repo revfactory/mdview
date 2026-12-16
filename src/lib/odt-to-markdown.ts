@@ -7,6 +7,7 @@ const table = odtNamespace('table');
 const style = odtNamespace('style');
 const manifest = odtNamespace('manifest');
 export const ODT_MIME = 'application/vnd.oasis.opendocument.text';
+const writerWebMime = ODT_MIME + '-web';
 export const ODT_MAX_BYTES = DOCX_MAX_BYTES;
 const maxContent = 2 * 1024 * 1024;
 const maxOutput = 1024 * 1024;
@@ -58,19 +59,22 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
   let rawContent: string, rawStyles: string | undefined;
   try {
     const archive = openBoundedOfficeArchive(buffer, name => keepParts.has(name));
-    if (await archive.readXml('mimetype', 128, signal) !== ODT_MIME) invalid();
+    const mime = await archive.readXml('mimetype', 128, signal);
+    if (mime !== ODT_MIME && mime !== writerWebMime) invalid();
     const files = parse(await archive.readXml('META-INF/manifest.xml', 256 * 1024, signal), manifest, 'manifest');
     if (has(files, manifest, 'encryption-data')) throw new Error('ODT_ENCRYPTED');
     const entries = [...files.children].filter(e => is(e, manifest, 'file-entry'));
     const root = entries.filter(e => get(e, manifest, 'full-path') === '/');
-    if (root.length !== 1 || get(root[0], manifest, 'media-type') !== ODT_MIME ||
+    if (root.length !== 1 || get(root[0], manifest, 'media-type') !== mime ||
         entries.filter(e => get(e, manifest, 'full-path') === 'content.xml').length !== 1) invalid();
+    // Identify Writer/Web for recovery, but do not convert this template subtype.
+    if (mime === writerWebMime) throw new Error('ODT_WRITER_WEB');
     rawContent = await archive.readXml('content.xml', maxContent, signal);
     if (archive.hasPart('styles.xml')) rawStyles = await archive.readXml('styles.xml', maxContent, signal);
   } catch (error) {
     signal?.throwIfAborted();
     const code = error instanceof Error ? error.message : '';
-    if (code === 'ODT_ENCRYPTED' || code === 'ODT_SIZE') throw error;
+    if (code === 'ODT_ENCRYPTED' || code === 'ODT_SIZE' || code === 'ODT_WRITER_WEB') throw error;
     if (code === 'DOCX_BROWSER') throw new Error('ODT_BROWSER');
     invalid();
   }

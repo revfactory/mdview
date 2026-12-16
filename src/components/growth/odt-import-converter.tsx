@@ -1,10 +1,11 @@
 'use client';
 
+import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdtMarkdownResult } from '@/lib/odt-to-markdown';
-import type { ToolLocale } from '@/lib/locale-paths';
+import { localePaths, type ToolLocale } from '@/lib/locale-paths';
 
 type Output = OdtMarkdownResult & { name: string; url: string; isSample: boolean };
 const sampleFile = 'mdview-writer-sample.odt';
@@ -16,6 +17,7 @@ function errorLabel(error: unknown, t: Translate) {
     case 'ODT_SIZE': return t('The file is too large or its contents exceed the conversion limit.', '파일 크기 또는 문서의 내용이 변환 한도를 넘었습니다.');
     case 'ODT_EMPTY': return t('No supported body text was found.', '변환할 수 있는 본문을 찾지 못했습니다.');
     case 'ODT_ENCRYPTED': return t('Password-protected files are not supported.', '암호가 걸린 파일은 지원하지 않습니다.');
+    case 'ODT_WRITER_WEB': return t('This is a Writer/Web template, not a standard Writer .odt. In LibreOffice, save a separate Word (.docx) copy, then convert that copy. Keep the original.', '일반 Writer .odt가 아닌 Writer/Web 서식 파일입니다. LibreOffice에서 Word(.docx) 복사본을 따로 저장해 변환하세요. 원본은 그대로 두세요.');
     case 'ODT_REVISIONS': return t('This file has tracked changes. Accept or reject them in a copy in Writer, then convert the copy.', '변경 내용이 추적 중인 파일입니다. Writer에서 복사본을 만들어 변경을 수락하거나 거부한 뒤 다시 변환해 주세요.');
     case 'ODT_HIDDEN_STYLE': return t('This file uses a hidden text style. Review it in Writer and convert a copy without hidden text.', '숨김 글자 서식이 있는 파일입니다. Writer에서 확인한 뒤 숨김 텍스트가 없는 복사본을 변환해 주세요.');
     case 'ODT_BROWSER': return t('This browser cannot unpack .odt files. Try an updated browser.', '이 브라우저는 .odt 압축을 풀 수 없습니다. 최신 브라우저에서 시도해 주세요.');
@@ -31,6 +33,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   const [dropActive, setDropActive] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [writerWeb, setWriterWeb] = useState(false);
   const [status, setStatus] = useState('');
   const [previous, setPrevious] = useState(false);
 
@@ -56,6 +59,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   function start(file: File) {
     if (request.current) return;
     if (!/\.odt$/i.test(file.name)) {
+      setWriterWeb(false);
       setError(errorLabel(new Error('ODT_TYPE'), t));
       setStatus('');
       return;
@@ -70,6 +74,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     if (request.current) return;
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setWriterWeb(false);
       setError(t('Drop one Writer .odt file, not a folder or several files.', '폴더나 여러 파일 대신 Writer .odt 파일 하나만 놓아 주세요.'));
       setStatus('');
       return;
@@ -92,6 +97,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     setBusy(true);
     setPrevious(!!output);
     setError('');
+    setWriterWeb(false);
     setStatus(isSample ? t('Reading the sample…', '예제 문서를 읽는 중입니다.') : t('Reading your document…', '문서를 읽는 중입니다.'));
     try {
       const file = await getFile(job.signal);
@@ -109,6 +115,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       setStatus(isSample ? t('The sample Markdown is ready.', '예제 마크다운을 받을 수 있습니다.') : t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
     } catch (error) {
       if (request.current !== job) return;
+      setWriterWeb(!isSample && error instanceof Error && error.message === 'ODT_WRITER_WEB');
       setError(isSample ? t('Could not open the sample. Try again or choose your own .odt file.', '예제를 열지 못했습니다. 다시 시도하거나 직접 .odt 파일을 선택해 주세요.') : errorLabel(error, t));
       setStatus('');
     } finally {
@@ -150,6 +157,8 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     {busy && <button type="button" className="guide-button guide-button-secondary justify-self-start" onClick={cancel}>{t('Cancel conversion', '변환 취소')}</button>}
     <p role="status">{status}</p>
     {error && <p role="alert" className="guide-note">{error}</p>}
+    {writerWeb && <Link href={localePaths.wordToMarkdown[locale]} prefetch={false} target="_blank" rel="noopener noreferrer"
+      className="guide-editor-link w-fit">{t('Open Word to Markdown in a new tab', '새 탭에서 Word → 마크다운 열기')}</Link>}
     {output && <div className="grid min-w-0 gap-3">
       <p className="break-all font-semibold">{output.isSample && t('Sample result: ', '예제 결과: ')}<bdi>{output.name}</bdi></p>
       {previous && <p id="odt-previous" className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
