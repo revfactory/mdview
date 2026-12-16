@@ -34,18 +34,18 @@ const item = (...children) => t('list-item', {}, ...children);
 const list = (name, ...children) => t('list', {[uri('text') + 'style-name']: name}, ...children);
 const style = (name, kind) => t('list-style', {[uri('style') + 'name']: name},
   t('list-level-style-' + kind, {[uri('text') + 'level']: '1', [uri('text') + 'bullet-char']: '•'}));
-const manifest = m('manifest', {},
-  m('file-entry', {[uri('manifest') + 'full-path']: '/', [uri('manifest') + 'media-type']: ODT_MIME}),
-  m('file-entry', {[uri('manifest') + 'full-path']: 'content.xml'}));
+const makeManifest = (mime, encrypted) => m('manifest', {},
+  m('file-entry', {[uri('manifest') + 'full-path']: '/', [uri('manifest') + 'media-type']: mime}),
+  m('file-entry', {[uri('manifest') + 'full-path']: 'content.xml'}, ...(encrypted ? [m('encryption-data', {})] : [])));
 
-async function run(blocks, local = [], shared = []) {
+async function run(blocks, local = [], shared = [], { mime = ODT_MIME, rootMime = mime, encrypted = false } = {}) {
   const zip = new JSZip();
-  zip.file('mimetype', ODT_MIME).file('content.xml', '<content/>')
+  zip.file('mimetype', mime).file('content.xml', '<content/>')
     .file('styles.xml', '<styles/>').file('META-INF/manifest.xml', '<manifest/>');
   const roots = new Map([
     ['<content/>', o('document-content', o('automatic-styles', ...local), o('body', o('text', ...blocks)))],
     ['<styles/>', o('document-styles', o('styles', ...shared))],
-    ['<manifest/>', manifest],
+    ['<manifest/>', makeManifest(rootMime, encrypted)],
   ]);
   const old = globalThis.DOMParser;
   globalThis.DOMParser = class {
@@ -122,4 +122,14 @@ test('ODT numbering with restarts inside a list, continuations, nondecimal label
     [style('conflict', 'bullet')]);
   assert.deepEqual(warnings.sort(), ['hidden', 'list']);
   assert.equal(markdown, '이어지는 번호\n\n개별 시작값\n\n빈 줄 앞\n\n빈 줄 뒤\n\n보이는 항목\n\n부모\n\n자식\n\n로마 숫자\n\n시작 7\n\n접두사\n\n다른 정의\n');
+});
+
+
+test('ODT diagnoses a matching Writer/Web subtype without converting it or accepting conflicting declarations', async () => {
+  const mime = ODT_MIME + '-web';
+  await assert.rejects(run([p('not converted')], [], [], { mime }), { message: 'ODT_WRITER_WEB' });
+  await assert.rejects(run([p('not converted')], [], [], { mime, rootMime: ODT_MIME }), { message: 'ODT_INVALID' });
+  await assert.rejects(run([p('not converted')], [], [], { rootMime: mime }), { message: 'ODT_INVALID' });
+  await assert.rejects(run([p('not converted')], [], [], { mime, encrypted: true }), { message: 'ODT_ENCRYPTED' });
+  await assert.rejects(run([p('not converted')], [], [], { mime: ODT_MIME + '-template' }), { message: 'ODT_INVALID' });
 });
