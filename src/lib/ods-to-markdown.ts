@@ -33,10 +33,26 @@ function repeat(e: Element, label: string) {
   return Number(v);
 }
 
-export type OdsResult = ReturnType<typeof delimitedToMarkdown> & { warnings: boolean };
+type OdsRange = { firstRow: number; lastRow: number; firstCol: number; lastCol: number; label: string };
+export function parseOdsCellRange(raw: string): OdsRange | undefined {
+  if (raw.length > 40) fail('RANGE');
+  const value = raw.trim();
+  if (!value) return;
+  const match = /^\$?([a-z]{1,3})\$?([1-9]\d{0,6})(?:[ \t]*:[ \t]*\$?([a-z]{1,3})\$?([1-9]\d{0,6}))?$/i.exec(value);
+  if (!match) fail('RANGE');
+  const col = (s: string) => Array.from(s.toUpperCase()).reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0);
+  const [left, top, right = left, bottom = top] = match.slice(1);
+  const [firstCol, lastCol, firstRow, lastRow] = [col(left), col(right), Number(top), Number(bottom)];
+  if (lastCol < firstCol || lastRow < firstRow || lastCol > 16384 || lastRow > 1048576 ||
+    lastCol - firstCol + 1 > TABLE_MAX_COLUMNS || lastRow - firstRow + 1 > TABLE_MAX_RECORDS) fail('RANGE');
+  const first = left.toUpperCase() + top, last = right.toUpperCase() + bottom;
+  return { firstRow, lastRow, firstCol, lastCol, label: first === last ? first : first + ':' + last };
+}
+
+export type OdsResult = ReturnType<typeof delimitedToMarkdown> & { warnings: boolean; range?: string };
 export type OdsBook = {
   names: readonly string[];
-  convert(index: number, firstRowHeader: boolean, locale: 'ko' | 'en', signal?: AbortSignal): OdsResult;
+  convert(index: number, firstRowHeader: boolean, locale: 'ko' | 'en', signal?: AbortSignal, cellRange?: string): OdsResult;
 };
 
 export async function openOdsFile(file: File, signal?: AbortSignal): Promise<OdsBook> {
@@ -125,15 +141,15 @@ export async function openOds(buffer: ArrayBuffer, signal?: AbortSignal): Promis
   if (!available.length) fail('EMPTY');
   return {
     names: available.map((e, i) => (attr(e, table, 'name') ?? '').replace(/[\p{C}]/gu, '').slice(0, 120) || String(i + 1)),
-    convert(index, firstRowHeader, locale, job) {
+    convert(index, firstRowHeader, locale, job, cellRange) {
       job?.throwIfAborted();
       if (!Number.isInteger(index) || !available[index]) fail();
-      return convertVisibleSheet(available[index], firstRowHeader, locale, job);
+      return convertVisibleSheet(available[index], firstRowHeader, locale, job, parseOdsCellRange(cellRange ?? ''));
     },
   };
 }
 
-function convertVisibleSheet(sheet: Element, header: boolean, locale: 'ko' | 'en', signal?: AbortSignal): OdsResult {
+function convertVisibleSheet(sheet: Element, header: boolean, locale: 'ko' | 'en', signal?: AbortSignal, range?: OdsRange): OdsResult {
   let warnings = false, textCharge = 0;
   let rowIndex = 0, width = 0;
   const rows: string[][] = [];
@@ -196,28 +212,38 @@ function convertVisibleSheet(sheet: Element, header: boolean, locale: 'ko' | 'en
     signal?.throwIfAborted();
     if (unsupportedVisibility(e)) fail('COMPLEX');
     const rowRepeat = repeat(e, 'rows');
+    const rowEnd = rowIndex + rowRepeat;
+    if (rowEnd > 1048576) fail('LIMIT');
+    const rowStart = range ? Math.max(rowIndex, range.firstRow - 1) : rowIndex;
+    const selectedRowEnd = range ? Math.min(rowEnd, range.lastRow) : rowEnd;
     let column = 0;
     const values: string[] = [];
     for (const c of e.children) {
       if (!is(c, table, 'table-cell') || ['columns-spanned', 'rows-spanned', 'matrix-columns-spanned', 'matrix-rows-spanned']
         .some(key => attr(c, table, 'number-' + key) !== null)) fail('COMPLEX');
       const n = repeat(c, 'columns');
-      const value = readCell(c);
-      if (value !== '') {
-        if (column + n > TABLE_MAX_COLUMNS) fail('LIMIT');
-        charge(value.length * n);
-        for (let i = 0; i < n; i++) values[column + i] = value;
+      const colEnd = column + n;
+      const selectedColStart = range ? Math.max(column, range.firstCol - 1) : column;
+      const selectedColEnd = range ? Math.min(colEnd, range.lastCol) : colEnd;
+      if (rowStart < selectedRowEnd && selectedColStart < selectedColEnd) {
+        const value = readCell(c);
+        if (value !== '') {
+          if (!range && colEnd > TABLE_MAX_COLUMNS) fail('LIMIT');
+          charge(value.length * (selectedColEnd - selectedColStart));
+          const origin = range ? range.firstCol - 1 : 0;
+          for (let i = selectedColStart; i < selectedColEnd; i++) values[i - origin] = value;
+        }
       }
-      column += n;
+      column = colEnd;
     }
     if (values.length) {
-      if (rowIndex + rowRepeat > TABLE_MAX_RECORDS) fail('LIMIT');
-      charge(values.reduce((sum, value) => sum + value.length, 0) * rowRepeat);
+      if (!range && rowEnd > TABLE_MAX_RECORDS) fail('LIMIT');
+      charge(values.reduce((sum, value) => sum + value.length, 0) * (selectedRowEnd - rowStart));
       width = Math.max(width, values.length);
-      for (let i = 0; i < rowRepeat; i++) rows[rowIndex + i] = values;
+      const origin = range ? range.firstRow - 1 : 0;
+      for (let i = rowStart; i < selectedRowEnd; i++) rows[i - origin] = values;
     }
-    rowIndex += rowRepeat;
-    if (rowIndex > 1048576) fail('LIMIT');
+    rowIndex = rowEnd;
   }
   function columns(group: Element) {
     if (unsupportedVisibility(group)) fail('COMPLEX');
@@ -241,10 +267,12 @@ function convertVisibleSheet(sheet: Element, header: boolean, locale: 'ko' | 'en
     else warnings = true;
   }
   if (!rows.length) fail('EMPTY');
-  const csv = Array.from({ length: rows.length }, (_, r) =>
-    Array.from({ length: width }, (_, c) => '"' + (rows[r]?.[c] ?? '').replaceAll('"', '""') + '"').join(',')).join('\n');
+  const height = range ? range.lastRow - range.firstRow + 1 : rows.length;
+  const outputColumns = range ? range.lastCol - range.firstCol + 1 : width;
+  const csv = Array.from({ length: height }, (_, r) =>
+    Array.from({ length: outputColumns }, (_, c) => '"' + (rows[r]?.[c] ?? '').replaceAll('"', '""') + '"').join(',')).join('\n');
   if (new TextEncoder().encode(csv).byteLength > TABLE_MAX_BYTES) fail('LIMIT');
-  if (header && rows.length < 2) fail('HEADER');
+  if (header && height < 2) fail('HEADER');
   const converted = delimitedToMarkdown(csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks: true, includeTablePreview: true });
-  return { ...converted, warnings: warnings || converted.normalizedWhitespaceCells > 0 };
+  return { ...converted, warnings: warnings || converted.normalizedWhitespaceCells > 0, ...(range ? { range: range.label } : {}) };
 }

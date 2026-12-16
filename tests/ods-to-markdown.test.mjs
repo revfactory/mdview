@@ -196,3 +196,32 @@ test('whole Calc workbook accounts UTF-8 byte size, refuses silent truncation an
   assert.equal(calls, 1);
   await assert.rejects(odsWorkbookToMarkdown({ names: Array(11).fill('A'), convert() { assert.fail('should not convert'); } }, new AbortController().signal, 'en'), /ODS_WORKBOOK_LIMIT/);
 });
+
+test('ODS exports only the specified rectangle and maps repeated row and cell offsets without expansion', async () => {
+  const filled = t('table-row',{[a('table','number-rows-repeated')]:'70000'},
+    t('table-cell',{[a('table','number-columns-repeated')]:'200'}, p('0092')),cell(p('RIGHT_OUTSIDE')));
+  const book = await open([sheet('Data',null,row(cell(p('TOP_OUTSIDE'))),filled)]);
+  assert.throws(() => book.convert(0,false,'en'), /ODS_LIMIT/);
+  const result = book.convert(0,false,'en',undefined,' $F$5100 : $G$5102 ');
+  assert.equal(result.range,'F5100:G5102');
+  assert.equal(result.tablePreview.totalRows,3);
+  assert.equal(result.tablePreview.totalColumns,2);
+  assert.deepEqual(result.tablePreview.rows,[['0092','0092'],['0092','0092'],['0092','0092']]);
+  assert.doesNotMatch(result.markdown,/TOP_OUTSIDE|RIGHT_OUTSIDE/);
+  assert.throws(() => book.convert(0,false,'en',undefined,'G3:F1'), /ODS_RANGE/);
+  assert.throws(() => book.convert(0,false,'en',undefined,'A1:AZ501'), /ODS_RANGE/);
+  assert.throws(() => book.convert(0,false,'en',undefined,'Other.A1'), /ODS_RANGE/);
+  assert.throws(() => book.convert(0,false,'en',undefined,'A90000'), /ODS_EMPTY/);
+});
+
+test('ODS rectangle preserves leading/trailing blanks and never relaxes hidden or marked sheet guards', async () => {
+  const hiddenRow = t('table-row',{[a('table','visibility')]:'collapse'},cell(p('PRIVATE')));
+  const book = await open([
+    sheet('Visible',null,row(cell(p('Left')),cell(p('Heading'))),row(cell(),cell(p('00123')))),
+    sheet('Filtered',null,row(cell(p('Public'))),hiddenRow),
+  ]);
+  const result=book.convert(0,true,'en',undefined,'B1:C3');
+  assert.deepEqual(result.tablePreview.headers,['Heading','']);
+  assert.deepEqual(result.tablePreview.rows,[['00123',''],['','']]);
+  assert.throws(() => book.convert(1,false,'en',undefined,'A1'), /ODS_COMPLEX/);
+});
