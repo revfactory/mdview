@@ -154,3 +154,19 @@ test('repeated spreadsheet paste uses visible textarea offsets and normalized ca
   assert.equal(insertClipboardPlainText(existing, 0, existing.length, ''), undefined);
   assert.equal(insertClipboardPlainText(existing, 0, 0, '한'.repeat(90000)), undefined);
 });
+
+test('both public CSV-to-Excel examples produce the exact three-row text workbook', async () => {
+  const { delimitedXlsxExample } = await import(moduleUrl('delimited-xlsx-example'));
+  for (const [locale, note, item] of [['ko','첫 줄\n둘째 줄','용지, A4'],['en','Line one\nLine two','Paper, A4']]) {
+    const result = await delimitedToXlsx(delimitedXlsxExample[locale], 'csv');
+    assert.equal(result.columns, 3);
+    assert.equal(result.rows.length, 3);
+    assert.deepEqual(result.rows[1], ['00123', item, '']);
+    assert.equal(result.rows[2][0], '00456');
+    assert.equal(result.rows[2][2], note);
+    const body = await xml(result.bytes);
+    assert.match(body, /<dimension ref="A1:C3"\/>/);
+    assert.match(body, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">00123<\/t>/);
+    assert.match(body, /<c r="C2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  }
+});

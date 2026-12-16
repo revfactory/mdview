@@ -1,5 +1,6 @@
 'use client';
 
+import { DelimitedXlsxExample } from '@/components/growth/delimited-xlsx-example';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { copiedSpreadsheet, insertClipboardPlainText, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
 import { TABLE_MAX_BYTES, type TableInputFormat } from '@/lib/delimited-to-markdown';
@@ -308,6 +309,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
         </p>}
         {!previous && favorite}
       </div>}
+      <DelimitedXlsxExample locale={locale} />
     </section>
   );
 }
