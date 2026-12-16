@@ -9,7 +9,7 @@ export const MARKDOWN_WORD_BATCH_MAX_INPUT_BYTES = 1024 * 1024;
 export const MARKDOWN_WORD_BATCH_MAX_OUTPUT_BYTES = 16 * 1024 * 1024;
 
 type Input = Pick<File, 'name' | 'size' | 'arrayBuffer'>;
-type ErrorCode = Exclude<HwpWordBatchError, 'pdf-password' | 'pdf-range'>;
+type ErrorCode = Exclude<HwpWordBatchError, 'pdf-password' | 'pdf-range' | 'odt-writer-web'>;
 export type MarkdownWordBatchItem = LocalDocumentBatchItem<'docx', ErrorCode>;
 export type MarkdownWordReply =
   | { bytes: ArrayBuffer; hasFallback: boolean }
