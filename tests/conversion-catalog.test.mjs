@@ -169,13 +169,21 @@ test('Korean catalog routes photo-to-Word requests to image OCR, without promisi
 });
 
 test('Korean Hancom reading queries reach the local preview, not a file conversion', () => {
-  for (const query of ['한글 뷰어', '온라인 HWP·HWPX 뷰어', 'hwpx 파일 열기', '한글 문서를 읽기', 'hwp 미리 보기']) {
+  for (const query of ['한글 뷰어', '온라인 HWP·HWPX 뷰어', 'hwpx 파일 열기', '한글 문서를 읽기', 'hwp 미리 보기',
+    '한글 파일 모바일에서 열기', '한글 파일 뷰어 온라인', '한글 프로그램 없이 열기',
+    'HWPX 파일을 설치 없이 열기', '설치 없이 HWPX 열기', 'HWP 파일 아이폰에서 열기', '한글 파일 온라인 뷰어',
+    '브라우저에서 HWP 열기', 'hwp를 한글 없이 열기', '한글 파일을 읽기 전용으로 열기',
+    '.HWPX 모바일에서 열기', '한글 문서 pdf로 저장', 'HWP 파일을 PDF로 인쇄']) {
     assert.deepEqual(searchConversionTools(query).map(x => x.route), ['/tools/hwp-to-pdf'], query);
   }
   assert.deepEqual(searchConversionTools('한글 뷰어', 'docx'), []);
   assert.deepEqual(searchConversionTools('한글 뷰어', '', 'docx'), []);
   assert.deepEqual(searchConversionTools('hwp → word').map(x => x.route), ['/tools/hwp-to-docx', '/tools/hwp-batch-to-docx']);
-  assert.deepEqual(searchConversionTools('한컴 뷰어 원본 서식'), []);
+  for (const query of ['한컴 뷰어 원본 서식', 'HWP 뷰어 다운로드', 'HWP를 수정해서 원본으로 저장',
+    '아이폰에서 HWP 앱 다운로드', '한글 없이 열기', 'HWP 파일을 PDF로 업로드', 'HWP 파일 모바일에서 열기 비밀번호 제거']) {
+    assert.deepEqual(searchConversionTools(query), [], query);
+  }
+  assert.ok(!searchConversionTools('PDF 파일을 한글로 변환').some(x => x.route === '/tools/hwp-to-pdf'));
 });
 
 test('CSV and TSV can be found as an Excel output without reversing the task', () => {

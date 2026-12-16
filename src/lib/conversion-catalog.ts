@@ -173,7 +173,12 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     return base.filter(tool => tool.route === '/tools/csv-to-xlsx');
   }
   const hancomRead = /^(?:(?:한글|한컴|hwp(?:x)?)(?:\s*(?:·|\/|또는)\s*hwp(?:x)?)?\s*(?:파일|문서)?\s*(?:을|를)?\s*(?:뷰어|열기|읽기|미리\s*보기)|(?:뷰어|열기|읽기|미리\s*보기)\s*(?:한글|한컴|hwp(?:x)?))$/u;
-  if (hancomRead.test(value.trim().replace(/^온라인\s+/u, ''))) {
+  // A local viewer supports these contexts without implying an app download,
+  // cloud import, original-layout fidelity, or a different conversion target.
+  const hancomReadContext = /(?<=\s)(?:온라인(?:에서)?|(?:웹\s*)?브라우저에서|모바일(?:에서)?|아이폰(?:에서)?|안드로이드(?:에서)?|프로그램\s+없이|(?:앱\s+)?설치\s+없이|한글\s+없이|읽기\s+전용(?:으로)?)(?=\s)/gu;
+  const hancomReadQuery = (' ' + value.trim() + ' ').replace(hancomReadContext, ' ').replace(/\s+/gu, ' ').trim();
+  const hancomPdf = /^(?:한글|한컴|\.?hwpx?)(?:\s+(?:파일|문서))?(?:을|를)?\s+(?:\.?pdf)(?:로|으로)\s+(?:저장(?:하기)?|변환(?:하기)?|인쇄(?:하기)?)$/u;
+  if (hancomRead.test(hancomReadQuery.replace(/^\./u, '')) || hancomPdf.test(value.trim())) {
     return base.filter(tool => tool.route === '/tools/hwp-to-pdf');
   }
   const extraction = value.trim().match(/^(pdf|텍스트\s+pdf|스캔\s*pdf|스캔|이미지|사진|캡처)(?:\s*에서\s*|\s+)(?:글자|텍스트)(?:을|를)?\s*(?:추출|복사)(?:하기)?$/u);
