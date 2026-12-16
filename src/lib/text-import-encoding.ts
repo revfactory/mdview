@@ -11,9 +11,11 @@ export function decodeImportedText(bytes: ArrayBuffer, korean = false): DecodedT
 
 export type DelimitedLegacyEncoding = 'euc-kr' | 'shift_jis' | 'windows-1252';
 
-export function decodeLegacyDelimitedText(bytes: ArrayBuffer, encoding: DelimitedLegacyEncoding): DecodedText {
+export function decodeLegacyText(bytes: ArrayBuffer, encoding: DelimitedLegacyEncoding): DecodedText {
   return decodeText(bytes, encoding);
 }
+
+export const decodeLegacyDelimitedText = decodeLegacyText;
 
 function decodeText(bytes: ArrayBuffer, legacy?: DelimitedLegacyEncoding): DecodedText {
   const head = new Uint8Array(bytes, 0, Math.min(bytes.byteLength, 4));
