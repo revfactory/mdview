@@ -178,19 +178,21 @@ function isMarkdownToHtml({ from, to }: Direction) {
     && to.includes('html') && hasAll(to, 'html standalone offline');
 }
 
-// Keeping clickable links is supported only for one Markdown document, by
+// Keeping HTTPS links is supported in both Word tools, by
 // opt-in. Recognize the entire qualifier so unrelated requirements stay distinct.
 const wordLinkQualifier = / (?:with (?:clickable )?(?:(?:https|web) )?(?:hyperlinks?|links?)|(?:and )?(?:keep|preserve|retain) (?:clickable )?(?:(?:https|web) )?(?:hyperlinks?|links?)|without losing (?:(?:https|web) )?(?:hyperlinks?|links?))$/;
 
-function isMarkdownToWordWithLinks(tokens: string[]) {
+function markdownToWordWithLinksRoute(tokens: string[]) {
   const task = tokens.join(' ');
   const suffix = wordLinkQualifier.exec(task);
-  if (!suffix) return false;
+  if (!suffix) return;
   const base = directed(task.slice(0, suffix.index).split(' '));
-  return !!base && base.from.some(isMarkdown)
-    && base.to.some(token => token === 'word' || token === 'docx')
-    && hasAll(base.from, markdownFiles + ' chatgpt generated single')
-    && hasAll(base.to, word + ' editable');
+  if (!base || !base.from.some(isMarkdown) || !base.to.some(token => token === 'word' || token === 'docx')) return;
+  const batch = [...base.from, ...base.to].some(token => markdownWordBatchMarkers.includes(token));
+  if (batch && hasAll(base.from, [markdownFiles, 'obsidian notes', ...batchModifiers].join(' '))
+    && hasAll(base.to, [word, 'editable', ...markdownWordBatchMarkers].join(' '))) return localePaths.markdownBatchToWord.en;
+  if (!batch && hasAll(base.from, markdownFiles + ' chatgpt generated single')
+    && hasAll(base.to, word + ' editable')) return localePaths.markdownToWord.en;
 }
 
 // Aliases of one source (for example “Excel XLSX”) do not count as a mix.
@@ -226,7 +228,8 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
-  if (isMarkdownToWordWithLinks(tokens)) return entries.filter(entry => entry.route === localePaths.markdownToWord.en);
+  const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
+  if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);
   const selectedPdfRoute = direction && selectedPdfPagesRoute(direction);
   if (selectedPdfRoute) return entries.filter(entry => entry.route === selectedPdfRoute);

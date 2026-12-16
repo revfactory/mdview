@@ -265,7 +265,7 @@ test('batch Word-to-HWPX queries go to the English batch flow without taking ove
   assert.deepEqual(routes('batch DOC to HWP'), []);
 });
 
-test('website link preservation searches find the opt-in single Word tool only', () => {
+test('website link preservation searches distinguish single and batch Word tools', () => {
   for (const query of [
     'Markdown to Word with clickable links',
     'convert chatgpt markdown to editable docx and keep HTTPS hyperlinks',
@@ -274,6 +274,11 @@ test('website link preservation searches find the opt-in single Word tool only',
   ]) assert.deepEqual(routes(query), ['markdown-to-docx'], query);
   for (const query of [
     'batch Markdown to Word with clickable links',
+    'multiple Obsidian Markdown notes to Word ZIP with HTTPS hyperlinks',
+  ]) assert.deepEqual(routes(query), ['markdown-batch-to-docx'], query);
+  for (const query of [
+    'batch Markdown to Word with local file links',
+    'batch Markdown to Word with internal links',
     'Markdown to PDF with clickable links',
     'Word to Markdown with clickable links',
     'Markdown to Word with local file links',

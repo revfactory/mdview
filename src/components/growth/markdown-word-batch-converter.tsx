@@ -8,7 +8,7 @@ import type { ToolLocale } from '@/lib/locale-paths';
 import { checkMarkdownWordBatch, convertMarkdownWordBatch, type MarkdownWordBatchItem } from '@/lib/markdown-word-batch';
 
 type Failed = Extract<MarkdownWordBatchItem, { error: unknown }>;
-type Published = { rows: { name: string; warning: boolean; url: string }[]; archive?: string };
+type Published = { rows: { name: string; warning: boolean; url: string }[]; archive?: string; keepWebLinks: boolean };
 
 const errors: Record<Failed['error'], [string, string]> = {
   format: ['Choose a .md, .markdown or .txt file.', '.md, .markdown, .txt 파일을 선택하세요.'],
@@ -30,6 +30,7 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
   const [issues, setIssues] = useState<Failed[]>([]);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
+  const [keepWebLinks, setKeepWebLinks] = useState(false);
   const [running, setRunning] = useState(false);
   const [stopping, setStopping] = useState(false);
   const job = useRef<AbortController | null>(null);
@@ -86,7 +87,7 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
     try {
       const { writeBatchMarkdownWord } = await import('@/lib/markdown-word-batch-browser');
       const items = await convertMarkdownWordBatch(files, {
-        signal, write: (text, active) => writeBatchMarkdownWord(text, active, locale),
+        signal, write: (text, active) => writeBatchMarkdownWord(text, active, locale, keepWebLinks),
         onProgress: (finished, total) => setStatus(t('Processed ' + finished + ' of ' + total + ' files.', '파일 ' + total + '개 중 ' + finished + '개 처리.')),
       });
       const good = items.flatMap(row => 'output' in row ? [row.output] : []);
@@ -113,7 +114,7 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
           perFile.release();
           if (archive) URL.revokeObjectURL(archive);
         };
-        setPublished({ rows: good.map(({ name, warning }) => ({ name, warning, url: perFile.urls.get(name)! })), archive });
+        setPublished({ rows: good.map(({ name, warning }) => ({ name, warning, url: perFile.urls.get(name)! })), archive, keepWebLinks });
         setCurrentOutput(true);
         if (good.length > 1 && !archive) setError(t('ZIP is unavailable. Download the individual Word files below.', 'ZIP을 만들지 못했습니다. 아래에서 Word 파일을 하나씩 받으세요.'));
       }
@@ -149,6 +150,20 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
       {!!files.length && <ol aria-label={t('Selected files', '선택한 파일')} className="list-decimal ps-5 text-sm">
         {files.map((file, index) => <li key={index} className="break-all">{file.name}</li>)}
       </ol>}
+      <label className="flex min-h-11 w-fit items-center gap-2">
+        <input id="markdown-word-batch-links" type="checkbox" checked={keepWebLinks} disabled={running}
+          aria-describedby="markdown-word-batch-links-help" onChange={event => {
+            if (job.current) return;
+            setKeepWebLinks(event.currentTarget.checked);
+            setCurrentOutput(false);
+            setStatus('');
+          }} />
+        {t('Keep clickable HTTPS links', 'HTTPS 링크를 클릭할 수 있게 유지')}
+      </label>
+      <p id="markdown-word-batch-links-help" className="text-sm">
+        {t('Off by default. When on, eligible HTTPS links stay clickable in each Word file. MDView does not visit them. Relative links, local files and other schemes are not carried over.',
+          '기본값은 꺼짐입니다. 켜면 각 Word 파일에서 지원되는 HTTPS 링크를 클릭할 수 있습니다. MDView는 링크를 열지 않으며 상대 링크, 로컬 파일 및 그 밖의 주소 형식은 옮기지 않습니다.')}
+      </p>
       <div className="flex flex-wrap gap-2">
         <button className="guide-button guide-button-primary disabled:opacity-50" type="submit" disabled={running || !files.length}>{t('Convert to Word files', 'Word 파일로 변환')}</button>
         {running && <button className="guide-button guide-button-secondary disabled:opacity-50" type="button" disabled={stopping} onClick={() => {
@@ -165,6 +180,7 @@ export function MarkdownWordBatchConverter({ locale }: { locale: ToolLocale }) {
     </ul>}
     {published && <div className="grid gap-2">
       <h3>{!currentOutput ? t('Previous downloads', '이전 다운로드') : t('Download Word files', 'Word 파일 다운로드')}</h3>
+      {published.keepWebLinks && <p className="text-sm" data-markdown-word-batch-links-output>{t('HTTPS link preservation was on for these downloads. Check the links before sharing.', '이 다운로드는 HTTPS 링크 유지 옵션을 켜고 만든 결과입니다. 공유 전에 링크를 확인하세요.')}</p>}
       {published.archive && <a className="guide-button guide-button-primary w-fit" href={published.archive} download="MDView-Markdown-Word.zip">{t('Download all Word files as ZIP', 'Word 파일 전체 ZIP 다운로드')}</a>}
       <ul className="list-disc ps-5">
         {published.rows.map(row => <li key={row.name} className="break-all">
