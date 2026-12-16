@@ -330,6 +330,39 @@ test('style-only, nested, numbered, overridden or ambiguous lists never become f
   assert.equal((await convertBody([styleOnly], {}, {})).markdown, 'Plain text\n');
 });
 
+test('a simple Word decimal list retains its starting number and continuation indentation', async () => {
+  const second = numberedParagraph('다음 단계');
+  second.children[1].children.push(el('br'), el('t', [], 'continuation'));
+  const definitions = bulletDefinitions({format: 'decimal', marker: '%1.', levelExtras: [wp('start', '9')]});
+  for (const headerLocale of ['en', 'ko']) {
+    const out = await convertBody([p('Before'), numberedParagraph('00123 첫 단계'), second, p('After')], {headerLocale}, {definitions});
+    assert.equal(out.markdown, 'Before\n\n9. 00123 첫 단계\n10. 다음 단계  \n    continuation\n\nAfter\n');
+    assert.deepEqual(out.omitted, []);
+    const list = new Marked({gfm: true}).lexer(out.markdown).find(t => t.type === 'list');
+    assert.equal(list.start, 9);
+    assert.equal(list.items.length, 2);
+  }
+});
+
+test('decimal numbering is never guessed for reused IDs, overrides or the strict Office path', async () => {
+  const list = [numberedParagraph('First'), numberedParagraph('Second')];
+  const opts = {format: 'decimal', marker: '%1.', levelExtras: [wp('start', '9')]};
+  for (const [blocks, options, definitions] of [
+    [[list[0], p('Interlude'), list[1]], {}, bulletDefinitions(opts)],
+    [[...list, el('sdt', [el('sdtContent', [numberedParagraph('Other')])])], {}, bulletDefinitions(opts)],
+    [list, {strictContent: true}, bulletDefinitions(opts)],
+    [list, {}, bulletDefinitions({...opts, marker: '(%1)'})],
+    [list, {}, bulletDefinitions({...opts, levelExtras: [wp('start', '999999999')]})],
+    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '2')], '', {ilvl: '0'})]})],
+  ]) {
+    const out = await convertBody(blocks, options, {definitions});
+    assert.match(out.markdown, /First/);
+    assert.match(out.markdown, /Second/);
+    assert.doesNotMatch(out.markdown, /^\d+\. /m);
+    assert.ok(out.omitted.includes('format'));
+  }
+});
+
 const fieldMark = type => el('fldChar', [], '', { fldCharType: type });
 const wordRun = (...parts) => el('r', parts);
 const wordText = text => el('t', [], text);
