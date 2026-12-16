@@ -243,7 +243,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   for (const file of files) {
     signal.throwIfAborted();
     const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.odt$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.(?:odt|oth)$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
       const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'

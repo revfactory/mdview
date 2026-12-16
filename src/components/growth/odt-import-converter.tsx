@@ -13,7 +13,7 @@ type Translate = (en: string, ko: string) => string;
 
 function errorLabel(error: unknown, t: Translate) {
   switch (error instanceof Error ? error.message : '') {
-    case 'ODT_TYPE': return t('Choose a Writer .odt file.', 'Writer의 .odt 파일을 선택해 주세요.');
+    case 'ODT_TYPE': return t('Choose a Writer .odt file, or a Writer/Web .oth template for recovery help.', 'Writer .odt 파일을 선택해 주세요. Writer/Web .oth 파일은 복구 안내를 확인할 수 있습니다.');
     case 'ODT_SIZE': return t('The file is too large or its contents exceed the conversion limit.', '파일 크기 또는 문서의 내용이 변환 한도를 넘었습니다.');
     case 'ODT_EMPTY': return t('No supported body text was found.', '변환할 수 있는 본문을 찾지 못했습니다.');
     case 'ODT_ENCRYPTED': return t('Password-protected files are not supported.', '암호가 걸린 파일은 지원하지 않습니다.');
@@ -21,7 +21,7 @@ function errorLabel(error: unknown, t: Translate) {
     case 'ODT_REVISIONS': return t('This file has tracked changes. Accept or reject them in a copy in Writer, then convert the copy.', '변경 내용이 추적 중인 파일입니다. Writer에서 복사본을 만들어 변경을 수락하거나 거부한 뒤 다시 변환해 주세요.');
     case 'ODT_HIDDEN_STYLE': return t('This file uses a hidden text style. Review it in Writer and convert a copy without hidden text.', '숨김 글자 서식이 있는 파일입니다. Writer에서 확인한 뒤 숨김 텍스트가 없는 복사본을 변환해 주세요.');
     case 'ODT_BROWSER': return t('This browser cannot unpack .odt files. Try an updated browser.', '이 브라우저는 .odt 압축을 풀 수 없습니다. 최신 브라우저에서 시도해 주세요.');
-    default: return t('Could not read this .odt file. Check in Writer that it opens normally.', '.odt 파일을 읽지 못했습니다. Writer에서 정상적으로 열리는지 확인해 주세요.');
+    default: return t('Could not read this file. Check that it opens in LibreOffice Writer.', '파일을 읽지 못했습니다. LibreOffice Writer에서 정상적으로 열리는지 확인해 주세요.');
   }
 }
 
@@ -58,7 +58,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
 
   function start(file: File) {
     if (request.current) return;
-    if (!/\.odt$/i.test(file.name)) {
+    if (!/\.(?:odt|oth)$/i.test(file.name)) {
       setWriterWeb(false);
       setError(errorLabel(new Error('ODT_TYPE'), t));
       setStatus('');
@@ -75,7 +75,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
       setWriterWeb(false);
-      setError(t('Drop one Writer .odt file, not a folder or several files.', '폴더나 여러 파일 대신 Writer .odt 파일 하나만 놓아 주세요.'));
+      setError(t('Drop one Writer file, not a folder or several files.', '폴더나 여러 파일 대신 Writer 파일 하나만 놓아 주세요.'));
       setStatus('');
       return;
     }
@@ -141,11 +141,11 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
         if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
       }}
       onDrop={drop}>
-      <label htmlFor="odt-file" className="sr-only">{t('OpenDocument .odt file', '변환할 OpenDocument .odt 파일')}</label>
-      <input id="odt-file" type="file" accept=".odt,application/vnd.oasis.opendocument.text" aria-describedby="odt-drop-help odt-limit"
+      <label htmlFor="odt-file" className="sr-only">{t('Writer document or Writer/Web template', 'Writer 문서 또는 Writer/Web 서식 파일')}</label>
+      <input id="odt-file" type="file" accept=".odt,.oth,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.text-web" aria-describedby="odt-drop-help odt-limit"
         onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
-      <p id="odt-drop-help" className="mt-2 text-sm">{t('You can also drop one .odt file here.', '또는 .odt 파일 하나를 여기에 끌어놓으세요.')}</p>
-      <p id="odt-limit" className="mt-2 text-sm">{t('One .odt file up to 16 MiB. Your original is not changed.', '.odt 파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
+      <p id="odt-drop-help" className="mt-2 text-sm">{t('Drop a Writer .odt here, or a .oth template for recovery help.', 'Writer .odt 파일을 여기에 놓으세요. .oth 서식 파일은 복구 안내를 받을 수 있습니다.')}</p>
+      <p id="odt-limit" className="mt-2 text-sm">{t('One file up to 16 MiB. Your original is not changed.', '파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
     </div>
     {(!output || output.isSample) && <div className="guide-note grid gap-2">
       <p>{t('No .odt file handy? See how a heading, checklist and table convert.', '.odt 파일이 없다면 예제로 제목, 목록, 표가 어떻게 바뀌는지 확인해 보세요.')}</p>

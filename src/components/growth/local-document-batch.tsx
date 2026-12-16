@@ -741,9 +741,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
               ? extractArchive
               : mixedMarkdown && row.error === 'odt-writer-web'
               ? ui(mixedIssuesEn['odt-writer-web'], wordIssues['odt-writer-web'])
-              : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'unreadable'
-              ? ui('Could not read this ODT. Check for damage, password protection, tracked changes, or hidden text styles.', 'ODT 파일을 읽지 못했습니다. 파일 손상, 암호, 변경 내용 추적 또는 숨김 글자 서식을 확인하세요.')
-              : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'limit'
+              : mixedMarkdown && /\.(?:odt|oth)$/i.test(row.file) && row.error === 'unreadable'
+              ? ui('Could not read this Writer file. Check for damage, password protection, tracked changes, or hidden text styles.', 'Writer 파일을 읽지 못했습니다. 파일 손상, 암호, 변경 내용 추적 또는 숨김 글자 서식을 확인하세요.')
+              : mixedMarkdown && /\.(?:odt|oth)$/i.test(row.file) && row.error === 'limit'
               ? ui('This ODT exceeds a text or structure limit. Save a smaller copy in Writer and retry.', 'ODT 본문이나 문서 구조가 한도를 넘었습니다. Writer에서 필요한 부분만 새 파일로 저장해 다시 시도하세요.')
               : mixedMarkdown && /\.xlsx$/i.test(row.file) && row.error === 'unreadable'
               ? ui('Could not read the workbook. Check for hidden rows or columns, password protection, or damage.', '파일을 읽지 못했습니다. 엑셀에서 숨긴 행·열, 암호 또는 파일 손상 여부를 확인하세요.')
