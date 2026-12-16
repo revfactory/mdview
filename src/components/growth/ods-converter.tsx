@@ -15,7 +15,8 @@ type Translate = (en: string, ko: string) => string;
 function describe(error: unknown, t: Translate) {
   switch (error instanceof Error ? error.message : '') {
     case 'ODS_EMPTY': return t('No supported visible sheet or cell data was found. Choose another sheet or file.', '변환할 수 있는 표시된 시트나 셀 내용이 없습니다. 다른 시트나 파일을 선택해 주세요.');
-    case 'ODS_HEADER': return t('This sheet has one row. Turn off “Use first row as headers” to keep it as data.', '이 시트에는 한 행만 있습니다. ‘첫 행을 제목으로 사용’을 끄면 데이터를 유지할 수 있습니다.');
+    case 'ODS_RANGE': return t('Enter a range like B2:D10, up to 501 rows and 50 columns, within the selected sheet.', '선택한 시트 안의 B2:D10 같은 범위를 입력하세요. 최대 501행·50열입니다.');
+    case 'ODS_HEADER': return t('This selection has one row. Turn off “Use first row as headers” to keep it as data.', '변환할 범위에 한 행만 있습니다. ‘첫 행을 제목으로 사용’을 끄면 데이터를 유지할 수 있습니다.');
     case 'ODS_TYPE': return t('Choose a non-empty Calc .ods file.', '비어 있지 않은 Calc .ods 파일을 선택해 주세요.');
     case 'ODS_WORKBOOK_LIMIT': return t('This workbook expands beyond the reading limit. Save only the sheets you need in a new .ods workbook and try again.',
       '압축을 푼 통합 문서가 읽기 한도를 넘었습니다. 필요한 시트만 새 .ods 파일에 저장한 뒤 다시 시도해 주세요.');
@@ -45,6 +46,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
   const [staged, setStaged] = useState(stagedFile);
   const [source, setSource] = useState<{ book: OdsBook; name: string }>();
   const [sheet, setSheet] = useState(0);
+  const [range, setRange] = useState('');
   const [header, setHeader] = useState(true);
   const [reading, setReading] = useState(false);
   const [packing, setPacking] = useState(false);
@@ -86,6 +88,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       setStaged(undefined);
       setSource({ book, name: next.name });
       setSheet(0);
+      setRange('');
       setSelected([]);
       setFailedBundle(undefined);
       setBundlePrevious(!!bundle);
@@ -128,9 +131,10 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     setError('');
     setStatus('');
     try {
-      const output = source.book.convert(sheet, header, locale);
+      const output = source.book.convert(sheet, header, locale, undefined, range);
       const stem = source.name.replace(/\.ods$/i, '').replace(/[\p{C}<>:"/\\|?*]/gu, '_').replace(/^[. ]+|[. ]+$/g, '');
-      const name = (Array.from(stem).slice(0, 60).join('') || 'spreadsheet') + '-sheet-' + (sheet + 1) + '.md';
+      const name = (Array.from(stem).slice(0, output.range ? 50 : 60).join('') || 'spreadsheet') + '-sheet-' + (sheet + 1)
+        + (output.range ? '-' + output.range.replace(':', '-') : '') + '.md';
       const next = URL.createObjectURL(new Blob([output.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
@@ -138,7 +142,10 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       setPrevious(false);
       setStatus(t('Markdown is ready to copy or download.', '마크다운을 복사하거나 다운로드할 수 있습니다.'));
     } catch (problem) {
-      setError(describe(problem, t));
+      setError(!range.trim() && problem instanceof Error && problem.message === 'ODS_LIMIT'
+        ? t('This sheet exceeds the conversion limit. Try a smaller range such as B2:D10, or save a smaller copy.',
+          '시트가 변환 한도를 넘었습니다. B2:D10처럼 작은 범위를 지정하거나 더 작은 복사본을 저장해 주세요.')
+        : describe(problem, t));
     }
   }
 
@@ -219,9 +226,16 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       {source && <p className="break-all text-sm"><bdi>{source.name}</bdi></p>}
       {source && <label className="grid gap-2">{t('Visible sheet', '표시된 시트')}
         <select id="ods-sheet" className="min-h-11 rounded-lg border bg-[var(--color-bg)] px-3 text-base"
-          value={sheet} disabled={busy} onChange={event => { setSheet(Number(event.currentTarget.value)); setPrevious(!!result); setStatus(''); setError(''); }}>
+          value={sheet} disabled={busy} onChange={event => { setSheet(Number(event.currentTarget.value)); setRange(''); setPrevious(!!result); setStatus(''); setError(''); }}>
           {source.book.names.map((name, i) => <option key={i} value={i}>{name}</option>)}
         </select>
+      </label>}
+      {source && <label className="grid gap-2" htmlFor="ods-range">{t('Cell range (optional)', '셀 범위 (선택)')}
+        <input id="ods-range" type="text" value={range} maxLength={40} placeholder="B2:D10" autoComplete="off" spellCheck={false}
+          aria-describedby="ods-range-help" disabled={busy} className="min-h-11 rounded-lg border bg-[var(--color-bg)] px-3 text-base"
+          onChange={event => { setRange(event.currentTarget.value); setPrevious(!!result); setStatus(''); setError(''); }} />
+        <span id="ods-range-help" className="text-sm">{t('Leave blank to convert the sheet. This range is only for the single Markdown download, not the multi-sheet ZIP.',
+          '비워 두면 시트를 변환합니다. 이 범위는 단일 마크다운 다운로드에만 적용되며 여러 시트 ZIP에는 적용되지 않습니다.')}</span>
       </label>}
       <label className="flex min-h-11 items-center gap-2">
         <input id="ods-header" type="checkbox" checked={header} disabled={busy}
@@ -272,7 +286,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       </a>
     </div>}
     {result && <div className="grid min-w-0 gap-3">
-      <p className="break-all font-semibold"><bdi>{result.source}</bdi> / <bdi>{result.sheet}</bdi></p>
+      <p className="break-all font-semibold"><bdi>{result.source}</bdi> / <bdi>{result.sheet}</bdi>{result.range && <> / <bdi data-ods-export-range>{result.range}</bdi></>}</p>
       {previous && <p id="ods-previous" className="guide-note">{t('This is the previous result.', '이전 변환 결과입니다.')}</p>}
       {result.warnings && <p className="guide-note">{t('Some formatting, links, notes or cell values could not be preserved. Compare with the original.',
         '일부 서식, 링크, 메모 또는 셀 값을 그대로 옮기지 못했습니다. 원본과 비교해 주세요.')}</p>}
