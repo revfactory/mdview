@@ -12,7 +12,7 @@ const source = readFileSync(new URL('../src/lib/markdown-table-to-xlsx.ts', impo
   .replace("'marked'", JSON.stringify(import.meta.resolve('marked')))
   .replaceAll("'./markdown-xlsx-limits'", JSON.stringify(limitsUrl));
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx, markdownPreviewSheetToXlsx, recoverMarkdownTableFence } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { parseMarkdownTable, markdownTableToXlsx, markdownTablesToXlsx, markdownPreviewSheetToXlsx, recoverMarkdownTableFence, canFillMarkdownTableTrailingCells } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('finds one GFM table in a UTF-8 Markdown document and reads display text', () => {
   const input = [
@@ -204,4 +204,30 @@ test('selected preview worksheet keeps every original cell and omits all other s
   assert.doesNotMatch(cell,/ONLY-FIRST-SHEET|<f[\s>]/);
   assert.ok(z.file('xl/styles.xml'));
   await assert.rejects(markdownPreviewSheetToXlsx(sheets,3,'en'),{code:'table'});
+});
+
+test('explicit trailing blank recovery keeps existing text and columns in the downloaded workbook', async () => {
+  const source = '| 코드 | 값 | 비고 |\r\n| --- | --- | --- |\r\n| 00123 | =2+2 |\r\n| A\\|B |\r\n| X | | 끝 |';
+  await assert.rejects(markdownTablesToXlsx(source), { code: 'width' });
+  assert.equal(canFillMarkdownTableTrailingCells(source), true);
+  const { bytes, sheets, paddedCells } = await markdownTablesToXlsx(source, 'ko', true);
+  assert.equal(paddedCells, 3);
+  assert.deepEqual(sheets[0].rows, [['코드', '값', '비고'], ['00123', '=2+2', ''], ['A|B', '', ''], ['X', '', '끝']]);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const xml = await zip.file('xl/worksheets/sheet1.xml').async('string');
+  assert.match(xml, /r="C2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+  assert.match(xml, /r="C4" t="inlineStr"><is><t xml:space="preserve">끝<\/t>/);
+  assert.doesNotMatch(xml, /<f[\s>]/);
+});
+
+test('trailing blank recovery never accepts prose, unbounded short rows or overflowing rows', async () => {
+  const prefix = '| A | B | C |\n| --- | --- | --- |\n| 0123 |';
+  const second = '| A | B |\n| --- | --- |\n| x | y |';
+  for (const invalid of [prefix + '\nparagraph', prefix + '\nx | y',
+    prefix + '\n| x | y | z | extra |', prefix + '\n\n' + second + '\n| 1 | 2 | 3 |']) {
+    assert.equal(canFillMarkdownTableTrailingCells(invalid), false);
+    await assert.rejects(markdownTablesToXlsx(invalid, 'en', true), { code: 'width' });
+  }
+  assert.equal(canFillMarkdownTableTrailingCells(second), false);
+  assert.equal(canFillMarkdownTableTrailingCells(prefix + '\n\n' + second), true);
 });
