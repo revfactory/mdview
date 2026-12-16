@@ -44,3 +44,29 @@ export function parsePptxSlideList(raw: string) {
   }
   return checkedPptxSlideList({ slides: [...slides] });
 }
+
+/** Reserve room for the scope/notes suffix and for browser collision numbering. */
+export function pptxMarkdownOutputName(input: string, metadata: {
+  range?: PptxSlideRange;
+  selectedSlides?: readonly number[];
+  notesIncluded?: number;
+}) {
+  const { range, selectedSlides, notesIncluded } = metadata;
+  const scope = range ? '-s' + range.start + (range.start === range.end ? '' : '-' + range.end)
+    : selectedSlides?.length ? '-selected-slides' : '';
+  const suffix = scope + (notesIncluded ? '-with-notes' : '') + '.md';
+  const cleaned = input.replace(/\.pptx$/i, '').normalize('NFC')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
+    .trim().replace(/^[. ]+|[. ]+$/g, '');
+  const portable = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(?:\.|$)/i.test(cleaned) ? '_' + cleaned : cleaned;
+  const encoder = new TextEncoder();
+  const room = 240 - encoder.encode(suffix).length;
+  let base = '';
+  let bytes = 0;
+  for (const c of Array.from(portable).slice(0, 120)) {
+    bytes += encoder.encode(c).length;
+    if (bytes > room) break;
+    base += c;
+  }
+  return (base.replace(/[. ]+$/g, '') || 'slides') + suffix;
+}
