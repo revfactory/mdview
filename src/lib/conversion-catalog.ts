@@ -184,6 +184,18 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     return base.filter(tool => sources.includes(tool.from) && toolOutcomes(tool).includes('text'));
   }
 
+  // An explicit Korean page request goes only to a single, range-capable PDF tool.
+  // The range itself is still entered and validated against the chosen file there.
+  const pdfPageIntent = value.trim().match(
+    /^(?:텍스트\s+)?pdf(?:\s*에서|\s+파일(?:에서|의)?|의)?\s+(?:(\d{1,4})(?:\s*(?:~|∼|〜|–|—|-)\s*(\d{1,4}))?\s*|(?:특정|선택한|일부)\s+)(?:페이지|쪽)(?:만|를|을)?\s+(워드|word|\.?docx|한글|한컴|\.?hwpx|마크다운|markdown|\.?md)(?:으로|로)?(?:\s+(?:변환(?:하기|해\s*줘)?|저장(?:하기)?|바꾸기))?$/u,
+  );
+  if (pdfPageIntent) {
+    const [, start, end, target] = pdfPageIntent;
+    if (start && (Number(start) < 1 || (end && Number(end) < Number(start)))) return [];
+    const route = /^(?:워드|word|\.?docx)$/u.test(target) ? '/tools/pdf-to-docx'
+      : /^(?:한글|한컴|\.?hwpx)$/u.test(target) ? '/tools/pdf-to-hwpx' : '/tools/pdf-to-markdown';
+    return base.filter(tool => tool.route === route);
+  }
   const explicitDirection = value.split(/(?:→|->|\bto\b|에서)/u);
   // An object particle plus a destination particle is directional just like
   // an arrow. Keep unsupported directions from falling back to keyword hits.
