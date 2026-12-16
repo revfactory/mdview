@@ -18,3 +18,23 @@ export function delimitedTableFileInput(name: string, text: string) {
     ...(pipeColumns === undefined ? {} : { pipeColumns }),
   };
 }
+
+// A valid 255-byte CSV basename can exceed a filesystem's per-name limit
+// when its extension is replaced by .xlsx. Leave some headroom for "(1)".
+export function delimitedWorkbookFilename(sourceName: string): string {
+  const suffix = '.xlsx';
+  const stem = sourceName.normalize('NFC').replace(/\.(?:csv|tsv|txt)$/i, '')
+    .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
+    .trim().replace(/^[. ]+|[. ]+$/g, '');
+  const reserved = /^(?:con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³]|conin\$|conout\$)(?:\.|$)/i;
+  const portable = reserved.test(stem) ? '_' + stem : stem;
+  const encoder = new TextEncoder();
+  let bytes = 0;
+  let name = '';
+  for (const character of portable) {
+    bytes += encoder.encode(character).length;
+    if (bytes > 240 - suffix.length) break;
+    name += character;
+  }
+  return (name.replace(/[. ]+$/g, '') || 'table') + suffix;
+}

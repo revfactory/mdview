@@ -4,7 +4,7 @@ import { DelimitedXlsxExample } from '@/components/growth/delimited-xlsx-example
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { copiedSpreadsheet, insertClipboardPlainText, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
 import { TABLE_MAX_BYTES, type TableInputFormat } from '@/lib/delimited-to-markdown';
-import { defaultDelimitedFileSelection, delimitedTableFileInput, type DelimitedFileSelection } from '@/lib/delimited-table-file';
+import { defaultDelimitedFileSelection, delimitedTableFileInput, delimitedWorkbookFilename, type DelimitedFileSelection } from '@/lib/delimited-table-file';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
@@ -161,7 +161,7 @@ export function DelimitedXlsxConverter({ locale, favorite }: { locale: ToolLocal
       }
       const data = await delimitedToXlsx(activeText, delimiter);
       if (current.current !== job) return;
-      const name = input.kind === 'paste' ? 'pasted-table.xlsx' : (input.source.file.name.replace(/\.(csv|tsv|txt)$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'table') + '.xlsx';
+      const name = input.kind === 'paste' ? 'pasted-table.xlsx' : delimitedWorkbookFilename(input.source.file.name);
       const url = URL.createObjectURL(new Blob([data.bytes], { type: MIME }));
       const old = currentUrl.current;
       currentUrl.current = url;

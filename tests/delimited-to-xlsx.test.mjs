@@ -170,3 +170,18 @@ test('both public CSV-to-Excel examples produce the exact three-row text workboo
     assert.match(body, /<c r="C2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
   }
 });
+
+test('CSV workbook download keeps short names and bounds Unicode names without splitting a code point', async () => {
+  const { delimitedWorkbookFilename } = await import(moduleUrl('delimited-table-file', {'./delimited-to-markdown': delimited}));
+  assert.equal(delimitedWorkbookFilename('monthly.report.CSV'), 'monthly.report.xlsx');
+  assert.equal(delimitedWorkbookFilename('CONIN$.tsv'), '_CONIN$.xlsx');
+  assert.equal(delimitedWorkbookFilename(' ....txt'), 'table.xlsx');
+  assert.equal(delimitedWorkbookFilename('금액?.txt'), '금액_.xlsx');
+  const korean = '가'.repeat(83) + 'xy.csv';
+  assert.equal(Buffer.byteLength(korean), 255);
+  assert.equal(delimitedWorkbookFilename(korean), '가'.repeat(78) + '.xlsx');
+  const emoji = '월' + '📋'.repeat(62) + '.tsv';
+  assert.equal(Buffer.byteLength(emoji), 255);
+  assert.equal(delimitedWorkbookFilename(emoji), '월' + '📋'.repeat(58) + '.xlsx');
+  assert.ok(Buffer.byteLength(delimitedWorkbookFilename(emoji)) <= 240);
+});
