@@ -119,7 +119,7 @@ test('rejects external slide relationships, macros, empty decks, and cancellatio
 
 test('preserves DrawingML row/column order, literals and leading zeros, without requiring a text box', async () => {
   const out = await convert(parts([slide([
-    table([['항목','값'], ['A | B', '00123'], [['줄 1','줄 2'], '<img> **text**']], {firstRow:'true'}),
+    table([['항목','값'], ['A | B', '00123'], [['줄 1','줄 2'], '<img> <br> **text**']], {firstRow:'true'}),
   ])]));
   assert.equal(out.count,1);
   assert.equal(out.tables,1);
@@ -129,7 +129,8 @@ test('preserves DrawingML row/column order, literals and leading zeros, without 
   assert.match(html,/<th>항목<\/th>/);
   assert.match(html,/<td>A \| B<\/td>/);
   assert.match(html,/<td>00123<\/td>/);
-  assert.match(html,/<td>줄 1 줄 2<\/td>/);
+  assert.match(html,/<td>줄 1<br>줄 2<\/td>/);
+  assert.match(html,/<td>&lt;img&gt; &lt;br&gt; \*\*text\*\*<\/td>/);
   assert.doesNotMatch(html,/<img|<strong>/);
 });
 
@@ -386,7 +387,7 @@ test('preserves PowerPoint line breaks in paragraphs, nested list items and sele
   assert.match(html, /<p>First 00123<br>Plain &lt;img&gt;<\/p>/);
   assert.match(html, /<li>Parent<ul>\s*<li>Child<br>Child continuation<\/li>/);
   assert.match(html, /<p>Next paragraph<\/p>/);
-  assert.match(html, /<td>Cell first Cell second<\/td>/);
+  assert.match(html, /<td>Cell first<br>Cell second<\/td>/);
   assert.match(html, /<p>Note first<br>Note second<\/p>/);
   assert.doesNotMatch(html, /<img/);
   assert.doesNotMatch((await convert(a)).markdown, /Note first/);

@@ -211,7 +211,9 @@ function readTable(table: Element, ns: Convention, signal: AbortSignal | undefin
       }
       const body = children(cell, ns.a, 'txBody');
       if (body.length !== 1) return;
-      valuesInRow.push(paragraphs(body[0], ns).join(' ').replace(/\n/g, ' '));
+      // PPTX text is escaped before we insert the one trusted GFM cell break.
+      // A physical newline here would end the Markdown table row.
+      valuesInRow.push(paragraphs(body[0], ns).join('\n').replace(/\n/g, '<br>'));
     }
     values.push(valuesInRow);
   }
