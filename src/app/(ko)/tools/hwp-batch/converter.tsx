@@ -7,7 +7,7 @@ import { canSaveConvertedBatch } from '@/lib/markdown-batch-import';
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { useEffect, useId, useRef, useState, type DragEvent } from 'react';
 import { convertHwpBatch, HWP_BATCH_MAX_FILES, HWP_BATCH_MAX_FILE_BYTES, HWP_BATCH_MAX_INPUT_BYTES,
-  HwpBatchLimitError, validateHwpBatch } from '@/lib/hwp-batch';
+  HwpBatchLimitError, validateHwpBatch, type HwpBatchItem } from '@/lib/hwp-batch';
 import { HWP_SOURCE_BUNDLE_MAX_BYTES, makeHwpSourceBundle } from '@/lib/hwp-batch-source-bundle';
 import { createHwpBatchZip, parseDedicatedBatchHwpFile } from '@/lib/hwp-batch-browser';
 
