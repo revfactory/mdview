@@ -1,7 +1,7 @@
 import type { ToolLocale } from './locale-paths';
 import type { MarkdownWordReply } from './markdown-word-batch';
 
-export function writeBatchMarkdownWord(source: string, signal: AbortSignal, locale: ToolLocale): Promise<MarkdownWordReply> {
+export function writeBatchMarkdownWord(source: string, signal: AbortSignal, locale: ToolLocale, keepWebLinks = false): Promise<MarkdownWordReply> {
   return new Promise((resolve, reject) => {
     signal.throwIfAborted();
     const worker = new Worker(new URL('../workers/markdown-to-docx.worker.ts', import.meta.url));
@@ -35,6 +35,6 @@ export function writeBatchMarkdownWord(source: string, signal: AbortSignal, loca
     };
     worker.onerror = fail;
     worker.onmessageerror = fail;
-    try { worker.postMessage({ source, locale }); } catch { fail(); }
+    try { worker.postMessage({ source, locale, keepWebLinks }); } catch { fail(); }
   });
 }
