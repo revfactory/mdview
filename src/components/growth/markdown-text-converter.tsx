@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } 
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { docxMarkdownFence } from '@/lib/docx-input';
 import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
-import { decodeImportedText } from '@/lib/text-import-encoding';
+import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
@@ -50,6 +50,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const unwrapped = unwrap && fencedBody !== undefined;
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const [busy, setBusy] = useState<'read' | 'convert'>();
   const active = useRef<AbortController | null>(null);
   const resultUrls = useRef<string[]>([]);
@@ -66,6 +67,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     active.current?.abort();
     active.current = null;
     setBusy(undefined);
+    setLegacyFile(undefined);
   }
   async function run(kind: 'read' | 'convert', work: (signal: AbortSignal) => Promise<void>) {
     active.current?.abort();
@@ -90,20 +92,37 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       }
     }
   }
+  function acceptText(text: string, name: string) {
+    if (new TextEncoder().encode(text).length > PRINT_INPUT_MAX) throw new Error('limit');
+    if (!text.trim()) throw new Error('empty');
+    setInput(text);
+    setUnwrap(false);
+    setInputName(name);
+  }
   function read(file: File) {
+    setLegacyFile(undefined);
     return run('read', async signal => {
       if (!/\.(?:md|markdown)$/i.test(file.name)) throw new Error('type');
       if (file.size > PRINT_INPUT_MAX) throw new Error('limit');
       const bytes = await file.arrayBuffer();
       signal.throwIfAborted();
       const decoded = decodeImportedText(bytes);
+      if (decoded.kind === 'needs-encoding') {
+        setLegacyFile({ bytes, name: file.name });
+        return;
+      }
       if (decoded.kind !== 'decoded') throw new Error('encoding');
-      const { text } = decoded;
-      if (new TextEncoder().encode(text).length > PRINT_INPUT_MAX) throw new Error('limit');
-      if (!text.trim()) throw new Error('empty');
-      setInput(text);
-      setUnwrap(false);
-      setInputName(file.name);
+      acceptText(decoded.text, file.name);
+    });
+  }
+  function retryEncoding(encoding: 'euc-kr' | 'windows-1252') {
+    if (!legacyFile || active.current) return;
+    const { bytes, name } = legacyFile;
+    void run('read', async () => {
+      const decoded = decodeLegacyText(bytes, encoding);
+      if (decoded.kind !== 'decoded') throw new Error('encoding');
+      acceptText(decoded.text, name);
+      setLegacyFile(undefined);
     });
   }
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -119,7 +138,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   }
   function convert(event: FormEvent) {
     event.preventDefault();
-    if (active.current) return;
+    if (active.current || legacyFile) return;
     void run('convert', async signal => {
       if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
       const r = await prepare(unwrapped ? fencedBody : input, keepWebAddresses, signal);
@@ -158,6 +177,19 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
             }} />
         </label>
       </div>
+      {legacyFile && <div className="guide-note grid gap-2" data-markdown-text-encoding>
+        <p role="status">{t('UTF-8로 읽지 못했습니다. 파일의 원래 인코딩을 아는 경우에만 골라 다시 열어 주세요. 기존 입력과 결과는 그대로입니다.',
+          'This file could not be read as UTF-8. Retry only if you know its original encoding. Your existing input and results are unchanged.')}</p>
+        <p className="break-all"><bdi>{legacyFile.name}</bdi></p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" data-markdown-text-cp949 disabled={!!busy} className="guide-button guide-button-secondary"
+            onClick={() => retryEncoding('euc-kr')}>{t('한국어 Windows (CP949)로 열기', 'Open as Korean Windows (CP949)')}</button>
+          <button type="button" data-markdown-text-win1252 disabled={!!busy} className="guide-button guide-button-secondary"
+            onClick={() => retryEncoding('windows-1252')}>{t('서유럽 Windows (1252)로 열기', 'Open as Western Windows (1252)')}</button>
+          <button type="button" className="guide-button guide-button-secondary" onClick={() => { setLegacyFile(undefined); setError(''); }}>
+            {t('기존 입력 유지', 'Keep current input')}</button>
+        </div>
+      </div>}
       {inputName && <p className="break-all text-sm">{t('파일:', 'File:')} <bdi>{inputName}</bdi></p>}
       <p id="markdown-text-limits" className="text-sm">{t('UTF-8 또는 BOM이 있는 UTF-16을 열 수 있습니다. 최대 256 KiB이며 원본을 수정하거나 업로드하지 않습니다.', 'Supports UTF-8 and UTF-16 with a BOM. Up to 256 KiB. The original is not changed or uploaded.')}</p>
       {fencedBody !== undefined && <label className="flex items-start gap-2 text-sm">
@@ -171,7 +203,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
         {t('링크 이름 옆에 웹 주소 남기기', 'Keep web addresses beside link labels')}
       </label>
       <div className="flex flex-wrap gap-2">
-        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!!busy || !input.trim()}>
+        <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!!busy || !!legacyFile || !input.trim()}>
           {t('일반 텍스트로 변환', 'Convert to plain text')}</button>
         {busy && <button type="button" className="guide-button guide-button-secondary" onClick={stop}>{t('취소', 'Cancel')}</button>}
       </div>
