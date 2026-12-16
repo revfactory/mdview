@@ -350,3 +350,21 @@ test('explicit text PDF page searches reach a single range-capable tool', () => 
     assert.deepEqual(routes(query), [], query);
   }
 });
+
+test('Hancom reader searches with a platform or without Office reach the browser viewer only', () => {
+  for (const query of [
+    'How do I open an .hwp on my Mac?',
+    'HWPX viewer for Mac',
+    'Read an HWP file on Windows without installing Hancom Office',
+    'Open an HWPX on iPhone without uploading my file',
+    'HWP viewer for Android without an app',
+    'Read an HWP file without Hancom Office on a Chromebook',
+    'Preview HWPX on iPad without saving or uploading',
+  ]) assert.deepEqual(routes(query), ['hwp-to-pdf'], query);
+  for (const query of [
+    'Edit HWPX on Mac', 'HWPX viewer for Linux with OCR',
+    'Open password protected HWP on Mac', 'HWP to PDF on my Mac',
+    'Open HWP on Mars', 'Download HWP viewer app for Mac',
+    'Open HWP without missing formatting on Mac',
+  ]) assert.deepEqual(routes(query), [], query);
+});

@@ -149,6 +149,19 @@ const isMarkdown = (word: string) => word === 'markdown' || word === 'md';
 const isReading = (word: string) => markdownReadActions.includes(word);
 const viewerPrivacy = /(?:^| )without (?:saving|storing)(?: (?:it|them|(?:(?:my|your|the) )?(?:files?|documents?)))?(?: or uploading)?$/;
 
+// These modifiers describe reaching the browser viewer, not platform-specific
+// software or support for additional conversion, editing or document features.
+const hancomReadPlatform = / (?:on|for) (?:(?:a|an|the|my|your) )?(?:mac(?:book|os)?|windows(?: pc)?|iphone|ipad|android(?: phone| tablet)?|chromebook|linux)$/;
+const hancomReadWithoutApp = / without (?:installing )?(?:(?:a|an|any|the) )?(?:hancom(?: office)?|hangul(?: office)?|apps?|software)$/;
+function hancomReadWords(tokens: string[]) {
+  let task = tokens.join(' ');
+  while (true) {
+    const next = task.replace(viewerPrivacy, '').replace(hancomReadPlatform, '').replace(hancomReadWithoutApp, '');
+    if (next === task) return meaningful(task.split(' '));
+    task = next;
+  }
+}
+
 // Match an explicit viewing task before generic card descriptions can also
 // surface converters for a read-only request.
 function isMarkdownReadOnly(tokens: string[], direction?: Direction) {
@@ -225,7 +238,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   }
   if (direction && isMarkdownToHtml(direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
   if (isMarkdownReadOnly(tokens, direction)) return entries.filter(entry => entry.route === localePaths.markdownViewer.en);
-  const hancomReadQuery = meaningful(tokens.join(' ').replace(viewerPrivacy, '').split(' '));
+  const hancomReadQuery = hancomReadWords(tokens);
   if (!direction && hancomReadQuery.some(token => hancom.split(' ').includes(token))
     && hancomReadQuery.some(isReading)
     && hasAll(hancomReadQuery, [hancom, 'korean and or local locally only', ...markdownReadActions].join(' '))) {
