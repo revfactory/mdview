@@ -392,7 +392,7 @@ test('mixed Writer ODT files share ordered ZIP names and keep partial results se
   assert(sources.MIXED_MARKDOWN_ACCEPT.split(',').includes('.odt'));
   assert(!sources.isMixedMarkdownConvertible('template.ott'));
   assert(sources.isMixedMarkdownConvertible('workbook.ods'));
-  const files = ['report.odt', 'REPORT.docx', 'partial.ODT', 'encrypted.odt', 'large.odt', 'limit.odt', 'tail.pdf'];
+  const files = ['report.odt', 'REPORT.docx', 'partial.ODT', 'encrypted.odt', 'large.odt', 'limit.odt', 'writer-web.odt', 'tail.pdf'];
   const signal = new AbortController().signal;
   const seen = [];
   const result = await convertMixedMarkdownBatch(files.map(n => file(n, n === 'large.odt' ? 16 * 1024 * 1024 + 1 : 100)), {
@@ -403,13 +403,14 @@ test('mixed Writer ODT files share ordered ZIP names and keep partial results se
       seen.push(f.name);
       if (f.name === 'encrypted.odt') throw Error('ODT_ENCRYPTED');
       if (f.name === 'limit.odt') throw Error('ODT_SIZE');
+      if (f.name === 'writer-web.odt') throw Error('ODT_WRITER_WEB');
       return { markdown: '# Writer title\n\n- 회의 내용\n', warnings: f.name === 'partial.ODT' ? ['list'] : [],
         synthesizedTableHeaders: f.name === 'report.odt' };
     },
   });
-  assert.deepEqual(seen, ['report.odt', 'partial.ODT', 'encrypted.odt', 'limit.odt']);
+  assert.deepEqual(seen, ['report.odt', 'partial.ODT', 'encrypted.odt', 'limit.odt', 'writer-web.odt']);
   assert.deepEqual(result.map(row => row.output?.name ?? row.error),
-    ['report.md', 'REPORT (2).md', 'partial-partial.md', 'unreadable', 'size', 'limit', 'tail.md']);
+    ['report.md', 'REPORT (2).md', 'partial-partial.md', 'unreadable', 'size', 'limit', 'odt-writer-web', 'tail.md']);
   assert.match(result[0].output.advisory, /rows stay as data/);
   assert.equal(result[2].output.warning, true);
   assert.match(result[2].output.coverage, /original ODT/);

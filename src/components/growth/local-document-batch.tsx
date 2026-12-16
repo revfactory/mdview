@@ -25,6 +25,7 @@ const wordIssues: Record<HwpWordBatchError, string> = {
   failed: 'Word 파일을 만들지 못했습니다.',
   'no-text': '선택할 수 있는 글자가 없습니다. 이미지로 된 PDF는 스캔 PDF 글자 인식을 이용하세요.',
   'pdf-password': '이 PDF를 열려면 암호가 필요합니다.',
+  'odt-writer-web': 'Writer/Web 서식 파일입니다. LibreOffice에서 원본은 그대로 두고 Word(.docx) 복사본을 따로 저장해 변환하세요.',
   'pdf-range': '이 PDF는 일괄 변환의 200페이지 한도를 넘었습니다.',
   timeout: '읽는 데 시간이 오래 걸립니다. 단일 변환에서 페이지 범위를 줄여 보세요.',
   'output-limit': '결과 합계 16 MiB 한도에 도달했습니다. 이 파일만 따로 변환해 보세요.',
@@ -50,6 +51,7 @@ const mixedIssuesEn: typeof wordIssues = {
   failed: 'Could not produce Markdown.',
   'no-text': 'This PDF has no selectable text. Run OCR first, then try the text PDF again.',
   'pdf-password': 'This PDF requires its opening password.',
+  'odt-writer-web': 'This is a Writer/Web template. In LibreOffice, save a separate Word (.docx) copy to convert, keeping the original unchanged.',
   'pdf-range': 'This PDF exceeds the batch limit of 200 pages.',
   timeout: 'Reading took too long. Split the file and retry.',
   'output-limit': 'The batch reached the 16 MiB output limit. Convert this file separately.',
@@ -737,6 +739,8 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                 '256 KiB, 501행, 50열 이하의 비어 있지 않고 행마다 열 수가 같은 표를 선택하세요. UTF-8 또는 BOM이 있는 UTF-16으로 저장하거나 아래 CSV·TSV 도구를 이용하세요.')
               : hwpWord && row.error === 'format' && /\.zip$/i.test(row.file)
               ? extractArchive
+              : mixedMarkdown && row.error === 'odt-writer-web'
+              ? ui(mixedIssuesEn['odt-writer-web'], wordIssues['odt-writer-web'])
               : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'unreadable'
               ? ui('Could not read this ODT. Check for damage, password protection, tracked changes, or hidden text styles.', 'ODT 파일을 읽지 못했습니다. 파일 손상, 암호, 변경 내용 추적 또는 숨김 글자 서식을 확인하세요.')
               : mixedMarkdown && /\.odt$/i.test(row.file) && row.error === 'limit'
@@ -764,6 +768,11 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
                   : ui('. Select this PDF again and choose a smaller page range. This batch stays here.',
                     '에서 이 PDF를 다시 선택하고 더 작은 페이지 범위를 지정하세요. 이 탭의 일괄 결과는 그대로 유지됩니다.')}
               </p>
+            )}
+            {mixedMarkdown && 'error' in row && row.error === 'odt-writer-web' && (
+              <Link href={localePaths.wordToMarkdown[locale]} prefetch={false} target="_blank" rel="noopener noreferrer" className="guide-editor-link w-fit">
+                {ui('Open Word to Markdown in a new tab', '새 탭에서 Word → 마크다운 열기')}
+              </Link>
             )}
             {mixedMarkdown && /\.pdf$/i.test(row.file) && (!('error' in row) || row.error === 'no-text') && (
               <div className="grid gap-2 text-sm">

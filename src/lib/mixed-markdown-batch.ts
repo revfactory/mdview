@@ -155,7 +155,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       signal.throwIfAborted();
       const code = error instanceof Error ? error.message : '';
       return { file: file.name, error: code === 'ODT_EMPTY' ? 'empty' : code === 'ODT_SIZE' ? 'limit'
-        : code === 'ODT_TYPE' ? 'format' : 'unreadable' };
+        : code === 'ODT_TYPE' ? 'format' : code === 'ODT_WRITER_WEB' ? 'odt-writer-web' : 'unreadable' };
     }
   }
 
