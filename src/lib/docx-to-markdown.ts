@@ -115,8 +115,8 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     tag(e, 'noBreakHyphen') ? '\u2011' : tag(e, 'softHyphen') ? '\u00ad' : '';
   const hasNumericId = (value: string) => /^(?:0|[1-9][0-9]{0,8})$/.test(value);
 
-  function flatBulletDefinitions() {
-    const result = new Set<string>();
+  function flatListDefinitions() {
+    const result = new Map<string, true | number>();
     if (!listParts) return result;
     const declarations = [...types.children].filter(e => e.namespaceURI === typeNs && e.localName === 'Override' &&
       e.getAttribute('PartName')?.toLowerCase() === '/word/numbering.xml');
@@ -132,7 +132,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
           !['numbering.xml', '/word/numbering.xml'].includes(numberingRel[0].getAttribute('Target') ?? '')) return result;
       const defs = parse(listParts.numberingXml);
       if (!tag(defs, 'numbering')) return result;
-      const abstracts = new Map<string, boolean>();
+      const abstracts = new Map<string, true | number | undefined>();
       for (const def of all(defs, 'abstractNum')) {
         const id = def.getAttributeNS(ns, 'abstractNumId') ?? '';
         if (!hasNumericId(id)) continue;
@@ -140,11 +140,19 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         const level = levels[0];
         const format = level && all(level, 'numFmt');
         const marker = level && all(level, 'lvlText');
-        const bullet = !abstracts.has(id) && levels.length === 1 &&
+        const supported = !abstracts.has(id) && levels.length === 1 &&
           !child(def, 'numStyleLink') && !child(def, 'styleLink') && !child(level, 'lvlPicBulletId') &&
-          format.length === 1 && val(format[0]) === 'bullet' &&
-          marker.length === 1 && simpleBulletGlyphs.has(val(marker[0]));
-        abstracts.set(id, bullet);
+          format.length === 1 && marker.length === 1;
+        let kind: true | number | undefined;
+        if (supported && val(format[0]) === 'bullet' && simpleBulletGlyphs.has(val(marker[0]))) kind = true;
+        if (supported && !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable &&
+            all(def, 'lvl').length === 1 && val(format[0]) === 'decimal' && val(marker[0]) === '%1.' &&
+            !child(level, 'pStyle') && !child(level, 'lvlRestart') && !child(format[0], 'format')) {
+          const starts = all(level, 'start');
+          const start = val(starts[0]);
+          if (starts.length === 1 && hasNumericId(start)) kind = Number(start);
+        }
+        abstracts.set(id, kind);
       }
       const seen = new Set<string>();
       for (const num of all(defs, 'num')) {
@@ -153,14 +161,16 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         if (seen.has(id)) { result.delete(id); continue; }
         seen.add(id);
         const bindings = all(num, 'abstractNumId');
-        if (bindings.length !== 1 || !abstracts.get(val(bindings[0]))) continue;
+        const kind = bindings.length === 1 ? abstracts.get(val(bindings[0])) : undefined;
+        if (kind === undefined) continue;
         // A start override by itself does not change an unnumbered bullet.
         // An overridden level might supply a different glyph or list type.
         const overrides = all(num, 'lvlOverride');
+        if (kind !== true && overrides.length) continue;
         if (overrides.some(o => o.children.length !== 1 || !tag(o.children[0], 'startOverride') ||
             !hasNumericId(val(o.children[0])) ||
             !/^[0-8]$/.test(o.getAttributeNS(ns, 'ilvl') ?? ''))) continue;
-        result.add(id);
+        result.set(id, kind);
       }
       return result;
     } catch {
@@ -169,7 +179,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     }
   }
 
-  const bulletDefinitions = flatBulletDefinitions();
+  const listDefinitions = flatListDefinitions();
   const bodies = all(doc, 'body');
   if (bodies.length !== 1) badDocument();
   const omit = new Set<Omitted>();
@@ -561,32 +571,60 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     if (added > maxOutput) throw new Error('DOCX_SIZE');
     blocks.push(line);
   }
-  function bulletId(p: Element) {
+  function flatListId(p: Element) {
     const prop = child(p, 'pPr');
     const numbering = child(prop, 'numPr');
     if (!numbering || !prop || all(prop, 'numPr').length !== 1 || numbering.children.length !== 2 ||
         child(prop, 'outlineLvl') || /^Heading[1-6]$/i.test(val(child(prop, 'pStyle')))) return '';
     const id = val(child(numbering, 'numId'));
-    return val(child(numbering, 'ilvl')) === '0' && bulletDefinitions.has(id) ? id : '';
+    return val(child(numbering, 'ilvl')) === '0' && listDefinitions.has(id) ? id : '';
   }
   const children = [...bodies[0].children];
+  // A numbering ID can continue across paragraphs and nested structures.
+  // Only preserve numbers when this one visible body group accounts for all
+  // occurrences, so a separate list never looks as if it restarted.
+  const orderedUses = new Map<string, number>();
+  if ([...listDefinitions.values()].some(kind => kind !== true)) {
+    const frames = [{ parent: bodies[0], index: 0 }];
+    while (frames.length) {
+      const frame = frames[frames.length - 1];
+      const e = frame.parent.children[frame.index++];
+      if (!e) { frames.pop(); continue; }
+      if (tag(e, 'numId')) {
+        const id = val(e);
+        if (typeof listDefinitions.get(id) === 'number') orderedUses.set(id, (orderedUses.get(id) ?? 0) + 1);
+      }
+      if (e.children.length) frames.push({ parent: e, index: 0 });
+    }
+  }
   function hasDirectNumbering(p: Element) {
     return tag(p, 'p') && !!child(child(p, 'pPr'), 'numPr');
   }
   for (let i = 0; i < children.length;) {
     const e = children[i++];
-    if (hasDirectNumbering(e) && bulletDefinitions.size) {
+    if (hasDirectNumbering(e) && listDefinitions.size) {
       const run = [e];
       while (i < children.length && hasDirectNumbering(children[i])) run.push(children[i++]);
-      const id = bulletId(e);
-      if (id && run.every(p => bulletId(p) === id)) {
+      const id = flatListId(e);
+      const kind = listDefinitions.get(id);
+      const safeOrdered = typeof kind === 'number' && orderedUses.get(id) === run.length &&
+        kind + run.length - 1 <= 999_999_999 &&
+        run.every(p => {
+          const props = child(p, 'pPr');
+          return !child(props, 'pPrChange') && !child(props, 'pStyle') &&
+            !child(child(props, 'rPr'), 'vanish');
+        });
+      if (id && (kind === true || safeOrdered) && run.every(p => flatListId(p) === id)) {
         const items = run.map(p => paragraph(p, '  \n', true));
         if (items.every(Boolean)) {
-          add(items.map(text => '- ' + text.replace(/\n/g, '\n  ')).join('\n'));
+          add(items.map((text, index) => {
+            const marker = kind === true ? '- ' : `${Number(kind) + index}. `;
+            return marker + text.replace(/\n/g, '\n' + ' '.repeat(marker.length));
+          }).join('\n'));
           continue;
         }
       }
-      // Keep mixed, nested, numbered, and ambiguous groups as readable text.
+      // Keep mixed, nested, and ambiguous groups as readable text.
       for (const p of run) add(paragraph(p));
     } else if (tag(e, 'p')) add(paragraph(e));
     else if (tag(e, 'tbl')) add(table(e));
