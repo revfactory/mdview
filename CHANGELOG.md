@@ -7,6 +7,11 @@
 
 > ⚠️ 현재 사전 1.0 (`0.x.y`) 단계입니다. minor 버전 업데이트(`0.1 → 0.2`)에 breaking change 가 포함될 수 있습니다. 1.0 도달 시 strict semver 를 따릅니다.
 
+## [0.3.422] - 2026-12-17
+
+### Fixed
+- 영어 홈에서 “open HWP on Mac”, “HWPX viewer for iPhone”처럼 검색하면 설치 없이 읽을 수 있는 HWP·HWPX 뷰어를 찾을 수 있습니다.
+
 ## [0.3.421] - 2026-12-17
 
 ### Fixed
