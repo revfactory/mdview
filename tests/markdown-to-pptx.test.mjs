@@ -13,7 +13,7 @@ const moduleUrl = content => 'data:text/javascript;base64,' + Buffer.from(ts.tra
 }).outputText).toString('base64');
 const limitsUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-limits.ts', import.meta.url), 'utf8'));
 const decodingUrl = moduleUrl(readFileSync(new URL('../src/lib/text-import-encoding.ts', import.meta.url), 'utf8'));
-const { readSlideMarkdownBytes } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-file.ts', import.meta.url), 'utf8')
+const { readSlideMarkdownBytes, slidePptxFilename } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-file.ts', import.meta.url), 'utf8')
   .replace("'./markdown-slide-limits'", JSON.stringify(limitsUrl)).replace("'./text-import-encoding'", JSON.stringify(decodingUrl))));
 const fenceUrl = moduleUrl(readFileSync(new URL('../src/lib/docx-input.ts', import.meta.url), 'utf8'));
 const outlineUrl = moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-outline.ts', import.meta.url), 'utf8')
@@ -130,4 +130,16 @@ test('UTF-8 and marked UTF-16 drafts produce equivalent editable slides, but inp
   const expansive=Buffer.concat([Buffer.from([0xff,0xfe]), Buffer.from('한'.repeat(35_000),'utf16le')]);
   assert.ok(expansive.length<96*1024);
   assert.throws(()=>readSlideMarkdownBytes(bytes(expansive)),{message:'SLIDE_MARKDOWN_LIMIT'});
+});
+
+test('Markdown-to-PowerPoint downloads budget bytes without splitting Unicode or losing the extension', () => {
+  assert.equal(slidePptxFilename('팀 발표.Markdown'), '팀 발표.pptx');
+  assert.equal(slidePptxFilename('cafe\u0301.md'), 'café.pptx');
+  assert.equal(slidePptxFilename('CON.md'), '_CON.pptx');
+  assert.equal(slidePptxFilename('a|b\u202E.md'), 'a_b_.pptx');
+  assert.equal(slidePptxFilename(''), 'markdown-slides.pptx');
+  assert.equal(slidePptxFilename('가'.repeat(84)+'.md'), '가'.repeat(78)+'.pptx');
+  const emoji = slidePptxFilename('📊'.repeat(63)+'.md');
+  assert.equal(emoji, '📊'.repeat(58)+'.pptx');
+  assert.ok(Buffer.byteLength(emoji) <= 240);
 });
