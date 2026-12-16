@@ -188,7 +188,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
       readMarkdown: file => file.arrayBuffer(),
       readTable: file => file.arrayBuffer(),
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, locale, onProgress() {} }),
-      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
+      readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, preserveSimpleDecimalLists: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       readOds: async (file, sourceSignal) => {
         const [{ openOdsFile }, { odsWorkbookToMarkdown }] = await Promise.all([
           import('@/lib/ods-to-markdown'), import('@/lib/ods-workbook-markdown'),
@@ -214,7 +214,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     ]);
     signal.throwIfAborted();
     return convertDocxMarkdownBatch(files, {
-      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
+      read: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, preserveSimpleDecimalLists: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       signal, onProgress, locale,
     });
   }

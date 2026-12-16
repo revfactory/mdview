@@ -363,6 +363,20 @@ test('decimal numbering is never guessed for reused IDs, overrides or the strict
   }
 });
 
+test('batch Markdown opts into decimal markers without suppressing real omissions', async () => {
+  const definitions = bulletDefinitions({format: 'decimal', marker: '%1.', levelExtras: [wp('start', '9')]});
+  const nodes = [numberedParagraph('첫 단계'), numberedParagraph('Second')];
+  const options = {strictContent: true, preserveSimpleDecimalLists: true, joinTableCellParagraphs: true};
+  const clean = await convertBody(nodes, options, {definitions});
+  assert.deepEqual(clean, {markdown: '9. 첫 단계\n10. Second\n', omitted: [], addedTableHeaders: false});
+  const partial = await convertBody([...nodes, el('p', [el('r', [el('drawing')])])], options, {definitions});
+  assert.equal(partial.markdown, clean.markdown);
+  assert.deepEqual(partial.omitted, ['objects']);
+  const office = await convertBody(nodes, {strictContent: true, preserveSimpleBullets: false}, {definitions});
+  assert.equal(office.markdown, '첫 단계\n\nSecond\n');
+  assert.deepEqual(office.omitted, ['format']);
+});
+
 const fieldMark = type => el('fldChar', [], '', { fldCharType: type });
 const wordRun = (...parts) => el('r', parts);
 const wordText = text => el('t', [], text);
