@@ -7,7 +7,9 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { WORD_HWPX_MIME, wordHwpxDetails } from '@/lib/word-to-hwpx-input';
 
 type Selection = { id: number; file: File; names: ReturnType<typeof wordHwpxDetails> };
-type Output = { kind: 'hwpx' | 'markdown'; href: string; name: string; selectionId: number; formatWarning: boolean };
+const sampleName = 'word-to-markdown-sample.docx';
+type FileSource = Pick<Selection, 'file' | 'names'> & { id?: number };
+type Output = { isSample: boolean; kind: 'hwpx' | 'markdown'; href: string; name: string; selectionId: number | undefined; formatWarning: boolean };
 
 function describe(error: unknown, english: boolean) {
   const t = (ko: string, en: string) => english ? en : ko;
@@ -76,20 +78,37 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
     selectFile(selection.files[0]);
   }
 
-  async function convert(event: FormEvent<HTMLFormElement>) {
+  function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selection || job.current) return;
-    const { id: selectionId, file, names } = selection;
+    if (selection) void convertFile(() => selection);
+  }
+
+  function trySample() {
+    if (selection || output || job.current) return;
+    void convertFile(async signal => {
+      const response = await fetch('/examples/' + sampleName, { signal });
+      if (!response.ok) throw new Error('WORD_HWPX_SAMPLE');
+      const file = new File([await response.arrayBuffer()], sampleName);
+      return { file, names: wordHwpxDetails(file) };
+    }, true);
+  }
+
+  async function convertFile(getSource: (signal: AbortSignal) => FileSource | Promise<FileSource>, isSample = false) {
+    if (job.current) return;
     const controller = new AbortController();
     job.current = controller;
     setBusy(true);
     setError('');
-    setNotice(t('Word 파일을 변환하는 중입니다.', 'Converting your Word file…'));
+    setNotice(isSample ? t('Word 예제를 변환하는 중입니다.', 'Converting the sample Word file…')
+      : t('Word 파일을 변환하는 중입니다.', 'Converting your Word file…'));
     try {
+      const { id: selectionId, file, names } = await getSource(controller.signal);
+      controller.signal.throwIfAborted();
       const { convertWordToHwpx } = await import('@/lib/word-to-hwpx');
       const result = await convertWordToHwpx(file, controller.signal);
       if (job.current !== controller) return;
       const isHwpx = result.kind === 'hwpx';
+      if (isSample && !isHwpx) throw new Error('WORD_HWPX_SAMPLE');
       const nextBlob = isHwpx ? new Blob([result.bytes], { type: WORD_HWPX_MIME })
         : new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' });
       // Selection, cancellation and failed decoding must not revoke the last
@@ -99,13 +118,13 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       objectUrl.current = href;
       clicked.current = false;
       setOutput({
-        kind: result.kind, href, name: isHwpx ? names.hwpx : names.markdown,
+        isSample, kind: result.kind, href, name: isSample ? 'mdview-word-sample.hwpx' : isHwpx ? names.hwpx : names.markdown,
         selectionId, formatWarning: isHwpx && result.hasFormattingLimits,
       });
       if (oldUrl) URL.revokeObjectURL(oldUrl);
       if (isHwpx) {
         setNotice(t('변환이 완료되었습니다. 한글 파일을 받을 수 있습니다.', 'Your HWPX is ready to download.'));
-        analytics.docxHwpxReady();
+        if (!isSample) analytics.docxHwpxReady();
       } else {
         setNotice('');
         setError(result.reason === 'size'
@@ -114,7 +133,8 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       }
     } catch (problem) {
       if (job.current === controller) {
-        setError(describe(problem, english));
+        setError(isSample ? t('예제를 변환하지 못했습니다. 다시 시도하거나 직접 Word 파일을 선택하세요.',
+          'Could not convert the sample. Try again or choose your own Word file.') : describe(problem, english));
         setNotice('');
       }
     } finally {
@@ -151,6 +171,10 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
         {selection && <p className="break-all text-sm">{t('선택한 파일: ', 'Selected file: ')}<bdi>{selection.file.name}</bdi></p>}
         <div className="flex flex-wrap gap-3">
           <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!selection || busy}>{t('한글로 변환', 'Convert to HWPX')}</button>
+          {!selection && !output && <button type="button" data-word-hwpx-sample disabled={busy}
+            className="guide-button guide-button-secondary disabled:opacity-50" onClick={trySample}>
+            {t('Word 예제로 체험', 'Try a sample Word file')}
+          </button>}
           {busy && <button type="button" className="guide-button guide-button-secondary" onClick={() => {
             job.current?.abort();
             job.current = null;
@@ -164,13 +188,14 @@ export function WordHwpxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {
       {error && <p className="guide-note" role="alert">{error}</p>}
       {output && <section className="grid gap-3" aria-labelledby="word-hwpx-result">
         <h3 id="word-hwpx-result" className="font-semibold">
-          {previousOutput ? t('이전 변환 결과', 'Previous conversion result') : t('변환 결과', 'Conversion result')}
+          {previousOutput ? t('이전 변환 결과', 'Previous conversion result')
+            : output.isSample ? t('예제 변환 결과', 'Sample conversion result') : t('변환 결과', 'Conversion result')}
         </h3>
         <p className="break-all font-semibold">{output.name}</p>
         {output.formatWarning && <p className="guide-note">{t('링크 주소, 목록 번호 등 일부 서식은 옮기지 못했습니다. 결과를 원본과 비교해 주세요.', 'Some formatting, such as link destinations or list numbering, could not be carried over. Compare the result with the original.')}</p>}
         <a className="guide-button guide-button-primary justify-self-start" href={output.href} download={output.name}
           onClick={() => {
-            if (output.kind === 'hwpx' && !clicked.current) {
+            if (output.kind === 'hwpx' && !output.isSample && !clicked.current) {
               clicked.current = true;
               analytics.docxHwpxDownload();
             }
