@@ -34,7 +34,7 @@ const EN_ERRORS: Record<TableExportProblem, string> = {
   rowCount: 'Each table can have up to 501 rows including the header. Split the table by rows.',
   characters: 'Excel cannot store a character in this file. Remove control or invalid characters from the input.',
 };
-type Result = { url: string; sheets: MarkdownWorksheet[]; fromFence: boolean; source: string; sourceName?: string; example: boolean };
+type Result = { url: string; sheets: MarkdownWorksheet[]; fromFence: boolean; paddedCells: number; source: string; sourceName?: string; example: boolean };
 const short = (text: string) => text.length > 120 ? text.slice(0, 120) + '…' : text;
 
 export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
@@ -52,6 +52,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
   const [unwrapped, setUnwrapped] = useState<string>();
+  const [canPad, setCanPad] = useState<{ markdown: string; fromFence: boolean }>();
   const [result, setResult] = useState<Result>();
   const [sheetIndex, setSheetIndex] = useState(0);
   const [single, setSingle] = useState<{ index: number; url: string }>();
@@ -89,6 +90,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setBusy(false);
     setError('');
     setUnwrapped(undefined);
+    setCanPad(undefined);
     setSource(text);
     setSourceName(name);
   }
@@ -149,18 +151,21 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     void makeWorkbook(source);
   }
 
-  async function makeWorkbook(markdown: string, fromFence = false) {
+  async function makeWorkbook(markdown: string, fromFence = false, fillTrailingBlanks = false) {
     if (busy || packing) return;
     const id = ++generation.current;
     setError('');
     setUnwrapped(undefined);
+    setCanPad(undefined);
     setBusy(true);
     let recovery: ((value: string) => string | undefined) | undefined;
+    let canFill: ((value: string) => boolean) | undefined;
     try {
-      const { markdownTablesToXlsx, recoverMarkdownTableFence } = await import('@/lib/markdown-table-to-xlsx');
+      const { markdownTablesToXlsx, recoverMarkdownTableFence, canFillMarkdownTableTrailingCells } = await import('@/lib/markdown-table-to-xlsx');
       if (id !== generation.current) return;
       recovery = recoverMarkdownTableFence;
-      const data = await markdownTablesToXlsx(markdown, locale);
+      canFill = canFillMarkdownTableTrailingCells;
+      const data = await markdownTablesToXlsx(markdown, locale, fillTrailingBlanks);
       if (id !== generation.current) return;
       const download = URL.createObjectURL(new Blob([data.bytes], {
         type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
@@ -170,7 +175,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
       if (old) URL.revokeObjectURL(old);
       clearSingle();
       setSheetIndex(0);
-      setResult({ url: download, sheets: data.sheets, fromFence, source, sourceName, example: !sourceName && source === sample });
+      setResult({ url: download, sheets: data.sheets, fromFence, paddedCells: data.paddedCells, source, sourceName, example: !sourceName && source === sample });
       if (source !== sample) analytics.markdownTableXlsxReady();
     } catch (problem) {
       if (id === generation.current) {
@@ -178,6 +183,10 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
         const candidate = !fromFence && code === 'table' ? recovery?.(markdown) : undefined;
         if (candidate !== undefined) {
           setUnwrapped(candidate);
+          return;
+        }
+        if (!fillTrailingBlanks && code === 'width' && canFill?.(markdown)) {
+          setCanPad({ markdown, fromFence });
           return;
         }
         const index = problem && typeof problem === 'object' && 'tableIndex' in problem ? problem.tableIndex : undefined;
@@ -275,6 +284,15 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
           onClick={() => void makeWorkbook(unwrapped, true)}>{t('Convert tables inside the code block', '코드 블록 안의 표 변환')}</button>
       </div>}
+      {canPad && <div className="guide-note grid gap-2">
+        <p role="status">{t(
+          'Some rows have fewer cells than the header. You can add empty cells at the end of those rows in Excel, without changing the Markdown.',
+          '제목보다 칸이 적은 행이 있습니다. 마크다운 원문은 그대로 두고, 엑셀에서 해당 행의 오른쪽만 빈 셀로 채울 수 있습니다.',
+        )}</p>
+        <button type="button" data-md-table-pad-export disabled={busy || packing}
+          className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
+          onClick={() => void makeWorkbook(canPad.markdown, canPad.fromFence, true)}>{t('Fill trailing blanks and convert', '오른쪽 빈 셀을 채워 변환')}</button>
+      </div>}
       {result && active && (
         <div className="grid min-w-0 gap-3">
           <h3 className="font-semibold">{t('Preview worksheet cells', '셀 내용 미리보기')}</h3>
@@ -286,6 +304,10 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
               : result.example ? t('Example result', '예제 결과') : t('Converted text input', '변환한 텍스트 입력')}
           </p>
           {result.fromFence && <p className="text-sm">{t('The workbook uses the tables inside the block. Your original Markdown was not changed.', '코드 블록 안의 표만 옮겼습니다. 마크다운 원문은 바뀌지 않았습니다.')}</p>}
+          {result.paddedCells > 0 && <p className="text-sm" data-md-table-padded={result.paddedCells}>{t(
+            `Added ${result.paddedCells} empty trailing cells in Excel only.`,
+            `엑셀에만 행 끝의 빈 셀 ${result.paddedCells}개를 추가했습니다.`,
+          )}</p>}
           {result.sheets.length > 1 && <div className="grid justify-items-start gap-2">
             <label htmlFor="md-table-sheet" className="font-semibold">{t('Worksheet to preview', '미리 볼 시트')}</label>
             <select id="md-table-sheet" value={sheetIndex} disabled={packing} onChange={event => setSheetIndex(Number(event.target.value))}

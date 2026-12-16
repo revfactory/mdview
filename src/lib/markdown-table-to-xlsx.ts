@@ -55,8 +55,8 @@ function plain(items: Token[], depth = 0, htmlBreaks = true): string {
 }
 
 // Count cells in the original line so Marked cannot silently truncate an extra cell
-// or turn a following prose line into a padded row. Require explicit empty cells.
-function sourceColumnCount(line: string) {
+// or turn a following prose line into a padded row.
+function sourceColumns(line: string) {
   const trimmed = line.trim();
   const pipes: number[] = [];
   let escaped = false;
@@ -64,10 +64,10 @@ function sourceColumnCount(line: string) {
     if (trimmed[i] === '|' && !escaped) pipes.push(i);
     escaped = trimmed[i] === '\\' && !escaped;
   }
-  if (!pipes.length) return 0;
+  if (!pipes.length) return { count: 0, bounded: false };
   const first = Number(pipes[0] === 0);
   const last = Number(pipes.at(-1) === trimmed.length - 1);
-  return pipes.length + 1 - first - last;
+  return { count: pipes.length + 1 - first - last, bounded: first === 1 && last === 1 };
 }
 
 function checkXmlText(text: string) {
@@ -119,26 +119,35 @@ export function recoverMarkdownTableFence(input: string): string | undefined {
   }
 }
 
-function tableRows(table: Tokens.Table): string[][] {
+function tableRows(table: Tokens.Table, allowTrailingBlanks = false): { rows: string[][]; paddedCells: number } {
   const width = table.header.length;
   if (!width || width > MAX_COLUMNS) throw new TableExportError('limit');
   if (table.rows.length >= MARKDOWN_XLSX_MAX_ROWS) throw new TableExportError('rowCount');
   const lines = table.raw.trimEnd().split('\n');
-  if (lines.length !== table.rows.length + 2 || lines.some(line => sourceColumnCount(line) !== width)) {
-    throw new TableExportError('width');
+  if (lines.length !== table.rows.length + 2) throw new TableExportError('width');
+  let paddedCells = 0;
+  for (const [i, line] of lines.entries()) {
+    const { count, bounded } = sourceColumns(line);
+    if (count === width) continue;
+    // Only explicitly pipe-bounded data rows may opt into GFM's trailing
+    // blanks. Never accept prose, add columns or discard extra cells.
+    if (!allowTrailingBlanks || i < 2 || !bounded || count < 1 || count >= width
+      || table.rows[i - 2].slice(count).some(cell => cell.text !== '')) throw new TableExportError('width');
+    paddedCells += width - count;
   }
 
-  return [table.header, ...table.rows].map(row => row.map(cell => {
+  const rows = [table.header, ...table.rows].map(row => row.map(cell => {
     const text = plain(cell.tokens);
     checkXmlText(text);
     return text;
   }));
+  return { rows, paddedCells };
 }
 
 export function parseMarkdownTable(input: string): string[][] {
   const tables = findTables(input);
   if (tables.length !== 1) throw new TableExportError('multiple');
-  return tableRows(tables[0]);
+  return tableRows(tables[0]).rows;
 }
 
 export type MarkdownWorksheet = { name: string; rows: string[][]; columns: number };
@@ -222,14 +231,17 @@ export async function markdownTableToXlsx(input: string) {
   return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }], true), rows, columns };
 }
 
-export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 'ko') {
+function workbookTables(input: string, locale: 'ko' | 'en', allowTrailingBlanks: boolean) {
   const tables = findTables(input);
   if (tables.length > MAX_SHEETS) throw new TableExportError('tableCount');
   let count = 0;
+  let paddedCells = 0;
   const sheets = tables.map((table, index) => {
     let rows: string[][];
     try {
-      rows = tableRows(table);
+      const parsed = tableRows(table, allowTrailingBlanks);
+      rows = parsed.rows;
+      paddedCells += parsed.paddedCells;
     } catch (problem) {
       if (problem instanceof TableExportError && tables.length > 1) throw new TableExportError(problem.code, index + 1);
       throw problem;
@@ -240,7 +252,20 @@ export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 
     if (count > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
     return { name: tables.length === 1 ? 'Markdown' : (locale === 'en' ? 'Table ' : '표 ') + (index + 1), rows, columns };
   });
-  return { bytes: await writeWorkbook(sheets, true), sheets };
+  return { sheets, paddedCells };
+}
+
+export function canFillMarkdownTableTrailingCells(input: string) {
+  try {
+    return workbookTables(input, 'en', true).paddedCells > 0;
+  } catch {
+    return false;
+  }
+}
+
+export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 'ko', allowTrailingBlanks = false) {
+  const { sheets, paddedCells } = workbookTables(input, locale, allowTrailingBlanks);
+  return { bytes: await writeWorkbook(sheets, true), sheets, paddedCells };
 }
 
 // Reuse validated preview cells, not clipped UI text or the old workbook package.
