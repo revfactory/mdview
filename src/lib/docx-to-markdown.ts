@@ -31,6 +31,7 @@ type DocxExtractionOptions = {
   headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
   joinTableCellParagraphs?: boolean;
+  preserveTableCellLineBreaks?: boolean;
   preserveSingleRowTables?: boolean;
   preserveStrikethrough?: boolean;
   preserveSimpleBullets?: boolean;
@@ -430,7 +431,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     const explicit = child(prop, 'outlineLvl')?.getAttributeNS(ns, 'val') ?? '';
     const depth = named ? Number(named) : /^[0-5]$/.test(explicit) ? Number(explicit) + 1 : 0;
     if (child(prop, 'numPr') && !simpleBullet) omit.add('format');
-    return depth && inlineBreak !== ' ' ? '#'.repeat(depth) + ' ' + value : value;
+    return depth && inlineBreak !== ' ' && inlineBreak !== '\n' ? '#'.repeat(depth) + ' ' + value : value;
   }
   // Only the HWPX target uses this shape. In normal Markdown, merged
   // geometry still falls back to text rather than inventing GFM cells.
@@ -525,6 +526,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
     let joinedParagraphs = false;
     const canJoinParagraphs = (!options.strictContent || options.joinTableCellParagraphs) &&
       !options.renderRectangularTable && !options.renderSpannedTable;
+    const preserveBreaks = options.preserveTableCellLineBreaks && canJoinParagraphs;
     const values: string[][] = [];
     for (const [i, row] of rows.entries()) {
       const cells = all(row, 'tc');
@@ -541,14 +543,16 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         if (child(p, 'gridSpan') || child(p, 'vMerge') || child(p, 'hMerge') ||
           !paragraphs.length || (!canJoinParagraphs && paragraphs.length !== 1) ||
           [...cell.children].some(e => !tag(e, 'p') && !tag(e, 'tcPr'))) rectangular = false;
-        return [...cell.children].map(e => {
-          if (tag(e, 'p')) return paragraph(e, ' ');
+        const blocks = [...cell.children].map(e => {
+          if (tag(e, 'p')) return paragraph(e, preserveBreaks ? '\n' : ' ');
           if (tag(e, 'tbl') && !options.strictContent && canReadNestedCell(cell)) {
             return nestedTableText(e);
           }
           if (!tag(e, 'tcPr')) mark(e);
           return '';
-        }).filter(Boolean).join(' ');
+        });
+        // Physical LF comes only from Word breaks or paragraph boundaries.
+        return preserveBreaks ? blocks.join('\n').trim() : blocks.filter(Boolean).join(' ');
       }));
     }
     if ([...t.children].some(e => !tag(e, 'tblPr') && !tag(e, 'tblGrid') && !tag(e, 'tr'))) rectangular = false;
@@ -560,12 +564,12 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         if (spanned) return spanned;
       }
       omit.add('table');
-      return values.flat().filter(Boolean).join('\n\n');
+      return values.flat().filter(Boolean).map(value => preserveBreaks ? value.replace(/\n+/g, ' ') : value).join('\n\n');
     }
     if (options.renderRectangularTable) return options.renderRectangularTable(values, hasHeader);
-    // GFM cells are single-line: retain the grid and flag the joined paragraphs.
-    if (joinedParagraphs) omit.add('format');
-    const line = (items: string[]) => '| ' + items.join(' | ') + ' |';
+    // Warn only when multiple paragraphs were flattened instead of kept as breaks.
+    if (joinedParagraphs && !preserveBreaks) omit.add('format');
+    const line = (items: string[]) => '| ' + items.map(item => preserveBreaks ? item.replace(/\n/g, '<br>') : item).join(' | ') + ' |';
     const header = hasHeader ? values[0] : Array.from({ length: width }, (_, i) => `${options.headerLocale === 'en' ? 'Column' : '열'} ${i + 1}`);
     if (!hasHeader) addedTableHeaders = true;
     return [line(header), line(header.map(() => '---')), ...values.slice(hasHeader ? 1 : 0).map(line)].join('\n');

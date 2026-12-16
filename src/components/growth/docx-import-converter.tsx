@@ -8,7 +8,7 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
-type Result = DocxMarkdownResult & { name: string; url: string };
+type Result = DocxMarkdownResult & { name: string; url: string; keptTableCellLineBreaks: boolean };
 
 type Translate = (en: string, ko: string) => string;
 
@@ -47,6 +47,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
   const [dropActive, setDropActive] = useState(false);
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [preserveTableCellLineBreaks, setPreserveTableCellLineBreaks] = useState(false);
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -98,7 +99,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
     setNotice(t('Converting your Word document…', 'Word 문서를 변환하는 중입니다.'));
     try {
       const { convertDocxFile } = await import('@/lib/docx-to-markdown');
-      const data = await convertDocxFile(file, job.signal, { headerLocale: locale });
+      const data = await convertDocxFile(file, job.signal, { headerLocale: locale, preserveTableCellLineBreaks });
       if (!live()) return;
       const name = (file.name.replace(/\.docx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'word') + '.md';
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -106,7 +107,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
       objectUrl.current = url;
       if (old) URL.revokeObjectURL(old);
       discardSavedResult();
-      setResult({ ...data, name, url });
+      setResult({ ...data, name, url, keptTableCellLineBreaks: preserveTableCellLineBreaks && data.markdown.includes('<br>') });
       setStale(false);
       setNotice(t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
       analytics.docxMarkdownReady();
@@ -125,6 +126,12 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
 
   return (
     <section className="guide-section grid gap-4" aria-labelledby="docx-import-title">
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={preserveTableCellLineBreaks} disabled={busy || opening}
+          onChange={event => setPreserveTableCellLineBreaks(event.currentTarget.checked)} />
+        <span>{t('Keep line breaks inside simple tables on the next conversion',
+          '다음 변환에서 단순 표 셀 안의 줄바꿈 유지')}</span>
+      </label>
       {pendingFile && <div className="grid gap-2 rounded-lg border border-[var(--color-border)] p-3">
         <p className="break-all">{t('Selected file:', '선택한 파일:')} <bdi>{pendingFile.name}</bdi></p>
         <button type="button" data-modal-initial-focus className="guide-button guide-button-secondary justify-self-start"
@@ -164,6 +171,9 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
         {stale && <p className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
+        {result.keptTableCellLineBreaks && <p className="guide-note">{t(
+          'Line breaks in simple tables are kept in this Markdown download.',
+          '이 마크다운 다운로드에는 단순 표 셀 안의 줄바꿈이 유지됩니다.')}</p>}
         {result.addedTableHeaders && <p className="guide-note">{t('Tables without a header row use labels such as Column 1 and Column 2. The first row remains data.', '제목 행이 없던 표에는 ‘열 1’, ‘열 2’처럼 열 이름을 추가했습니다. 원본의 첫 행은 데이터로 남겼습니다.')}</p>}
         {result.omitted.includes('revision') && <p className="guide-note" data-docx-revision-guidance>
           {t('Tracked changes were not included.', 'Word에서 추적 중인 변경 내용은 결과에 포함되지 않았습니다.')} {revisionRecovery(t)}
@@ -183,12 +193,16 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">{t('Download .md', '.md 다운로드')}</a>
-          {!english && <button type="button" onClick={() => { if (!current.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
+          {!english && <button type="button" onClick={() => { if (!current.current && !stale && !result.keptTableCellLineBreaks) void openInEditor(result); }} disabled={busy || stale || opening || result.keptTableCellLineBreaks}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="docx-edit-storage">
             {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
           </button>}
         </div>
-        {!english && <p id="docx-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {!english && <p id="docx-edit-storage" className="text-sm">{
+          result.keptTableCellLineBreaks
+            ? '표 셀 안의 줄바꿈을 유지하려면 .md 파일을 받으세요. 편집기에서는 이 줄바꿈을 보존하지 못합니다.'
+            : '편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.'
+        }</p>}
         {!english && openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
