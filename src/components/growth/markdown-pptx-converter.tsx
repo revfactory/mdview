@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { readSlideMarkdownBytes } from '@/lib/markdown-slide-file';
+import { readSlideMarkdownBytes, slidePptxFilename } from '@/lib/markdown-slide-file';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
 import { docxMarkdownFence } from '@/lib/docx-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
@@ -108,7 +108,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
       if (!owns(job)) return;
       const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal, { split, unwrapFence: readAsMarkdown });
       if (!owns(job)) return;
-      const name = (source.replace(/\.(?:md|markdown)$/i, '').replace(/[\u0000-\u001f\u007f\\/]/g, '').trim().slice(0, 100) || 'markdown-slides') + '.pptx';
+      const name = slidePptxFilename(source);
       const next = URL.createObjectURL(new Blob([bytes], { type: MARKDOWN_PPTX_MIME }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
