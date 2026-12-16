@@ -150,7 +150,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       stagePdf(file, true);
       return;
     }
-    if (/\.odt$/i.test(file.name)) { stageMixedFiles([file]); return; }
+    if (/\.(?:odt|oth)$/i.test(file.name)) { stageMixedFiles([file]); return; }
     if (stageTableOrSlides(file)) return;
     if (!/\.(md|markdown|txt|mdx)$/i.test(file.name)) {
       setDropError('여기에는 한글(HWP·HWPX), 마크다운·텍스트, PDF, Word(.docx), Writer(.odt), PPTX, XLSX, Calc(.ods), CSV·TSV 파일을 놓을 수 있습니다.');

@@ -10,7 +10,7 @@ function moduleUrl(name, map = s => s) {
   const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
   return 'data:text/javascript;base64,' + Buffer.from(js).toString('base64');
 }
-const { odtToMarkdown, ODT_MIME } = await import(moduleUrl('odt-to-markdown', s => s.replace('./docx-package', moduleUrl('docx-package'))));
+const { odtToMarkdown, convertOdtFile, ODT_MIME } = await import(moduleUrl('odt-to-markdown', s => s.replace('./docx-package', moduleUrl('docx-package'))));
 const uri = ns => 'urn:oasis:names:tc:opendocument:xmlns:' + ns + ':1.0';
 const literal = value => ({ nodeType: 3, nodeValue: value });
 function element(ns, localName, attrs = {}, ...childNodes) {
@@ -38,7 +38,7 @@ const makeManifest = (mime, encrypted) => m('manifest', {},
   m('file-entry', {[uri('manifest') + 'full-path']: '/', [uri('manifest') + 'media-type']: mime}),
   m('file-entry', {[uri('manifest') + 'full-path']: 'content.xml'}, ...(encrypted ? [m('encryption-data', {})] : [])));
 
-async function run(blocks, local = [], shared = [], { mime = ODT_MIME, rootMime = mime, encrypted = false } = {}) {
+async function run(blocks, local = [], shared = [], { mime = ODT_MIME, rootMime = mime, encrypted = false, name } = {}) {
   const zip = new JSZip();
   zip.file('mimetype', mime).file('content.xml', '<content/>')
     .file('styles.xml', '<styles/>').file('META-INF/manifest.xml', '<manifest/>');
@@ -51,7 +51,10 @@ async function run(blocks, local = [], shared = [], { mime = ODT_MIME, rootMime 
   globalThis.DOMParser = class {
     parseFromString(xml) { return {documentElement: roots.get(xml), getElementsByTagNameNS: () => []}; }
   };
-  try { return await odtToMarkdown(await zip.generateAsync({type: 'arraybuffer'})); }
+  try {
+    const buffer = await zip.generateAsync({type: 'arraybuffer'});
+    return await (name ? convertOdtFile(new File([buffer], name)) : odtToMarkdown(buffer));
+  }
   finally { globalThis.DOMParser = old; }
 }
 
@@ -132,4 +135,14 @@ test('ODT diagnoses a matching Writer/Web subtype without converting it or accep
   await assert.rejects(run([p('not converted')], [], [], { rootMime: mime }), { message: 'ODT_INVALID' });
   await assert.rejects(run([p('not converted')], [], [], { mime, encrypted: true }), { message: 'ODT_ENCRYPTED' });
   await assert.rejects(run([p('not converted')], [], [], { mime: ODT_MIME + '-template' }), { message: 'ODT_INVALID' });
+});
+
+test('a native .oth filename enables diagnosis only, never Markdown conversion', async () => {
+  const mime = ODT_MIME + '-web', name = 'example.OTH';
+  await assert.rejects(run([p('not converted')], [], [], { name, mime }), { message: 'ODT_WRITER_WEB' });
+  await assert.rejects(run([p('not converted')], [], [], { name }), { message: 'ODT_INVALID' });
+  await assert.rejects(run([p('not converted')], [], [], { name, mime, rootMime: ODT_MIME }), { message: 'ODT_INVALID' });
+  await assert.rejects(run([p('not converted')], [], [], { name, mime, encrypted: true }), { message: 'ODT_ENCRYPTED' });
+  await assert.rejects(run([p('not converted')], [], [], { name: 'another.ott', mime }), { message: 'ODT_TYPE' });
+  assert.equal((await run([p('ordinary Writer')], [], [], { name: 'regular.odt' })).markdown, 'ordinary Writer\n');
 });

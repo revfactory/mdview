@@ -45,14 +45,15 @@ function escapeLine(line: string) {
 }
 
 export async function convertOdtFile(file: File, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko') {
-  if (!/\.odt$/i.test(file.name)) throw new Error('ODT_TYPE');
+  const templateName = /\.oth$/i.test(file.name);
+  if (!templateName && !/\.odt$/i.test(file.name)) throw new Error('ODT_TYPE');
   if (file.size > ODT_MAX_BYTES) throw new Error('ODT_SIZE');
   if (!file.size) throw new Error('ODT_EMPTY');
   signal?.throwIfAborted();
-  return odtToMarkdown(await file.arrayBuffer(), signal, locale);
+  return odtToMarkdown(await file.arrayBuffer(), signal, locale, templateName);
 }
 
-export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko'): Promise<OdtMarkdownResult> {
+export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, locale: 'ko' | 'en' = 'ko', templateName = false): Promise<OdtMarkdownResult> {
   signal?.throwIfAborted();
   if (buffer.byteLength > ODT_MAX_BYTES) throw new Error('ODT_SIZE');
 
@@ -60,7 +61,8 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
   try {
     const archive = openBoundedOfficeArchive(buffer, name => keepParts.has(name));
     const mime = await archive.readXml('mimetype', 128, signal);
-    if (mime !== ODT_MIME && mime !== writerWebMime) invalid();
+    // The .oth extension reaches only the Writer/Web diagnostic, never conversion.
+    if (mime !== writerWebMime && (templateName || mime !== ODT_MIME)) invalid();
     const files = parse(await archive.readXml('META-INF/manifest.xml', 256 * 1024, signal), manifest, 'manifest');
     if (has(files, manifest, 'encryption-data')) throw new Error('ODT_ENCRYPTED');
     const entries = [...files.children].filter(e => is(e, manifest, 'file-entry'));
