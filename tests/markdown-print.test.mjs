@@ -303,3 +303,11 @@ test('explicit Windows-1252 restores Western Markdown for preview and offline HT
   const expanded = bytes(Buffer.alloc(Math.floor(contract.PRINT_INPUT_MAX / 3) + 1, 0x80));
   assert.equal(readMarkdownPrintFile(expanded, 'windows-1252').error, 'limit');
 });
+
+test('numbered lists starting above one stay outside GFM tables without a blank separator', () => {
+  const source = '| 품목 | 코드 |\n| --- | --- |\n| Café | 00123 |\n3. 초안 검토\n4. 발행 준비\n';
+  const result = prepareMarkdownPrint(source);
+  assert.deepEqual(Array.from(result.nodes, n => n.tag), ['table', 'ol']);
+  const html = markdownPreviewHtml(result.nodes, 'ko');
+  assert.match(html, /<td>00123<\/td><\/tr><\/tbody><\/table><\/div><ol start="3"><li><p>초안 검토<\/p><\/li><li><p>발행 준비<\/p><\/li><\/ol>/u);
+});
