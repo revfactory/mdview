@@ -204,3 +204,45 @@ for (const locale of ['ko', 'en']) for (const rangeMode of [false, true]) {
     URL.revokeObjectURL(get(p => p.download).href);
   });
 }
+
+for (const locale of ['ko','en']) test('PDF password submission uses the edited, validated page range: ' + locale, async () => {
+  const {get, calls} = setup(locale, {passwordProtected:true, reportPageCount:true});
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const submit = form => form.onSubmit({preventDefault(){}});
+  const pick = name => get(p => p.type === 'file').onChange({currentTarget:{files:[new File(['%PDF'], name)], value:''}});
+  const firstPage = () => get(p => p.type === 'number' && p.required);
+  const lastPage = () => get(p => p.type === 'number' && !p.required);
+  const password = () => get(p => p.id === 'pdf-direct-password');
+  const form = () => get(p => typeof p.onSubmit === 'function' && p.className?.includes('guide-note'));
+  pick('previous.pdf');
+  await turn();
+  const previous = get(p => p.download).href;
+  get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked:true}});
+  pick('locked.pdf');
+  submit(get(p => typeof p.onSubmit === 'function'));
+  await turn();
+  assert.ok(password());
+  firstPage().onChange({currentTarget:{value:'2'}});
+  lastPage().onChange({currentTarget:{value:'3'}});
+  assert.equal(lastPage().min, 2);
+  const rangeForm = get(p => typeof p.onSubmit === 'function');
+  const count = calls.length;
+  submit(rangeForm);
+  assert.equal(calls.length, count, 'the range form must not retry without the password');
+  const secret = {value:'test-only'};
+  password().ref.current = secret;
+  rangeForm.ref.current = {reportValidity:() => false};
+  submit(form());
+  assert.equal(calls.length, count, 'invalid range must not consume the typed password');
+  assert.equal(secret.value, 'test-only');
+  rangeForm.ref.current = {reportValidity:() => true};
+  assert.equal(get(p => p.download).href, previous);
+  submit(form());
+  await turn();
+  assert.deepEqual(calls.at(-1).range, {start:2,end:3});
+  assert.equal(calls.at(-1).file.name, 'locked.pdf');
+  assert.equal(secret.value, '');
+  assert.equal(password(), undefined);
+  assert.notEqual(get(p => p.download).href, previous);
+  URL.revokeObjectURL(get(p => p.download).href);
+});
