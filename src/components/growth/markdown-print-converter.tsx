@@ -7,7 +7,7 @@ import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { markdownPreviewHtml } from '@/lib/markdown-preview-html';
 import { docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
-import { fitsMarkdownPrintInput, readMarkdownPrintFile } from '@/lib/markdown-print-file';
+import { fitsMarkdownPrintInput, readMarkdownPrintFile, type PrintLegacyEncoding } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
@@ -164,7 +164,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       if (id !== generation.current) return;
       const result = readMarkdownPrintFile(bytes);
       if ('error' in result) {
-        if (result.canTryKorean) setLegacyFile({ bytes, name: file.name });
+        if (result.canTryLegacy) setLegacyFile({ bytes, name: file.name });
         else reportFileError(result.error);
         return;
       }
@@ -186,13 +186,19 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
     else { setReady(undefined); setInput(text); }
   }
 
-  function readLegacyKorean() {
+  function readLegacyFile(encoding: PrintLegacyEncoding) {
     if (!legacyFile) return;
     const { bytes, name } = legacyFile;
+    const result = readMarkdownPrintFile(bytes, encoding);
+    if ('error' in result) {
+      if (result.error === 'encoding') setError(english
+        ? 'This encoding could not read the file. Try the other option or cancel.'
+        : '이 인코딩으로 읽을 수 없습니다. 다른 방식으로 열거나 취소하세요.');
+      else reportFileError(result.error);
+      return;
+    }
     reset(true);
-    const result = readMarkdownPrintFile(bytes, true);
-    if ('error' in result) reportFileError(result.error);
-    else acceptFile(result.text, name);
+    acceptFile(result.text, name);
   }
 
   function prepare(event: FormEvent<HTMLFormElement>) {
@@ -285,11 +291,13 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
             <p id="md-print-file-encoding" className="text-sm">{english ? 'UTF-8 or BOM-marked UTF-16 files, up to 256 KB.' : '최대 256 KB의 UTF-8 또는 BOM이 있는 UTF-16 파일을 지원합니다.'}</p>
             {legacyFile && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-legacy-choice">
               <p id="md-print-legacy-choice" className="break-all" role="status"><bdi>{legacyFile.name}</bdi>: {english
-                ? 'This file is not valid UTF-8. If it came from an older Korean Windows app, try Windows Korean (CP949). Your previous preview is unchanged.'
-                : 'UTF-8로 읽을 수 없습니다. 예전 한글 Windows에서 저장한 파일이라면 CP949로 열어 보세요. 기존 미리보기는 아직 그대로입니다.'}</p>
+                ? 'This file is not valid UTF-8. If you know how it was saved, choose an encoding below. Your previous preview is unchanged.'
+                : 'UTF-8로 읽을 수 없습니다. 파일을 저장할 때 사용한 인코딩을 알고 있다면 아래에서 선택하세요. 기존 미리보기는 그대로입니다.'}</p>
               <div className="flex flex-wrap gap-2">
-                <button className="guide-button guide-button-primary" type="button"
-                  onClick={readLegacyKorean}>{english ? 'Open as Windows Korean (CP949)' : 'Windows 한글(CP949)로 열기'}</button>
+                <button className="guide-button guide-button-secondary" type="button"
+                  onClick={() => readLegacyFile('euc-kr')}>{english ? 'Open as Windows Korean (CP949)' : 'Windows 한글(CP949)로 열기'}</button>
+                <button className="guide-button guide-button-secondary" type="button" data-md-open-windows-1252
+                  onClick={() => readLegacyFile('windows-1252')}>{english ? 'Open as Western Windows (Windows-1252)' : '서유럽 Windows(Windows-1252)로 열기'}</button>
                 <button className="guide-button guide-button-secondary" type="button"
                   onClick={() => reset(true)}>{english ? 'Cancel' : '취소'}</button>
               </div>
