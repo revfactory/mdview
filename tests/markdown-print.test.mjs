@@ -206,14 +206,14 @@ test('offers explicit CP949 recovery for unmarked non-UTF-8 Markdown and keeps r
   const korean = bytes(Buffer.concat([Buffer.from('# 00123 '), Buffer.from('bec8b3e7', 'hex')]));
   const first = readMarkdownPrintFile(korean);
   assert.equal(first.error, 'encoding');
-  assert.equal(first.canTryKorean, true);
-  assert.equal(readMarkdownPrintFile(korean, true).text, '# 00123 안녕');
+  assert.equal(first.canTryLegacy, true);
+  assert.equal(readMarkdownPrintFile(korean, 'euc-kr').text, '# 00123 안녕');
   for (const hex of ['fffe4b', 'efbbbfff', '0000feff00000041', 'bec800b3e7', 'bec8b3e71b', 'ff']) {
-    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex')), true).error, 'encoding', hex);
+    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex')), 'euc-kr').error, 'encoding', hex);
   }
   const max = contract.PRINT_INPUT_MAX;
   const expanded = bytes(Buffer.concat(Array.from({length: Math.floor(max / 3) + 1}, () => Buffer.from('bec8', 'hex'))));
-  assert.equal(readMarkdownPrintFile(expanded, true).error, 'limit');
+  assert.equal(readMarkdownPrintFile(expanded, 'euc-kr').error, 'limit');
 });
 
 test('table previews and standalone HTML preserve exact attribute-free line breaks inside cells', () => {
@@ -285,4 +285,21 @@ test('Hancom reading rejects unsupported table markup, bounds and unresolved spa
     '<table class="unknown">\n<tr><td>Not generated</td></tr>\n</table>\n',
   ]) assert.equal(prepareMarkdownPrint(source, true).error, 'invalid', source.slice(0, 120));
   assert.equal(prepareMarkdownPrint(tpl('<tr><td>' + '한'.repeat(90_000) + '</td></tr>'), true).error, 'limit');
+});
+
+
+test('explicit Windows-1252 restores Western Markdown for preview and offline HTML without overriding BOM', () => {
+  const raw = bytes(Buffer.concat([Buffer.from('# Caf'), Buffer.from([0xe9]), Buffer.from('\r\n\r\n- 00123 '), Buffer.from([0x80, 0x20, 0x93, 0x41, 0x94])]));
+  assert.deepEqual({...readMarkdownPrintFile(raw)}, { error: 'encoding', canTryLegacy: true });
+  const chosen = readMarkdownPrintFile(raw, 'windows-1252');
+  assert.equal(chosen.text, '# Café\r\n\r\n- 00123 € “A”');
+  const rendered = markdownPreviewHtml(prepareMarkdownPrint(chosen.text).nodes, 'en');
+  assert.match(rendered, /<h1>Café<\/h1>/);
+  assert.match(rendered, /00123 € “A”/u);
+  for (const hex of ['fffe4b', 'efbbbfff', '0000feff00000041', 'e900', 'e91b', 'e981']) {
+    assert.equal(readMarkdownPrintFile(bytes(Buffer.from(hex, 'hex')), 'windows-1252').error, 'encoding', hex);
+  }
+  assert.equal(readMarkdownPrintFile(bytes(Buffer.from('# Café')), 'windows-1252').text, '# Café');
+  const expanded = bytes(Buffer.alloc(Math.floor(contract.PRINT_INPUT_MAX / 3) + 1, 0x80));
+  assert.equal(readMarkdownPrintFile(expanded, 'windows-1252').error, 'limit');
 });
