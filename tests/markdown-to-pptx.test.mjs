@@ -160,3 +160,36 @@ test('CP949 is explicit, does not override UTF-8/BOM and preserves Korean plus l
   assert.match(slide,/<a:t>회의 발표 각<\/a:t>/);
   assert.match(slide,/<a:t>품번 00123<\/a:t>/);
 });
+
+test('optional front-matter removal exports only the slide body, after opted-in fence unwrapping', async () => {
+  const metadata = '\ufeff---\r\nmarp: true\r\ntheme: internal-theme\r\npaginate: true\r\n---\r\n';
+  const body = '# 검토\r\n\r\n- 품번 00123\r\n\r\n---\r\n\r\n## Next\r\n\r\n```text\r\n---\r\n```\r\n';
+  const source = metadata + body;
+  const regular = markdownSlideOutline(source, 'en', { split: 'rules' });
+  assert.match(JSON.stringify(regular), /internal-theme/);
+  for (const [input, unwrapFence] of [[source, false], ['````markdown\r\n' + source + '````', true]]) {
+    const { outline, bytes } = await exportMarkdownPptx(input, 'en', undefined, { split: 'rules', unwrapFence, skipFrontMatter: true });
+    assert.deepEqual(outline.slides.map(s => s.title), ['검토', 'Next']);
+    const archive = await JSZip.loadAsync(bytes, {checkCRC32:true});
+    const first = await archive.file('ppt/slides/slide1.xml').async('string');
+    const second = await archive.file('ppt/slides/slide2.xml').async('string');
+    assert.match(first, /<a:t>품번 00123<\/a:t>/);
+    assert.match(second, /<a:t>---<\/a:t>/);
+    assert.doesNotMatch(first + second, /internal-theme|marp:|paginate:/);
+    assert.equal(archive.file('ppt/slides/slide3.xml'), null);
+  }
+});
+
+test('front-matter opt-in preserves ordinary separators, code, and incomplete metadata', () => {
+  for (const source of [
+    '---\n\n# Body\n\n---\n\n## Next',
+    '---\nkey: value\n## Incomplete',
+    '```text\n---\nkey: value\n---\n```',
+    '# Body\n\n---\nkey: value\n---\n\n## Tail',
+  ]) {
+    assert.deepEqual(
+      markdownSlideOutline(source, 'en', { split:'rules', skipFrontMatter:true }),
+      markdownSlideOutline(source, 'en', { split:'rules' }),
+    );
+  }
+});
