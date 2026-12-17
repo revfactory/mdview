@@ -7,7 +7,7 @@
   "display": "standalone",
   "launch_handler": { "client_mode": "navigate-new" },
   "file_handlers": [
-    { "action": "/", "accept": { "text/markdown": [".md", ".markdown"] } }
+    { "action": "/?open=markdown-file", "accept": { "text/markdown": [".md", ".markdown"] } }
   ],
   "background_color": "#FFFFFF",
   "theme_color": "#1967D2",

@@ -222,26 +222,56 @@ export default function Home() {
   }, []);
 
   const launchBusy = useRef(false);
+  const [fileLaunchNotice, setFileLaunchNotice] = useState<string | null>(null);
   useLayoutEffect(() => {
     launchBusy.current = !!(mdImport || hwpImport || pdfImport || pasteSource || hwpExportOpen ||
       quickOpenOpen || workspaceExportOptions || preparingExport);
   }, [mdImport, hwpImport, pdfImport, pasteSource, hwpExportOpen, quickOpenOpen, workspaceExportOptions, preparingExport]);
   useEffect(() => {
     let unsubscribe: (() => void) | undefined;
+    let fallback: number | undefined;
+    const clearFallback = () => window.clearTimeout(fallback);
     // Do not consume a queued launch during the first Strict Mode setup/cleanup pass.
     const timer = window.setTimeout(() => {
+      const fromFileHandler = new URLSearchParams(window.location.search).get('open') === 'markdown-file';
+      if (fromFileHandler) {
+        // The marker distinguishes file launches from a normal app icon click. It contains no file data.
+        fallback = window.setTimeout(() => {
+          setFileLaunchNotice('파일이 아직 전달되지 않았습니다. 직접 선택하거나 Finder에서 다시 열어 보세요.');
+        }, 2000);
+      }
       unsubscribe = subscribeMarkdownFileLaunch(window, {
         busy: () => launchBusy.current,
         open(files) {
+          clearFallback();
+          setFileLaunchNotice(null);
+          if (fromFileHandler) {
+            const url = new URL(window.location.href);
+            url.searchParams.delete('open');
+            window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+          }
           // Claim immediately so two launches can't replace one another before React commits.
           launchBusy.current = true;
           if (files.length === 1) setMdImport({ source: 'direct', batch: false, initialFile: files[0] });
           else setMdImport({ source: 'direct', batch: true, initialFiles: files });
         },
-        error: message => useToastStore.getState().actions.addToast(message, 'error'),
+        error(message) {
+          clearFallback();
+          if (fromFileHandler) setFileLaunchNotice(message);
+          else useToastStore.getState().actions.addToast(message, 'error');
+        },
       });
     }, 0);
-    return () => { window.clearTimeout(timer); unsubscribe?.(); };
+    return () => { window.clearTimeout(timer); clearFallback(); unsubscribe?.(); };
+  }, []);
+
+  const dismissFileLaunchNotice = useCallback(() => {
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('open') === 'markdown-file') {
+      url.searchParams.delete('open');
+      window.history.replaceState(window.history.state, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    setFileLaunchNotice(null);
   }, []);
 
   const entryHandled = useRef(false);
@@ -739,6 +769,18 @@ export default function Home() {
       focusMode={focusMode}
     >
       <SiteName />
+      {fileLaunchNotice && <div data-file-launch-notice
+        className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm">
+        <p role="status" className="min-w-0 grow">{fileLaunchNotice}</p>
+        <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
+          onClick={() => {
+            if (launchBusy.current) return;
+            dismissFileLaunchNotice();
+            handleStart('import-markdown', 'direct');
+          }}>마크다운 파일 직접 선택</button>
+        <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
+          onClick={dismissFileLaunchNotice}>안내 닫기</button>
+      </div>}
       <div role="status" aria-live="polite" aria-atomic="true" className="sr-only">{activePdfNotice}</div>
       <div ref={editorRegion} role="region" aria-label="문서 작업 영역" tabIndex={-1} className="flex h-full overflow-hidden">
         {isPdf && activeDocumentId ? (
