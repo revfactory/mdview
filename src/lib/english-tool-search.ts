@@ -259,6 +259,15 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
   if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);
+  // Marp Markdown is a local slide draft here, not a theme or layout import.
+  if (query.includes('marp')) {
+    const from = direction?.from ?? query.filter(token => !['powerpoint', 'pptx', 'ppt', 'editable'].includes(token));
+    const to = direction?.to ?? query.filter(token => ['powerpoint', 'pptx', 'ppt', 'editable'].includes(token));
+    return from.includes('marp') && hasAll(from, 'marp markdown md slide slides deck draft export') &&
+      to.some(token => ['powerpoint', 'pptx', 'ppt'].includes(token)) &&
+      hasAll(to, 'editable powerpoint pptx ppt deck slides presentation export')
+      ? entries.filter(entry => entry.route === localePaths.markdownToPptx.en) : [];
+  }
   const selectedPdfRoute = direction && selectedPdfPagesRoute(direction);
   if (selectedPdfRoute) return entries.filter(entry => entry.route === selectedPdfRoute);
   if (direction && direction.from.some(isMarkdown) && hasAll(direction.from, markdown)

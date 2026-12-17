@@ -405,3 +405,12 @@ test('English search routes explicit single Word body HTTPS link needs to Word t
   ]) assert.deepEqual(routes(query), [], query);
   assert.deepEqual(routes('Markdown to Word with HTTPS links'), ['markdown-to-docx']);
 });
+
+test('explicit Marp Markdown to editable PowerPoint finds the local draft tool only', () => {
+  for (const q of ['Marp to PowerPoint', 'Marp slides to editable PPTX', 'PowerPoint from Marp Markdown', 'download Marp PPTX']) {
+    assert.deepEqual(routes(q), ['markdown-to-pptx'], q);
+  }
+  for (const q of ['Marp themes', 'PowerPoint to Marp', 'Marp to PDF', 'Marp to PPTX with themes', 'batch Marp slides to PPTX']) {
+    assert.deepEqual(routes(q), [], q);
+  }
+});
