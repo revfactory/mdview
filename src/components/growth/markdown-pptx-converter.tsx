@@ -185,10 +185,14 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
           </label>
           <p id="markdown-pptx-front-matter-help">{t('원본은 그대로 유지되며 Marp 테마나 스타일은 적용되지 않습니다.',
             'The source stays unchanged. Marp themes and styles are not applied.')}</p>
-          {(!omitFrontMatter || split !== 'rules') && <button type="button" className="guide-button guide-button-secondary w-fit"
-            data-marp-draft-settings onClick={() => { stop(); setSplit('rules'); setSkipFrontMatter(true); setError(''); }}>
+          <button type="button" className="guide-button guide-button-secondary w-fit"
+            data-marp-draft-settings aria-disabled={omitFrontMatter && split === 'rules'}
+            onClick={() => {
+              if (omitFrontMatter && split === 'rules') return;
+              stop(); setSplit('rules'); setSkipFrontMatter(true); setError('');
+            }}>
             {t('Marp 초안 설정: ---로 나누고 YAML 빼기', 'Use Marp draft settings: split at --- and skip YAML')}
-          </button>}
+          </button>
         </div> : null}
         <div data-markdown-pptx-drop className="grid min-w-0 gap-1 rounded-lg border border-dashed border-[var(--color-border)] p-3"
           onDragOver={event => {
