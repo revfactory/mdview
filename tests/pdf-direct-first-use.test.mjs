@@ -11,7 +11,7 @@ const js = ts.transpileModule(code, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup(locale, { needsRange = false, reportPageCount = false } = {}) {
+function setup(locale, { needsRange = false, reportPageCount = false, passwordProtected = false } = {}) {
   const state = [], refs = [], calls = [];
   let si, ri, reject;
   const exported = {};
@@ -40,15 +40,19 @@ function setup(locale, { needsRange = false, reportPageCount = false } = {}) {
       PDF_DIRECT_MAX_PAGES: 200,
       directPdfMetaError: file => file.name.endsWith('.pdf') ? null : 'Not a PDF',
       directPdfOutputName: (_name, range) => range ? 'pages-p1.md' : 'pages.md',
-      describeDirectPdfFailure: err => err.pageCount
+      describeDirectPdfFailure: err => err.name === 'PasswordException'
+        ? {kind: 'password', message: err.message}
+        : err.pageCount
         ? {kind: 'needs-range', pageCount: err.pageCount, message: err.message}
         : {kind: 'other', message: err.message},
       async convertDirectPdf(file, options) {
-        calls.push({file, range: options.range});
+        calls.push({file, range: options.range, password: options.password, twoColumns: options.twoColumns});
+        if (passwordProtected && file.name === 'locked.pdf' && options.password !== 'test-only')
+          throw Object.assign(new Error(options.password ? 'Wrong password' : 'Password needed'), {name: 'PasswordException'});
         if (reportPageCount) options.onPageCount?.(file.name === 'another.pdf' ? 1 : 3);
         if (needsRange && file.name === 'long.pdf' && !options.range)
           throw Object.assign(new Error('Range required'), {pageCount: 201});
-        if (!needsRange && !options.range) await new Promise((_, bad) => { reject = bad; });
+        if (!needsRange && !passwordProtected && !options.range) await new Promise((_, bad) => { reject = bad; });
         return {markdown: '# First', noTextPageCount: 0};
       },
     },
@@ -158,3 +162,45 @@ for (const locale of ['ko', 'en']) test('known page count bounds range inputs an
   assert.equal(get(p => typeof p.download === 'string').href, previous);
   URL.revokeObjectURL(previous);
 });
+
+for (const locale of ['ko', 'en']) for (const rangeMode of [false, true]) {
+  test(`PDF reading order preserves the password retry, selected file and previous download: ${locale} / ${rangeMode}`, async () => {
+    const {get, calls} = setup(locale, {passwordProtected:true});
+    const turn = () => new Promise(resolve => setImmediate(resolve));
+    const pick = file => get(p => p.type === 'file').onChange({currentTarget:{files:[file], value:''}});
+    const submit = props => props.onSubmit({preventDefault(){}});
+    const passwordField = () => get(p => p.id === 'pdf-direct-password');
+    const passwordForm = () => get(p => typeof p.onSubmit === 'function' && p.className?.includes('guide-note'));
+    pick(new File(['%PDF-1.7'], 'previous.pdf'));
+    await turn();
+    const previous = get(p => p.download).href;
+    const locked = new File(['%PDF-1.7'], 'locked.pdf');
+    if (rangeMode) get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked:true}});
+    pick(locked);
+    if (rangeMode) {
+      get(p => p.type === 'number' && p.required).onChange({currentTarget:{value:'2'}});
+      assert.ok(get(p => typeof p.onSubmit === 'function'));
+      submit(get(p => typeof p.onSubmit === 'function'));
+    }
+    await turn();
+    passwordField().ref.current = {value:'wrong'};
+    submit(passwordForm());
+    await turn();
+    assert.equal(get(p => p.role === 'alert').children, 'Wrong password');
+    const before = calls.length;
+    get(p => p['aria-describedby'] === 'pdf-column-hint').onChange({currentTarget:{checked:true}});
+    assert.equal(calls.length, before, 'checkbox must not re-read the PDF without its password');
+    assert.equal(get(p => p.role === 'alert').children, 'Wrong password');
+    assert.equal(get(p => p.download).href, previous);
+    assert.equal(passwordField().ref.current.value, '');
+    passwordField().ref.current.value = 'test-only';
+    submit(passwordForm());
+    await turn();
+    assert.equal(calls.at(-1).file, locked);
+    assert.deepEqual(calls.at(-1).range, rangeMode ? {start:2,end:2} : undefined);
+    assert.equal(calls.at(-1).twoColumns, true);
+    assert.equal(passwordField(), undefined);
+    assert.notEqual(get(p => p.download).href, previous);
+    URL.revokeObjectURL(get(p => p.download).href);
+  });
+}

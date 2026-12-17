@@ -220,8 +220,11 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             aria-describedby="pdf-column-hint" onChange={event => {
               const next = event.currentTarget.checked;
               setTwoColumns(next);
+              clearOpenError();
+              // Keep the pending file, range and password form. Submission reads the latest options.
+              if (passwordRetry) return;
               if (selected && !chooseRange && !current.current && !rangeRequiredPages) void convert(selected, undefined, undefined, next);
-              else if (chooseRange) { setPasswordRetry(undefined); setError(undefined); setScanSource(undefined); setStale(true); clearOpenError(); }
+              else if (chooseRange) { setError(undefined); setScanSource(undefined); setStale(true); }
             }} />
           {t('두 단 문서: 왼쪽 단부터 읽기', 'Two-column document: read the left column first')}
         </label>
