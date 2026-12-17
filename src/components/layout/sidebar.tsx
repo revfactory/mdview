@@ -508,6 +508,7 @@ export function Sidebar({
           className="flex-1 min-h-[200px]"
         >
           <DocumentList
+            key={JSON.stringify([activeView, searchQuery.trim().toLowerCase()])}
             documents={displayDocuments}
             activeDocumentId={activeDocumentId}
             onSelect={onSelectDocument ?? (() => {})}

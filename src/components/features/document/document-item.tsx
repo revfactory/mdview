@@ -103,6 +103,7 @@ export function DocumentItem({
         type="button"
         aria-label={`${title || '제목 없음'}${kind === 'pdf' ? ' PDF' : ''} 문서 열기`}
         aria-current={isActive ? 'true' : undefined}
+        data-sidebar-document-open={id}
         className="flex-1 min-w-0 rounded-sm text-left cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]"
       >
         <span className="flex items-center gap-1">
