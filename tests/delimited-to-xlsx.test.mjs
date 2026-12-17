@@ -139,7 +139,6 @@ test('an explicitly selected vertical bar preserves quoted bars, identifier zero
   assert.match(body, /<dimension ref="A1:C3"\/>/);
   assert.match(body, /red\|blue/);
   assert.doesNotMatch(body, /<f[\s>]/);
-  assert.equal(resolvePastedXlsxDelimiter('a|b\n1|2'), 'tsv');
   assert.deepEqual((await delimitedToXlsx('a|b\n1|2', 'lines')).rows, [['a|b'], ['1|2']]);
   await assert.rejects(delimitedToXlsx('a|b\nragged', 'pipe'), {code:'shape',record:2});
 });
@@ -184,4 +183,14 @@ test('CSV workbook download keeps short names and bounds Unicode names without s
   assert.equal(Buffer.byteLength(emoji), 255);
   assert.equal(delimitedWorkbookFilename(emoji), '월' + '📋'.repeat(58) + '.xlsx');
   assert.ok(Buffer.byteLength(delimitedWorkbookFilename(emoji)) <= 240);
+});
+
+test('Auto declines a rectangular pipe-only table instead of silently producing one Excel column', async () => {
+  assert.equal(resolvePastedXlsxDelimiter('Code|Note|End\r\n00123|"red|blue"|\r\n00456|green|'), undefined);
+  assert.equal(resolvePastedXlsxDelimiter('A|B\n00123|name'), undefined);
+  assert.equal(resolvePastedXlsxDelimiter('A|B\nplain note'), 'tsv');
+  assert.equal(resolvePastedXlsxDelimiter('single value | literal note'), 'tsv');
+  assert.equal(resolvePastedXlsxDelimiter('00123\tA|B\n00456\tC|D'), 'tsv');
+  assert.equal(resolvePastedXlsxDelimiter('code,note\n00123,A|B'), 'csv');
+  assert.deepEqual((await delimitedToXlsx('A|B\n00123|name', 'lines')).rows, [['A|B'],['00123|name']]);
 });
