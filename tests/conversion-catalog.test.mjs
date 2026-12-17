@@ -311,3 +311,12 @@ test('Korean selected-PDF-page intent reaches the single range-capable converter
   assert.deepEqual(searchConversionTools(cases[0][0], 'pdf', 'hwpx'), []);
   assert.deepEqual(searchConversionTools(cases[0][0], 'pdf', 'docx').map(x => x.route), [cases[0][1]]);
 });
+
+test('Korean Marp searches reach editable slides without implying theme import', () => {
+  const routes = (q, source = '', outcome = '') => searchConversionTools(q, source, outcome).map(x=>x.route);
+  for (const q of ['Marp → 파워포인트', 'Marp to PowerPoint', '마프 발표 초안을 편집 가능한 파워포인트로 변환', 'Marp 슬라이드에서 PPTX로 저장']) {
+    assert.deepEqual(routes(q), ['/tools/markdown-to-pptx'], q);
+  }
+  for (const q of ['Marp 테마', 'PPTX에서 Marp', 'Marp에서 PDF', 'Marp → PPTX 테마 유지']) assert.deepEqual(routes(q), [], q);
+  assert.deepEqual(routes('Marp → 파워포인트', 'pdf'), []);
+});

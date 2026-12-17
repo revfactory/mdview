@@ -168,6 +168,11 @@ export const TOOL_SEARCH_MAX_LENGTH = 100;
 export function searchConversionTools(query: string, source = '', outcome = '') {
   const base = findConversionTools(source, outcome);
   const value = query.slice(0, TOOL_SEARCH_MAX_LENGTH).normalize('NFKC').toLowerCase();
+  // Only an explicit Marp draft to PowerPoint task; never promise theme import.
+  const marpToPowerPoint = /^(?:marp|마프)(?:\s+(?:마크다운|markdown|\.?md|발표\s*초안|발표자료|슬라이드|문서|파일))?(?:을|를)?(?:\s*(?:→|->|\bto\b|에서)\s*|\s+)(?:편집\s*가능한\s+)?(?:파워포인트|powerpoint|\.?pptx|\.?ppt)(?:로|으로)?(?:\s*(?:변환(?:하기)?|저장(?:하기)?|만들기))?$/u;
+  if (marpToPowerPoint.test(value.trim())) {
+    return base.filter(tool => tool.route === '/tools/markdown-to-pptx');
+  }
   const pastedTableToExcel = /^(?:(?:복사한|붙여\s*넣은)\s+(?:표|셀|csv|tsv)(?:를|을)?|(?:표|셀|csv|tsv)(?:를|을)?\s+(?:붙여\s*넣기|붙여\s*넣어|복사))(?:\s*(?:→|->)\s*|\s+)(?:엑셀|excel|\.?xlsx)(?:으로|로)?(?:\s+(?:변환(?:하기)?|저장(?:하기)?|만들기))?$/u;
   if (pastedTableToExcel.test(value.trim())) {
     return base.filter(tool => tool.route === '/tools/csv-to-xlsx');
