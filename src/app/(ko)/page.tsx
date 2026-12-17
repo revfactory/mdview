@@ -42,6 +42,7 @@ import {
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { createSampleDocument } from '@/lib/sample-document';
+import { subscribeMarkdownFileLaunch } from '@/lib/markdown-file-launch';
 import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
 import { saveMarkdownBatch } from '@/db/markdown-batch-import';
 import { createImportedDocument, IMPORT_CHUNK_THRESHOLD } from '@/lib/import-document';
@@ -218,6 +219,29 @@ export default function Home() {
     const ui = useUIStore.getState();
     if (ui.isMobile) ui.actions.closeSidebar();
     setPdfImport({ source: 'home', initialFile });
+  }, []);
+
+  const launchBusy = useRef(false);
+  useLayoutEffect(() => {
+    launchBusy.current = !!(mdImport || hwpImport || pdfImport || pasteSource || hwpExportOpen ||
+      quickOpenOpen || workspaceExportOptions || preparingExport);
+  }, [mdImport, hwpImport, pdfImport, pasteSource, hwpExportOpen, quickOpenOpen, workspaceExportOptions, preparingExport]);
+  useEffect(() => {
+    let unsubscribe: (() => void) | undefined;
+    // Do not consume a queued launch during the first Strict Mode setup/cleanup pass.
+    const timer = window.setTimeout(() => {
+      unsubscribe = subscribeMarkdownFileLaunch(window, {
+        busy: () => launchBusy.current,
+        open(files) {
+          // Claim immediately so two launches can't replace one another before React commits.
+          launchBusy.current = true;
+          if (files.length === 1) setMdImport({ source: 'direct', batch: false, initialFile: files[0] });
+          else setMdImport({ source: 'direct', batch: true, initialFiles: files });
+        },
+        error: message => useToastStore.getState().actions.addToast(message, 'error'),
+      });
+    }, 0);
+    return () => { window.clearTimeout(timer); unsubscribe?.(); };
   }, []);
 
   const entryHandled = useRef(false);
