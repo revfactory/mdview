@@ -106,3 +106,26 @@ test('malformed CP949 retry shows a helpful error but never a confirmable previe
  assert.match(h.container.querySelector('[role="alert"]').textContent,/UTF-8로 저장한 사본/);
  assert.ok(!h.container.querySelector('pre'));assert.equal(h.imported.length,0);
 }));
+
+test('Windows-1252 import is explicit and writes only after confirming the accurate preview',async()=>mounted(true,async h=>{
+ const pick=deferred(); await h.select('café.md',pick);
+ const bytes=Uint8Array.of(0x23,0x20,0x43,0x61,0x66,0xe9,0x0a,0x30,0x30,0x31,0x32,0x33,0x20,0x80).buffer;
+ await h.settle(pick,bytes);
+ const choice=()=>h.container.querySelector('[data-markdown-import-windows-1252]');
+ assert.ok(choice()); assert.ok(!h.container.querySelector('pre')); assert.deepEqual(h.imported,[]);
+ await act(async()=>choice().click());
+ assert.equal(h.container.querySelector('pre').textContent,'# Café\n00123 €');
+ assert.deepEqual(h.imported,[]);
+ await h.confirm();
+ assert.deepEqual(h.imported,[['# Café\n00123 €','café']]);
+}));
+
+test('unusable Western Windows choice keeps manual recovery and cannot be saved',async()=>mounted(false,async h=>{
+ const pick=deferred(); await h.select('bad.md',pick);
+ await h.settle(pick,Uint8Array.of(0xe9,0x81).buffer);
+ const choice=()=>h.container.querySelector('[data-markdown-import-windows-1252]');
+ await act(async()=>choice().click());
+ assert.ok(choice());assert.match(h.container.querySelector('[role=alert]').textContent,/다른 인코딩/);
+ assert.ok(!h.container.querySelector('pre'));assert.equal(h.imported.length,0);
+ await h.close();await h.reopen();assert.ok(!choice());
+}));

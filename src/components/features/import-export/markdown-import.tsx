@@ -6,7 +6,7 @@ import { Modal } from '@/components/ui/modal';
 import { Button } from '@/components/ui/button';
 import { MarkdownBatchImport } from './markdown-batch-import';
 import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
-import { decodeImportedText } from '@/lib/text-import-encoding';
+import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
 
 interface MarkdownImportProps {
   open: boolean;
@@ -90,7 +90,7 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'needs-encoding') {
         setLegacyBytes(bytes);
-        setError('UTF-8로 읽을 수 없습니다. 한글 Windows에서 만든 파일이라면 CP949로 다시 열어 보세요.');
+        setError('UTF-8로 읽을 수 없습니다. 저장할 때 사용한 인코딩을 알고 있다면 아래에서 선택해 주세요.');
         return;
       }
       if (decoded.kind !== 'decoded') {
@@ -119,15 +119,24 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
     return () => cancelAnimationFrame(frame);
   }, [open, startInBatch, initialFile, processFile]);
 
-  const openKoreanText = () => {
+  const openLegacyText = (encoding: 'euc-kr' | 'windows-1252') => {
     if (!legacyBytes) return;
-    const decoded = decodeImportedText(legacyBytes, true);
-    setLegacyBytes(null);
-    if (decoded.kind === 'decoded' && decoded.text.length > 0) {
+    const decoded = decodeLegacyText(legacyBytes, encoding);
+    // A single-byte decoder can accept binary data as controls. Do not surface
+    // those as a confirmable Western Windows document.
+    const hasControls = (text: string) => {
+      for (let i = 0; i < text.length; i++) {
+        const code = text.charCodeAt(i);
+        if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)) return true;
+      }
+      return false;
+    };
+    if (decoded.kind === 'decoded' && decoded.text.length > 0 && (encoding !== 'windows-1252' || !hasControls(decoded.text))) {
+      setLegacyBytes(null);
       setContent(decoded.text);
       setError(null);
     } else {
-      setError('한글 인코딩(CP949)으로도 읽을 수 없습니다. 원본 프로그램에서 UTF-8로 저장한 사본을 선택해 주세요.');
+      setError('이 인코딩으로 읽을 수 없습니다. 다른 인코딩을 선택하거나 UTF-8로 저장한 사본을 열어 주세요.');
     }
   };
 
@@ -286,9 +295,15 @@ export function MarkdownImport({ open, startInBatch, initialFile, initialFiles, 
         )}
 
         {legacyBytes && (
-          <Button variant="secondary" onClick={openKoreanText}>
-            한글 인코딩(CP949)으로 열기
-          </Button>
+          <div className="flex flex-wrap gap-2" role="group" aria-label="파일 인코딩 선택">
+            <Button className="min-h-11" type="button" variant="secondary" onClick={() => openLegacyText('euc-kr')}>
+              한글 인코딩(CP949)으로 열기
+            </Button>
+            <Button className="min-h-11" type="button" variant="secondary" data-markdown-import-windows-1252
+              onClick={() => openLegacyText('windows-1252')}>
+              서유럽 Windows(Windows-1252)로 열기
+            </Button>
+          </div>
         )}
 
         {/* Reading indicator */}
