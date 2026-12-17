@@ -9,7 +9,7 @@ import { buildHwpWord } from '@/lib/hwp-word-browser';
 import { buildPdfHwpx } from '@/lib/pdf-hwpx-browser';
 import { WORD_HWPX_MIME } from '@/lib/word-to-hwpx-input';
 import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, PDF_DIRECT_MAX_PAGES, type PdfDirectRange } from '@/lib/pdf-direct';
-import { pdfCoverageNotice } from '@/lib/pdf-to-markdown';
+import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
 import { ocrHandoffRange, ocrMissingTextRange } from '@/lib/pdf-scan-output';
@@ -35,6 +35,8 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
   const english = locale === 'en';
   const t = (ko: string, en: string) => english ? en : ko;
   const [file, setFile] = useState<File>();
+  const [twoColumns, setTwoColumns] = useState(false);
+  const [columnNotice, setColumnNotice] = useState<string>();
   const [rangeEnabled, setRangeEnabled] = useState(false);
   const [rangeSourcePages, setRangeSourcePages] = useState<number>();
   const [start, setStart] = useState('');
@@ -95,6 +97,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setSelectionError('');
     setStage(undefined);
     setNotice('');
+    setColumnNotice(undefined);
     setError('');
     setShowOcr(false);
     setScanSource(undefined);
@@ -125,6 +128,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     if (message) { setSelectionError(message); return; }
     invalidate();
     setRangeEnabled(false);
+    setTwoColumns(false);
     setRangeSourcePages(undefined);
     setStart('');
     setEnd('');
@@ -169,12 +173,13 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     setStage({ phase: 'reading', done: 0, total: 0 });
     try {
       const parsed = await convertDirectPdf(file, {
-        signal: controller.signal, range, password, locale,
+        signal: controller.signal, range, password, locale, twoColumns,
         onProgress: (done, total) => {
           if (job.current === controller) setStage({ phase: 'reading', done, total });
         },
       });
       if (job.current !== controller) return;
+      setColumnNotice(pdfColumnNotice(parsed, locale));
       const name = directPdfOutputName(file.name, range, locale);
       const recovery = (partial: boolean) => makeOutput(
         new Blob([parsed.markdown], { type: 'text/markdown;charset=utf-8' }), partial ? 'partial' : 'markdown',
@@ -300,6 +305,18 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
             )}</>}{t('끝을 비우면 시작 페이지 한 장만 변환합니다.', 'Leave the last page blank to convert just the first page you entered.')}</p>
         </fieldset>
       )}
+      <div>
+        <label className="flex min-h-11 w-fit items-center gap-2">
+          <input type="checkbox" checked={twoColumns} disabled={!file || !!stage || scanOpen}
+            aria-describedby={`${target.prefix}-column-help`}
+            onChange={event => { invalidate(needsPassword); setTwoColumns(event.currentTarget.checked); }} />
+          {t('두 단 문서: 왼쪽 단부터 읽기', 'Two-column document: read the left column first')}
+        </label>
+        <p id={`${target.prefix}-column-help`} className="text-sm">
+          {t('논문처럼 좌우 단이 뚜렷한 PDF에 사용하세요. 글의 읽는 순서만 바꾸며, 단 배치는 복원하지 않습니다.',
+            'Use for clearly separated columns, such as papers. This changes reading order, not page layout.')}
+        </p>
+      </div>
       {needsPassword && <div className="guide-note grid min-w-0 gap-2">
         <label htmlFor={`${target.prefix}-password`} className="text-sm font-semibold">{t('PDF 열기 암호', 'PDF opening password')}</label>
         <input ref={passwordInput} id={`${target.prefix}-password`} type="password" required autoComplete="off"
@@ -331,6 +348,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
           : t('PDF를 여는 중…', 'Opening the PDF…')
           : stage?.phase === 'writing' ? t(`${label} 파일을 만드는 중…`, `Creating the ${englishLabel} file…`) : notice}
       </p>
+      {columnNotice && <p role="status" className="text-sm">{columnNotice}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
       {scanSource && <button type="button" ref={scanOpenButton} aria-expanded={scanOpen}
         aria-controls={scanPanelId} disabled={scanOpen || !!stage}
