@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type Dra
 import { analytics } from '@/lib/analytics';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { decodeImportedText } from '@/lib/text-import-encoding';
+import { markdownTableXlsxDownloadName } from '@/lib/markdown-table-xlsx-download-name';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { MarkdownWorksheet, TableExportProblem } from '@/lib/markdown-table-to-xlsx';
 
@@ -323,13 +324,13 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
             </table>
           </div>
           <div className="flex flex-wrap gap-2">
-            <a href={result.url} download="markdown-table.xlsx" aria-describedby={previous ? 'md-table-previous' : undefined}
+            <a href={result.url} download={markdownTableXlsxDownloadName(result.sourceName)} aria-describedby={previous ? 'md-table-previous' : undefined}
               className="guide-button guide-button-primary justify-self-start">
               {previous ? t('Download previous .xlsx', '이전 .xlsx 다운로드') : result.sheets.length > 1
                 ? t('Download all sheets (.xlsx)', '전체 시트 다운로드 (.xlsx)') : t('Download .xlsx', '.xlsx 다운로드')}
             </a>
             {!previous && result.sheets.length > 1 && (single?.index === sheetIndex
-              ? <a href={single.url} download={`markdown-table-sheet-${sheetIndex + 1}.xlsx`} data-md-table-single
+              ? <a href={single.url} download={markdownTableXlsxDownloadName(result.sourceName, sheetIndex + 1)} data-md-table-single
                   className="guide-button guide-button-secondary">
                   {t(`Download only ${active.name} (.xlsx)`, `${active.name} 시트만 다운로드 (.xlsx)`)}
                 </a>
