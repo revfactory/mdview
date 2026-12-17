@@ -618,10 +618,13 @@ test('simple body HTTPS links survive only on opt-in and leave unsafe, hidden an
   const normal = await convertBody([body], {}, undefined, {linkRels});
   assert.doesNotMatch(normal.markdown,/https:|hidden/);
   const kept = await convertBody([body], {keepBodyWebLinks:true}, undefined, {linkRels});
-  const tokens = new Marked({gfm:true}).lexer(kept.markdown)[0].tokens;
-  assert.deepEqual(tokens.filter(t=>t.type==='link').map(t=>[t.tokens[0].text,t.href]), [
+  const parser = new Marked({gfm:true});
+  const tokens = parser.lexer(kept.markdown)[0].tokens;
+  // The parser may split escaped bracket characters into separate leaf tokens.
+  assert.deepEqual(tokens.filter(t=>t.type==='link').map(t=>[t.tokens.map(part=>part.text).join(''),t.href]), [
     ['자료 [원문]', 'https://example.invalid/a%28b%29?x=1&amp;y=2'],
   ]);
+  assert.match(parser.parseInline(kept.markdown.trim()), /<a href="https:\/\/example\.invalid\/a%28b%29\?x=1&amp;y=2">자료 \[원문\]<\/a>/u);
   assert.doesNotMatch(kept.markdown,/file:\/|first|second|user:pass|hidden/);
   assert.match(kept.markdown,/local link.*ambiguous.*credential link.*internal anchor/);
   const strict = await convertBody([body], {keepBodyWebLinks:true,strictContent:true}, undefined, {linkRels});
