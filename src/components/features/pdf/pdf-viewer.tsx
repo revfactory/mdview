@@ -293,6 +293,12 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     setConvertProgress(0);
     setConvertNotice(null);
     try {
+      const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
+      if (controller.signal.aborted) return;
+      if (!canCopy) {
+        setConvertNotice({ kind: 'info', message: '이 PDF에서 텍스트 복사가 허용된 것을 확인할 수 없어 마크다운으로 변환하지 않았습니다. 원본은 계속 볼 수 있습니다.' });
+        return;
+      }
       const result = await extractPdfMarkdownResult(pdf, {
         signal: controller.signal,
         range: pages,
@@ -307,17 +313,13 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         const scanRange = ocrHandoffRange(result.markdown && missing
           ? { start: missing, end: missing } : pages);
         const canOfferScan = file && scanRange && file.size <= SCAN_MAX_BYTES && pdf.numPages <= SCAN_MAX_SOURCE_PAGES;
-        const canCopy = canOfferScan ? await pdfAllowsTextCopy(pdf).catch(() => false) : false;
-        if (controller.signal.aborted) return;
-        const recovery = canCopy && scanRange ? scanRange : undefined;
+        const recovery = canOfferScan ? scanRange : undefined;
         if (result.markdown) {
           const message = pdfCoverageNotice(result) ?? '일부 페이지는 추출하지 못했습니다.';
           setConvertNotice({ kind: 'partial', message, result, scanRange: recovery });
         } else {
           const message = '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.';
-          const reason = canOfferScan
-            ? ' 이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.'
-            : ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.';
+          const reason = recovery ? '' : ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.';
           setConvertNotice(recovery ? { kind: 'ocr', message, scanRange: recovery }
             : { kind: 'info', message: message + reason });
         }
