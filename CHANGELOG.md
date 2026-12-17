@@ -7,6 +7,11 @@
 
 > ⚠️ 현재 사전 1.0 (`0.x.y`) 단계입니다. minor 버전 업데이트(`0.1 → 0.2`)에 breaking change 가 포함될 수 있습니다. 1.0 도달 시 strict semver 를 따릅니다.
 
+## [0.3.441] - 2026-12-17
+
+### Security
+- Next.js와 eslint-config-next를 16.5.2로 업데이트해 Next.js 공식 보안 패치를 반영합니다.
+
 ## [0.3.440] - 2026-12-17
 
 ### Added
