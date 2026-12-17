@@ -28,7 +28,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [stale, setStale] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState<PdfDirectFailure>();
-  const [passwordRetry, setPasswordRetry] = useState<{ file: File; range?: PdfDirectRange }>();
+  const [passwordRetry, setPasswordRetry] = useState<File>();
   const passwordInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File>();
   const [selectionError, setSelectionError] = useState('');
@@ -46,6 +46,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [pageCount, setPageCount] = useState<number>();
   const rangeRequiredPages = pageCount && pageCount > PDF_DIRECT_MAX_PAGES ? pageCount : undefined;
   const rangeStartInput = useRef<HTMLInputElement>(null);
+  const rangeForm = useRef<HTMLFormElement>(null);
   const focusRange = useRef(false);
 
   useEffect(() => {
@@ -159,7 +160,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     } catch (problem) {
       if (live()) {
         const failure = describeDirectPdfFailure(problem, locale, password !== undefined);
-        if (failure.kind === 'password') setPasswordRetry({ file, range });
+        if (failure.kind === 'password') setPasswordRetry(file);
         if (failure.kind === 'no-text') offerScan(file, range);
         if (failure.kind === 'needs-range') setPageCount(failure.pageCount);
         setError(failure);
@@ -170,6 +171,10 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         setStage(undefined);
       }
     }
+  }
+
+  function currentRange(): PdfDirectRange {
+    return { start: Number(fromPage), end: Number(toPage || fromPage) };
   }
 
   function changeRange(enabled: boolean) {
@@ -273,11 +278,9 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             </button>}
           </div>}
         <div id="pdf-range-fields" hidden={!chooseRange}>
-          {chooseRange && <form onSubmit={event => {
+          {chooseRange && <form ref={rangeForm} onSubmit={event => {
             event.preventDefault();
-            if (selected && !current.current) void convert(selected, {
-              start: Number(fromPage), end: Number(toPage || fromPage),
-            });
+            if (selected && !current.current && !passwordRetry) void convert(selected, currentRange());
           }}>
             <fieldset disabled={scanOpen || !!stage || opening} className="grid gap-3">
               <legend className="text-sm">{t('원본 PDF의 페이지 순서 기준 (첫 장 = 1)', 'Use the original PDF page order (first page = 1)')}</legend>
@@ -292,20 +295,23 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
                 <label className="grid min-w-0 gap-1 text-sm">{t('시작 페이지', 'First page')}
                   <input ref={rangeStartInput} required type="number" min={1} max={pageCount} step={1} inputMode="numeric" value={fromPage}
                     aria-describedby={pageCount ? "pdf-range-source-pages" : undefined}
-                    onChange={event => { setFromPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
+                    onChange={event => { setFromPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
                 <label className="grid min-w-0 gap-1 text-sm">{t('끝 페이지 (선택)', 'Last page (optional)')}
-                  <input type="number" min={1} max={pageCount} step={1} inputMode="numeric" value={toPage}
+                  <input type="number" min={Math.max(1, Number(fromPage) || 1)}
+                    max={Math.min(pageCount ?? Infinity, Math.max(1, Number(fromPage) || 1) + PDF_DIRECT_MAX_PAGES - 1)}
+                    step={1} inputMode="numeric" value={toPage}
                     aria-describedby={pageCount ? "pdf-range-source-pages" : undefined}
-                    onChange={event => { setToPage(event.currentTarget.value); if (passwordRetry) { setPasswordRetry(undefined); setError(undefined); } setScanSource(undefined); setStale(true); clearOpenError(); }}
+                    onChange={event => { setToPage(event.currentTarget.value); setScanSource(undefined); setStale(true); clearOpenError(); }}
                     className="min-w-0 rounded-lg border border-[var(--color-border)] p-2 text-base" />
                 </label>
               </div>
               <p className="break-all text-sm">{selected ? t(`선택한 파일: ${selected.name}`, `Selected file: ${selected.name}`) : t('먼저 PDF 파일을 선택해 주세요.', 'Choose a PDF first.')} {t('끝 페이지를 비우면 한 페이지만 변환합니다.', 'Leave the last page blank to convert only the first selected page.')}</p>
-              <button type="submit" disabled={!selected} className="guide-button guide-button-primary w-fit disabled:opacity-50">
-                {t('선택한 페이지 변환', 'Convert selected pages')}
-              </button>
+              {passwordRetry ? <p className="text-sm">{t('아래에서 암호를 입력해 선택한 페이지를 변환하세요.', 'Enter the password below to convert the selected pages.')}</p>
+                : <button type="submit" disabled={!selected} className="guide-button guide-button-primary w-fit disabled:opacity-50">
+                  {t('선택한 페이지 변환', 'Convert selected pages')}
+                </button>}
             </fieldset>
           </form>}
         </div>
@@ -330,12 +336,12 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       {passwordRetry && <form className="guide-note grid min-w-0 gap-2" onSubmit={event => {
         event.preventDefault();
         const input = passwordInput.current;
-        if (!input?.value || current.current || locked.current) return;
+        if (!input?.value || current.current || locked.current || (chooseRange && rangeForm.current?.reportValidity() === false)) return;
         const password = input.value;
         input.value = '';
-        void convert(passwordRetry.file, passwordRetry.range, password);
+        void convert(passwordRetry, chooseRange ? currentRange() : undefined, password);
       }}>
-        <p className="break-all text-sm">{passwordRetry.file.name}</p>
+        <p className="break-all text-sm">{passwordRetry.name}</p>
         <label htmlFor="pdf-direct-password" className="text-sm font-semibold">{t('PDF 열기 암호', 'PDF opening password')}</label>
         <input ref={passwordInput} id="pdf-direct-password" type="password" required autoComplete="off"
           aria-describedby="pdf-direct-password-privacy"
