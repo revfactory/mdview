@@ -62,6 +62,11 @@ export function directPdfMetaError(file: { name: string; size: number; type?: st
   return meta && t(meta, !isPdfFileName(file.name) && file.type !== 'application/pdf' ? 'Choose a PDF file (.pdf).' : 'The file is empty.');
 }
 
+/** Offer the editor reader only for plausible PDFs above the direct converter limit. */
+export function canOpenLargerPdfInReader(file: { name: string; size: number; type?: string }): boolean {
+  return file.size > PDF_DIRECT_MAX_BYTES && validatePdfFileMeta(file) === null;
+}
+
 export async function convertDirectPdf(file: File, { signal, onProgress, onPageCount, range, password, twoColumns, pageHeadings, locale = 'ko' }: ConvertOptions): Promise<PdfMarkdownResult> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();

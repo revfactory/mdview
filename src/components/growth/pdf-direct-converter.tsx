@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'r
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
-import { PDF_DIRECT_MAX_PAGES, convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
+import { PDF_DIRECT_MAX_PAGES, canOpenLargerPdfInReader, convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
@@ -31,7 +31,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [passwordRetry, setPasswordRetry] = useState<File>();
   const passwordInput = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<File>();
-  const [selectionError, setSelectionError] = useState('');
+  const [selectionError, setSelectionError] = useState<{ message: string; reader?: boolean }>();
   const [twoColumns, setTwoColumns] = useState(false);
   const [pageHeadings, setPageHeadings] = useState(false);
   const [chooseRange, setChooseRange] = useState(false);
@@ -88,10 +88,10 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     if (locked.current || scanOpen) return;
     const issue = directPdfMetaError(file, locale);
     if (issue) {
-      setSelectionError(issue);
+      setSelectionError({ message: issue, reader: canOpenLargerPdfInReader(file) });
       return;
     }
-    setSelectionError('');
+    setSelectionError(undefined);
     setScanSource(undefined);
     setSelected(file);
     setPageCount(undefined);
@@ -112,7 +112,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     if (locked.current || scanOpen || current.current) return;
     const drop = readLocalFileDrop(event.dataTransfer);
     if (drop.kind !== 'files' || drop.files.length !== 1) {
-      setSelectionError(t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF file, not a folder or multiple files.'));
+      setSelectionError({ message: t('폴더나 여러 파일 대신 PDF 한 개를 놓아 주세요.', 'Drop one PDF file, not a folder or multiple files.') });
       return;
     }
     selectFile(drop.files[0]);
@@ -120,7 +120,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
 
   async function convert(file: File, range?: PdfDirectRange, password?: string, useTwoColumns = twoColumns, usePageHeadings = pageHeadings) {
     if (locked.current || scanOpen) return;
-    setSelectionError('');
+    setSelectionError(undefined);
     setScanSource(undefined);
     clearOpenError();
     current.current?.abort();
@@ -218,7 +218,17 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
             className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
           <p id="pdf-direct-limits" className="mt-2 text-sm">{t('PDF 한 개 · 최대 25 MB · 한 번에 200페이지까지 변환', 'One PDF · up to 25 MB · convert up to 200 pages at a time')}</p>
           <p id="pdf-direct-drop-hint" className="mt-1 text-sm">{t('또는 PDF 한 개를 여기에 끌어놓으세요.', 'Or drop one PDF file here.')}</p>
-          {selectionError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{selectionError}{(selected || result) && t(' 이전 선택과 결과는 그대로입니다.', ' Your previous selection and result were kept.')}</p>}
+          {selectionError && <div className="mt-2 grid gap-2 text-sm">
+            <p role="alert" className="text-[var(--color-danger)]">{selectionError.message}{(selected || result) && t(' 이전 선택과 결과는 그대로입니다.', ' Your previous selection and result were kept.')}</p>
+            {selectionError.reader && <>
+              <p id="pdf-large-reader-help">{t(
+                '열기 암호가 없고 글자를 선택할 수 있는 PDF라면 최대 100 MB까지 편집기의 PDF 보기에서 페이지를 골라 변환할 수 있습니다. 새 탭에서 파일을 다시 선택하면 원본 사본이 그 브라우저에 저장됩니다.',
+                'For a PDF with selectable text and no opening password, the Korean editor can open PDFs up to 100 MB and convert selected pages. Choose the file again in the new tab to save a copy only in that browser.',
+              )}</p>
+              <Link href="/?action=import-pdf" target="_blank" rel="noopener noreferrer" aria-describedby="pdf-large-reader-help"
+                className="guide-editor-link w-fit">{t('편집기의 PDF 보기 열기 (새 탭)', 'Open the Korean PDF reader (new tab)')}</Link>
+            </>}
+          </div>}
         </div>
         <label className="mt-4 flex items-center gap-2 py-2 text-sm">
           <input type="checkbox" checked={twoColumns} disabled={scanOpen || !!stage || opening}

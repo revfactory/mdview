@@ -217,3 +217,17 @@ test('direct PDF forwards page headings only when selected, along with the indep
   await assert.rejects(restricted.convertDirectPdf(good, { ...opts(), pageHeadings: true }), /텍스트 복사를 허용하지/);
   assert.equal(restricted.extractOptions.length,0);
 });
+
+test('large PDF handoff uses only the reader-supported type and size', () => {
+  const a = setup();
+  const first = a.PDF_DIRECT_MAX_BYTES + 1;
+  const last = pdfFile.PDF_MAX_FILE_SIZE;
+  for (const [name, size, type, expected] of [
+    ['small.pdf', first - 1, '', false],
+    ['large.PDF', first, '', true],
+    ['large', first, 'application/pdf', true],
+    ['large.pdf', last, '', true],
+    ['too-large.pdf', last + 1, 'application/pdf', false],
+    ['large.txt', first, 'text/plain', false],
+  ]) assert.equal(a.canOpenLargerPdfInReader({ name, size, type }), expected, name);
+});

@@ -38,7 +38,8 @@ function setup(locale, { needsRange = false, reportPageCount = false, passwordPr
     '@/lib/pdf-to-markdown': {pdfCoverageNotice: () => '', pdfColumnNotice: () => ''},
     '@/lib/pdf-direct': {
       PDF_DIRECT_MAX_PAGES: 200,
-      directPdfMetaError: file => file.name.endsWith('.pdf') ? null : 'Not a PDF',
+      directPdfMetaError: file => file.name === 'large.pdf' ? 'Too large' : file.name.endsWith('.pdf') ? null : 'Not a PDF',
+      canOpenLargerPdfInReader: file => file.name === 'large.pdf',
       directPdfOutputName: (_name, range) => range ? 'pages-p1.md' : 'pages.md',
       describeDirectPdfFailure: err => err.name === 'PasswordException'
         ? {kind: 'password', message: err.message}
@@ -245,4 +246,26 @@ for (const locale of ['ko','en']) test('PDF password submission uses the edited,
   assert.equal(password(), undefined);
   assert.notEqual(get(p => p.download).href, previous);
   URL.revokeObjectURL(get(p => p.download).href);
+});
+
+for (const locale of ['ko','en']) test('large PDF reader recovery keeps the previous output and does not forward the file: ' + locale, async () => {
+  const {get,calls}=setup(locale,{reportPageCount:true});
+  const toggle=checked=>get(p=>p['aria-controls']==='pdf-range-fields').onChange({currentTarget:{checked}});
+  const select=name=>get(p=>p.type==='file').onChange({currentTarget:{files:[new File(['%PDF-1.7'],name)],value:'unused'}});
+  const link=()=>get(p=>p.href==='/?action=import-pdf');
+  const download=()=>get(p=>p.download);
+  toggle(true); select('small.pdf');
+  get(p=>typeof p.onSubmit==='function').onSubmit({preventDefault(){}});
+  await new Promise(resolve=>setImmediate(resolve));
+  const old=download().href;
+  select('large.pdf');
+  assert.equal(calls.length,1);
+  assert.equal(download().href,old);
+  assert.equal(link().target,'_blank');
+  assert.equal(link().rel,'noopener noreferrer');
+  assert.equal(link()['aria-describedby'],'pdf-large-reader-help');
+  select('not-pdf.txt');
+  assert.equal(link(),undefined);
+  assert.equal(download().href,old);
+  URL.revokeObjectURL(old);
 });
