@@ -8,7 +8,13 @@ import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { DocxMarkdownResult } from '@/lib/docx-to-markdown';
 
-type Result = DocxMarkdownResult & { name: string; url: string; keptTableCellLineBreaks: boolean };
+type Result = DocxMarkdownResult & {
+  name: string;
+  url: string;
+  keptTableCellLineBreaks: boolean;
+  preserveTableCellLineBreaks: boolean;
+  keepBodyWebLinks: boolean;
+};
 
 type Translate = (en: string, ko: string) => string;
 
@@ -50,6 +56,10 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
   const [preserveTableCellLineBreaks, setPreserveTableCellLineBreaks] = useState(false);
   const [keepBodyWebLinks, setKeepBodyWebLinks] = useState(false);
   const [result, setResult] = useState<Result>();
+  const [reusableFile, setReusableFile] = useState<File>();
+  const canReconvert = !!reusableFile && !!result && (
+    result.preserveTableCellLineBreaks !== preserveTableCellLineBreaks || result.keepBodyWebLinks !== keepBodyWebLinks
+  );
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
 
@@ -89,6 +99,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
       return;
     }
     setPendingFile(undefined);
+    setReusableFile(previous => previous === file ? previous : undefined);
     clearOpenError();
     current.current?.abort();
     const job = new AbortController();
@@ -108,7 +119,9 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
       objectUrl.current = url;
       if (old) URL.revokeObjectURL(old);
       discardSavedResult();
-      setResult({ ...data, name, url, keptTableCellLineBreaks: preserveTableCellLineBreaks && data.markdown.includes('<br>') });
+      setResult({ ...data, name, url, preserveTableCellLineBreaks, keepBodyWebLinks,
+        keptTableCellLineBreaks: preserveTableCellLineBreaks && data.markdown.includes('<br>') });
+      setReusableFile(file);
       setStale(false);
       setNotice(t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
       analytics.docxMarkdownReady();
@@ -139,6 +152,14 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
         <span>{t('Keep simple HTTPS links in body paragraphs on the next conversion. Review link destinations before sharing.',
           '다음 변환에서 본문 문단의 단순 HTTPS 링크 유지. 공유 전에 링크 주소를 확인하세요.')}</span>
       </label>
+      {canReconvert && reusableFile && <div className="grid gap-2">
+        <p id="docx-reconvert-file" className="break-all text-sm">{t('Use the new options for:', '새 옵션을 적용할 파일:')} <bdi>{reusableFile.name}</bdi></p>
+        <button type="button" id="docx-reconvert" aria-describedby="docx-reconvert-file"
+          className="guide-button guide-button-secondary justify-self-start disabled:opacity-50" disabled={busy || opening}
+          onClick={() => { if (!current.current && !locked.current) void convert(reusableFile); }}>
+          {t('Convert the same file again', '같은 파일 다시 변환')}
+        </button>
+      </div>}
       {pendingFile && <div className="grid gap-2 rounded-lg border border-[var(--color-border)] p-3">
         <p className="break-all">{t('Selected file:', '선택한 파일:')} <bdi>{pendingFile.name}</bdi></p>
         <button type="button" data-modal-initial-focus className="guide-button guide-button-secondary justify-self-start"
@@ -177,7 +198,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
         <p className="break-all font-semibold">{result.name}</p>
-        {stale && <p className="guide-note">{t('This result is from your previous file.', '아래는 이전에 변환한 파일의 결과입니다.')}</p>}
+        {stale && <p className="guide-note">{t('This is the previous conversion result.', '아래는 이전 변환 결과입니다.')}</p>}
         {result.keptTableCellLineBreaks && <p className="guide-note">{t(
           'Line breaks in simple tables are kept in this Markdown download.',
           '이 마크다운 다운로드에는 단순 표 셀 안의 줄바꿈이 유지됩니다.')}</p>}

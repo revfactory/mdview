@@ -157,3 +157,74 @@ for (const locale of ['ko', 'en']) {
     assert.match(hint, locale === 'en' ? /drop one/ : /끌어놓으세요/);
   });
 }
+
+for (const locale of ['ko', 'en']) test(`Word reuses only the last successful file after an option change: ${locale}`, async () => {
+  const state = [], refs = [], calls = [];
+  let si, ri, wait;
+  const {DocxImportConverter: Converter} = load('../src/components/growth/docx-import-converter.tsx', {
+    react: {
+      useState(initial) {
+        const i = si++;
+        if (!(i in state)) state[i] = initial;
+        return [state[i], value => { state[i] = typeof value === 'function' ? value(state[i]) : value; }];
+      },
+      useRef(initial) { return refs[ri++] ??= {current:initial}; },
+      useEffect() {},
+    },
+    '@/lib/analytics': {analytics:{docxMarkdownReady(){}}},
+    '@/lib/local-file-drop': {},
+    '@/components/growth/copy-markdown-result': {CopyMarkdownResult: () => null},
+    '@/hooks/use-open-converted-markdown': {useOpenConvertedMarkdown: () => ({
+      opening:false, locked:{current:false}, clearOpenError(){}, discardSavedResult(){},
+    })},
+    '@/lib/docx-to-markdown': {
+      async convertDocxFile(file, signal, options) {
+        calls.push({file, options});
+        if (file.name === 'broken.docx') throw new Error('DOCX_EMPTY');
+        if (wait) await wait;
+        signal.throwIfAborted();
+        return {markdown:options.keepBodyWebLinks ? '[Label](https://example.invalid)' : 'Label', omitted:[]};
+      },
+    },
+  });
+  function find(node, predicate) {
+    if (!node?.props) return;
+    if (predicate(node.props)) return node.props;
+    return React.Children.toArray(node.props.children).map(x => find(x,predicate)).find(Boolean);
+  }
+  function get(predicate) {si = ri = 0; return find(Converter({locale}),predicate);}
+  const pick = file => get(p => p.type === 'file').onChange({currentTarget:{files:[file],value:''}});
+  const linkOption = () => {
+    const label = get(p => React.Children.toArray(p.children).some(x => x.props?.children?.includes?.(locale==='en' ? 'Keep simple HTTPS' : '단순 HTTPS 링크')));
+    return React.Children.toArray(label.children).find(x => x.props?.type === 'checkbox').props;
+  };
+  const again = () => get(p => p.id === 'docx-reconvert');
+  const download = () => get(p => p.download)?.href;
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const original = new File(['fixture'], 'original.docx');
+  pick(original); await turn();
+  const previous = download();
+  assert.equal(again(), undefined);
+  linkOption().onChange({currentTarget:{checked:true}});
+  assert.equal(calls.length, 1, 'settings alone must not run a conversion');
+  assert.equal(download(), previous);
+  const task = Promise.withResolvers(); wait = task.promise;
+  assert.ok(again());
+  again().onClick(); await turn();
+  assert.equal(calls[1].file, original);
+  assert.equal(calls[1].options.keepBodyWebLinks, true);
+  assert.equal(download(), previous);
+  const cancel = get(p => typeof p.onClick === 'function' && ['Cancel conversion','변환 취소'].includes(p.children));
+  cancel.onClick();
+  wait = undefined; task.resolve(); await turn();
+  assert.equal(download(), previous);
+  again().onClick(); await turn();
+  const revised = download();
+  assert.notEqual(revised, previous);
+  assert.equal(again(), undefined);
+  linkOption().onChange({currentTarget:{checked:false}});
+  pick(new File(['corrupt'],'broken.docx')); await turn();
+  assert.equal(again(), undefined, 'a new failed file must not offer the older file as the selected one');
+  assert.equal(download(), revised);
+  URL.revokeObjectURL(revised);
+});
