@@ -56,3 +56,10 @@ test('the English app opens the English catalog without changing the existing ap
     assert.ok(read('../src/app' + url + '/page.tsx').length > 0);
   }
 });
+
+test('editor web app only associates Markdown and opens an isolated client; English tools stay separate', () => {
+  assert.deepEqual(manifest.file_handlers, [{action: '/', accept: {'text/markdown': ['.md','.markdown']}}]);
+  assert.equal(manifest.launch_handler.client_mode, 'navigate-new');
+  const en = JSON.parse(read('../public/manifest-en.webmanifest'));
+  assert.equal(en.file_handlers, undefined);
+});
