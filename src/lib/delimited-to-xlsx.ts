@@ -11,7 +11,19 @@ export async function delimitedToXlsx(input: string, format: TableInputFormat) {
 export function resolvePastedXlsxDelimiter(input: string): TableDelimiter | undefined {
   const separators = [['tsv', '\t'], ['csv', ','], ['semicolon', ';']] as const;
   const present = separators.filter(([, char]) => input.includes(char));
-  if (!present.length) return 'tsv';
+  if (!present.length) {
+    // Vertical bars are also ordinary text. If several rows form a pipe
+    // table, ask rather than silently collapsing it or auto-splitting a list.
+    if (input.includes('|')) {
+      try {
+        const rows = parseRecords(input, 'pipe');
+        if (rows.length > 1 && rows[0].length > 1) return undefined;
+      } catch (error) {
+        if (!(error instanceof DelimitedTableError) || ['control', 'size', 'empty'].includes(error.code)) throw error;
+      }
+    }
+    return 'tsv';
+  }
 
   let candidate: TableDelimiter | undefined;
   for (const [format] of present) {
