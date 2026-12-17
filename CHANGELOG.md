@@ -7,6 +7,11 @@
 
 > ⚠️ 현재 사전 1.0 (`0.x.y`) 단계입니다. minor 버전 업데이트(`0.1 → 0.2`)에 breaking change 가 포함될 수 있습니다. 1.0 도달 시 strict semver 를 따릅니다.
 
+## [0.3.428] - 2026-12-17
+
+### Fixed
+- 영어 도구 검색에서 “CSV to Excel without losing leading zeros”처럼 코드의 앞자리 0을 유지하려는 검색을 엑셀 변환기로 연결합니다.
+
 ## [0.3.427] - 2026-12-17
 
 ### Fixed
