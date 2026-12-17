@@ -10,10 +10,11 @@ const Word = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
 const Types = 'http://schemas.openxmlformats.org/package/2006/content-types';
 const Rels = 'http://schemas.openxmlformats.org/package/2006/relationships';
 const Office = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument';
+const OfficeNamespace = Office.replace(/\/officeDocument$/, '');
 const Main = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml';
 const el = (localName, children = [], textContent = '', attrs = {}, namespaceURI = Word) => ({
   localName, children, textContent, namespaceURI, getAttribute: key => attrs[key] ?? null,
-  getAttributeNS: (ns, key) => ns === Word ? attrs[key] ?? null : null,
+  getAttributeNS: (ns, key) => ns === Word ? attrs[key] ?? null : ns === OfficeNamespace && key === 'id' ? attrs.linkId ?? null : null,
 });
 const types = el('Types', [el('Override', [], '', {PartName: '/word/document.xml', ContentType: Main}, Types)], '', {}, Types);
 const rels = el('Relationships', [el('Relationship', [], '', {Type: Office, Target: 'word/document.xml'}, Rels)], '', {}, Rels);
@@ -40,7 +41,7 @@ function bulletDefinitions({format = 'bullet', marker = '•', levelExtras = [],
 }
 const source = readFileSync(new URL('../src/lib/docx-to-markdown.ts', import.meta.url), 'utf8').replace(
   "import { DOCX_MAX_BYTES, readDocxParts } from './docx-package';",
-  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async (_buffer, _signal, includeNumbering, includeNotes) => ({ contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body', ...(includeNumbering && globalThis.mdviewTestListParts ? {listParts: {documentRelationshipsXml: 'listRelations', numberingXml: 'numbering'}} : {}), ...(includeNotes && globalThis.mdviewTestNoteParts ? {noteParts: {documentRelationshipsXml: 'noteRelations', footnotesXml: 'footnotes', endnotesXml: 'endnotes'}} : {}) });",
+  "const DOCX_MAX_BYTES = 16 * 1024 * 1024; const readDocxParts = async (_buffer, _signal, includeNumbering, includeNotes, includeLinks) => ({ ...(includeLinks ? {linkRelationshipsXml: 'linkRels'} : {}), contentTypesXml: 'types', relationshipsXml: 'rels', documentXml: 'body', ...(includeNumbering && globalThis.mdviewTestListParts ? {listParts: {documentRelationshipsXml: 'listRelations', numberingXml: 'numbering'}} : {}), ...(includeNotes && globalThis.mdviewTestNoteParts ? {noteParts: {documentRelationshipsXml: 'noteRelations', footnotesXml: 'footnotes', endnotesXml: 'endnotes'}} : {}) });",
 );
 const script = ts.transpileModule(source, {compilerOptions: {target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext}}).outputText;
 const { docxToMarkdown } = await import('data:text/javascript;base64,' + Buffer.from(script).toString('base64'));
@@ -56,7 +57,7 @@ async function convertBody(blocks, options, listParts, notes) {
     parseFromString(which) {
       return { documentElement: ({
         types: notes?.types ?? (listParts && listParts.mime !== false ? numberingTypes : types),
-        rels, body: root, listRelations: listParts?.binding ?? binding(),
+        rels, body: root, linkRels: notes?.linkRels, listRelations: listParts?.binding ?? binding(),
         numbering: listParts?.definitions ?? bulletDefinitions(),
         ...notes?.xml,
       })[which], doctype: null, getElementsByTagNameNS: () => [] };
@@ -592,4 +593,37 @@ test('Word line-break option leaves merged-table text fallback and alternate ren
     renderRectangularTable: (rows) => JSON.stringify(rows),
   });
   assert.equal(alternate.markdown, '[["A"],["B"]]\n');
+});
+
+test('simple body HTTPS links survive only on opt-in and leave unsafe, hidden and ambiguous destinations inert', async () => {
+  const relationship = (Id, Target, extra = {}) => el('Relationship', [], '', {
+    Id, Target, Type: OfficeNamespace + '/hyperlink', TargetMode: 'External', ...extra,
+  }, Rels);
+  const hyperlink = (linkId, text, attributes = {}, runs) =>
+    el('hyperlink', runs ?? p(text).children, '', {linkId, ...attributes});
+  const body = el('p', [
+    ...p('Open ').children, hyperlink('good', '자료 [원문]'),
+    ...p(' then ').children, hyperlink('bad', 'local link'),
+    ...p(' and ').children, hyperlink('dup', 'ambiguous'),
+    ...p(' or ').children, hyperlink('cred', 'credential link'),
+    ...p(' see ').children, hyperlink('good', 'internal anchor', {anchor:'section'}),
+    hyperlink('good', '', {}, [el('r',[el('rPr',[el('vanish')]),el('t',[],'hidden')])]),
+  ]);
+  const linkRels = el('Relationships', [
+    relationship('good', 'https://example.invalid/a(b)?x=1&y=2'),
+    relationship('bad', 'file:///private/report.docx'),
+    relationship('dup', 'https://example.invalid/first'), relationship('dup', 'https://example.invalid/second'),
+    relationship('cred', 'https://user:pass@example.invalid/private'),
+  ], '', {}, Rels);
+  const normal = await convertBody([body], {}, undefined, {linkRels});
+  assert.doesNotMatch(normal.markdown,/https:|hidden/);
+  const kept = await convertBody([body], {keepBodyWebLinks:true}, undefined, {linkRels});
+  const tokens = new Marked({gfm:true}).lexer(kept.markdown)[0].tokens;
+  assert.deepEqual(tokens.filter(t=>t.type==='link').map(t=>[t.tokens[0].text,t.href]), [
+    ['자료 [원문]', 'https://example.invalid/a%28b%29?x=1&amp;y=2'],
+  ]);
+  assert.doesNotMatch(kept.markdown,/file:\/|first|second|user:pass|hidden/);
+  assert.match(kept.markdown,/local link.*ambiguous.*credential link.*internal anchor/);
+  const strict = await convertBody([body], {keepBodyWebLinks:true,strictContent:true}, undefined, {linkRels});
+  assert.doesNotMatch(strict.markdown,/https:/);
 });

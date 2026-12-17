@@ -48,6 +48,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
   const [stale, setStale] = useState(false);
   const [busy, setBusy] = useState(false);
   const [preserveTableCellLineBreaks, setPreserveTableCellLineBreaks] = useState(false);
+  const [keepBodyWebLinks, setKeepBodyWebLinks] = useState(false);
   const [result, setResult] = useState<Result>();
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -99,7 +100,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
     setNotice(t('Converting your Word document…', 'Word 문서를 변환하는 중입니다.'));
     try {
       const { convertDocxFile } = await import('@/lib/docx-to-markdown');
-      const data = await convertDocxFile(file, job.signal, { headerLocale: locale, preserveTableCellLineBreaks });
+      const data = await convertDocxFile(file, job.signal, { headerLocale: locale, preserveTableCellLineBreaks, keepBodyWebLinks });
       if (!live()) return;
       const name = (file.name.replace(/\.docx$/i, '').replace(/[\u0000-\u001F\u007F/\\]/g, '').trim().slice(0, 120) || 'word') + '.md';
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
@@ -131,6 +132,12 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
           onChange={event => setPreserveTableCellLineBreaks(event.currentTarget.checked)} />
         <span>{t('Keep line breaks inside simple tables on the next conversion',
           '다음 변환에서 단순 표 셀 안의 줄바꿈 유지')}</span>
+      </label>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" checked={keepBodyWebLinks} disabled={busy || opening}
+          onChange={event => setKeepBodyWebLinks(event.currentTarget.checked)} />
+        <span>{t('Keep simple HTTPS links in body paragraphs on the next conversion. Review link destinations before sharing.',
+          '다음 변환에서 본문 문단의 단순 HTTPS 링크 유지. 공유 전에 링크 주소를 확인하세요.')}</span>
       </label>
       {pendingFile && <div className="grid gap-2 rounded-lg border border-[var(--color-border)] p-3">
         <p className="break-all">{t('Selected file:', '선택한 파일:')} <bdi>{pendingFile.name}</bdi></p>

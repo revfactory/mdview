@@ -28,6 +28,7 @@ export type WordGridInputCell = {
   vertical: 'none' | 'restart' | 'continue';
 };
 type DocxExtractionOptions = {
+  keepBodyWebLinks?: boolean;
   headerLocale?: 'ko' | 'en';
   strictContent?: boolean;
   joinTableCellParagraphs?: boolean;
@@ -87,9 +88,11 @@ export async function convertDocxFile(file: File, signal?: AbortSignal, options?
 }
 
 export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, options: DocxExtractionOptions = {}): Promise<DocxMarkdownResult> {
-  const { contentTypesXml, relationshipsXml, documentXml, listParts, noteParts } =
+  const keepLinks = options.keepBodyWebLinks === true && !options.strictContent &&
+    !options.renderRectangularTable && !options.renderSpannedTable;
+  const { contentTypesXml, relationshipsXml, documentXml, listParts, noteParts, linkRelationshipsXml } =
     await readDocxParts(buffer, signal, options.preserveSimpleBullets !== false,
-      !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable);
+      !options.strictContent && !options.renderRectangularTable && !options.renderSpannedTable, keepLinks);
   signal?.throwIfAborted();
   const types = parse(contentTypesXml);
   const rels = parse(relationshipsXml);
@@ -106,6 +109,35 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   if (main.length !== 1 || !['', 'Internal'].includes(main[0].getAttribute('TargetMode') ?? '') ||
     !['/word/document.xml', 'word/document.xml'].includes(main[0].getAttribute('Target') ?? '')) badDocument();
 
+  // Read only the fixed relationships part. A target is serialized, never opened.
+  const linkTargets = new Map<string, string>();
+  const officeRelationshipNs = [...officeTypes].map(type => type.replace(/\/officeDocument$/, ''));
+  if (keepLinks && linkRelationshipsXml) {
+    try {
+      const root = parse(linkRelationshipsXml);
+      if (root.namespaceURI === relNs && root.localName === 'Relationships') {
+        const seen = new Set<string>();
+        for (const rel of root.children) {
+          if (rel.namespaceURI !== relNs || rel.localName !== 'Relationship') continue;
+          const id = rel.getAttribute('Id') ?? '';
+          if (!id) continue;
+          if (seen.has(id)) { linkTargets.delete(id); continue; }
+          seen.add(id);
+          if (!officeRelationshipNs.some(ns => rel.getAttribute('Type') === ns + '/hyperlink') ||
+              rel.getAttribute('TargetMode') !== 'External') continue;
+          const target = rel.getAttribute('Target') ?? '';
+          if (target.length > 2048 || !/^https:\/\/[^/]/i.test(target) || /[\s\p{C}\\]/u.test(target)) continue;
+          try {
+            const url = new URL(target);
+            if (url.protocol !== 'https:' || !url.hostname || url.username || url.password || url.href.length > 2048) continue;
+            const destination = url.href.replace(/[()<>"'\[\]|]/g, char => '%' + char.charCodeAt(0).toString(16).toUpperCase())
+              .replace(/&/g, '&amp;');
+            linkTargets.set(id, destination);
+          } catch { /* Retain label for malformed targets. */ }
+        }
+      }
+    } catch { /* The optional part must not block body text extraction. */ }
+  }
   const ns = doc.namespaceURI;
   const tag = (e: Element | null, name: string) => !!e && e.namespaceURI === ns && e.localName === name;
   const child = (e: Element | undefined, name: string) => e && [...e.children].find(c => tag(c, name));
@@ -373,7 +405,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const wrap = (value: string, delimiter: string) => delimiter
     ? value.replace(/^(\s*)(\S(?:.*\S)?)(\s*)$/, '$1' + delimiter + '$2' + delimiter + '$3')
     : value;
-  function paragraph(p: Element, inlineBreak = '  \n', simpleBullet = false) {
+  function paragraph(p: Element, inlineBreak = '  \n', simpleBullet = false, bodyLinks = false) {
     const prop = child(p, 'pPr');
     const output: string[] = [];
     let strike = false;
@@ -408,8 +440,25 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         mark(token); // Preserve entered text, not the editable Word control.
         for (const r of plainControlContent(token, 'r') ?? []) append(r);
       } else if (tag(token, 'hyperlink')) {
-        omit.add('format'); // Keep the label; never read the destination.
-        for (const r of all(token, 'r')) append(r);
+        const ids = officeRelationshipNs.map(namespace => token.getAttributeNS(namespace, 'id')).filter(Boolean);
+        const dest = bodyLinks && fieldResults.length === 0 && ids.length === 1 && !token.getAttributeNS(ns, 'anchor')
+          ? linkTargets.get(ids[0]!) : undefined;
+        const runs = all(token, 'r');
+        // Only simple visible text labels. Complex/hidden runs continue through the old reader.
+        const label = dest && runs.length === token.children.length && runs.every(r => [...r.children].every(item =>
+          tag(item, 't') && !item.children.length || tag(item, 'rPr') &&
+          [...item.children].every(prop => tag(prop, 'rStyle'))))
+          ? cleanText(runs.map(r => all(r, 't').map(text => text.textContent).join('')).join('')) : '';
+        if (label.trim()) {
+          flush();
+          const inner = label.trim();
+          output.push(label.slice(0, label.length - label.trimStart().length) + `[${inner}](${dest})` +
+            label.slice(label.trimEnd().length));
+          visible = true;
+        } else {
+          omit.add('format');
+          for (const r of runs) append(r);
+        }
       } else if (tag(token, 'fldSimple')) {
         // A simple field wraps its visible cached runs. Do not read its
         // instruction attribute or resolve any relationship.
@@ -635,7 +684,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       }
       // Keep mixed, nested, and ambiguous groups as readable text.
       for (const p of run) add(paragraph(p));
-    } else if (tag(e, 'p')) add(paragraph(e));
+    } else if (tag(e, 'p')) add(paragraph(e, undefined, false, keepLinks));
     else if (tag(e, 'tbl')) add(table(e));
     else if (tag(e, 'sdt')) {
       mark(e);
