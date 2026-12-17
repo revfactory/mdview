@@ -183,16 +183,17 @@ type DocxParts = {
   contentTypesXml: string;
   relationshipsXml: string;
   documentXml: string;
+  linkRelationshipsXml?: string;
   listParts?: { documentRelationshipsXml: string; numberingXml: string };
   noteParts?: { documentRelationshipsXml: string; footnotesXml?: string; endnotesXml?: string };
 };
 
 export async function readDocxParts(
-  buffer: ArrayBuffer, signal?: AbortSignal, includeNumbering = false, includeNotes = false,
+  buffer: ArrayBuffer, signal?: AbortSignal, includeNumbering = false, includeNotes = false, includeLinks = false,
 ): Promise<DocxParts> {
   signal?.throwIfAborted();
   const archive = openBoundedOfficeArchive(buffer, name => Object.hasOwn(xmlLimits, name) ||
-    ((includeNumbering || includeNotes) && name === documentRels) || (includeNumbering && name === numbering) ||
+    ((includeNumbering || includeNotes || includeLinks) && name === documentRels) || (includeNumbering && name === numbering) ||
     (includeNotes && (name === footnotes || name === endnotes)));
   if (archive.hasPart('word/vbaproject.bin')) invalid();
   const read = (name: PartName) => archive.readXml(name, xmlLimits[name], signal);
@@ -210,12 +211,14 @@ export async function readDocxParts(
   // Only inflate note parts when body markup may actually reference them.
   const hasFootnotes = includeNotes && /<(?:(?:[^\s<>:/]+):)?footnoteReference[\s/>]/.test(required.documentXml);
   const hasEndnotes = includeNotes && /<(?:(?:[^\s<>:/]+):)?endnoteReference[\s/>]/.test(required.documentXml);
-  if (!hasList && !hasFootnotes && !hasEndnotes) return required;
+  const hasLinks = includeLinks && /<(?:(?:[^\s<>:/]+):)?hyperlink[\s/>]/.test(required.documentXml);
+  if (!hasList && !hasFootnotes && !hasEndnotes && !hasLinks) return required;
   const documentRelationshipsXml = await optional(documentRels, 64 * 1024);
   if (!documentRelationshipsXml) return required;
   const numberingXml = hasList ? await optional(numbering, 256 * 1024) : undefined;
   const footnotesXml = hasFootnotes ? await optional(footnotes, 256 * 1024) : undefined;
   const endnotesXml = hasEndnotes ? await optional(endnotes, 256 * 1024) : undefined;
+  if (hasLinks) required.linkRelationshipsXml = documentRelationshipsXml;
   if (numberingXml) required.listParts = { documentRelationshipsXml, numberingXml };
   if (footnotesXml || endnotesXml) required.noteParts = { documentRelationshipsXml, footnotesXml, endnotesXml };
   return required;
