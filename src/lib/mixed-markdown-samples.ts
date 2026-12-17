@@ -17,6 +17,12 @@ export async function loadHancomWordSample(signal: AbortSignal, request: typeof 
   return loadPublicSamples([englishAssets[0]], signal, request);
 }
 
+/** One public HWPX for the viewer, in the current language. */
+export async function loadHancomViewerSample(signal: AbortSignal, locale: 'ko' | 'en', request: typeof fetch = fetch): Promise<File> {
+  const [file] = await loadPublicSamples([locale === 'en' ? englishAssets[0] : koreanAssets[0]], signal, request);
+  return file;
+}
+
 async function loadPublicSamples(
   assets: readonly { url: string; name: string; size: number; type: string }[],
   signal: AbortSignal,
