@@ -17,6 +17,7 @@ function load(path, mocks) {
 }
 
 test('PDF to Word keeps its last download until a new usable result, including canceled or failed drop', async () => {
+  const columnModes = [];
   const state = [], refs = [], revoked = [], builds = [], attempts = [];
   let downloadEvents = 0;
   let si, ri, urlIndex = 0, held;
@@ -53,7 +54,8 @@ test('PDF to Word keeps its last download until a new usable result, including c
       describeDirectPdfFailure: e => e.name === 'RangeRequiredError'
         ? { kind: 'needs-range', message: e.message, pageCount: 201 }
         : ({ kind: e.name === 'PasswordException' ? 'password' : e.name === 'NoPdfTextError' ? 'no-text' : 'other', message: e.message }),
-      convertDirectPdf: async (file, { signal, range, password }) => {
+      convertDirectPdf: async (file, { signal, range, password, twoColumns }) => {
+        columnModes.push(twoColumns);
         attempts.push([file.name, range, password]);
         if (file.name.startsWith('locked') && password !== ' test-only ') {
           throw Object.assign(new Error(password === undefined ? 'Use the opening password' : 'Wrong password'), {name: 'PasswordException'});
@@ -65,7 +67,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
         return { markdown: file.name, firstNoTextPages: file.name === 'mixed.pdf' ? [5, 6, 8] : [] };
       },
     },
-    '@/lib/pdf-to-markdown': { pdfCoverageNotice: parsed => parsed.firstNoTextPages.length ? 'Partial text.' : '' },
+    '@/lib/pdf-to-markdown': { pdfColumnNotice: () => undefined, pdfCoverageNotice: parsed => parsed.firstNoTextPages.length ? 'Partial text.' : '' },
     '@/lib/pdf-word-range': { parsePdfWordRange: (start, end, locale, sourcePages) => {
       if (start === '201' && sourcePages === 201) return {start: 201, end: 201};
       if (start === '2') return {start: 2, end: end === '9' ? 9 : 2};
@@ -127,6 +129,12 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.equal(secret.autoComplete, 'off');
     assert.equal(secret.name, undefined);
     assert.equal(download().download, 'final.docx');
+    const columns = () => get(p => p['aria-describedby'] === 'pdf-word-column-help');
+    assert.equal(columns().checked, false);
+    assert.equal(columnModes.at(-1), false);
+    columns().onChange({ currentTarget: { checked: true } });
+    assert.equal(download().download, 'final.docx');
+    assert.ok(get(p => p.type === 'password'));
     const range = {start: 2, end: 2};
     assert.deepEqual(attempts.at(-1), ['locked.pdf', range, undefined]);
     secret.ref.current = {value: 'no'};
@@ -144,12 +152,14 @@ test('PDF to Word keeps its last download until a new usable result, including c
     assert.deepEqual(attempts.at(-1), ['locked.pdf', range, ' test-only ']);
     assert.equal(get(p => p.type === 'password'), undefined);
     assert.equal(download().download, 'locked.docx');
+    assert.equal(columnModes.at(-1), true);
     assert.equal(download()['aria-describedby'], 'pdf-word-unencrypted-output');
     assert.ok(get(p => p.children === 'The downloaded file is not protected by the original PDF password.'));
     assert.equal(get(p => p.href === '/ocr'), undefined);
     assert.equal(get(p => p['aria-controls'] === 'pdf-word-inline-ocr'), undefined);
     const scan = file('scan.pdf');
     pick([scan]);
+    assert.equal(columns().checked, false);
     get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
     get(p => p.inputMode === 'numeric').onChange({ currentTarget: { value: '2' } });
     await submit();
