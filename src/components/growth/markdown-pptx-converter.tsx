@@ -24,6 +24,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
   const [unwrapFence, setUnwrapFence] = useState(false);
   const canUnwrap = useMemo(() => text.length <= SLIDE_MARKDOWN_MAX_BYTES && docxMarkdownFence(text) !== undefined, [text]);
   const readAsMarkdown = unwrapFence && canUnwrap;
+  const [legacyDraft, setLegacyDraft] = useState<{ name: string; bytes: ArrayBuffer }>();
   const [source, setSource] = useState('');
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
@@ -83,25 +84,44 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     void read(selection.files[0]);
   }
 
+  function assignDraft(text: string, name: string) {
+    setUnwrapFence(false);
+    setText(text);
+    setSource(name);
+  }
+
   async function read(file: File) {
     const job = begin('read');
+    setLegacyDraft(undefined);
     try {
       if (!/\.(?:md|markdown)$/i.test(file.name)) throw new Error('FILE_TYPE');
       if (file.size > SLIDE_MARKDOWN_MAX_BYTES) throw new Error('SLIDE_MARKDOWN_LIMIT');
-      const contents = await file.arrayBuffer();
+      const bytes = await file.arrayBuffer();
       if (!owns(job)) return;
-      const decoded = readSlideMarkdownBytes(contents);
-      setUnwrapFence(false);
-      setText(decoded);
-      setSource(file.name);
+      try {
+        assignDraft(readSlideMarkdownBytes(bytes), file.name);
+      } catch (problem) {
+        if (problem instanceof Error && problem.message === 'FILE_LEGACY') setLegacyDraft({ name: file.name, bytes });
+        else throw problem;
+      }
     } catch (err) {
       if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
   }
 
+  function readAsKoreanWindows() {
+    if (!legacyDraft || current.current) return;
+    setLegacyDraft(undefined);
+    try {
+      assignDraft(readSlideMarkdownBytes(legacyDraft.bytes, true), legacyDraft.name);
+    } catch (err) {
+      setError(message(err instanceof Error ? err.message : ''));
+    }
+  }
+
   async function convert(event: FormEvent) {
     event.preventDefault();
-    if (current.current) return;
+    if (current.current || legacyDraft) return;
     const job = begin('convert');
     try {
       const { exportMarkdownPptx, MARKDOWN_PPTX_MIME } = await import('@/lib/markdown-to-pptx');
@@ -118,7 +138,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     } finally { finish(job); }
   }
 
-  const stale = result && (result.text !== text || result.source !== source || result.split !== split || result.unwrapFence !== readAsMarkdown);
+  const stale = result && (!!legacyDraft || result.text !== text || result.source !== source || result.split !== split || result.unwrapFence !== readAsMarkdown);
   const notices: Record<SlideOutline['warnings'][number], string> = {
     links: t('링크는 표시 글자만 옮겼습니다.', 'Links retain their labels, not their destinations.'),
     images: t('이미지는 넣지 않고 대체 텍스트만 옮겼습니다.', 'Images are not embedded; only the alt text is kept.'),
@@ -134,7 +154,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
         <label htmlFor="markdown-pptx-text" className="font-semibold">{t('발표 초안 붙여넣기', 'Paste a slide draft')}</label>
         <textarea id="markdown-pptx-text" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"
           value={text} rows={8} aria-describedby="markdown-pptx-help"
-          onChange={e => { stop(); setUnwrapFence(false); setText(e.currentTarget.value); setError(''); }} />
+          onChange={e => { stop(); setLegacyDraft(undefined); setUnwrapFence(false); setText(e.currentTarget.value); setError(''); }} />
         <p className="text-sm" id="markdown-pptx-help">{t('내용이 길면 다음 장으로 이어집니다.', 'Long sections continue on the next slide.')}</p>
         <label className="grid gap-1 text-sm">
           {t('슬라이드 나누기', 'Split slides at')}
@@ -167,9 +187,22 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
             {t('UTF-8 또는 BOM이 있는 UTF-16 파일을 열 수 있습니다.', 'Supports UTF-8 and UTF-16 files with a BOM.')}
           </p>
         </div>
+        {legacyDraft && <div data-pptx-legacy-draft className="guide-note grid gap-2">
+          <p role="status" className="break-all text-sm"><bdi>{legacyDraft.name}</bdi>: {t(
+            'UTF-8로 읽히지 않습니다. 한국어 Windows에서 저장한 파일이라면 CP949를 선택한 뒤 입력 내용을 확인하세요. 기존 초안과 다운로드는 그대로입니다.',
+            'This file cannot be read as UTF-8. If it was saved by Korean Windows, choose CP949 and check the input. Your current draft and download are unchanged.')}</p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="guide-button guide-button-primary" onClick={readAsKoreanWindows}>
+              {t('한국어 Windows (CP949)로 열기', 'Open as Korean Windows (CP949)')}
+            </button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => setLegacyDraft(undefined)}>
+              {t('이 파일 취소', 'Cancel this file')}
+            </button>
+          </div>
+        </div>}
         {source && <p className="break-all text-sm">{t('선택한 파일:', 'Loaded file:')} {source}</p>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" disabled={!!busy || !text.trim()} className="guide-button guide-button-primary disabled:opacity-50">
+          <button type="submit" disabled={!!busy || !!legacyDraft || !text.trim()} className="guide-button guide-button-primary disabled:opacity-50">
             {t('PowerPoint 만들기', 'Create PowerPoint')}
           </button>
           {busy ? <button type="button" onClick={stop} className="guide-button guide-button-secondary">{t('취소', 'Cancel')}</button> : null}
