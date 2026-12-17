@@ -389,3 +389,19 @@ test('finds the text-preserving CSV/TSV to Excel path when the request mentions 
     'CSV to Excel macro-enabled with leading zeros',
   ]) assert.deepEqual(routes(query), [], query);
 });
+
+test('English search routes explicit single Word body HTTPS link needs to Word to Markdown', () => {
+  for (const query of [
+    'Word to Markdown without losing HTTPS links',
+    'Convert DOCX to .md with simple HTTPS hyperlinks',
+    'How do I convert Microsoft Word to Markdown and keep body HTTPS links?',
+    'Markdown from a Word document while preserving HTTPS links without uploading',
+  ]) assert.deepEqual(routes(query), ['docx-to-markdown'], query);
+  for (const query of [
+    'batch DOCX to Markdown with HTTPS links', 'Word to Markdown with all HTTPS links',
+    'Word to Markdown with local file links', 'Word to Markdown with HTTP links',
+    'Word to Markdown with table HTTPS links', 'PDF to Markdown with HTTPS links',
+    'Word to Markdown without losing HTTPS links and images',
+  ]) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('Markdown to Word with HTTPS links'), ['markdown-to-docx']);
+});

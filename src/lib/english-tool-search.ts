@@ -209,6 +209,18 @@ function markdownToWordWithLinksRoute(tokens: string[]) {
     && hasAll(base.to, word + ' editable')) return localePaths.markdownToWord.en;
 }
 
+// Word import preserves simple body HTTPS links only, with the option on.
+// Do not imply batch, internal links, table links, or all-link preservation.
+function isWordToMarkdownWithHttpsLinks(tokens: string[]) {
+  const task = tokens.join(' ');
+  const qualifier = / (?:with|(?:and )?(?:keep|preserve|retain)|while (?:keeping|preserving|retaining)|without (?:losing|dropping|removing)) (?:(?:simple|body|body paragraph) )?https (?:hyperlinks?|links?)$/;
+  const suffix = qualifier.exec(task);
+  if (!suffix) return false;
+  const base = directed(task.slice(0, suffix.index).split(' '));
+  return !!base && base.from.some(token => token === 'word' || token === 'docx')
+    && hasAll(base.from, word + ' microsoft one single') && base.to.some(isMarkdown) && hasAll(base.to, markdown);
+}
+
 // Aliases of one source (for example “Excel XLSX”) do not count as a mix.
 function isMixedLocalToMarkdown({ from, to }: Direction) {
   if (!to.some(isMarkdown) || !hasAll(to, markdown + ' zip')) return false;
@@ -243,6 +255,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const query = meaningful(tokens);
   if (!query.length) return [];
   if (isLeadingZerosToExcel(tokens)) return entries.filter(entry => entry.route === localePaths.csvToXlsx.en);
+  if (isWordToMarkdownWithHttpsLinks(tokens)) return entries.filter(entry => entry.route === localePaths.wordToMarkdown.en);
   const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
   if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);
