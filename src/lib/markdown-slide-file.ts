@@ -2,9 +2,12 @@ import { SLIDE_MARKDOWN_MAX_BYTES } from './markdown-slide-limits';
 import { decodeImportedText } from './text-import-encoding';
 
 /** Decode one supported local draft without guessing at an unmarked encoding. */
-export function readSlideMarkdownBytes(bytes: ArrayBuffer): string {
+export function readSlideMarkdownBytes(bytes: ArrayBuffer, korean = false): string {
   if (bytes.byteLength > SLIDE_MARKDOWN_MAX_BYTES) throw new Error('SLIDE_MARKDOWN_LIMIT');
-  const decoded = decodeImportedText(bytes);
+  const standard = decodeImportedText(bytes);
+  if (standard.kind === 'needs-encoding' && new Uint8Array(bytes).includes(0)) throw new Error('FILE_ENCODING');
+  if (standard.kind === 'needs-encoding' && !korean) throw new Error('FILE_LEGACY');
+  const decoded = standard.kind === 'needs-encoding' ? decodeImportedText(bytes, true) : standard;
   if (decoded.kind !== 'decoded') throw new Error('FILE_ENCODING');
   if (new TextEncoder().encode(decoded.text).byteLength > SLIDE_MARKDOWN_MAX_BYTES) {
     throw new Error('SLIDE_MARKDOWN_LIMIT');

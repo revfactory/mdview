@@ -143,3 +143,20 @@ test('Markdown-to-PowerPoint downloads budget bytes without splitting Unicode or
   assert.equal(emoji, '📊'.repeat(58)+'.pptx');
   assert.ok(Buffer.byteLength(emoji) <= 240);
 });
+
+
+test('CP949 is explicit, does not override UTF-8/BOM and preserves Korean plus literal codes in PPTX', async () => {
+  const content = '# 회의 발표 각\n\n- 품번 00123';
+  const original = Buffer.from('2320c8b8c0c720b9dfc7a520b0a20a0a2d20c7b0b9f8203030313233', 'hex');
+  const bytes = new Uint8Array(original).buffer;
+  assert.throws(() => readSlideMarkdownBytes(bytes), {message:'FILE_LEGACY'});
+  assert.equal(readSlideMarkdownBytes(bytes,true),content);
+  assert.equal(readSlideMarkdownBytes(new Uint8Array(Buffer.from(content)).buffer,true),content);
+  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xff,0xfe,0x61]).buffer,true),{message:'FILE_ENCODING'});
+  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xb0,0x00]).buffer,true),{message:'FILE_ENCODING'});
+  const {bytes: deck} = await exportMarkdownPptx(readSlideMarkdownBytes(bytes,true));
+  const zip = await JSZip.loadAsync(deck);
+  const slide = await zip.file('ppt/slides/slide1.xml').async('string');
+  assert.match(slide,/<a:t>회의 발표 각<\/a:t>/);
+  assert.match(slide,/<a:t>품번 00123<\/a:t>/);
+});
