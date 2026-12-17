@@ -26,3 +26,11 @@ test('reader rejects swapped, missing, unsafe, or out-of-PDF bounds rather than 
     assert.match(range(...pair,3).error,/1~3/);
   }
 });
+
+test('reader checks copy permission before opening any full or range conversion', () => {
+  const viewer = readFileSync(new URL('../src/components/features/pdf/pdf-viewer.tsx', import.meta.url), 'utf8');
+  const conversion = viewer.split('const handleConvert =')[1].split('useEffect(')[0];
+  assert.match(conversion, /await pdfAllowsTextCopy\(pdf\).catch\(\(\) => false\);\s*if \(controller.signal.aborted\) return;\s*if \(!canCopy\) \{[\s\S]*?return;\s*\}\s*const result = await extractPdfMarkdownResult/);
+  assert.match(viewer, /void handleConvert\(result.range\)/);
+  assert.match(viewer, /void handleConvert\(\{ start: 1, end: pdf.numPages \}\)/);
+});

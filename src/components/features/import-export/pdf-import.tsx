@@ -98,7 +98,7 @@ export function PdfImport({ open, initialFile, onClose, onImportComplete }: PdfI
       if (run !== runRef.current) return;
       if (!hasPdfHeader(head)) throw new Error('PDF 형식이 아닌 파일입니다. 확장자만 .pdf로 바뀐 파일인지 확인해 주세요.');
 
-      const { openPdfDocument, readPdfExcerpt } = await import('@/lib/pdfjs');
+      const { openPdfDocument, pdfAllowsTextCopy, readPdfExcerpt } = await import('@/lib/pdfjs');
       if (run !== runRef.current) return;
       const data = new Uint8Array(await file.arrayBuffer());
       if (run !== runRef.current) return;
@@ -106,7 +106,9 @@ export function PdfImport({ open, initialFile, onClose, onImportComplete }: PdfI
       if (run !== runRef.current) return;
       const doc = await task.promise;
       if (run !== runRef.current) return;
-      const excerpt = await readPdfExcerpt(doc).catch(() => '');
+      const canCopy = await pdfAllowsTextCopy(doc).catch(() => false);
+      if (run !== runRef.current) return;
+      const excerpt = canCopy ? await readPdfExcerpt(doc).catch(() => '') : '';
       if (run !== runRef.current) return;
 
       startedSaving = true;
