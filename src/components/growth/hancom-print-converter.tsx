@@ -12,7 +12,7 @@ import { PreviewTextFind } from './preview-text-find';
 
 type PickerSource = 'guide' | 'repeat';
 type ReadingGuide = { id: string; title: string; action: string; content: ReactNode };
-type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean; readOnly: boolean };
+type Preview = { id: number; name: string; markdown: string; document: PrintDocument; limitations: boolean; readOnly: boolean; example: boolean };
 
 function preparePreview(source: string, signal: AbortSignal, readOnly: boolean) {
   return new Promise<PrintReply>((resolve, reject) => {
@@ -107,9 +107,10 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
     setStatus(preview ? t('취소했습니다. 이전 미리보기는 그대로입니다.', 'Canceled. The previous preview is still available.') : t('취소했습니다. 다시 파일을 선택할 수 있습니다.', 'Canceled. You can select another file.'));
   }
 
-  async function select(file: File, source?: PickerSource) {
+  async function select(input: File | 'example', source?: PickerSource) {
     setPickerSource(source);
-    const invalid = hancomPrintFileError(file, locale);
+    const example = input === 'example';
+    const invalid = example ? null : hancomPrintFileError(input, locale);
     if (invalid) { setError(invalid); return; }
     job.current?.abort();
     const controller = new AbortController();
@@ -117,8 +118,11 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
     const signal = controller.signal;
     setBusy(true);
     setError('');
-    setStatus(t('한글 본문과 표를 읽는 중…', 'Reading text and tables…'));
+    setStatus(example ? t('예제 한글 파일을 불러오는 중…', 'Loading the example Hancom file…')
+      : t('한글 본문과 표를 읽는 중…', 'Reading text and tables…'));
     try {
+      const file = example ? await (await import('@/lib/mixed-markdown-samples')).loadHancomViewerSample(signal, locale) : input;
+      if (job.current !== controller) return;
       const { parseMixedBatchHwpFile } = await import('@/lib/hwp-batch-browser');
       const result = await parseMixedBatchHwpFile(file, signal);
       if (job.current !== controller) return;
@@ -138,14 +142,15 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
       }
       setDownloadError('');
       const id = ++previewId.current;
-      focusPreviewId.current = source ? id : null;
+      focusPreviewId.current = source || example ? id : null;
       setPickerSource(undefined);
-      setPreview({ id, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
+      setPreview({ id, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, example, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
       setStatus(readOnly ? t('읽기 전용으로 본문과 표를 열었습니다.', 'The text and tables are ready to read.')
         : t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
     } catch {
       if (job.current !== controller) return;
-      setError(t('파일을 읽거나 인쇄 미리보기를 만들지 못했습니다. 암호가 없고 정상적으로 열리는 한글 파일인지 확인해 주세요.', 'Could not read the file or prepare a print preview. Check that it opens normally and is not password-protected.'));
+      if (example) setError(t('예제를 열지 못했습니다. 다시 시도하거나 내 파일을 선택해 주세요.', 'Could not open the example. Try again or choose your own file.'));
+      else setError(t('파일을 읽거나 인쇄 미리보기를 만들지 못했습니다. 암호가 없고 정상적으로 열리는 한글 파일인지 확인해 주세요.', 'Could not read the file or prepare a print preview. Check that it opens normally and is not password-protected.'));
       setStatus('');
     } finally {
       if (job.current === controller) { job.current = null; setBusy(false); }
@@ -195,6 +200,10 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
         <p id="hancom-print-limits" className="mt-2 text-sm">{t('파일 한 개, 최대 20 MB. 추출한 본문은 최대 256 KB. 파일을 여기에 끌어다 놓아도 됩니다.', 'One file, up to 20 MB. Extracted text is limited to 256 KB. You can also drop a file here.')}</p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
+        {!preview && <button data-hancom-print-example className="guide-button guide-button-secondary disabled:opacity-50"
+          type="button" disabled={busy} onClick={() => { if (!job.current && !preview) void select('example'); }}>
+          {t('예제 한글 파일 열기', 'Open an example Hancom file')}
+        </button>}
         {busy && <button className="guide-button guide-button-secondary" type="button" onClick={cancel}>{t('취소', 'Cancel')}</button>}
         {preview && <a href="#hancom-print-result" className="guide-editor-link">{t('본문으로 이동', 'Go to document text')}</a>}
       </div>
@@ -205,6 +214,9 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
       <div className="md-print-screen">
         <h2 ref={resultHeading} tabIndex={-1}>{previewTitle}</h2>
         <p className="break-all text-sm">{t('미리보기 원본: ', 'Preview of: ')}<bdi>{preview.name}</bdi></p>
+        {preview.example && <p className="guide-note" data-hancom-print-example-preview>{t(
+          '이 화면은 내 문서가 아닌 예제입니다. 인쇄 창에서 PDF로 저장하는 흐름까지 체험할 수 있습니다.',
+          'This is a sample, not your document. Try the print dialog to see how saving as PDF works.')}</p>}
         {preview.limitations && <p className="guide-note">{t('그림, 링크 또는 일부 서식을 유지하지 못했습니다. 미리보기와 원본을 비교해 주세요.', 'Pictures, links, or some formatting could not be preserved. Compare the preview with the original.')}</p>}
         {preview.readOnly ? <p className="guide-note">{t(
           '병합 셀이 있는 표는 읽기 전용으로 보여드립니다. 인쇄·다운로드는 사용할 수 없습니다. 원본 서식이나 제출 내용은 한글 프로그램에서 확인하세요.',
