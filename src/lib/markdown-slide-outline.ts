@@ -1,6 +1,6 @@
 import { Marked, type Token, type Tokens } from 'marked';
 
-import { docxMarkdownFence } from './docx-input';
+import { docxBodyWithoutFrontMatter, docxMarkdownFence } from './docx-input';
 import { SLIDE_MARKDOWN_MAX_BYTES, SLIDE_EXPORT_MAX_SLIDES, SLIDE_EXPORT_BODY_LINES } from './markdown-slide-limits';
 const segmenter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter(undefined, { granularity: 'grapheme' }) : undefined;
 const parser = new Marked({ gfm: true });
@@ -10,7 +10,7 @@ type SlideLine = { text: string; kind: Kind; depth: number };
 type OutlineSlide = { title: string; body: SlideLine[]; continued: boolean };
 type Warning = 'images' | 'links' | 'tables' | 'html' | 'nesting';
 export type SlideSplit = 'headings' | 'rules';
-export type SlideOutlineOptions = { split?: SlideSplit; unwrapFence?: boolean };
+export type SlideOutlineOptions = { split?: SlideSplit; unwrapFence?: boolean; skipFrontMatter?: boolean };
 export type SlideOutline = { slides: OutlineSlide[]; warnings: Warning[] };
 
 function clean(s: string) {
@@ -63,7 +63,8 @@ export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko', 
   if (input.length > SLIDE_MARKDOWN_MAX_BYTES || new TextEncoder().encode(input).byteLength > SLIDE_MARKDOWN_MAX_BYTES) {
     throw new Error('SLIDE_MARKDOWN_LIMIT');
   }
-  const source = options.unwrapFence ? docxMarkdownFence(input) ?? input : input;
+  const unwrapped = options.unwrapFence ? docxMarkdownFence(input) ?? input : input;
+  const source = options.skipFrontMatter ? docxBodyWithoutFrontMatter(unwrapped) ?? unwrapped : unwrapped;
   const splitAtRules = options.split === 'rules';
   const src = source.replace(/^\ufeff/, '').replace(/\r\n?/g, '\n');
   if (!src.trim()) throw new Error('SLIDE_MARKDOWN_EMPTY');

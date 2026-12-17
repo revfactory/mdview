@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { readSlideMarkdownBytes, slidePptxFilename } from '@/lib/markdown-slide-file';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
-import { docxMarkdownFence } from '@/lib/docx-input';
+import { docxBodyWithoutFrontMatter, docxMarkdownFence } from '@/lib/docx-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { SlideOutline, SlideSplit } from '@/lib/markdown-slide-outline';
 
@@ -15,6 +15,7 @@ type Result = {
   outline: SlideOutline;
   split: SlideSplit;
   unwrapFence: boolean;
+  skipFrontMatter: boolean;
 };
 
 export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
@@ -22,8 +23,12 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
   const [text, setText] = useState('');
   const [split, setSplit] = useState<SlideSplit>('headings');
   const [unwrapFence, setUnwrapFence] = useState(false);
-  const canUnwrap = useMemo(() => text.length <= SLIDE_MARKDOWN_MAX_BYTES && docxMarkdownFence(text) !== undefined, [text]);
-  const readAsMarkdown = unwrapFence && canUnwrap;
+  const [skipFrontMatter, setSkipFrontMatter] = useState(false);
+  const unwrapped = useMemo(() => text.length <= SLIDE_MARKDOWN_MAX_BYTES ? docxMarkdownFence(text) : undefined, [text]);
+  const readAsMarkdown = unwrapFence && unwrapped !== undefined;
+  const canSkipFrontMatter = useMemo(() => text.length <= SLIDE_MARKDOWN_MAX_BYTES &&
+    docxBodyWithoutFrontMatter((readAsMarkdown ? unwrapped : undefined) ?? text) !== undefined, [readAsMarkdown, text, unwrapped]);
+  const omitFrontMatter = skipFrontMatter && canSkipFrontMatter;
   const [legacyDraft, setLegacyDraft] = useState<{ name: string; bytes: ArrayBuffer }>();
   const [source, setSource] = useState('');
   const [result, setResult] = useState<Result>();
@@ -86,6 +91,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
 
   function assignDraft(text: string, name: string) {
     setUnwrapFence(false);
+    setSkipFrontMatter(false);
     setText(text);
     setSource(name);
   }
@@ -126,19 +132,19 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     try {
       const { exportMarkdownPptx, MARKDOWN_PPTX_MIME } = await import('@/lib/markdown-to-pptx');
       if (!owns(job)) return;
-      const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal, { split, unwrapFence: readAsMarkdown });
+      const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal, { split, unwrapFence: readAsMarkdown, skipFrontMatter: omitFrontMatter });
       if (!owns(job)) return;
       const name = slidePptxFilename(source);
       const next = URL.createObjectURL(new Blob([bytes], { type: MARKDOWN_PPTX_MIME }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setResult({ text, source, url: next, name, outline, split, unwrapFence: readAsMarkdown });
+      setResult({ text, source, url: next, name, outline, split, unwrapFence: readAsMarkdown, skipFrontMatter: omitFrontMatter });
     } catch (err) {
       if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
   }
 
-  const stale = result && (!!legacyDraft || result.text !== text || result.source !== source || result.split !== split || result.unwrapFence !== readAsMarkdown);
+  const stale = result && (!!legacyDraft || result.text !== text || result.source !== source || result.split !== split || result.unwrapFence !== readAsMarkdown || result.skipFrontMatter !== omitFrontMatter);
   const notices: Record<SlideOutline['warnings'][number], string> = {
     links: t('링크는 표시 글자만 옮겼습니다.', 'Links retain their labels, not their destinations.'),
     images: t('이미지는 넣지 않고 대체 텍스트만 옮겼습니다.', 'Images are not embedded; only the alt text is kept.'),
@@ -154,7 +160,7 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
         <label htmlFor="markdown-pptx-text" className="font-semibold">{t('발표 초안 붙여넣기', 'Paste a slide draft')}</label>
         <textarea id="markdown-pptx-text" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"
           value={text} rows={8} aria-describedby="markdown-pptx-help"
-          onChange={e => { stop(); setLegacyDraft(undefined); setUnwrapFence(false); setText(e.currentTarget.value); setError(''); }} />
+          onChange={e => { stop(); setLegacyDraft(undefined); setUnwrapFence(false); setSkipFrontMatter(false); setText(e.currentTarget.value); setError(''); }} />
         <p className="text-sm" id="markdown-pptx-help">{t('내용이 길면 다음 장으로 이어집니다.', 'Long sections continue on the next slide.')}</p>
         <label className="grid gap-1 text-sm">
           {t('슬라이드 나누기', 'Split slides at')}
@@ -165,11 +171,21 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
           </select>
         </label>
         {split === 'rules' ? <p className="text-sm">{t('구분선 위아래에 빈 줄을 넣으세요. 코드 블록 안의 ---는 그대로 남습니다.', 'Leave a blank line before and after each separator. --- inside code blocks stays as text.')}</p> : null}
-        {canUnwrap ? <label className="flex min-w-0 items-start gap-2 rounded border border-[var(--color-border)] p-2 text-sm">
+        {unwrapped !== undefined ? <label className="flex min-w-0 items-start gap-2 rounded border border-[var(--color-border)] p-2 text-sm">
           <input id="markdown-pptx-unwrap" type="checkbox" className="mt-1" checked={unwrapFence}
-            onChange={e => { stop(); setUnwrapFence(e.currentTarget.checked); setError(''); }} />
+            onChange={e => { stop(); setUnwrapFence(e.currentTarget.checked); setSkipFrontMatter(false); setError(''); }} />
           {t('바깥쪽 마크다운 코드 블록 표시만 빼고 변환', 'Convert the Markdown inside the outer code fence')}
         </label> : null}
+        {canSkipFrontMatter ? <div className="grid gap-1 rounded border border-[var(--color-border)] p-2 text-sm">
+          <label className="flex min-w-0 items-start gap-2">
+            <input id="markdown-pptx-front-matter" type="checkbox" className="mt-1" checked={omitFrontMatter}
+              aria-describedby="markdown-pptx-front-matter-help"
+              onChange={e => { stop(); setSkipFrontMatter(e.currentTarget.checked); setError(''); }} />
+            {t('문서 맨 위 YAML 설정은 슬라이드에서 빼기', 'Skip the leading YAML metadata')}
+          </label>
+          <p id="markdown-pptx-front-matter-help">{t('원본은 그대로 유지되며 Marp 테마나 스타일은 적용되지 않습니다.',
+            'The source stays unchanged. Marp themes and styles are not applied.')}</p>
+        </div> : null}
         <div data-markdown-pptx-drop className="grid min-w-0 gap-1 rounded-lg border border-dashed border-[var(--color-border)] p-3"
           onDragOver={event => {
             if (!hasLocalFiles(event.dataTransfer)) return;
