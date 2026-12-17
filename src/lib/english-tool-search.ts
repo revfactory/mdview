@@ -103,6 +103,20 @@ function directed(tokens: string[]): Direction | undefined {
   }
 }
 
+// All CSV/TSV-to-XLSX cells are written as literal text. This qualifier is
+// safe for an explicit supported direction, not for restoring missing zeros
+// or promising to preserve formulas, macros or arbitrary spreadsheet features.
+function isLeadingZerosToExcel(tokens: string[]) {
+  const task = tokens.join(' ');
+  const qualifier = / (?:with|(?:and )?(?:keep|keeping|preserve|preserving|retain|retaining)|while (?:keeping|preserving|retaining)|without (?:losing|dropping|stripping|removing)) leading zero(?:s|es)$/;
+  const suffix = qualifier.exec(task);
+  if (!suffix) return false;
+  const base = directed(task.slice(0, suffix.index).split(' '));
+  if (!base || !base.to.some(token => ['excel', 'xlsx', 'workbook'].includes(token)) || !hasAll(base.to, excel)) return false;
+  return (base.from.some(token => token === 'csv' || token === 'tsv') && hasAll(base.from, 'csv tsv')) ||
+    isPastedTableToExcel(base);
+}
+
 // The workbook tool opens XLSX files. Cells from Google Sheets or an explicit
 // Excel range instead use the existing local paste flow, not a cloud import.
 function isSpreadsheetPaste({ from, to }: Direction) {
@@ -228,6 +242,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
   if (!query.length) return [];
+  if (isLeadingZerosToExcel(tokens)) return entries.filter(entry => entry.route === localePaths.csvToXlsx.en);
   const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
   if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);

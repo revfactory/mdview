@@ -373,3 +373,19 @@ test('Hancom reader searches with a platform or without Office reach the browser
     'Open HWP without missing formatting on Mac',
   ]) assert.deepEqual(routes(query), [], query);
 });
+
+test('finds the text-preserving CSV/TSV to Excel path when the request mentions leading zeros', () => {
+  for (const query of [
+    'How do I convert CSV to Excel without losing leading zeros?',
+    'TSV to .xlsx and keep leading zeroes',
+    'Convert a CSV to workbook without stripping leading zeros online',
+    'Paste copied cells into Excel and preserve leading zeros',
+  ]) assert.deepEqual(routes(query), ['csv-to-xlsx'], query);
+  for (const query of [
+    'XLSX to CSV without losing leading zeros', 'CSV to Excel without losing formulas',
+    'PDF to XLSX with leading zeros', 'CSV to Excel preserving leading zeros and formulas',
+    'CSV to Excel without losing leading zeros in a batch ZIP', 'Excel to Excel and keep leading zeros',
+    'restore leading zeros in CSV to Excel', 'CSV to Excel while keeping leading zeros and changing values',
+    'CSV to Excel macro-enabled with leading zeros',
+  ]) assert.deepEqual(routes(query), [], query);
+});
