@@ -164,7 +164,21 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     <form onSubmit={convert} className="grid gap-3">
       <label htmlFor="markdown-text-input">{t('마크다운 붙여넣기', 'Paste Markdown')}</label>
       <textarea id="markdown-text-input" value={input} rows={8} className="w-full min-w-0 rounded-lg border p-3 font-mono text-base"
-        aria-describedby="markdown-text-limits" onChange={e => { stop(); setInput(e.currentTarget.value); setUnwrap(false); setError(''); }} />
+        aria-describedby="markdown-text-limits"
+        onPaste={event => {
+          const field = event.currentTarget;
+          // A full paste starts a new source; an edit inside an opened file keeps its name.
+          if (inputName && field.selectionStart === 0 && field.selectionEnd === field.value.length
+            && event.clipboardData.getData('text/plain').length > 0) setInputName('');
+        }}
+        onChange={event => {
+          const value = event.currentTarget.value;
+          stop();
+          setInput(value);
+          if (value === '') setInputName('');
+          setUnwrap(false);
+          setError('');
+        }} />
       <div data-markdown-text-drop className="grid min-w-0 gap-1 rounded-lg border border-dashed border-[var(--color-border)] p-3"
         onDragOver={event => {
           if (!hasLocalFiles(event.dataTransfer)) return;
