@@ -24,7 +24,9 @@ const output: Record<Format, { label: string; mime: string; load: () => Promise<
   },
 };
 
-export function ScanDocumentExport({ pages, markdownName, locale = 'ko', requestedFormat }: { pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format }) {
+export function ScanDocumentExport({ pages, markdownName, locale = 'ko', requestedFormat, scanPending = false }: {
+  pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format; scanPending?: boolean;
+}) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
   const supportedFormats: readonly Format[] = requestedFormat ? [requestedFormat] : formats;
   const englishExport = (format: Format) => format === 'hwpx' ? 'HWPX' : 'Word';
@@ -50,7 +52,7 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
   }, []);
 
   async function makeFile(format: Format) {
-    if (active.current || objectUrls.current[format] || !canExport) return;
+    if (scanPending || active.current || objectUrls.current[format] || !canExport) return;
     const { label, mime, load, ready } = output[format];
     setError('');
     setStatus('');
@@ -111,7 +113,7 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
               download();
             }}>{ui(`${label} 파일 받기 (.${format})`, `Download ${englishExport(format)} (.${format})`)}</a>
             : <button key={format} type="button" className="guide-button guide-button-secondary disabled:opacity-50"
-              disabled={!!working} onClick={() => void makeFile(format)}>{ui(`${label} 파일 만들기`, `Create ${englishExport(format)} file`)}</button>;
+              disabled={scanPending || !!working} onClick={() => void makeFile(format)}>{ui(`${label} 파일 만들기`, `Create ${englishExport(format)} file`)}</button>;
         })}
         {working && <button type="button" className="guide-button guide-button-secondary" onClick={() => {
           const pending = active.current;
