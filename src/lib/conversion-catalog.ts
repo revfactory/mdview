@@ -168,6 +168,11 @@ export const TOOL_SEARCH_MAX_LENGTH = 100;
 export function searchConversionTools(query: string, source = '', outcome = '') {
   const base = findConversionTools(source, outcome);
   const value = query.slice(0, TOOL_SEARCH_MAX_LENGTH).normalize('NFKC').toLowerCase();
+  // A copied answer is a local input, not an account integration or conversation export.
+  const aiAnswerToText = /^(?:복사한\s+)?(?:ai|chatgpt|챗\s*gpt|챗지피티)\s+(?:답변|응답|출력|마크다운|markdown)(?:을|를)?(?:\s*(?:→|->)\s*|\s+)(?:\.?txt|일반\s*텍스트|평문)(?:으로|로)?(?:\s+(?:변환(?:하기|해\s*줘)?|저장(?:하기)?|바꾸기))?$/u;
+  if (aiAnswerToText.test(value.trim())) {
+    return base.filter(tool => tool.route === '/tools/markdown-to-text');
+  }
   // Only an explicit Marp draft to PowerPoint task; never promise theme import.
   const marpToPowerPoint = /^(?:marp|마프)(?:\s+(?:마크다운|markdown|\.?md|발표\s*초안|발표자료|슬라이드|문서|파일))?(?:을|를)?(?:\s*(?:→|->|\bto\b|에서)\s*|\s+)(?:편집\s*가능한\s+)?(?:파워포인트|powerpoint|\.?pptx|\.?ppt)(?:로|으로)?(?:\s*(?:변환(?:하기)?|저장(?:하기)?|만들기))?$/u;
   if (marpToPowerPoint.test(value.trim())) {
