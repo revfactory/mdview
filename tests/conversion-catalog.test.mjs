@@ -320,3 +320,15 @@ test('Korean Marp searches reach editable slides without implying theme import',
   for (const q of ['Marp 테마', 'PPTX에서 Marp', 'Marp에서 PDF', 'Marp → PPTX 테마 유지']) assert.deepEqual(routes(q), [], q);
   assert.deepEqual(routes('Marp → 파워포인트', 'pdf'), []);
 });
+
+test('copied AI answer intent finds Korean TXT conversion without broadening formats', () => {
+  const routes = (query, from, to) => searchConversionTools(query, from, to).map(tool => tool.route);
+  for (const query of ['챗GPT 답변을 TXT로 저장', '복사한 AI 응답 일반 텍스트로', 'ChatGPT 마크다운 → .txt', '챗지피티 답변을 일반 텍스트로 변환하기']) {
+    assert.deepEqual(routes(query), ['/tools/markdown-to-text'], query);
+  }
+  for (const query of ['챗GPT 대화 기록을 TXT로 저장', 'AI 답변 이미지 포함 TXT로', 'AI 답변을 워드로 저장', 'TXT를 AI 답변으로', 'AI 답변을 TXT와 PDF로 저장']) {
+    assert.ok(!routes(query).includes('/tools/markdown-to-text'), query);
+  }
+  assert.deepEqual(routes('챗GPT 답변을 TXT로 저장', 'pdf'), []);
+  assert.deepEqual(routes('챗GPT 답변을 TXT로 저장', '', 'docx'), []);
+});
