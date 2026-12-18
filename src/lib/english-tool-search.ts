@@ -250,6 +250,15 @@ function selectedPdfPagesRoute({ from, to }: Direction) {
     && hasAll(to, 'hancom hangul hwpx editable korean office')) return localePaths.pdfToHancom.en;
 }
 
+// These are searches for converting a copied Markdown answer, not for exporting a chat account.
+function isAiAnswerToPlainText({ from, to }: Direction) {
+  return (from.includes('chatgpt') || from.includes('ai'))
+    && from.some(token => ['answer', 'response', 'output', 'markdown', 'md'].includes(token))
+    && hasAll(from, 'chatgpt ai answer response output markdown md copied copy paste pasted save')
+    && (to.includes('txt') || (to.includes('plain') && to.includes('text')))
+    && hasAll(to, 'plain text txt');
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
@@ -259,6 +268,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
   if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);
+  if (direction && isAiAnswerToPlainText(direction)) return entries.filter(entry => entry.route === localePaths.markdownToText.en);
   // Marp Markdown is a local slide draft here, not a theme or layout import.
   if (query.includes('marp')) {
     const from = direction?.from ?? query.filter(token => !['powerpoint', 'pptx', 'ppt', 'editable'].includes(token));

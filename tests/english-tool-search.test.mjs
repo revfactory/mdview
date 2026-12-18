@@ -414,3 +414,19 @@ test('explicit Marp Markdown to editable PowerPoint finds the local draft tool o
     assert.deepEqual(routes(q), [], q);
   }
 });
+
+test('copied AI answers route to plain TXT only when both source and target are explicit', () => {
+  for (const query of [
+    'ChatGPT answer to plain text', 'Save an AI response as TXT',
+    'plain text from a copied ChatGPT response', 'ChatGPT Markdown to TXT without uploading',
+    'paste ChatGPT output to plain text',
+  ]) assert.deepEqual(routes(query), ['markdown-to-text'], query);
+
+  for (const query of [
+    'ChatGPT', 'AI to TXT', 'ChatGPT to text', 'ChatGPT answer to DOCX',
+    'ChatGPT conversation history to TXT', 'ChatGPT answer with images to TXT',
+    'ChatGPT answer to Markdown and TXT', 'TXT to ChatGPT answer',
+  ]) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('Markdown to plain text'), ['markdown-to-text']);
+  assert.deepEqual(routes('extract plain text from a photo'), ['image-to-text']);
+});
