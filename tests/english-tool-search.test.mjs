@@ -98,7 +98,7 @@ test('explicit OCR PDF searches find scanned text or editable Word without widen
   assert.deepEqual(routes('OCR').sort(), ['image-to-text', 'scanned-pdf-to-markdown']);
   assert.deepEqual(routes('OCR to Markdown'), []);
   assert.deepEqual(routes('PDF to Word'), ['pdf-to-docx']);
-  assert.deepEqual(routes('OCR image to Word'), []);
+  assert.deepEqual(routes('OCR image to Word'), ['image-to-text']);
   assert.deepEqual(routes('OCR PDF to Word without losing images'), []);
 });
 
@@ -429,4 +429,16 @@ test('copied AI answers route to plain TXT only when both source and target are 
   ]) assert.deepEqual(routes(query), [], query);
   assert.deepEqual(routes('Markdown to plain text'), ['markdown-to-text']);
   assert.deepEqual(routes('extract plain text from a photo'), ['image-to-text']);
+});
+
+test('single image OCR to editable Word finds a supported download but not a layout or batch converter', () => {
+  for (const query of [
+    'OCR image to Word', 'photo to editable Word', 'OCR PNG to DOCX',
+    'extract Word text from a screenshot', 'still WebP image to editable DOCX without uploading it',
+  ]) assert.deepEqual(routes(query), ['image-to-text'], query);
+  for (const query of [
+    'animated WebP to Word', 'HEIC to Word', 'PNG to Word with original layout', 'batch images to Word',
+    'Word to PNG', 'screenshot to PDF', 'screenshot to Word preserving tables', 'OCR to Word',
+  ]) assert.deepEqual(routes(query), [], query);
+  assert.deepEqual(routes('scanned PDF to Word'), ['scanned-pdf-to-markdown']);
 });

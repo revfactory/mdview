@@ -5,7 +5,7 @@ import { ImageTextConverter } from '@/app/(ko)/tools/image-to-text/converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Image to Text OCR for Screenshots and Photos | MDView';
-const description = 'Extract English or Korean text from PNG, JPEG, or still WebP images. Paste or open an image, then copy the text or download plain text (.txt) or Markdown without uploading the image.';
+const description = 'Extract English or Korean text from PNG, JPEG, or still WebP images. Paste or open an image, then copy the text or download TXT, Markdown, or editable Word (.docx) without uploading the image.';
 const alternates = localizedAlternates('imageToText', 'en');
 
 export const metadata: Metadata = {
