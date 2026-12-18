@@ -8,6 +8,11 @@ import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { PlainTextReply } from '@/lib/markdown-plain-text';
 
+const TXT_EXAMPLE = {
+  ko: '# 회의 메모\n\n- **담당:** 지민\n- **다음 작업:** 검토 요청\n\n| 항목 | 상태 |\n| --- | --- |\n| 초안 | 완료 |',
+  en: '# Meeting notes\n\n- **Owner:** Jamie\n- **Next step:** Request review\n\n| Item | Status |\n| --- | --- |\n| Draft | Done |',
+} as const;
+
 type Result = { text: string; input: string; inputName: string; unwrapped: boolean; keepWebAddresses: boolean; name: string; url: string; windowsUrl: string; hasFallback: boolean };
 
 function fileStem(name: string) {
@@ -205,6 +210,12 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!!busy || !!legacyFile || !input.trim()}>
           {t('일반 텍스트로 변환', 'Convert to plain text')}</button>
+        {!input && !result && !busy && !legacyFile && <button type="button" data-markdown-text-example
+          className="guide-button guide-button-secondary" onClick={() => {
+            if (active.current || input || result || legacyFile) return;
+            setError('');
+            acceptText(TXT_EXAMPLE[locale], '');
+          }}>{t('예제 마크다운 넣기', 'Use example Markdown')}</button>}
         {busy && <button type="button" className="guide-button guide-button-secondary" onClick={stop}>{t('취소', 'Cancel')}</button>}
       </div>
     </form>
