@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { readSlideMarkdownBytes, slidePptxFilename } from '@/lib/markdown-slide-file';
+import { markdownSlideSample } from '@/lib/markdown-slide-sample';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
 import { docxBodyWithoutFrontMatter, docxMarkdownFence } from '@/lib/docx-input';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
@@ -125,20 +126,36 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     }
   }
 
-  async function convert(event: FormEvent) {
+  function convert(event: FormEvent) {
     event.preventDefault();
     if (current.current || legacyDraft) return;
+    void createPowerPoint({ text, source, split, unwrapFence: readAsMarkdown, skipFrontMatter: omitFrontMatter });
+  }
+
+  function trySample() {
+    if (current.current || legacyDraft || text !== '' || source || result) return;
+    const sample = markdownSlideSample[locale];
+    assignDraft(sample, '');
+    setSplit('headings');
+    void createPowerPoint({
+      text: sample, source: '', split: 'headings', unwrapFence: false, skipFrontMatter: false,
+    }, 'mdview-sample-slides.pptx');
+  }
+
+  async function createPowerPoint(input: Pick<Result, 'text' | 'source' | 'split' | 'unwrapFence' | 'skipFrontMatter'>, sampleName?: string) {
     const job = begin('convert');
     try {
       const { exportMarkdownPptx, MARKDOWN_PPTX_MIME } = await import('@/lib/markdown-to-pptx');
       if (!owns(job)) return;
-      const { bytes, outline } = await exportMarkdownPptx(text, locale, job.signal, { split, unwrapFence: readAsMarkdown, skipFrontMatter: omitFrontMatter });
+      const { bytes, outline } = await exportMarkdownPptx(input.text, locale, job.signal, {
+        split: input.split, unwrapFence: input.unwrapFence, skipFrontMatter: input.skipFrontMatter,
+      });
       if (!owns(job)) return;
-      const name = slidePptxFilename(source);
+      const name = sampleName ?? slidePptxFilename(input.source);
       const next = URL.createObjectURL(new Blob([bytes], { type: MARKDOWN_PPTX_MIME }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setResult({ text, source, url: next, name, outline, split, unwrapFence: readAsMarkdown, skipFrontMatter: omitFrontMatter });
+      setResult({ ...input, url: next, name, outline });
     } catch (err) {
       if (owns(job)) setError(message(err instanceof Error ? err.message : ''));
     } finally { finish(job); }
@@ -156,6 +173,12 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
   return (
     <section className="guide-section grid gap-4" aria-labelledby="markdown-pptx-heading">
       <h2 id="markdown-pptx-heading">{t('마크다운 입력', 'Enter Markdown')}</h2>
+      {!text && !source && !result && !legacyDraft && <div className="guide-note grid gap-2">
+        <p>{t('파일 없이 예제를 변환해 보세요. 제목과 목록이 편집 가능한 슬라이드 3장으로 바뀝니다.',
+          'Try without a file. Headings and lists become three editable slides.')}</p>
+        <button type="button" data-markdown-pptx-sample onClick={trySample} disabled={!!busy}
+          className="guide-button guide-button-secondary w-fit disabled:opacity-50">{t('예제로 PowerPoint 만들기', 'Create PowerPoint from a sample')}</button>
+      </div>}
       <form className="grid gap-3" onSubmit={convert}>
         <label htmlFor="markdown-pptx-text" className="font-semibold">{t('발표 초안 붙여넣기', 'Paste a slide draft')}</label>
         <textarea id="markdown-pptx-text" className="w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 font-mono text-base"

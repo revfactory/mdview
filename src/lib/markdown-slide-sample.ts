@@ -1,0 +1,31 @@
+/** A tiny, editable example that exercises heading-based splitting and nested bullets. */
+export const markdownSlideSample = {
+  ko: [
+    '# 프로젝트 브리핑',
+    '- 목표: 첫 방문자가 변환을 완료하도록 돕기',
+    '- 범위: 파일 선택부터 결과 다운로드까지',
+    '',
+    '## 이번 주에 확인할 것',
+    '- 사용자가 어디에서 멈추는지 보기',
+    '  - 파일 선택',
+    '  - 변환 결과 확인',
+    '',
+    '## 다음 단계',
+    '1. 합성 문서로 흐름을 검증합니다.',
+    '2. 실사용 데이터와 테스트 결과는 구분합니다.',
+  ].join('\n'),
+  en: [
+    '# Project briefing',
+    '- Goal: help first-time visitors finish a conversion',
+    '- Scope: from file selection to download',
+    '',
+    '## What to check this week',
+    '- Look for places where people stop',
+    '  - Choosing a file',
+    '  - Reviewing the result',
+    '',
+    '## Next steps',
+    '1. Test the flow with a synthetic document.',
+    '2. Keep real usage separate from test results.',
+  ].join('\n'),
+} as const;
