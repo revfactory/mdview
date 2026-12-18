@@ -150,15 +150,34 @@ test('CP949 is explicit, does not override UTF-8/BOM and preserves Korean plus l
   const original = Buffer.from('2320c8b8c0c720b9dfc7a520b0a20a0a2d20c7b0b9f8203030313233', 'hex');
   const bytes = new Uint8Array(original).buffer;
   assert.throws(() => readSlideMarkdownBytes(bytes), {message:'FILE_LEGACY'});
-  assert.equal(readSlideMarkdownBytes(bytes,true),content);
-  assert.equal(readSlideMarkdownBytes(new Uint8Array(Buffer.from(content)).buffer,true),content);
-  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xff,0xfe,0x61]).buffer,true),{message:'FILE_ENCODING'});
-  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xb0,0x00]).buffer,true),{message:'FILE_ENCODING'});
-  const {bytes: deck} = await exportMarkdownPptx(readSlideMarkdownBytes(bytes,true));
+  assert.equal(readSlideMarkdownBytes(bytes,'euc-kr'),content);
+  assert.equal(readSlideMarkdownBytes(new Uint8Array(Buffer.from(content)).buffer,'euc-kr'),content);
+  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xff,0xfe,0x61]).buffer,'euc-kr'),{message:'FILE_ENCODING'});
+  assert.throws(()=>readSlideMarkdownBytes(new Uint8Array([0xb0,0x00]).buffer,'euc-kr'),{message:'FILE_ENCODING'});
+  const {bytes: deck} = await exportMarkdownPptx(readSlideMarkdownBytes(bytes,'euc-kr'));
   const zip = await JSZip.loadAsync(deck);
   const slide = await zip.file('ppt/slides/slide1.xml').async('string');
   assert.match(slide,/<a:t>회의 발표 각<\/a:t>/);
   assert.match(slide,/<a:t>품번 00123<\/a:t>/);
+});
+
+test('Western Windows is explicit, preserves accented text and rejects binary controls', async () => {
+  const content = '# Café — Noël\n\n- Crème €00123';
+  const bytes = Uint8Array.from(Buffer.from('2320436166e92097204e6feb6c0a0a2d204372e86d6520803030313233','hex')).buffer;
+  assert.throws(() => readSlideMarkdownBytes(bytes), {message:'FILE_LEGACY'});
+  assert.equal(readSlideMarkdownBytes(bytes,'windows-1252'),content);
+  assert.equal(readSlideMarkdownBytes(Uint8Array.from(Buffer.from(content)).buffer,'windows-1252'),content);
+  const bom = Uint8Array.from(Buffer.concat([Buffer.from([0xff,0xfe]), Buffer.from(content,'utf16le')])).buffer;
+  assert.equal(readSlideMarkdownBytes(bom,'windows-1252'),content);
+  for (const invalid of [[0xe9,0x00],[0xe9,0x01],[0xe9,0x7f],[0xe9,0x81],[0xef,0xbb,0xbf,0xe9]]) {
+    assert.throws(() => readSlideMarkdownBytes(Uint8Array.from(invalid).buffer,'windows-1252'),{message:'FILE_ENCODING'});
+  }
+  assert.throws(() => readSlideMarkdownBytes(new Uint8Array(50_000).fill(0xe9).buffer,'windows-1252'), {message:'SLIDE_MARKDOWN_LIMIT'});
+  const {bytes: deck} = await exportMarkdownPptx(readSlideMarkdownBytes(bytes,'windows-1252'),'en');
+  const zip = await JSZip.loadAsync(deck,{checkCRC32:true});
+  const slide = await zip.file('ppt/slides/slide1.xml').async('string');
+  assert.match(slide,/<a:t>Café — Noël<\/a:t>/);
+  assert.match(slide,/<a:t>Crème €00123<\/a:t>/);
 });
 
 test('optional front-matter removal exports only the slide body, after opted-in fence unwrapping', async () => {
