@@ -269,3 +269,36 @@ for (const locale of ['ko','en']) test('large PDF reader recovery keeps the prev
   assert.equal(download().href,old);
   URL.revokeObjectURL(old);
 });
+
+for (const locale of ['ko','en']) test('a replacement PDF starts with a fresh range while the last download remains: ' + locale, async () => {
+  const {get, calls} = setup(locale, {needsRange:true});
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  const pick = name => get(p => p.type === 'file').onChange({currentTarget:{files:[new File(['%PDF-1.7'], name)], value:''}});
+  const first = () => get(p => p.type === 'number' && p.required);
+  const last = () => get(p => p.type === 'number' && !p.required);
+  const enter = (field, value) => field().onChange({currentTarget:{value}});
+  const submit = () => get(p => typeof p.onSubmit === 'function').onSubmit({preventDefault(){}});
+  get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked:true}});
+  enter(first, '3');
+  enter(last, '4');
+  pick('first.pdf');
+  assert.equal(first().value, '3', 'range entered before the first file is retained');
+  assert.equal(last().value, '4');
+  submit();
+  await turn();
+  const oldDownload = get(p => p.download).href;
+  pick('not-a-pdf.txt');
+  assert.equal(first().value, '3', 'rejected replacement must not disturb range');
+  assert.equal(last().value, '4');
+  pick('second.pdf');
+  assert.equal(first().value, '1');
+  assert.equal(last().value, '');
+  assert.equal(calls.length, 1, 'selecting a replacement must not start range conversion');
+  assert.equal(get(p => p.download).href, oldDownload);
+  submit();
+  await turn();
+  assert.equal(calls.at(-1).file.name, 'second.pdf');
+  assert.deepEqual(calls.at(-1).range, {start:1,end:1});
+  assert.notEqual(get(p => p.download).href, oldDownload);
+  URL.revokeObjectURL(get(p => p.download).href);
+});
