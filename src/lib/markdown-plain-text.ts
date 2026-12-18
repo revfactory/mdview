@@ -24,12 +24,16 @@ function renderList(node: Exclude<PrintNode, string>, depth = 0): string {
         result += '\n' + renderList(child, depth + 1);
         started = true;
       } else {
-        if (started) result += '\n' + indent + ' '.repeat(prefix.length);
-        result += inline(child).replaceAll('\n', '\n' + indent + ' '.repeat(prefix.length));
+        const content = block(child);
+        if (!content) continue;
+        const continuation = indent + ' '.repeat(prefix.length);
+        if (started) result += '\n' + continuation;
+        result += content.replace(/\n(?=[^\n])/g, '\n' + continuation);
         started = true;
       }
     }
-    return result.trimEnd();
+    // A final table cell can be empty; its trailing tab still separates columns.
+    return started ? result : result.trimEnd();
   }).join('\n');
 }
 

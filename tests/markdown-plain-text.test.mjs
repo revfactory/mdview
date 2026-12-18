@@ -59,3 +59,16 @@ test('repeated web references cannot expand output without a bound', () => {
   assert.ok(markdownToPlainText(source).text);
   assert.deepEqual(markdownToPlainText(source, true), {error:'limit'});
 });
+
+test('list items keep quote paragraph breaks and tab-separated nested tables, including empty final cells', () => {
+  const source = [
+    '- Summary', '',
+    '  > 첫 문단', '  >', '  > Second paragraph', '',
+    '  | Code | Note |', '  | --- | --- |', '  | 0007 | |', '',
+    '- Next',
+  ].join('\n');
+  assert.deepEqual(markdownToPlainText(source), {
+    text: '- Summary\n  첫 문단\n\n  Second paragraph\n  Code\tNote\n  0007\t\n- Next\n',
+    hasFallback: false,
+  });
+});
