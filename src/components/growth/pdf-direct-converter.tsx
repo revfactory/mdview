@@ -93,6 +93,11 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     }
     setSelectionError(undefined);
     setScanSource(undefined);
+    if (selected && selected !== file) {
+      // Page numbers belong to the selected document, not the next file.
+      setFromPage('1');
+      setToPage('');
+    }
     setSelected(file);
     setPageCount(undefined);
     setPasswordRetry(undefined);
