@@ -310,6 +310,9 @@ export function Sidebar({
     }
   }, []);
 
+  // Match equivalent text without rewriting imported titles or excerpts.
+  const searchKey = searchQuery.trim().normalize('NFC').toLowerCase();
+
   // Determine which documents to display based on active view
   const displayDocuments = useMemo(() => {
     let docs: typeof allDocuments;
@@ -329,18 +332,17 @@ export function Sidebar({
       : docs;
 
     // Apply search filter - search across ALL docs including folder docs
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
+    if (searchKey) {
       // When searching, show all matching docs regardless of folder
       filtered = (docs).filter(
         (d) =>
-          d.title.toLowerCase().includes(q) ||
-          d.excerpt.toLowerCase().includes(q)
+          d.title.normalize('NFC').toLowerCase().includes(searchKey) ||
+          d.excerpt.normalize('NFC').toLowerCase().includes(searchKey)
       );
     }
 
     return filtered;
-  }, [activeView, allDocuments, recentDocs, searchQuery, hasFolders]);
+  }, [activeView, allDocuments, recentDocs, searchKey, hasFolders]);
 
   const smartViews = [
     { icon: FileText, label: '모든 문서', count: allDocuments?.length ?? 0, id: 'all' as ViewId },
@@ -457,7 +459,7 @@ export function Sidebar({
       <div className="flex-1 overflow-y-auto px-3">
         {/* Keep folder state mounted, but show only filtered results during search. */}
         {hasFolders && (
-          <div hidden={Boolean(searchQuery.trim())}>
+          <div hidden={Boolean(searchKey)}>
             <div className="flex items-center justify-between px-2.5 py-1">
               <span className="text-[11px] font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
                 폴더
@@ -508,7 +510,7 @@ export function Sidebar({
           className="flex-1 min-h-[200px]"
         >
           <DocumentList
-            key={JSON.stringify([activeView, searchQuery.trim().toLowerCase()])}
+            key={JSON.stringify([activeView, searchKey])}
             documents={displayDocuments}
             activeDocumentId={activeDocumentId}
             onSelect={onSelectDocument ?? (() => {})}
