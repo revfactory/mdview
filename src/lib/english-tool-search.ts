@@ -16,6 +16,7 @@ const markdownWordBatchMarkers = [...batchModifiers, ...separatePdfWordOutputs, 
 const hancomBatchTargets = [...word.split(' '), 'zip'];
 const batchOrZipMarkers = new Set([...batchModifiers, 'zip']);
 const excel = 'excel xlsx workbook spreadsheet';
+const ocrImages = 'image images screenshot screenshots photo photos png jpg jpeg webp';
 const text = 'text copy plain';
 const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfBatchToHancom.en]: {
@@ -31,7 +32,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.pdfBatchToMarkdown.en]: { from: 'pdf pdfs text selectable batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.pdfToMarkdown.en]: { from: 'pdf selectable text', to: markdown + ' ' + text, task: 'extract selected pages range' },
   [localePaths.scannedPdfToMarkdown.en]: { from: 'pdf scan scanned', to: markdown + ' ' + text, task: 'ocr extract pages recognize scanned' },
-  [localePaths.imageToText.en]: { from: 'image images screenshot screenshots photo photos png jpg jpeg webp', to: [markdown, text, word, 'txt editable'].join(' '), task: 'ocr extract recognize picture' },
+  [localePaths.imageToText.en]: { from: ocrImages, to: [markdown, text, word, 'txt editable'].join(' '), task: 'ocr extract recognize picture' },
   [localePaths.wordBatchToMarkdown.en]: { from: word + ' batch multiple bulk', to: markdown + ' zip', task: 'extract separate files' },
   [localePaths.wordBatchToHancom.en]: {
     from: [word, 'microsoft', ...batchModifiers].join(' '),
@@ -250,6 +251,14 @@ function selectedPdfPagesRoute({ from, to }: Direction) {
     && hasAll(to, 'hancom hangul hwpx editable korean office')) return localePaths.pdfToHancom.en;
 }
 
+// Route to editable recognized text, not layout reconstruction, PDF or batch OCR.
+function isImageToWord({ from, to }: Direction) {
+  return from.some(token => ocrImages.split(' ').includes(token))
+    && hasAll(from, ocrImages + ' ocr scan scanned still single one extract recognize text')
+    && to.some(token => token === 'word' || token === 'docx')
+    && hasAll(to, word + ' editable text');
+}
+
 // These are searches for converting a copied Markdown answer, not for exporting a chat account.
 function isAiAnswerToPlainText({ from, to }: Direction) {
   return (from.includes('chatgpt') || from.includes('ai'))
@@ -268,6 +277,7 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
   const wordLinksRoute = markdownToWordWithLinksRoute(tokens);
   if (wordLinksRoute) return entries.filter(entry => entry.route === wordLinksRoute);
   const direction = directed(tokens);
+  if (direction && isImageToWord(direction)) return entries.filter(entry => entry.route === localePaths.imageToText.en);
   if (direction && isAiAnswerToPlainText(direction)) return entries.filter(entry => entry.route === localePaths.markdownToText.en);
   // Marp Markdown is a local slide draft here, not a theme or layout import.
   if (query.includes('marp')) {
