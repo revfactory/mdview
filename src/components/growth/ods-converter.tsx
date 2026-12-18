@@ -30,7 +30,6 @@ function describe(error: unknown, t: Translate) {
 function explainSkipped(reason: string, t: Translate) {
   switch (reason) {
     case 'empty': return t('No supported cell data.', '지원되는 셀 내용이 없습니다.');
-    case 'header': return t('Only one row; turn off “Use first row as headers” and retry.', '한 행뿐입니다. ‘첫 행을 제목으로 사용’을 끄고 다시 시도해 주세요.');
     case 'complex': return t('Unsupported sheet structure.', '지원하지 않는 시트 구조입니다.');
     case 'limit': return t('Sheet or ZIP text limit reached.', '시트 또는 ZIP 텍스트 한도를 초과했습니다.');
     default: return t('Could not read the sheet.', '시트를 읽을 수 없습니다.');
@@ -215,7 +214,8 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
   const sheetOutcomes = (outcomes: BundleOutcomes) => <ul className="list-disc space-y-1 pl-5">
     {outcomes.map(item => <li key={item.index} className="break-all">
       <bdi>{item.label}</bdi>{': '}{'skipped' in item ? explainSkipped(item.skipped, t) : <>
-        <bdi>{item.filename}</bdi>{item.warnings && t(' (check values against the original)', ' (원본과 값 비교 필요)')}
+        <bdi>{item.filename}</bdi>{item.oneRowAsData && t(' (only row kept as data)', ' (한 행을 데이터로 보존)')}
+        {item.warnings && t(' (check values against the original)', ' (원본과 값 비교 필요)')}
       </>}
     </li>)}
   </ul>;
@@ -272,8 +272,8 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     {source && source.book.names.length > 1 && <details className="rounded-lg border p-3">
       <summary className="min-h-11 cursor-pointer py-2 font-semibold">{t('Export several sheets as a ZIP', '여러 시트를 ZIP으로 내보내기')}</summary>
       <fieldset className="grid gap-2" disabled={busy}>
-        <legend className="text-sm">{t('Select 2–10 visible sheets. The ZIP contains one .md per converted sheet (up to 2 MiB total).',
-          '표시된 시트 2~10개를 선택하세요. 변환된 시트마다 .md 파일 하나가 ZIP에 담깁니다(텍스트 총 2 MiB).')}</legend>
+        <legend className="text-sm">{t('Select 2–10 visible sheets. The ZIP contains one .md per converted sheet (up to 2 MiB total). If a sheet has just one row, the ZIP keeps it as data even when headers are enabled.',
+          '표시된 시트 2~10개를 선택하세요. 변환된 시트마다 .md 파일 하나가 ZIP에 담깁니다(텍스트 총 2 MiB). 제목 옵션을 켜도 한 행짜리 시트는 데이터를 그대로 담습니다.')}</legend>
         {source.book.names.map((name, i) => <label key={i} className="flex min-h-11 items-center gap-2">
           <input type="checkbox" checked={selected.includes(i)} disabled={!selected.includes(i) && selected.length >= ODS_BUNDLE_MAX_SHEETS}
             onChange={() => {

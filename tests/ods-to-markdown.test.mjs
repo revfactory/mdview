@@ -140,14 +140,18 @@ test('ODS bundle preserves visible workbook order, disambiguates flat names and 
   const book = await open([
     sheet('../Data',null,rows,row(cell(p('0012')))),
     sheet('Private','hidden',rows,row(cell(p('DO NOT EXPORT')))),
-    sheet('One row',null,rows),
+    sheet('One row',null,row(cell(p('0007')),cell(p('Only data')))),
     sheet('DATA',null,rows,row(cell(p('0042')))),
   ], [sheetStyle('hidden','false')]);
   const {entries,outcomes} = await prepareOdsSheetBundle(book,[2,1,0,2],true,'en');
-  assert.deepEqual(entries.map(e => e.filename),['sheet-01-_Data.md', 'sheet-03-DATA.md']);
+  assert.deepEqual(entries.map(e => e.filename),['sheet-01-_Data.md', 'sheet-02-One row.md', 'sheet-03-DATA.md']);
   const decoder = new TextDecoder();
-  assert.deepEqual(entries.map(e => decoder.decode(e.bytes)),[book.convert(0,true,'en').markdown,book.convert(2,true,'en').markdown]);
-  assert.deepEqual(outcomes.map(r=>r.skipped ?? 'ok'),['ok','header','ok']);
+  assert.deepEqual(entries.map(e => decoder.decode(e.bytes)),[book.convert(0,true,'en').markdown,book.convert(1,false,'en').markdown,book.convert(2,true,'en').markdown]);
+  assert.deepEqual(outcomes.map(r=>r.skipped ?? 'ok'),['ok','ok','ok']);
+  assert.match(decoder.decode(entries[1].bytes), /Column 1.*Column 2[\s\S]*0007.*Only data/);
+  assert.deepEqual(outcomes.map(r=>r.oneRowAsData),[undefined,true,undefined]);
+  const noHeader = await prepareOdsSheetBundle(book,[0,1],false,'en');
+  assert.deepEqual(noHeader.outcomes.map(r=>r.oneRowAsData),[undefined,undefined]);
   assert.doesNotMatch(JSON.stringify(outcomes),/Private/);
   await assert.rejects(prepareOdsSheetBundle(book,[0,3],false,'en'), /ODS_BUNDLE_SELECTION/);
   await assert.rejects(prepareOdsSheetBundle(book,[0,0],false,'en'), /ODS_BUNDLE_SELECTION/);
