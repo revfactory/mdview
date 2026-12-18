@@ -268,6 +268,16 @@ function isAiAnswerToPlainText({ from, to }: Direction) {
     && hasAll(to, 'plain text txt');
 }
 
+export const ENGLISH_OCR_WORD_SOURCES = [
+  { route: localePaths.imageToText.en, title: 'Photo or screenshot', description: 'Extract text from one PNG, JPEG, or still WebP.' },
+  { route: localePaths.scannedPdfToMarkdown.en, title: 'Scanned PDF', description: 'Read up to five pages at a time. Word is available when no pages need review.' },
+] as const;
+
+// The source format is missing, so offer a choice rather than guessing.
+export function needsOcrWordSource(value: string) {
+  return /^ocr to (?:editable )?(?:word|docx)$/.test(taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT)).join(' '));
+}
+
 export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], value: string) {
   const tokens = taskWords(value.slice(0, ENGLISH_TOOL_SEARCH_LIMIT));
   const query = meaningful(tokens);
