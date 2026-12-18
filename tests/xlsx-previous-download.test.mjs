@@ -15,7 +15,7 @@ test('previous Excel download uses an explicit label with the original range whe
   assert.notEqual(ko.previousDownload(), ko.download);
   assert.notEqual(en.previousDownload(), en.download);
 });
-test('single-row range recovery identifies the selection and the header choice in both languages', () => {
-  assert.match(ko.rangeRecordsError, /선택한 범위가 한 행.*첫 행을 제목으로 사용/);
-  assert.match(en.rangeRecordsError, /selected range has one row.*Use the first row as column headers/);
+test('single-row output explains preserved data and generated column headers in both languages', () => {
+  assert.match(ko.oneRowAsData, /한 행.*데이터로 보존.*기본 열 이름/);
+  assert.match(en.oneRowAsData, /one row.*kept as data.*column headers/);
 });

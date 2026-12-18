@@ -16,9 +16,9 @@ import type { XlsxWorkbook } from '@/lib/xlsx-to-markdown';
 import { XLSX_ALL_SHEET_LIMIT, workbookToMarkdown, XlsxSheetConversionError } from '@/lib/xlsx-workbook-markdown';
 
 type Scope = 'single' | 'selected' | 'all';
-type Output = DelimitedMarkdownResult & { preserveCellLineBreaks: boolean; url: string; downloadName: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; calendarDates?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
+type Output = DelimitedMarkdownResult & { oneRowAsData?: boolean; preserveCellLineBreaks: boolean; url: string; downloadName: string; sourceName: string; missingFormulas: number; merged: boolean; omittedVisuals?: number; zeroPadded?: number; calendarDates?: number; name: string; title: string; range?: string; reverseLimits: MarkdownXlsxLimitReport; workbook?: { converted: number; empty: number; singleRow: number; scope: 'selected' | 'all' } };
 type Copy = typeof xlsxConverterMessages.ko;
-function errorText(err: unknown, copy: Copy, explicitRange = false): string {
+function errorText(err: unknown, copy: Copy): string {
   if (err instanceof XlsxSheetConversionError) {
     if (err.cause instanceof Error && err.cause.message === 'XLSX_ZERO_STYLE') return copy.zeroFormatError;
     if (err.cause instanceof Error && err.cause.message === 'XLSX_DATE_STYLE') return copy.dateFormatError;
@@ -38,7 +38,7 @@ function errorText(err: unknown, copy: Copy, explicitRange = false): string {
   if (message === 'XLSX_HIDDEN') return copy.hiddenError;
   if (message === 'XLSX_EMPTY') return copy.emptyError;
   if (err instanceof DelimitedTableError && err.code === 'columns') return copy.columnsError;
-  if (err instanceof DelimitedTableError && err.code === 'records') return explicitRange ? copy.rangeRecordsError : copy.recordsError;
+  if (err instanceof DelimitedTableError && err.code === 'records') return copy.sizeError;
   if (err instanceof DelimitedTableError && err.code === 'control') return copy.controlError;
   if (message === 'DOCX_BROWSER') return copy.browserError;
   return copy.fallbackError;
@@ -160,10 +160,11 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         if (job.current !== controller) return;
         const name = workbook.sheets[sheet].name;
         const title = name.replace(/[\u0000-\u001f\u007f/\\]/g, '').trim().slice(0, 120) || copy.tableTitle;
-        const parsed = delimitedToMarkdown(data.csv, 'csv', header, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks });
+        const oneRowAsData = header && data.rows === 1;
+        const parsed = delimitedToMarkdown(data.csv, 'csv', header && !oneRowAsData, { allowSingleColumn: true, headerLanguage: locale, preserveCellLineBreaks });
         const bytes = new TextEncoder().encode(parsed.markdown).byteLength;
         const reverseLimits = markdownXlsxLimitReport(bytes, [{ bytes, rows: data.rows + Number(parsed.syntheticHeaders), columns: data.columns }]);
-        result = { ...data, ...parsed, omittedVisuals: Number(!!data.omittedVisuals), reverseLimits, name, title };
+        result = { ...data, ...parsed, oneRowAsData, omittedVisuals: Number(!!data.omittedVisuals), reverseLimits, name, title };
       }
       if (job.current !== controller) return;
       const downloadName = xlsxMarkdownDownloadName(sourceName, result.workbook
@@ -178,7 +179,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       setStatus(scope === 'single' ? copy.ready : copy.readyWorkbook);
       analytics.xlsxMarkdownReady();
     } catch (err) {
-      if (job.current === controller) setError(errorText(err, copy, scope === 'single' && !!cellRange.trim()));
+      if (job.current === controller) setError(errorText(err, copy));
     } finally { finish(controller); }
   }
 
@@ -305,6 +306,7 @@ export function XlsxTableConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         {output.workbook
           ? <p className="break-all font-semibold">{copy.converted(output.workbook.converted)}{output.workbook.empty > 0 && copy.empty(output.workbook.empty)}{output.workbook.singleRow > 0 && copy.single(output.workbook.singleRow)}</p>
           : <p className="break-all font-semibold">{copy.sheetName(output.name)}<span data-xlsx-range>{output.range}</span></p>}
+        {output.oneRowAsData && <p className="guide-note" data-xlsx-single-row>{copy.oneRowAsData}</p>}
         {!!(output.missingFormulas || output.merged || output.normalizedWhitespaceCells || output.omittedVisuals) && <p className="guide-note">
           {output.missingFormulas > 0 && copy.missingFormula(output.missingFormulas)}
           {output.merged && copy.merged}
