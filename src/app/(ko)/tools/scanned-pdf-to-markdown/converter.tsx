@@ -305,6 +305,10 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
         <section className="guide-section" aria-labelledby="scan-result-heading">
           <h2 id="scan-result-heading">{result.isExample ? ui('예제 변환 결과', "Sample result") : ui('마지막 변환 결과', "Latest result")}</h2>
           <p className="break-all">{result.name}</p>
+          {!result.isExample && !documentIsCurrent && <p className="text-sm">{ui(
+            '아래는 이전 PDF의 결과입니다. 새 PDF의 인식이 완료되면 바뀝니다.',
+            'This result is from the previous PDF. It changes when recognition finishes for the new PDF.',
+          )}</p>}
           {!result.isExample && <p className="text-sm">{ui(`원본 ${result.totalPages}페이지 중 ${scanRangeLabel(result.range)}`,
             `${scanRangeLabel(result.range, locale)} of ${result.totalPages}`)}</p>}
           {result.mode === 'all-image' && <p className="text-sm">{ui("이 결과는 페이지 전체 OCR로 처리했습니다.", "Full-page OCR was used for this result.")}</p>}
@@ -318,7 +322,11 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage} />
           </div>
-          {(officeFormat || supportsScanOfficeExport(locale, !!handoff)) && documentIsCurrent && !result.isExample && !stage && <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name} locale={locale} requestedFormat={officeFormat} />}
+          {/* Office downloads belong to the displayed result, not the currently selected PDF. */}
+          {(officeFormat || supportsScanOfficeExport(locale, !!handoff)) && !result.isExample && (
+            <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name}
+              locale={locale} requestedFormat={officeFormat} scanPending={!!stage} />
+          )}
           {(history.ranges.length > 0 || history.trimmed) && !result.isExample && <div className="guide-note mb-3">
             <p>{ui("이 탭에서 같은 PDF를 이어서 인식한 최근 범위입니다. 새 파일이나 다른 범위를 시작하기 전에 필요한 결과를 받으세요.", "These are recent ranges from the same PDF in this tab. Download anything you need before starting another file or range.")}</p>
             {history.trimmed && <p className="text-sm">{ui("보관 한도에 도달해 일부 이전 범위는 이 목록에 없습니다.", "Some earlier ranges are no longer listed because the history limit was reached.")}</p>}
