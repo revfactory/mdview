@@ -39,6 +39,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const [toPage, setToPage] = useState('');
   const [scanSource, setScanSource] = useState<ScanHandoff>();
   const [scanOpen, setScanOpen] = useState(false);
+  const [scanSaving, setScanSaving] = useState(false);
+  const scanSaveLock = useRef(false);
   const scanPanel = useRef<HTMLElement>(null);
   const scanButton = useRef<HTMLButtonElement>(null);
   const closeScanButton = useRef<HTMLButtonElement>(null);
@@ -64,6 +66,11 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   useEffect(() => {
     if (scanOpen) goToScanPanel();
   }, [scanOpen]);
+
+  function setScanSavePending(pending: boolean) {
+    scanSaveLock.current = pending;
+    setScanSaving(pending);
+  }
 
   function offerScan(file: File, range?: PdfDirectRange) {
     const bounded = ocrHandoffRange(range);
@@ -193,9 +200,9 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   }
 
   const recovery = <div className="grid gap-2">
-    <p className="text-sm">{t('페이지 번호나 머리말만 남고 본문이 빠졌나요? 글자가 이미지라면 페이지 전체 OCR을 시도하세요.',
+    <p className="text-sm">{t('페이지 번호나 머리말만 남았나요? 이미지 속 글자를 인식한 뒤 편집기에서 열 수 있습니다.',
       'Missing the scanned body text or seeing only page numbers? Try full-page OCR. If no pages need review, you can also save the recognized text as an editable Word file.')}</p>
-    {scanSource && <button ref={scanButton} type="button" disabled={opening} aria-expanded={scanOpen} aria-controls="pdf-inline-scan"
+    {scanSource && <button ref={scanButton} type="button" disabled={opening || scanSaving} aria-expanded={scanOpen} aria-controls="pdf-inline-scan"
       className="guide-button guide-button-secondary w-fit disabled:opacity-50" onClick={event => {
         keyboardOpenedScan.current = event.detail === 0;
         if (scanOpen) goToScanPanel();
@@ -402,13 +409,14 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <div className="guide-note grid gap-2">
           <p>{t('파일을 다시 고를 필요가 없습니다. 페이지를 확인하고 인식을 시작하세요. 앞서 변환한 결과는 그대로 둡니다.',
             'No need to select the file again. Check the pages and start recognition. Your earlier conversion stays unchanged.')}</p>
-          <button ref={closeScanButton} type="button" className="guide-button guide-button-secondary w-fit" onClick={event => {
+          <button ref={closeScanButton} type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={scanSaving} onClick={event => {
+            if (scanSaveLock.current) return;
             setScanOpen(false);
             scanButton.current?.scrollIntoView({ block: 'nearest' });
             if (event.detail === 0) scanButton.current?.focus({ preventScroll: true });
           }}>{t('글자 인식 닫고 OCR 결과 지우기', 'Close OCR and clear its result')}</button>
         </div>
-        <ScanConverter locale={locale} handoff={scanSource} />
+        <ScanConverter locale={locale} handoff={scanSource} onEditorSavePending={setScanSavePending} />
       </section>}
     </section>
   );
