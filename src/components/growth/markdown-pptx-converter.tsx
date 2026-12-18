@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
-import { readSlideMarkdownBytes, slidePptxFilename } from '@/lib/markdown-slide-file';
+import { readSlideMarkdownBytes, slidePptxFilename, type SlideLegacyEncoding } from '@/lib/markdown-slide-file';
 import { markdownSlideSample } from '@/lib/markdown-slide-sample';
 import { SLIDE_MARKDOWN_MAX_BYTES } from '@/lib/markdown-slide-limits';
 import { docxBodyWithoutFrontMatter, docxMarkdownFence } from '@/lib/docx-input';
@@ -116,13 +116,16 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
     } finally { finish(job); }
   }
 
-  function readAsKoreanWindows() {
+  function readAsLegacy(encoding: SlideLegacyEncoding) {
     if (!legacyDraft || current.current) return;
-    setLegacyDraft(undefined);
     try {
-      assignDraft(readSlideMarkdownBytes(legacyDraft.bytes, true), legacyDraft.name);
+      assignDraft(readSlideMarkdownBytes(legacyDraft.bytes, encoding), legacyDraft.name);
+      setLegacyDraft(undefined);
+      setError('');
     } catch (err) {
-      setError(message(err instanceof Error ? err.message : ''));
+      setError(err instanceof Error && err.message === 'FILE_ENCODING'
+        ? t('이 문자 인코딩으로 읽을 수 없습니다. 다른 인코딩을 시도하거나 파일 선택을 취소하세요.', 'This encoding could not read the file. Try the other encoding or cancel this file.')
+        : message(err instanceof Error ? err.message : ''));
     }
   }
 
@@ -236,13 +239,16 @@ export function MarkdownPptxConverter({ locale }: { locale: 'ko' | 'en' }) {
         </div>
         {legacyDraft && <div data-pptx-legacy-draft className="guide-note grid gap-2">
           <p role="status" className="break-all text-sm"><bdi>{legacyDraft.name}</bdi>: {t(
-            'UTF-8로 읽히지 않습니다. 한국어 Windows에서 저장한 파일이라면 CP949를 선택한 뒤 입력 내용을 확인하세요. 기존 초안과 다운로드는 그대로입니다.',
-            'This file cannot be read as UTF-8. If it was saved by Korean Windows, choose CP949 and check the input. Your current draft and download are unchanged.')}</p>
+            'UTF-8로 읽히지 않습니다. 파일을 저장할 때 사용한 문자 인코딩을 선택한 뒤 입력 내용을 확인하세요. 읽기에 성공하기 전까지 기존 초안은 그대로이며, 이전 다운로드도 유지합니다.',
+            'This file cannot be read as UTF-8. Choose the encoding used to save it, then check the text before converting. Your current draft stays unchanged until a choice succeeds; the previous download remains available.')}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="guide-button guide-button-primary" onClick={readAsKoreanWindows}>
+            <button type="button" className="guide-button guide-button-primary" onClick={() => readAsLegacy('euc-kr')}>
               {t('한국어 Windows (CP949)로 열기', 'Open as Korean Windows (CP949)')}
             </button>
-            <button type="button" className="guide-button guide-button-secondary" onClick={() => setLegacyDraft(undefined)}>
+            <button type="button" className="guide-button guide-button-primary" onClick={() => readAsLegacy('windows-1252')}>
+              {t('서유럽 Windows (Windows-1252)로 열기', 'Open as Western Windows (Windows-1252)')}
+            </button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => { setLegacyDraft(undefined); setError(''); }}>
               {t('이 파일 취소', 'Cancel this file')}
             </button>
           </div>
