@@ -342,7 +342,9 @@ export async function openXlsxWorkbook(buffer: ArrayBuffer, signal?: AbortSignal
             if (!['0', '1'].includes(text)) fail();
             text = text === '1' ? 'TRUE' : 'FALSE';
           } else if (!['', 'n', 'inlineStr', 's', 'str', 'b', 'd', 'e'].includes(cellType)) fail();
-          if (formats.length && !formula && (cellType === '' || cellType === 'n')) {
+          // Only format an existing numeric value, including a formula's saved
+          // result. Never evaluate the formula or invent a missing value.
+          if (formats.length && value && text && (cellType === '' || cellType === 'n')) {
             const style = attr(cell, 's');
             const format = /^(0|[1-9]\d{0,3})(?![\s\S])/.test(style) ? formats[Number(style)] : undefined;
             if (formatCalendarDates && format?.calendarDate) {
