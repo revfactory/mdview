@@ -229,3 +229,25 @@ for (const [locale, first, last, bullet] of [
   const second = await zip.file('ppt/slides/slide2.xml').async('string');
   assert.ok(second.includes('<a:t>' + bullet + '</a:t>'));
 });
+
+test('keeps task state once on its editable list row, in tight and loose lists', async () => {
+  const md = [
+    '# 작업 / Tasks', '', '- [x] 완료 00123', '  - [ ] 하위',
+    '- [ ] Open', '', '## Loose', '', '5. [x] Done', '', '6. [ ] Later',
+    '', '7. Literal `[x]`',
+  ].join('\n');
+  for (const locale of ['ko', 'en']) {
+    const { outline, bytes } = await exportMarkdownPptx(md, locale);
+    const rows = s => s.body.map(({ text, kind, depth }) => [text, kind, depth]);
+    assert.deepEqual(rows(outline.slides[0]), [
+      ['[x] 완료 00123', 'bullet', 0], ['[ ] 하위', 'bullet', 1], ['[ ] Open', 'bullet', 0],
+    ]);
+    assert.deepEqual(rows(outline.slides[1]), [
+      ['5. [x] Done', 'text', 0], ['6. [ ] Later', 'text', 0], ['7. Literal [x]', 'text', 0],
+    ]);
+    const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+    const first = await zip.file('ppt/slides/slide1.xml').async('string');
+    assert.match(first, /<a:t>\[x\] 완료 00123<\/a:t>/);
+    assert.doesNotMatch(first, /<a:t>\[[x ]\]<\/a:t>/);
+  }
+});
