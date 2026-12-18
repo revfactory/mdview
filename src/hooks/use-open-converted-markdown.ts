@@ -11,7 +11,7 @@ interface ConverterResult {
   coverage?: string;
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx' | 'pptx' | 'table') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
@@ -50,13 +50,13 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'xlsx' | 'pptx
         else if (source === 'pdf') analytics.pdfResultSaved();
         else if (source === 'xlsx') analytics.xlsxResultSaved();
         else if (source === 'pptx') analytics.pptxResultSaved();
-        else analytics.tableResultSaved();
+        else if (source === 'table') analytics.tableResultSaved();
       }
       if (!mounted.current) return;
       const ui = useUIStore.getState();
       if (ui.isMobile) ui.actions.closeSidebar();
       const { actions } = useEditorStore.getState();
-      if (source === 'pdf') actions.setPdfConversionNotice(result.coverage ? { id, message: result.coverage } : null);
+      if (source === 'pdf' || source === 'scan-pdf') actions.setPdfConversionNotice(result.coverage ? { id, message: result.coverage } : null);
       actions.setActiveDocument(id);
       router.push('/');
     } catch {

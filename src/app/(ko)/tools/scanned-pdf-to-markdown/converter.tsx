@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { ScanDocumentExport } from './document-export';
 import { localePaths, type ToolLocale } from '@/lib/locale-paths';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { supportsScanOfficeExport } from '@/lib/pdf-scan-document';
@@ -55,6 +56,8 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
   const bundleUrl = useRef<string | null>(null);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('scan-pdf');
+  const canEdit = !en && !handoff && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
 
   function stop() {
     if (!active.current) return;
@@ -96,7 +99,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (active.current || !file) return;
+    if (active.current || locked.current || !file) return;
     const range = { start: Number(start), end: Number(end || start) };
     setError('');
     setNotice('');
@@ -113,7 +116,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
 
   async function runScan(source: Source) {
     const isExample = source.kind === 'example';
-    if (active.current || (isExample && result && !result.isExample)) return;
+    if (active.current || locked.current || (isExample && result && !result.isExample)) return;
     setError('');
     setNotice('');
     const previous = source.kind === 'retry' ? source.previous : null;
@@ -184,6 +187,8 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
         ], { type: markdownMime })),
       } : undefined);
       lastUrl.current = url;
+      discardSavedResult();
+      clearOpenError();
       setResult(nextResult);
       if (officeEnabled && !isExample && !needsReview) {
         setOfficeResult({ url, name: nextResult.name, pages });
@@ -217,7 +222,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
     ? nextScanRange(result.range, result.totalPages) : null;
 
   function continueScan() {
-    if (!file || !nextRange || active.current) return;
+    if (!file || !nextRange || active.current || locked.current) return;
     setStart(String(nextRange.start));
     setEnd(String(nextRange.end));
     analytics.scannedPdfNextRange();
@@ -228,7 +233,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
     ? result.pages.filter(scanPageNeedsReview).map(page => page.number) : [];
 
   function retryPages() {
-    if (!file || !result || !retryNumbers.length || active.current) return;
+    if (!file || !result || !retryNumbers.length || active.current || locked.current) return;
     analytics.scannedPdfRetryClick();
     void runScan({ kind: 'retry', file, previous: result, numbers: retryNumbers });
   }
@@ -256,16 +261,19 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
           ) : (
             <>
               <p>{ui("예제를 눌러도 선택한 내 파일이나 페이지 범위는 바뀌지 않습니다.", "The example does not change your selected file or page range.")}</p>
-              <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+              <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage || opening}
                 onClick={() => void runScan({ kind: 'example' })}>{ui("예제 스캔 PDF 변환해 보기", "Try the sample scanned PDF")}</button>
             </>
           )}
         </div>}
         <form className="grid gap-4" onSubmit={submit}>
-          <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
+          <fieldset className="grid min-w-0 gap-4" disabled={!!stage || opening}>
             {!handoff && <label className="grid gap-1">{ui("PDF 파일", "PDF file")}
               <input className={field} type="file" accept=".pdf,application/pdf" onChange={event => {
+                if (locked.current) return;
                 stop();
+                clearOpenError();
+                discardSavedResult();
                 setStage('');
                 setFile(event.currentTarget.files?.[0]);
                 setDocumentIsCurrent(false);
@@ -325,8 +333,17 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
           </ul>
           <div className="mb-4 grid items-start gap-2 sm:grid-cols-[auto_1fr]">
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
-            <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage} />
+            <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage || opening} />
           </div>
+          {canEdit && <div className="mb-4 grid gap-2">
+            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50"
+              disabled={!!stage || opening} aria-describedby="scan-edit-storage" onClick={() => {
+                if (active.current || lastUrl.current !== result.url) return;
+                void openInEditor(result);
+              }}>{opening ? '문서를 저장하는 중…' : '편집기에서 열기'}</button>
+            <p id="scan-edit-storage" className="text-sm">선택한 페이지의 마크다운만 현재 브라우저에 새 문서로 저장합니다. 원본 PDF는 저장하지 않습니다.</p>
+            {openError && <p role="alert" className="guide-note">{openError}</p>}
+          </div>}
           {officeEnabled && !result.isExample && result.needsReview && (
             <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name}
               locale={locale} requestedFormat={officeFormat} scanPending={!!stage} />
@@ -353,12 +370,12 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
             </ul>}
           </div>}
           {!!retryNumbers.length && <div className="my-3 grid gap-2">
-            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage || opening}
               onClick={retryPages}>{ui(`확인이 필요한 ${retryNumbers.length}페이지만 다시 인식`, `Retry ${retryNumbers.length} ${retryNumbers.length === 1 ? "page" : "pages"} needing review`)}</button>
             <p className="text-sm">{ui("이 결과와 같은 회전·인식 설정으로 다시 읽습니다. 이미 읽은 페이지는 그대로 둡니다.", "This uses the same rotation and recognition settings. Pages that were already read stay unchanged.")}</p>
           </div>}
           {nextRange && <div className="my-3 grid gap-2">
-            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage}
+            <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50" disabled={!!stage || opening}
               onClick={continueScan}>{ui(`다음 ${scanRangeLabel(nextRange)} 인식`, `Continue with ${scanRangeLabel(nextRange, locale)}`)}</button>
             <p className="text-sm">{ui("같은 파일의 끝까지 이어서 인식할 수 있습니다. 최근 10개 범위까지 보관하며 합본은 최대 2 MB입니다.", "Continue until the end of the PDF. This tab keeps up to ten recent ranges. Combined output is limited to 2 MB.")}</p>
           </div>}
