@@ -15,7 +15,7 @@ function load(path, deps = {}) {
 }
 
 const locales = load('../src/lib/locale-paths.ts');
-const { searchEnglishTools, ENGLISH_TOOL_SEARCH_LIMIT } = load('../src/lib/english-tool-search.ts', { './locale-paths': locales });
+const { searchEnglishTools, ENGLISH_TOOL_SEARCH_LIMIT, ENGLISH_OCR_WORD_SOURCES, needsOcrWordSource } = load('../src/lib/english-tool-search.ts', { './locale-paths': locales });
 const entries = Object.entries(locales.localePaths).filter(([, p]) => p.en !== '/en')
   .map(([title, p]) => ({ route: p.en, title, description: '' }));
 const routes = query => Array.from(searchEnglishTools(entries, query), e => e.route.replace('/en/tools/', ''));
@@ -441,4 +441,18 @@ test('single image OCR to editable Word finds a supported download but not a lay
     'Word to PNG', 'screenshot to PDF', 'screenshot to Word preserving tables', 'OCR to Word',
   ]) assert.deepEqual(routes(query), [], query);
   assert.deepEqual(routes('scanned PDF to Word'), ['scanned-pdf-to-markdown']);
+});
+
+test('OCR to Word without a source asks which local converter to use', () => {
+  for (const query of ['OCR to Word', 'ocr to DOCX', 'ＯＣＲ → editable Word', 'OCR to DOCX without uploading']) {
+    assert.equal(needsOcrWordSource(query), true, query);
+    assert.deepEqual(routes(query), [], query);
+  }
+  assert.deepEqual(Array.from(ENGLISH_OCR_WORD_SOURCES, source => source.route), [
+    '/en/tools/image-to-text', '/en/tools/scanned-pdf-to-markdown',
+  ]);
+  for (const query of ['OCR', 'Word to OCR', 'OCR to Word with layout', 'batch OCR to DOCX',
+    'OCR to Markdown', 'HEIC OCR to Word', 'OCR image to Word', 'scanned PDF OCR to Word']) {
+    assert.equal(needsOcrWordSource(query), false, query);
+  }
 });
