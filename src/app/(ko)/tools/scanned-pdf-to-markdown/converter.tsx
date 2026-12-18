@@ -35,7 +35,14 @@ type Run = { controller: AbortController; timer: number };
 
 export type ScanHandoff = { file: File; range: ScanRange };
 
-export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale?: ToolLocale; handoff?: ScanHandoff; officeFormat?: 'docx' | 'hwpx' }) {
+interface ScanConverterProps {
+  locale?: ToolLocale;
+  handoff?: ScanHandoff;
+  officeFormat?: 'docx' | 'hwpx';
+  onEditorSavePending?: (pending: boolean) => void;
+}
+
+export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSavePending }: ScanConverterProps) {
   const en = locale === 'en';
   const ui = (ko: string, english: string) => en ? english : ko;
   const [file, setFile] = useState<File | undefined>(handoff?.file);
@@ -57,7 +64,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('scan-pdf');
-  const canEdit = !en && !handoff && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
+  const canEdit = !en && (!handoff || !!onEditorSavePending) && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
 
   function stop() {
     if (!active.current) return;
@@ -337,11 +344,16 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
           </div>
           {canEdit && <div className="mb-4 grid gap-2">
             <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50"
-              disabled={!!stage || opening} aria-describedby="scan-edit-storage" onClick={() => {
-                if (active.current || lastUrl.current !== result.url) return;
-                void openInEditor(result);
+              disabled={!!stage || opening} aria-describedby="scan-edit-storage" onClick={async () => {
+                if (active.current || locked.current || lastUrl.current !== result.url) return;
+                onEditorSavePending?.(true);
+                try {
+                  await openInEditor(result);
+                } finally {
+                  onEditorSavePending?.(false);
+                }
               }}>{opening ? '문서를 저장하는 중…' : '편집기에서 열기'}</button>
-            <p id="scan-edit-storage" className="text-sm">선택한 페이지의 마크다운만 현재 브라우저에 새 문서로 저장합니다. 원본 PDF는 저장하지 않습니다.</p>
+            <p id="scan-edit-storage" className="text-sm">인식한 페이지의 마크다운만 현재 브라우저에 새 문서로 저장합니다. 원본 PDF는 저장하지 않습니다.{handoff && ' 앞서 만든 마크다운과 합치지 않습니다.'}</p>
             {openError && <p role="alert" className="guide-note">{openError}</p>}
           </div>}
           {officeEnabled && !result.isExample && result.needsReview && (
