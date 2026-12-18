@@ -74,7 +74,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     setStatus(t('Canceled. Your earlier selection and result were kept.', '취소했습니다. 이전 선택과 결과는 그대로입니다.'));
   }
 
-  async function readFile(next: File) {
+  async function readFile(input: File | ((signal: AbortSignal) => Promise<File>)) {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -82,6 +82,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     setReading(true);
     setStatus(t('Reading visible sheets…', '표시된 시트를 읽는 중입니다…'));
     try {
+      const next = typeof input === 'function' ? await input(controller.signal) : input;
       const { openOdsFile } = await import('@/lib/ods-to-markdown');
       const book = await openOdsFile(next, controller.signal);
       if (request.current !== controller) return;
@@ -96,7 +97,9 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       setStatus(t('Choose a sheet and convert it.', '시트를 고르고 변환하세요.'));
     } catch (problem) {
       if (request.current !== controller) return;
-      setError(describe(problem, t));
+      setError(problem instanceof Error && problem.message === 'ODS_SAMPLE'
+        ? t('The sample could not be loaded. Try again or choose an .ods file.', '예제를 불러오지 못했습니다. 다시 시도하거나 .ods 파일을 선택하세요.')
+        : describe(problem, t));
       setStatus('');
     } finally {
       if (request.current === controller) {
@@ -104,6 +107,19 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
         setReading(false);
       }
     }
+  }
+
+  function trySample() {
+    if (source || staged || stagedFile || request.current) return;
+    void readFile(async signal => {
+      const name = 'mdview-calc-sample.ods';
+      const response = await fetch('/examples/' + name, { signal }).catch(error => {
+        signal.throwIfAborted();
+        throw new Error('ODS_SAMPLE', { cause: error });
+      });
+      if (!response.ok) throw new Error('ODS_SAMPLE');
+      return new File([await response.arrayBuffer()], name, { type: 'application/vnd.oasis.opendocument.spreadsheet' });
+    });
   }
 
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -223,6 +239,10 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
         <p id="ods-limit" className="text-sm">{t('One .ods up to 8 MiB. Convert one sheet at a time, up to 501 rows and 50 columns, subject to the text size limit.',
           '최대 8 MiB인 .ods 파일 하나. 한 번에 한 시트를 변환하며 최대 501행·50열과 텍스트 크기 제한이 적용됩니다.')}</p>
       </div>
+      {!source && !stagedFile && <button type="button" onClick={trySample} disabled={busy} data-ods-try-sample
+        className="guide-button guide-button-secondary w-fit disabled:opacity-50">
+        {t('Try a Calc sample', 'Calc 예제로 체험')}
+      </button>}
       {source && <p className="break-all text-sm"><bdi>{source.name}</bdi></p>}
       {source && <label className="grid gap-2">{t('Visible sheet', '표시된 시트')}
         <select id="ods-sheet" className="min-h-11 rounded-lg border bg-[var(--color-bg)] px-3 text-base"
