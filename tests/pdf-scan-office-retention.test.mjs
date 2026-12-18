@@ -12,7 +12,7 @@ const sources = new Map(['converter', 'document-export'].map(name => {
   }).outputText];
 }));
 
-function renderModule(name, states) {
+function renderModule(name, states, opener = {}) {
   const jsx = (type, props, key) => ({ type, props, key });
   const routes = { en: '/en/test', ko: '/test' };
   const modules = {
@@ -21,6 +21,9 @@ function renderModule(name, states) {
     'next/link': { default: 'a' },
     './document-export': { ScanDocumentExport: 'office-export' },
     '@/lib/analytics': { analytics: {} },
+    '@/hooks/use-open-converted-markdown': { useOpenConvertedMarkdown: () => ({
+      opening: false, openError: '', locked: { current: false }, ...opener,
+    }) },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: routes, pdfToMarkdown: routes } },
     '@/lib/pdf-scan-document': { supportsScanOfficeExport: (locale, inline) => locale === 'en' || !inline },
     '@/lib/pdf-scan-output': { nextScanRange: () => null, scanRangeLabel: () => '1', scanPageLabel: state => state, scanPageNeedsReview: page => page.state === 'empty' },
@@ -102,4 +105,20 @@ test('previous-result group offers only already-created links, with their origin
   assert.equal(nodes.find(n => n.type === 'a')?.props.download, 'first-p1-scan.docx');
   assert.equal(nodes.some(n => n.type === 'button'), false);
   assert.equal(renderModule('document-export', []).ScanDocumentExport({ previousDownloadsOnly: true, pages, markdownName: 'first.md' }), null);
+});
+
+test('only a current, complete result from the Korean standalone scanner can open in the editor', () => {
+  const editNode = (result, current = true, props = { locale: 'ko' }, stage = '', opener = {}) => {
+    const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current];
+    return [...all(renderModule('converter', states, opener).ScanConverter(props))]
+      .find(n => n.type === 'button' && n.props['aria-describedby'] === 'scan-edit-storage');
+  };
+  assert.equal(editNode(previous)?.props.disabled, false);
+  assert.equal(editNode(previous, true, { locale: 'ko' }, 'reading')?.props.disabled, true);
+  assert.equal(editNode(previous, true, { locale: 'ko' }, '', { opening: true })?.props.disabled, true);
+  assert.equal(editNode({ ...previous, needsReview: true }), undefined);
+  assert.equal(editNode({ ...previous, isExample: true }), undefined);
+  assert.equal(editNode(previous, false), undefined);
+  assert.equal(editNode(previous, true, { locale: 'en' }), undefined);
+  assert.equal(editNode(previous, true, { locale: 'ko', handoff: { file: { name: 'source.pdf' }, range: { start: 1, end: 1 } } }), undefined);
 });
