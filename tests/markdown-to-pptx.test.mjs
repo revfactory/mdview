@@ -193,3 +193,20 @@ test('front-matter opt-in preserves ordinary separators, code, and incomplete me
     );
   }
 });
+
+const { markdownSlideSample } = await import(moduleUrl(readFileSync(new URL('../src/lib/markdown-slide-sample.ts', import.meta.url), 'utf8')));
+for (const [locale, first, last, bullet] of [
+  ['ko', '프로젝트 브리핑', '다음 단계', '파일 선택'],
+  ['en', 'Project briefing', 'Next steps', 'Choosing a file'],
+]) test('first-use sample creates three editable slides in ' + locale, async () => {
+  const { bytes, outline } = await exportMarkdownPptx(markdownSlideSample[locale], locale, undefined, { split: 'headings' });
+  assert.equal(outline.slides.length, 3);
+  assert.equal(outline.slides[0].title, first);
+  assert.equal(outline.slides[2].title, last);
+  assert.ok(outline.slides[1].body.some(line => line.text === bullet && line.kind === 'bullet' && line.depth === 1));
+  const zip = await JSZip.loadAsync(bytes);
+  const media = Object.keys(zip.files).filter(path => path.startsWith('ppt/media/') && !zip.files[path].dir);
+  assert.deepEqual(media, []);
+  const second = await zip.file('ppt/slides/slide2.xml').async('string');
+  assert.ok(second.includes('<a:t>' + bullet + '</a:t>'));
+});
