@@ -90,6 +90,7 @@ export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko', 
           const link = token as Tokens.Link;
           return inline(link.tokens, link.text, depth + 1);
         }
+        case 'checkbox': return ''; // The enclosing list item owns the task marker.
         case 'br': return '\n';
         case 'html': warnings.add('html'); return clean(token.raw ?? '');
         case 'codespan': return clean((token as Tokens.Codespan).text);
@@ -160,7 +161,9 @@ export function markdownSlideOutline(input: string, locale: 'ko' | 'en' = 'ko', 
             let first = true;
             for (const part of item.tokens) {
               guard(depth + 1);
-              if (part.type === 'space') continue;
+              // Marked emits a standalone checkbox for a tight task list and an
+              // inline checkbox for a loose one; neither consumes the first row.
+              if (part.type === 'space' || part.type === 'checkbox') continue;
               if (part.type === 'text' || part.type === 'paragraph') {
                 const t = part as Tokens.Paragraph;
                 const value = inline(t.tokens, t.text, depth + 2);
