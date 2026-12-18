@@ -47,6 +47,8 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result>();
   const [documentIsCurrent, setDocumentIsCurrent] = useState(false);
+  const [officeResult, setOfficeResult] = useState<Pick<Result, 'url' | 'name' | 'pages'>>();
+  const officeEnabled = !!officeFormat || supportsScanOfficeExport(locale, !!handoff);
   const [history, setHistory] = useState<PriorHistory>({ ranges: [], trimmed: false });
   const historyRef = useRef(history);
   const [bundle, setBundle] = useState<ScanBundle>();
@@ -183,6 +185,9 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
       } : undefined);
       lastUrl.current = url;
       setResult(nextResult);
+      if (officeEnabled && !isExample && !needsReview) {
+        setOfficeResult({ url, name: nextResult.name, pages });
+      }
       setDocumentIsCurrent(!isExample);
       setNotice(needsReview
         ? previous ? ui('일부 페이지를 더 읽었습니다. 남은 페이지는 아래에서 확인하세요.', "More pages were processed. Check the remaining pages below.")
@@ -322,10 +327,14 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat }: { locale
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage} />
           </div>
-          {/* Office downloads belong to the displayed result, not the currently selected PDF. */}
-          {(officeFormat || supportsScanOfficeExport(locale, !!handoff)) && !result.isExample && (
+          {officeEnabled && !result.isExample && result.needsReview && (
             <ScanDocumentExport key={result.url} pages={result.pages} markdownName={result.name}
               locale={locale} requestedFormat={officeFormat} scanPending={!!stage} />
+          )}
+          {officeEnabled && officeResult && !result.isExample && (
+            <ScanDocumentExport key={officeResult.url} pages={officeResult.pages} markdownName={officeResult.name}
+              locale={locale} requestedFormat={officeFormat} scanPending={!!stage}
+              previousDownloadsOnly={officeResult.url !== result.url} />
           )}
           {(history.ranges.length > 0 || history.trimmed) && !result.isExample && <div className="guide-note mb-3">
             <p>{ui("이 탭에서 같은 PDF를 이어서 인식한 최근 범위입니다. 새 파일이나 다른 범위를 시작하기 전에 필요한 결과를 받으세요.", "These are recent ranges from the same PDF in this tab. Download anything you need before starting another file or range.")}</p>

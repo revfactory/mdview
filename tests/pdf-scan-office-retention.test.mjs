@@ -16,14 +16,14 @@ function renderModule(name, states) {
   const jsx = (type, props, key) => ({ type, props, key });
   const routes = { en: '/en/test', ko: '/test' };
   const modules = {
-    react: { useEffect() {}, useRef: current => ({ current }), useState: initial => [states.length ? states.shift() : initial, () => {}] },
+    react: { useEffect() {}, useLayoutEffect() {}, useRef: current => ({ current }), useState: initial => [states.length ? states.shift() : initial, () => {}] },
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     'next/link': { default: 'a' },
     './document-export': { ScanDocumentExport: 'office-export' },
     '@/lib/analytics': { analytics: {} },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: routes, pdfToMarkdown: routes } },
     '@/lib/pdf-scan-document': { supportsScanOfficeExport: (locale, inline) => locale === 'en' || !inline },
-    '@/lib/pdf-scan-output': { nextScanRange: () => null, scanRangeLabel: () => '1', scanPageLabel: state => state },
+    '@/lib/pdf-scan-output': { nextScanRange: () => null, scanRangeLabel: () => '1', scanPageLabel: state => state, scanPageNeedsReview: page => page.state === 'empty' },
   };
   const exports = {};
   vm.runInNewContext(sources.get(name), { exports, require: id => modules[id] ?? {} });
@@ -37,10 +37,11 @@ function* all(node) {
 
 const pages = [{ number: 1, state: 'recognized', text: 'Local fixture' }];
 const previous = { url: 'blob:previous', name: 'first-scan.md', pages, totalPages: 1, range: { start: 1, end: 1 }, isExample: false };
-const formatNode = (result, current, stage, props = { locale: 'en' }) => {
-  const states = [{ name: 'selected.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current];
-  return [...all(renderModule('converter', states).ScanConverter(props))].find(n => n.type === 'office-export');
+const formatNodes = (result, current, stage, props = { locale: 'en' }, officeResult = result) => {
+  const states = [{ name: 'selected.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current, officeResult];
+  return [...all(renderModule('converter', states).ScanConverter(props))].filter(n => n.type === 'office-export');
 };
+const formatNode = (...args) => formatNodes(...args)[0];
 
 test('previous Office export keeps its result key and filename after selection, rejection or cancellation', () => {
   for (const [current, stage] of [[true, ''], [true, 'busy'], [false, 'busy'], [false, '']]) {
@@ -75,4 +76,30 @@ test('busy scan preserves completed Word links, disables new Office work and ret
     pages: [{ number: 1, state: 'low-confidence', text: 'Unreviewed' }], markdownName: 'review.md',
   }))];
   assert.equal(reviewNodes.some(n => n.type === 'a' || n.type === 'button'), false);
+});
+
+test('partial Markdown keeps its review gate and retains a distinct, unchanged earlier Office result', () => {
+  const partial = { ...previous, url: 'blob:partial', name: 'second-p1-2-scan.md', needsReview: true,
+    pages: [...pages, { number: 2, state: 'empty' }] };
+  const [current, retained] = formatNodes(partial, true, '', { locale: 'en' }, previous);
+  assert.equal(current?.key, 'blob:partial');
+  assert.equal(current.props.pages, partial.pages);
+  assert.equal(current.props.previousDownloadsOnly, undefined);
+  assert.equal(retained?.key, 'blob:previous');
+  assert.equal(retained.props.markdownName, 'first-scan.md');
+  assert.equal(retained.props.previousDownloadsOnly, true);
+  const [now] = formatNodes({ ...previous, url: 'blob:clean-next' }, true, '');
+  assert.equal(now.key, 'blob:clean-next');
+  assert.equal(now.props.previousDownloadsOnly, false);
+});
+
+test('previous-result group offers only already-created links, with their original names', () => {
+  const hasOne = renderModule('document-export', [undefined, { docx: 'blob:previous-word' }]);
+  const tree = hasOne.ScanDocumentExport({ previousDownloadsOnly: true, pages, markdownName: 'first-p1-scan.md', locale: 'en' });
+  assert.equal(tree.props['aria-label'], 'Downloads from the previous scan');
+  const nodes = [...all(tree)];
+  assert.equal(nodes.find(n => n.type === 'bdi')?.props.children, 'first-p1-scan');
+  assert.equal(nodes.find(n => n.type === 'a')?.props.download, 'first-p1-scan.docx');
+  assert.equal(nodes.some(n => n.type === 'button'), false);
+  assert.equal(renderModule('document-export', []).ScanDocumentExport({ previousDownloadsOnly: true, pages, markdownName: 'first.md' }), null);
 });

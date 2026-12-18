@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { analytics } from '@/lib/analytics';
 import { DOCX_MIME } from '@/lib/docx-input';
 import type { ScanPage } from '@/lib/pdf-scan-output';
@@ -24,8 +24,11 @@ const output: Record<Format, { label: string; mime: string; load: () => Promise<
   },
 };
 
-export function ScanDocumentExport({ pages, markdownName, locale = 'ko', requestedFormat, scanPending = false }: {
-  pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format; scanPending?: boolean;
+export function ScanDocumentExport({
+  pages, markdownName, locale = 'ko', requestedFormat, scanPending = false, previousDownloadsOnly = false,
+}: {
+  pages: ScanPage[]; markdownName: string; locale?: ToolLocale; requestedFormat?: Format;
+  scanPending?: boolean; previousDownloadsOnly?: boolean;
 }) {
   const ui = (ko: string, en: string) => locale === 'en' ? en : ko;
   const supportedFormats: readonly Format[] = requestedFormat ? [requestedFormat] : formats;
@@ -51,8 +54,16 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
     };
   }, []);
 
+  useLayoutEffect(() => {
+    if (!previousDownloadsOnly) return;
+    // Once superseded, keep completed downloads but never finish a stale build.
+    const pending = active.current;
+    active.current = null;
+    pending?.abort();
+  }, [previousDownloadsOnly]);
+
   async function makeFile(format: Format) {
-    if (scanPending || active.current || objectUrls.current[format] || !canExport) return;
+    if (previousDownloadsOnly || scanPending || active.current || objectUrls.current[format] || !canExport) return;
     const { label, mime, load, ready } = output[format];
     setError('');
     setStatus('');
@@ -97,6 +108,30 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
     }
   }
 
+  function downloadLink(format: Format, url: string) {
+    const { label, download } = output[format];
+    return <a key={format} href={url} download={markdownName.replace(/\.md$/, `.${format}`)}
+      className="guide-button guide-button-secondary" onClick={() => {
+        if (clicked.current.has(format)) return;
+        clicked.current.add(format);
+        download();
+      }}>{ui(`${label} 파일 받기 (.${format})`, `Download ${englishExport(format)} (.${format})`)}</a>;
+  }
+
+  if (previousDownloadsOnly) {
+    const links = supportedFormats.flatMap(format => {
+      const url = urls[format];
+      return url ? [downloadLink(format, url)] : [];
+    });
+    if (!canExport || !links.length) return null;
+    const title = ui('이전 스캔에서 만든 파일', 'Downloads from the previous scan');
+    return <div className="guide-note grid gap-2" role="group" aria-label={title}>
+      <p className="font-semibold">{title}</p>
+      <p className="break-all text-sm"><bdi>{markdownName.replace(/\.md$/, '')}</bdi></p>
+      <div className="flex flex-wrap gap-3">{links}</div>
+    </div>;
+  }
+
   if (!canExport) return <p className="guide-note text-sm">{ui("확인이 필요한 페이지가 있어 전체 Word·한글 파일을 만들지 않습니다. 마크다운으로 읽어낸 글자를 확인하거나 페이지 범위를 줄여 다시 인식하세요.", `Some pages need review, so MDView won’t create a file in ${englishTarget} format. Check the Markdown or run OCR on fewer pages.`)}</p>;
 
   return (
@@ -104,14 +139,9 @@ export function ScanDocumentExport({ pages, markdownName, locale = 'ko', request
       <p className="text-sm">{ui("Word나 한컴오피스 한글에서 인식한 글자를 편집할 수 있습니다. 표, 그림, 원래 페이지 배치는 복원하지 않습니다.", `Edit the recognized text in ${requestedFormat === 'hwpx' ? 'Hancom Office' : requestedFormat === 'docx' ? 'Word' : 'Word or Hancom Office'}. Tables, images, and the original layout are not recreated.`)}</p>
       <div className="flex flex-wrap gap-3">
         {supportedFormats.map(format => {
-          const { label, download } = output[format];
+          const { label } = output[format];
           const url = urls[format];
-          return url ? <a key={format} href={url} download={markdownName.replace(/\.md$/, `.${format}`)}
-            className="guide-button guide-button-secondary" onClick={() => {
-              if (clicked.current.has(format)) return;
-              clicked.current.add(format);
-              download();
-            }}>{ui(`${label} 파일 받기 (.${format})`, `Download ${englishExport(format)} (.${format})`)}</a>
+          return url ? downloadLink(format, url)
             : <button key={format} type="button" className="guide-button guide-button-secondary disabled:opacity-50"
               disabled={scanPending || !!working} onClick={() => void makeFile(format)}>{ui(`${label} 파일 만들기`, `Create ${englishExport(format)} file`)}</button>;
         })}
