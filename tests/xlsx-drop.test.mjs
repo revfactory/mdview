@@ -43,9 +43,14 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
       reads.push(file.name);
       if (file.name === 'broken.xlsx') throw Error('Invalid fixture');
       if (file.name === 'pending.xlsx') await new Promise(resolve => { release = resolve; });
-      return { sheets: [{ name: 'Sheet1' }], load: async () => ({ csv: file.name, rows: 2, columns: 1, range: 'B2:B3' }) };
+      const one = file.name === 'one.xlsx';
+      return { sheets: [{ name: 'Sheet1' }], load: async () => ({
+        csv: one ? '0007' : file.name + '\n00123', rows: one ? 1 : 2, columns: 1, range: one ? 'B2' : 'B2:B3',
+      }) };
     } },
-    '@/lib/delimited-to-markdown': { delimitedToMarkdown: csv => ({ markdown: csv }), DelimitedTableError: Error },
+    '@/lib/delimited-to-markdown': load('../src/lib/delimited-to-markdown.ts', {
+      './table-file-limits': load('../src/lib/table-file-limits.ts'),
+    }),
     '@/lib/xlsx-workbook-markdown': { XlsxSheetConversionError: class extends Error {} },
     '@/lib/markdown-xlsx-limits': { markdownXlsxLimitReport: () => ({}) },
     '@/components/growth/xlsx-converter-example': { XlsxConverterExample: () => null },
@@ -96,6 +101,14 @@ test('xlsx drops localize rejection, retain output provenance and never reopen a
     assert.match(container.querySelector('[data-xlsx-result-source]').textContent, /second\.xlsx/);
     assert.equal(container.querySelector('a[download]').getAttribute('download'), 'second-Sheet1-B2-B3.md');
     await assert.rejects(fetch(old));
+    assert.ok(!container.querySelector('[data-xlsx-single-row]'));
+    await drop([f('one.xlsx')]);
+    await fire(container.querySelector('form'), 'submit');
+    assert.ok(!container.querySelector('[role=alert]'));
+    const oneRow = container.querySelector('a[download]');
+    assert.equal(oneRow.getAttribute('download'), 'one-Sheet1-B2.md');
+    assert.match(await (await fetch(oneRow.getAttribute('href'))).text(), /Column 1[\s\S]*0007/);
+    assert.match(container.querySelector('[data-xlsx-single-row]').textContent, /one row.*kept as data/);
   } finally {
     await act(async () => root.unmount());
     for (const [key, descriptor] of previous) if (descriptor) Object.defineProperty(globalThis, key, descriptor); else delete globalThis[key];
