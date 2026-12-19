@@ -3,9 +3,10 @@
 import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
+import { CopyMarkdownResult } from './copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
-import { markdownPreviewHtml } from '@/lib/markdown-preview-html';
+import { markdownPreviewHtml, markdownPreviewHtmlFragment } from '@/lib/markdown-preview-html';
 import { docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
 import { fitsMarkdownPrintInput, readMarkdownPrintFile, type PrintLegacyEncoding } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
@@ -81,6 +82,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
   const article = useRef<HTMLElement>(null);
   const [sourceFilename, setSourceFilename] = useState<string>();
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
+  const htmlFragment = useMemo(() => viewer && ready ? markdownPreviewHtmlFragment(ready.nodes, locale) : '', [locale, ready, viewer]);
   const [fence, setFence] = useState<FenceChoice>();
   const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const [status, setStatus] = useState<Status>();
@@ -382,6 +384,13 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
             {viewer && <p id="md-html-download-help" className="text-sm">{english
               ? 'The HTML file opens offline. Links are text and images use alternative text, just like the preview.'
               : 'HTML 파일은 오프라인에서 열 수 있습니다. 미리보기처럼 링크와 이미지는 글자로 표시합니다.'}</p>}
+            {viewer && <div className="my-2 grid min-w-0 gap-1">
+              <CopyMarkdownResult key={`html-${previewId}`} kind="html" markdown={htmlFragment} locale={locale}
+                disabled={!!status || !!fence || !!legacyFile} />
+              <p className="text-sm">{english
+                ? 'Copy just the preview’s content as code, for places that accept HTML source. Links stay as text and images use alternative text.'
+                : '미리보기의 본문만 HTML 코드로 복사합니다. HTML 소스를 입력할 수 있는 곳에 붙여넣을 수 있으며, 링크와 이미지는 글자로 남습니다.'}</p>
+            </div>}
             {viewer && !viewerExampleSelected && <ViewerCopyControl
               content={input} filename={sourceFilename} locale={locale} disabled={!!status || !!fence || !!legacyFile} />}
             {htmlError && <p role="alert">{htmlError}</p>}

@@ -311,3 +311,23 @@ test('numbered lists starting above one stay outside GFM tables without a blank 
   const html = markdownPreviewHtml(result.nodes, 'ko');
   assert.match(html, /<td>00123<\/td><\/tr><\/tbody><\/table><\/div><ol start="3"><li><p>초안 검토<\/p><\/li><li><p>발행 준비<\/p><\/li><\/ol>/u);
 });
+
+test('copyable preview HTML is a safe body fragment, not a page or raw markup', () => {
+  const result = prepareMarkdownPrint([
+    '# 회의 · Café', '',
+    'Read [Notes](https://example.invalid/notes) and ![Chart](https://example.invalid/chart.png).', '',
+    '| Code | Status |', '| --- | --- |', '| 00123 | A & B |', '',
+    '`<span>literal</span>`',
+  ].join('\n'));
+  assert.equal(result.error, undefined);
+  const { markdownPreviewHtmlFragment } = load('markdown-preview-html');
+  const fragment = markdownPreviewHtmlFragment(result.nodes, 'en');
+  assert.match(fragment, /<h1>회의 · Café<\/h1>/);
+  assert.match(fragment, /<table>[\s\S]*<td>00123<\/td>[\s\S]*A &amp; B/);
+  assert.match(fragment, /\[Image: Chart\]/);
+  assert.match(fragment, /<code>&lt;span&gt;literal&lt;\/span&gt;<\/code>/);
+  assert.doesNotMatch(fragment, /<!doctype|<(?:html|head|body|main|style|script|img|a)\b|https?:|table-scroll/i);
+  const standalone = markdownPreviewHtml(result.nodes, 'en');
+  assert.match(standalone, /<!doctype html>/);
+  assert.match(standalone, /<div class="table-scroll"><table>/);
+});
