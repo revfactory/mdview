@@ -5,7 +5,7 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 
 const title = 'HTML 소스를 마크다운으로 변환 | MDView';
-const description = 'HTML 코드를 붙여넣어 제목, 목록, 기본 표를 마크다운으로 변환하세요. 브라우저에서 바로 복사하거나 .md로 받습니다. 업로드 없이 이용할 수 있습니다.';
+const description = 'HTML 파일을 선택하거나 코드를 붙여넣어 제목, 목록, 기본 표를 마크다운으로 변환하세요. 브라우저에서 바로 복사하거나 .md로 받습니다. 업로드 없이 이용할 수 있습니다.';
 const alternates = localizedAlternates('htmlToMarkdown', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -30,7 +30,7 @@ export default function KoreanHtmlToMarkdownPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">브라우저에서 변환 · 파일 업로드 없음</p>
           <h1>HTML → 마크다운 변환</h1>
-          <p className="guide-lead">블로그나 문서의 HTML 코드를 붙여넣어 Markdown으로 복사하거나 .md 파일로 받으세요. 웹 주소를 가져오는 기능은 아닙니다.</p>
+          <p className="guide-lead">HTML 파일을 선택하거나 블로그·문서의 HTML 코드를 붙여넣어 Markdown으로 복사하거나 .md 파일로 받으세요. 웹 주소를 가져오는 기능은 아닙니다.</p>
         </header>
         <HtmlSourceConverter locale="ko" />
         <section className="guide-section mt-9">

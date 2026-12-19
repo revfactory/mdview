@@ -5,10 +5,16 @@ import { marked } from 'marked';
 import domino from '@mixmark-io/domino';
 import ts from 'typescript';
 
+const fileModule = ts.transpileModule(readFileSync(new URL('../src/lib/html-source-file.ts', import.meta.url), 'utf8'), {
+  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
+}).outputText;
+const fileModuleUrl = 'data:text/javascript;base64,' + Buffer.from(fileModule).toString('base64');
+const { HTML_SOURCE_MAX_BYTES } = await import(fileModuleUrl);
 const body = readFileSync(new URL('../src/lib/html-source-to-markdown.ts', import.meta.url), 'utf8')
-  .replace("'turndown'", JSON.stringify(import.meta.resolve('turndown')));
+  .replace("'turndown'", JSON.stringify(import.meta.resolve('turndown')))
+  .replace("'./html-source-file'", JSON.stringify(fileModuleUrl));
 const compiled = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { htmlSourceToMarkdown: convert, HTML_SOURCE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const { htmlSourceToMarkdown: convert } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
 const doc = () => domino.createDocument('');
 test('keeps readable formatting without keeping original targets, form values or images', () => {
   const d = doc();

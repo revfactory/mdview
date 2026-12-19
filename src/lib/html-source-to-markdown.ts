@@ -1,6 +1,6 @@
 import TurndownService from 'turndown';
 
-export const HTML_SOURCE_MAX_BYTES = 256 * 1024;
+import { HTML_SOURCE_MAX_BYTES } from './html-source-file';
 const MAX_NODES = 8000;
 const MAX_DEPTH = 45;
 

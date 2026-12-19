@@ -5,7 +5,7 @@ import { HtmlSourceConverter } from '@/components/growth/html-source-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'HTML to Markdown Converter | MDView';
-const description = 'Paste HTML source to convert headings, lists, code and simple tables to Markdown. Copy the result or download .md in your browser without uploading anything.';
+const description = 'Choose an HTML file or paste source code to convert headings, lists, code and simple tables to Markdown. Copy the result or download .md in your browser without uploading anything.';
 const alternates = localizedAlternates('htmlToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -19,7 +19,7 @@ export default function EnglishHtmlToMarkdownPage() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
         <h1>Convert HTML to Markdown</h1>
-        <p className="guide-lead">Paste HTML source from a blog or document, then copy the Markdown or download a .md file. This tool does not fetch a web address.</p>
+        <p className="guide-lead">Choose a local HTML file or paste HTML source from a blog or document, then copy the Markdown or download a .md file. This tool does not fetch a web address.</p>
       </header>
       <HtmlSourceConverter locale="en" />
       <section className="guide-section mt-9">
