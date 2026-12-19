@@ -45,7 +45,7 @@ function errorMessage(error: unknown, english: boolean) {
 
 export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
-  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table');
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table', locale);
   const [input, setInput] = useState('');
   const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean; pipeColumns?: number }>({ value: 'auto' });
   const format = formatSelection.value;
@@ -205,7 +205,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
       discardSavedResult();
-      setResult({ ...data, url, name: 'table.md', title: '마크다운 표', keptCellLineBreaks });
+      setResult({ ...data, url, name: 'table.md', title: english ? 'Markdown table' : '마크다운 표', keptCellLineBreaks });
       setStale(false);
       setStatus(format === 'auto' && delimiter !== 'lines'
         ? english ? englishDelimiterLabels[delimiter] + ' detected. Markdown is ready.' : delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.'
@@ -347,15 +347,19 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download="table.md" className="guide-button guide-button-primary"
             aria-describedby={stale || awaitingEncoding ? 'table-stale-result' : undefined}>{english ? (stale || awaitingEncoding ? 'Download previous .md' : 'Download .md') : (stale || awaitingEncoding ? '이전 .md 다운로드' : '.md 다운로드')}</a>
-          {!english && <button type="button" disabled={stale || awaitingEncoding || reading || opening || result.keptCellLineBreaks}
+          <button type="button" disabled={stale || awaitingEncoding || reading || opening || result.keptCellLineBreaks}
             onClick={() => { if (!stale && !awaitingEncoding && !reading && !result.keptCellLineBreaks) void openInEditor(result); }}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="table-edit-storage">
-            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
-          </button>}
+            {opening ? (english ? 'Saving Markdown…' : '문서를 저장하는 중…') : (english ? 'Open in Korean editor' : '편집기에서 열기')}
+          </button>
         </div>
-        {!english && <p id="table-edit-storage" className="text-sm">{result.keptCellLineBreaks
+        <p id="table-edit-storage" className="text-sm">{english
+          ? (result.keptCellLineBreaks
+            ? 'Download the .md file to preserve cell line breaks. To open in the editor, turn off “Keep line breaks inside cells” and convert again.'
+            : 'Saved as a new document in this browser only when you open it.')
+          : result.keptCellLineBreaks
           ? '줄바꿈을 보존하려면 .md 파일로 받으세요. 편집기에서 열려면 줄바꿈 유지 옵션을 끄고 다시 변환하세요.'
-          : '편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.'}</p>}
+          : '편집기에서 열 때만 현재 브라우저의 새 문서로 저장합니다.'}</p>
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
       <DelimitedTableExample locale={locale} />
