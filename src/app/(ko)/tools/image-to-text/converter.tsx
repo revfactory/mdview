@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
@@ -19,7 +20,7 @@ const noServerClipboard = () => false;
 type Run = { controller: AbortController; timer: number };
 type Selected = { file: File; source: ImageInputSource | 'sample'; revision: number };
 type ResultUrls = { markdown: string; plain: string };
-type Result = { text: string; urls: ResultUrls; name: string; confidence: number; language: OcrLanguage; isSample: boolean };
+type Result = { text: string; markdown: string; editorRevision: number; urls: ResultUrls; name: string; confidence: number; language: OcrLanguage; isSample: boolean };
 
 function revokeResultUrls(urls: ResultUrls) {
   URL.revokeObjectURL(urls.markdown);
@@ -69,6 +70,9 @@ function OcrImagePreview({ file, rotation, locale }: { file: File; rotation: Sca
 
 export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = {}) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
+  const { opening, locked, openInEditor, openError, clearOpenError, discardSavedResult } = useOpenConvertedMarkdown('image-ocr', locale);
+  const editorGeneration = useRef(0);
+  const [editorRevision, setEditorRevision] = useState(0);
   const [selection, setSelection] = useState<Selected>();
   const [language, setLanguage] = useState<OcrLanguage>('mixed');
   const languageLabel = (value: OcrLanguage) => value === 'eng' ? t('English only', '영어만')
@@ -125,25 +129,32 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     if (outputUrls.current) revokeResultUrls(outputUrls.current);
   }, []);
 
-  function makeResultUrls(text: string): ResultUrls {
-    const markdown = URL.createObjectURL(new Blob([scanTextBlock(text) + '\n'], { type: 'text/markdown;charset=utf-8' }));
+  function makeResultUrls(text: string, markdown: string): ResultUrls {
+    const markdownUrl = URL.createObjectURL(new Blob([markdown], { type: 'text/markdown;charset=utf-8' }));
     try {
       const plain = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }));
-      const urls = { markdown, plain };
+      const urls = { markdown: markdownUrl, plain };
       if (outputUrls.current) revokeResultUrls(outputUrls.current);
       outputUrls.current = urls;
       return urls;
     } catch (error) {
-      URL.revokeObjectURL(markdown);
+      URL.revokeObjectURL(markdownUrl);
       throw error;
     }
   }
 
   useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
+  function invalidateEditorResult() {
+    setEditorRevision(++editorGeneration.current);
+    clearOpenError();
+    discardSavedResult();
+  }
+
   function select(file: File | undefined, source: Selected['source']) {
     endClipboardRead();
     endSampleLoad();
+    invalidateEditorResult();
     setSelection(file ? { file, source, revision: ++selectionRevision.current } : undefined);
     setError('');
     setNotice('');
@@ -151,7 +162,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
 
   function offerTransfer(data: DataTransfer, source: 'paste' | 'drop') {
-    if (active.current) return;
+    if (active.current || locked.current) return;
     const picked = transferImage(data);
     if (!picked || !picked.size || picked.size > IMAGE_OCR_MAX_BYTES) {
       const onlyFile = data.files.length === 1 ? data.files[0] : undefined;
@@ -179,7 +190,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
 
   async function pasteFromClipboard() {
-    if (!navigator.clipboard?.read || clipboardJob.current || active.current) return;
+    if (!navigator.clipboard?.read || clipboardJob.current || active.current || locked.current) return;
     endSampleLoad();
     const controller = new AbortController();
     clipboardJob.current = controller;
@@ -206,7 +217,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
 
   async function chooseSample() {
-    if (active.current || sampleJob.current) return;
+    if (active.current || sampleJob.current || locked.current) return;
     endClipboardRead();
     const controller = new AbortController();
     sampleJob.current = controller;
@@ -230,7 +241,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!selection || active.current || editing) return;
+    if (!selection || active.current || locked.current || editing) return;
+    invalidateEditorResult();
     endClipboardRead();
     endSampleLoad();
     const { file, source } = selection;
@@ -264,10 +276,11 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         setError(t('No text found. Crop to the text or adjust the rotation, then try again.', '글자를 찾지 못했습니다. 글자가 있는 부분만 자르거나 회전을 조정해 다시 시도해 주세요.'));
         return;
       }
-      const urls = makeResultUrls(recognized.text);
+      const markdown = scanTextBlock(recognized.text) + '\n';
+      const urls = makeResultUrls(recognized.text, markdown);
       setEditStatus('');
       setEditError('');
-      setResult({ text: recognized.text, urls, name: imageOcrName(file.name), confidence: recognized.confidence, language, isSample: source === 'sample' });
+      setResult({ text: recognized.text, markdown, urls, editorRevision: editorGeneration.current, name: imageOcrName(file.name), confidence: recognized.confidence, language, isSample: source === 'sample' });
       const confident = isImageOcrConfident(recognized.confidence);
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
       if (confident && source !== 'sample') analytics.imageOcrReady(source);
@@ -287,7 +300,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
 
   function finishEdit(apply: boolean) {
-    if (!result || draft === undefined || active.current) return;
+    if (!result || draft === undefined || active.current || locked.current) return;
     if (apply) {
       const correction = prepareImageOcrCorrection(draft);
       if (correction.kind !== 'ready') {
@@ -297,16 +310,19 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
         return;
       }
       if (correction.text !== result.text) {
+        const markdown = scanTextBlock(correction.text) + '\n';
         let urls: ResultUrls;
         try {
-          urls = makeResultUrls(correction.text);
+          urls = makeResultUrls(correction.text, markdown);
         } catch {
           setEditError(t('Could not prepare downloads for the correction. Your previous result is unchanged.',
             '수정한 글자의 다운로드를 준비하지 못했습니다. 이전 결과는 그대로입니다.'));
           return;
         }
         // Preserve OCR confidence: manual edits do not unlock Word export.
-        setResult({ ...result, text: correction.text, urls });
+        clearOpenError();
+        discardSavedResult();
+        setResult({ ...result, text: correction.text, markdown, urls });
       }
     }
     setDraft(undefined);
@@ -328,11 +344,12 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     }
   }
 
+  const openResult = !!result && !result.isSample && result.editorRevision === editorRevision;
   return <>
     <section className="guide-section" aria-labelledby="image-ocr-input">
       <h2 id="image-ocr-input">{t('Choose an image', '이미지 선택')}</h2>
       <form className="grid gap-4" onSubmit={submit}>
-        <fieldset className="grid min-w-0 gap-4" disabled={!!stage}>
+        <fieldset className="grid min-w-0 gap-4" disabled={!!stage || opening}>
           <label className="grid gap-1">{t('PNG, JPG, or still WebP image', 'PNG·JPG·정지 WebP 이미지')}
             <input ref={chooser} className={field} type="file" accept={IMAGE_OCR_ACCEPT} aria-describedby="image-ocr-heif-help"
               onChange={event => select(event.currentTarget.files?.[0], 'file')} />
@@ -373,7 +390,9 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           <label className="grid gap-1">{t('Text language in the image', '이미지 속 글자의 언어')}
             <select className={field} value={language} aria-describedby="image-ocr-language-help" onChange={event => {
               const value = event.currentTarget.value;
-              if (value === 'eng' || value === 'kor' || value === 'mixed') setLanguage(value);
+              if (!locked.current && value !== language && (value === 'eng' || value === 'kor' || value === 'mixed')) {
+                invalidateEditorResult(); setLanguage(value);
+              }
             }}>
               <option value="mixed">{languageLabel('mixed')}</option>
               <option value="eng">{languageLabel('eng')}</option>
@@ -385,7 +404,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             '한 언어만 고르면 해당 인식 데이터만 받습니다. 두 언어가 섞여 있으면 기본 선택을 유지하세요.',
           )}</p>
           <label className="grid gap-1">{t('Additional rotation (clockwise)', '추가 회전 (시계 방향)')}
-            <select className={field} value={rotation} onChange={event => setRotation(Number(event.currentTarget.value) as ScanRotation)}>
+            <select className={field} value={rotation} onChange={event => {
+              const value = Number(event.currentTarget.value) as ScanRotation;
+              if (!locked.current && value !== rotation) { invalidateEditorResult(); setRotation(value); }
+            }}>
               <option value={0}>{t('None', '없음')}</option><option value={90}>90°</option><option value={180}>180°</option><option value={270}>270°</option>
             </select>
           </label>
@@ -415,6 +437,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       <p className="break-all">{result.name}</p>
       {result.isSample && <p className="text-sm">{t('Sample result. Choose your own image to extract its text.',
         '예제 인식 결과입니다. 내 이미지의 글자를 추출하려면 해당 파일을 선택하세요.')}</p>}
+      {!openResult && !result.isSample && <p className="text-sm">
+        {t('The previous result is still available below. Recognize the current image again before opening it in the editor.',
+          '이전 결과는 아래에 그대로 있습니다. 편집기에서 열려면 현재 이미지의 글자를 다시 인식하세요.')}
+      </p>}
       <p className="text-sm">{t('Recognition language: ', '인식에 사용한 언어: ')}{languageLabel(result.language)}</p>
       <div hidden={editing}>
         <div className="flex flex-wrap gap-3">
@@ -423,7 +449,20 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
             {t('Download plain text (.txt)', '일반 텍스트 받기 (.txt)')}
           </a>
           <a className="guide-button guide-button-primary" href={result.urls.markdown} download={result.name}>{t('Download Markdown (.md)', '마크다운 받기 (.md)')}</a>
+          {!result.isSample && <button type="button" className="guide-button guide-button-secondary disabled:opacity-50"
+            disabled={!openResult || !!stage || opening || readingClipboard || loadingSample} aria-describedby="image-ocr-editor-help"
+            onClick={() => {
+              if (!active.current && !clipboardJob.current && !sampleJob.current && !locked.current
+                && !editing && openResult && result.editorRevision === editorGeneration.current) void openInEditor(result);
+            }}>
+            {opening ? t('Saving Markdown…', '마크다운 저장 중…') : t('Open in Korean editor', '편집기에서 열기')}
+          </button>}
         </div>
+        {!result.isSample && <p id="image-ocr-editor-help" className="text-sm">
+          {t('Only this recognized text is saved locally when you open it. The editor is in Korean.',
+            '편집기에서 열기를 누를 때만 인식한 글자를 이 브라우저의 새 문서로 저장합니다.')}
+        </p>}
+        {openError && <p role="alert">{openError}</p>}
         <p role="status">{copyStatus}</p>
       </div>
       <label className="grid gap-1">
@@ -441,8 +480,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           <button className="guide-button guide-button-secondary" type="button" onClick={() => finishEdit(false)}>
             {t('Discard changes', '수정 취소')}
           </button>
-        </> : <button className="guide-button guide-button-secondary disabled:opacity-50" type="button" disabled={!!stage}
-          onClick={() => { setDraft(result.text); setCopyStatus(''); setEditStatus(''); }}>
+        </> : <button className="guide-button guide-button-secondary disabled:opacity-50" type="button" disabled={!!stage || opening}
+          onClick={() => { if (locked.current) return; setDraft(result.text); setCopyStatus(''); setEditStatus(''); }}>
           {t('Edit recognized text', '인식한 글자 수정')}
         </button>}
       </div>

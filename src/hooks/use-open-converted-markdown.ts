@@ -13,7 +13,7 @@ interface ConverterResult {
   omittedVisualSlides?: readonly number[];
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html' | 'ods' | 'odt', locale: 'ko' | 'en' = 'ko') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html' | 'ods' | 'odt' | 'image-ocr', locale: 'ko' | 'en' = 'ko') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
