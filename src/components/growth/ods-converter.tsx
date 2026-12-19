@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import type { OdsBook, OdsResult } from '@/lib/ods-to-markdown';
 import { ODS_BUNDLE_MAX_SHEETS } from '@/lib/ods-sheet-bundle';
 import type { prepareOdsSheetBundle } from '@/lib/ods-sheet-bundle';
 import type { ToolLocale } from '@/lib/locale-paths';
 
-type Result = OdsResult & { url: string; filename: string; source: string; sheet: string };
+type Result = OdsResult & { url: string; name: string; source: string; sheet: string };
 type BundleOutcomes = Awaited<ReturnType<typeof prepareOdsSheetBundle>>['outcomes'];
 type Bundle = { url: string; filename: string; source: string; outcomes: BundleOutcomes };
 type Translate = (en: string, ko: string) => string;
@@ -39,6 +40,7 @@ const allowPaint = () => new Promise<void>(resolve => setTimeout(resolve, 0));
 
 export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stagedFile?: File }) {
   const t: Translate = (en, ko) => locale === 'en' ? en : ko;
+  const { opening, locked, openInEditor, openError, clearOpenError, discardSavedResult } = useOpenConvertedMarkdown('ods', locale);
   const request = useRef<AbortController | null>(null);
   const url = useRef<string | null>(null);
   const zipUrl = useRef<string | null>(null);
@@ -74,10 +76,12 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
   }
 
   async function readFile(input: File | ((signal: AbortSignal) => Promise<File>)) {
-    if (request.current) return;
+    if (request.current || locked.current) return;
     const controller = new AbortController();
     request.current = controller;
     setError('');
+    clearOpenError();
+    setPrevious(!!result);
     setReading(true);
     setStatus(t('Reading visible sheets…', '표시된 시트를 읽는 중입니다…'));
     try {
@@ -124,7 +128,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
   function drop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
-    if (request.current) return;
+    if (request.current || locked.current) return;
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
       setStatus('');
@@ -142,9 +146,10 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
 
   function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!source || request.current) return;
+    if (!source || request.current || locked.current) return;
     setError('');
     setStatus('');
+    clearOpenError();
     try {
       const output = source.book.convert(sheet, header, locale, undefined, range);
       const stem = source.name.replace(/\.ods$/i, '').replace(/[\p{C}<>:"/\\|?*]/gu, '_').replace(/^[. ]+|[. ]+$/g, '');
@@ -153,10 +158,12 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
       const next = URL.createObjectURL(new Blob([output.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setResult({ ...output, url: next, filename: name, source: source.name, sheet: source.book.names[sheet] });
+      discardSavedResult();
+      setResult({ ...output, url: next, name, source: source.name, sheet: source.book.names[sheet] });
       setPrevious(false);
       setStatus(t('Markdown is ready to copy or download.', '마크다운을 복사하거나 다운로드할 수 있습니다.'));
     } catch (problem) {
+      setPrevious(!!result);
       setError(!range.trim() && problem instanceof Error && problem.message === 'ODS_LIMIT'
         ? t('This sheet exceeds the conversion limit. Try a smaller range such as B2:D10, or save a smaller copy.',
           '시트가 변환 한도를 넘었습니다. B2:D10처럼 작은 범위를 지정하거나 더 작은 복사본을 저장해 주세요.')
@@ -165,7 +172,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
   }
 
   async function packageSheets() {
-    if (!source || request.current || selected.length < 2) return;
+    if (!source || request.current || locked.current || selected.length < 2) return;
     const controller = new AbortController();
     request.current = controller;
     setPacking(true);
@@ -210,7 +217,7 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
     }
   }
 
-  const busy = reading || packing;
+  const busy = reading || packing || opening;
   const sheetOutcomes = (outcomes: BundleOutcomes) => <ul className="list-disc space-y-1 pl-5">
     {outcomes.map(item => <li key={item.index} className="break-all">
       <bdi>{item.label}</bdi>{': '}{'skipped' in item ? explainSkipped(item.skipped, t) : <>
@@ -335,10 +342,18 @@ export function OdsConverter({ locale, stagedFile }: { locale: ToolLocale; stage
         {result.markdown.length > 12000 && <p className="text-sm">{t('Copy or download for the full result.', '복사·다운로드에는 전체 결과가 들어 있습니다.')}</p>}
       </details>
       <div className="flex flex-wrap gap-3">
+        <button type="button" disabled={busy || previous} aria-describedby="ods-editor-storage"
+          className="guide-button guide-button-secondary disabled:opacity-50"
+          onClick={() => { if (!request.current && !locked.current && !previous) void openInEditor(result); }}>
+          {opening ? t('Saving Markdown…', '마크다운 저장 중…') : t('Open in Korean editor', '편집기에서 열기')}
+        </button>
         {!previous && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} />}
-        <a href={result.url} download={result.filename} aria-describedby={previous ? 'ods-previous' : undefined}
+        <a href={result.url} download={result.name} aria-describedby={previous ? 'ods-previous' : undefined}
           className="guide-button guide-button-secondary">{previous ? t('Download previous .md', '이전 .md 다운로드') : t('Download .md', '.md 다운로드')}</a>
       </div>
+      <p id="ods-editor-storage" className="text-sm">{t('Opening saves only this Markdown result as a new document in this browser. The editor is in Korean.',
+        '편집기에서 열 때만 이 마크다운 결과를 현재 브라우저에 새 문서로 저장합니다.')}</p>
+      {!previous && openError && <p role="alert" className="guide-note">{openError}</p>}
     </div>}
   </section>;
 }
