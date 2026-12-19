@@ -49,7 +49,7 @@ const ko = {
   unsupported: '이 브라우저에서는 변환을 시작할 수 없습니다. 입력은 그대로 두었습니다.',
   exampleReady: '예제 변환을 완료했습니다. Word에서 제목과 표를 편집해 보세요.',
   ready: '변환이 완료되었습니다. Word 파일을 받을 수 있습니다.',
-  fallback: '원문에 이미지, 링크, 복잡한 각주 또는 HTML 등 그대로 옮길 수 없는 요소가 있어 글자로 표시했습니다. 그림이나 링크가 필요한 경우 결과에서 다시 추가해 주세요.',
+  fallback: '원문에 이미지, 링크, 복잡한 각주, 열이 넘치는 표, HTML 등 그대로 옮길 수 없는 요소가 있어 글자로 표시했습니다. 그림이나 링크가 필요한 경우 결과에서 다시 추가해 주세요.',
 };
 
 const en: typeof ko = {
@@ -101,7 +101,7 @@ const en: typeof ko = {
   unsupported: 'This browser could not start the converter. Your input is unchanged.',
   exampleReady: 'The example is ready. Open it in Word to edit the headings and table.',
   ready: 'Your Word file is ready to download.',
-  fallback: 'Images, links, complex footnotes, or HTML were shown as text where they could not be converted. Add any images or links you need in Word.',
+  fallback: 'Images, links, complex footnotes, tables with extra cells, or HTML were shown as text where they could not be converted. Add any images or links you need in Word.',
 };
 
 export const docxConverterMessages = { ko, en } as const;

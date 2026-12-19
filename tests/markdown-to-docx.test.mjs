@@ -342,3 +342,34 @@ test('Word keeps metadata by default, while the explicitly selected body does no
   assert.match(body, /본\uBB38/);
   assert.match(body, /00123/);
 });
+
+test('preserves every source cell as editable text when Word table conversion would cut off extra cells', async () => {
+  const input = [
+    '# Before', '',
+    '| 상태 | 이름 |', '| --- | --- |', '| 검토 | 초안 | 최종 담당자 김민호 |',
+    '| 보류 | 후속 |', '',
+    '> | Task | Owner |', '> | --- | --- |', '> | Review | Pat | Unexpected note |', '',
+    '| Intact | Value |', '| --- | --- |', '| a \\| b | 0007 |', '| Padded |', '',
+    '# After',
+  ].join('\n');
+  const { bytes, hasFallback } = await markdownToDocx(input, { proofingLocale: 'en' });
+  assert.equal(hasFallback, true);
+  const zip = await JSZip.loadAsync(bytes, { checkCRC32: true });
+  const xml = await zip.file('word/document.xml').async('string');
+  assert.match(xml, /\| 검토 \| 초안 \| 최종 담당자 김민호 \|/);
+  assert.match(xml, /\| 보류 \| 후속 \|/);
+  assert.match(xml, /\| Review \| Pat \| Unexpected note \|/);
+  assert.equal((xml.match(/<w:tbl>/g) ?? []).length, 1);
+  assert.match(xml, /<w:tbl>.*a \| b.*0007.*Padded.*<\/w:tbl>/);
+  assert.match(xml, /Before.*김민호.*Unexpected note.*After/);
+});
+
+test('does not mistake odd backslashes for a cell boundary or even backslashes for a pipe escape', async () => {
+  const head = '| A | B |\n| - | - |\n';
+  const slash = '\\';
+  assert.equal((await markdownToDocx(head + '| a ' + slash + '| b | intact |')).hasFallback, false);
+  const { bytes, hasFallback } = await markdownToDocx(head + '| a ' + slash.repeat(2) + '| b | Extra |');
+  assert.equal(hasFallback, true);
+  const zip = await JSZip.loadAsync(bytes);
+  assert.match(await zip.file('word/document.xml').async('string'), /Extra/);
+});

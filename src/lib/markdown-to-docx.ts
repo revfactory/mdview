@@ -132,6 +132,22 @@ function numbering(lists: NumberList[]) {
     `<w:num w:numId="${list.id}"><w:abstractNumId w:val="${Number(list.ordered)}"/><w:lvlOverride w:ilvl="${list.level}"><w:startOverride w:val="${list.start}"/></w:lvlOverride></w:num>`).join('')}</w:numbering>`;
 }
 
+// GFM pads short rows but Marked drops cells that exceed the header width.
+function sourceTableWidth(line: string) {
+  const text = line.trim();
+  let delimiters = 0;
+  let last = -1;
+  let escaped = false;
+  for (let i = 0; i < text.length; i++) {
+    if (text[i] === '|' && !escaped) {
+      delimiters++;
+      last = i;
+    }
+    escaped = text[i] === '\\' && !escaped;
+  }
+  return delimiters + 1 - Number(text.startsWith('|')) - Number(last >= 0 && last === text.length - 1);
+}
+
 function styles(proofingLocale: 'ko' | 'en', includeWebLink: boolean) {
   const language = proofingLocale === 'en' ? 'en-US' : 'ko-KR';
   const linkStyle = includeWebLink ? '<w:style w:type="character" w:styleId="MDViewWebLink"><w:name w:val="MDView Web Link"/><w:rPr><w:color w:val="0563C1"/><w:u w:val="single"/></w:rPr></w:style>' : '';
@@ -249,6 +265,13 @@ export async function markdownToDocx(input: string, { hwpTables = false, proofin
   function table(t: Tokens.Table, depth: number) {
     const columns = t.header.length;
     if (!columns || columns > 24 || t.rows.length > 500) throw new DocxLimitError('table');
+    const source = t.raw.trimEnd();
+    const lines = source.split('\n');
+    if (lines.length !== t.rows.length + 2 || lines.slice(2).some(line => sourceTableWidth(line) > columns)) {
+      hasFallback = true;
+      add(paragraph(run(source), style('MDViewCode')));
+      return;
+    }
     const width = startTable(columns);
     for (const [i, row] of [t.header, ...t.rows].entries()) {
       visit(depth);
