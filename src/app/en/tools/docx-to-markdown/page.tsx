@@ -21,7 +21,7 @@ export default function EnglishWordToMarkdown() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No file uploads</p>
         <h1>Convert Word to Markdown</h1>
-        <p className="guide-lead">Choose a .docx file, preview its Markdown, then copy the full text or download a .md file. No account or installation required.</p>
+        <p className="guide-lead">Choose a .docx file and preview its Markdown. Copy the text, download a .md file, or open a local copy in the Korean editor. No account or installation required.</p>
         <a href="#word-to-markdown-example" className="guide-editor-link">Try with a sample Word file</a>
       </header>
       <DocxImportConverter locale="en" />
