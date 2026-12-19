@@ -31,6 +31,7 @@ export const localePaths = {
   pdfBatchToWord: { ko: '/tools/pdf-batch-to-docx', en: '/en/tools/pdf-batch-to-docx' },
   pdfBatchToMarkdown: { ko: '/tools/pdf-batch-to-markdown', en: '/en/tools/pdf-batch-to-markdown' },
   pdfToMarkdown: { ko: '/tools/pdf-to-markdown', en: '/en/tools/pdf-to-markdown' },
+  htmlToMarkdown: { ko: '/tools/html-to-markdown', en: '/en/tools/html-to-markdown' },
   markdownViewer: { ko: '/tools/markdown-viewer', en: '/en/tools/markdown-viewer' },
   markdownToPdf: { ko: '/tools/markdown-to-pdf', en: '/en/tools/markdown-to-pdf' },
   markdownToText: { ko: '/tools/markdown-to-text', en: '/en/tools/markdown-to-text' },

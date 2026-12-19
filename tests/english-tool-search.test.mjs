@@ -198,7 +198,10 @@ test('Markdown to offline HTML opens the viewer, not the reverse or a different 
   for (const query of ['Markdown to HTML', 'export .md as standalone HTML', 'HTML from Markdown without uploading', 'save markdown as offline HTML']) {
     assert.deepEqual(routes(query), ['markdown-viewer'], query);
   }
-  for (const query of ['HTML to Markdown', 'Word to HTML', 'Markdown to HTML with images']) {
+  for (const query of ['HTML to Markdown', 'paste HTML code to .md', 'convert HTML source to Markdown without uploading']) {
+    assert.deepEqual(routes(query), ['html-to-markdown'], query);
+  }
+  for (const query of ['URL to Markdown', 'code to Markdown', 'Word to HTML', 'Markdown to HTML with images']) {
     assert.deepEqual(routes(query), [], query);
   }
 });

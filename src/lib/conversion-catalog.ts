@@ -5,6 +5,7 @@ export const sourceFormats = [
   { id: 'ods', label: 'LibreOffice Calc (.ods)' },
   { id: 'pdf', label: '텍스트 PDF' },
   { id: 'scan', label: '스캔 PDF' },
+  { id: 'html-source', label: 'HTML 소스' },
   { id: 'markdown', label: '마크다운 (.md)' },
   { id: 'excel', label: '엑셀 (.xlsx)' },
   { id: 'csv', label: 'CSV·TSV 또는 복사한 엑셀 표' },
@@ -55,6 +56,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
   { from: 'markdown', to: 'docx-zip', route: '/tools/markdown-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 마크다운 → Word 일괄 변환', description: '마크다운 파일 최대 10개를 각각 Word로 변환하고 ZIP으로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
+  { from: 'html-source', to: 'markdown', route: '/tools/html-to-markdown', target: '마크다운 (.md)', title: 'HTML → 마크다운', description: '웹 주소 대신 HTML 소스를 붙여넣어 마크다운으로 복사하거나 .md를 받습니다.' },
   { from: 'markdown', to: 'plain-text', route: '/tools/markdown-to-text', target: '일반 텍스트 (.txt)', title: '마크다운 → 일반 텍스트', description: '서식 표시를 뺀 글을 복사하거나 TXT 파일로 받습니다.' },
   { from: 'markdown', to: 'pptx', route: '/tools/markdown-to-pptx', target: 'PowerPoint (.pptx)', title: '마크다운 → 파워포인트', description: '발표 개요를 붙여넣거나 .md 파일을 열어 편집 가능한 슬라이드로 받습니다.' },
   { from: 'markdown', to: 'pdf', route: '/tools/markdown-to-pdf', target: 'PDF', title: '마크다운 → PDF', description: '미리보기를 확인하고 브라우저 인쇄에서 PDF로 저장합니다.' },
@@ -103,6 +105,7 @@ const sourceSearchAliases: Record<SourceFormat, string> = {
   csv: 'csv tsv 복사 붙여넣기 표',
   pptx: '파워포인트 ppt pptx powerpoint 슬라이드 발표자료',
   image: '이미지 사진 캡처 screenshot image ocr png jpg jpeg webp',
+  'html-source': 'html 소스 코드 마크업 붙여넣기',
   'mixed-documents': '혼합 여러형식 회의자료 회의록 묶음 mixed',
 };
 
@@ -210,6 +213,15 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
     const route = /^(?:워드|word|\.?docx)$/u.test(target) ? '/tools/pdf-to-docx'
       : /^(?:한글|한컴|\.?hwpx)$/u.test(target) ? '/tools/pdf-to-hwpx' : '/tools/pdf-to-markdown';
     return base.filter(tool => tool.route === route);
+  }
+  // Phrases without a separator can still specify an output particle.
+  const htmlSave = value.trim().match(/^(마크다운|markdown|\.?md|html(?:\s+(?:소스|코드))?)\s+(html|마크다운|markdown|\.?md)(?:으로|로)(?:\s+(?:저장|변환|바꾸기)(?:하기)?)?$/u);
+  if (htmlSave) {
+    const [, from, to] = htmlSave;
+    if (from.startsWith('html') !== (to === 'html')) {
+      return base.filter(tool => tool.route === (from.startsWith('html') ? '/tools/html-to-markdown' : '/tools/markdown-viewer'));
+    }
+    return [];
   }
   const explicitDirection = value.split(/(?:→|->|\bto\b|에서)/u);
   // An object particle plus a destination particle is directional just like

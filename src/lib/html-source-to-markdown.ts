@@ -1,0 +1,114 @@
+import TurndownService from 'turndown';
+
+export const HTML_SOURCE_MAX_BYTES = 256 * 1024;
+const MAX_NODES = 8000;
+const MAX_DEPTH = 45;
+
+const htmlNamespace = 'http://www.w3.org/1999/xhtml';
+const supported = new Set([
+  'p', 'div', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'strong', 'b', 'em', 'i',
+  'br', 'hr', 'ul', 'ol', 'li', 'blockquote', 'pre', 'code', 'del', 's', 'strike',
+  'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
+]);
+const blockWrappers = new Set(['main', 'article', 'section', 'header', 'footer', 'aside', 'nav', 'figure', 'figcaption', 'address']);
+const ignored = new Set([
+  'head', 'title', 'meta', 'base', 'link', 'script', 'style', 'template', 'noscript',
+  'iframe', 'object', 'embed', 'img', 'picture', 'audio', 'video', 'source', 'track',
+  'canvas', 'form', 'input', 'textarea', 'button', 'select', 'option',
+]);
+
+function cleanText(s: string) {
+  return s.replace(/[^\u0009\u000a\u000d\u0020-\ud7ff\ue000-\ufffd\u{10000}-\u{10ffff}]/gu, '\ufffd');
+}
+
+export function htmlSourceToMarkdown(source: string, owner: Document = document) {
+  if (source.length > HTML_SOURCE_MAX_BYTES || new TextEncoder().encode(source).byteLength > HTML_SOURCE_MAX_BYTES) {
+    throw new Error('HTML_SOURCE_LIMIT');
+  }
+  if (!source.trim()) throw new Error('HTML_SOURCE_EMPTY');
+  // Parse in a template (its own inert document), and never attach, hydrate or
+  // reinsert any original input node. Copy only known element names and text.
+  const template = owner.createElement('template');
+  template.innerHTML = source;
+  const inert = template.content.ownerDocument;
+  const root = inert.createElement('div');
+  let count = 0;
+  let simplifiedTable = false;
+  let addedTableHeaders = false;
+
+  function copy(node: Node, target: Node, depth: number) {
+    if (++count > MAX_NODES || depth > MAX_DEPTH) throw new Error('HTML_SOURCE_LIMIT');
+    if (node.nodeType === 3) {
+      target.appendChild(inert.createTextNode(cleanText(node.nodeValue ?? '')));
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const tag = el.localName;
+    if (el.namespaceURI !== htmlNamespace || ignored.has(tag) || el.hasAttribute('hidden')) return;
+    const name = supported.has(tag) ? tag : blockWrappers.has(tag) ? 'div' : '';
+    const next = name ? inert.createElement(name) : target;
+    // Keep just the numeric metadata used by the Markdown conversion; never
+    // retain resource URLs, event handlers, styles, or active form values.
+    if (name === 'ol') {
+      const start = el.getAttribute('start') ?? '';
+      if (/^\d{1,6}$/.test(start)) (next as Element).setAttribute('start', start);
+    }
+    if ((name === 'td' || name === 'th') && ['rowspan', 'colspan'].some(attr => el.hasAttribute(attr) && el.getAttribute(attr) !== '1')) {
+      (next as Element).setAttribute('data-mdview-span', '');
+    }
+    if (name) target.appendChild(next);
+    for (const child of Array.from(el.childNodes)) copy(child, next, depth + 1);
+  }
+  for (const node of Array.from(template.content.childNodes)) copy(node, root, 0);
+
+  const md = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*', strongDelimiter: '**' });
+  const escape = md.escape.bind(md);
+  md.escape = text => escape(text.replace(/[&<>]/g, ch => ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;'));
+  md.addRule('strikethrough', { filter: node => /^(?:DEL|S|STRIKE)$/.test(node.nodeName), replacement: content => content ? '~~' + content + '~~' : '' });
+  md.addRule('boundedTable', {
+    filter: 'table',
+    replacement: (_content, node) => {
+      const table = node as HTMLTableElement;
+      const captions = Array.from(table.children).filter(el => el.localName === 'caption').map(el => md.escape((el.textContent ?? '').trim()));
+      const rows = Array.from(table.rows);
+      const readable = (el: Element) => {
+        const parts: string[] = [];
+        function walk(node: Node) {
+          if (node.nodeType === 3) parts.push(node.nodeValue ?? '');
+          else if (node.nodeType === 1) {
+            const tag = (node as Element).localName;
+            const boundary = ['p', 'div', 'br', 'td', 'th', 'tr', 'li', 'pre', 'blockquote'].includes(tag);
+            if (boundary) parts.push(' ');
+            for (const child of Array.from(node.childNodes)) walk(child);
+            if (boundary) parts.push(' ');
+          }
+        }
+        walk(el);
+        return parts.join('').replace(/\s+/gu, ' ').trim();
+      };
+      const cellText = (cell: HTMLTableCellElement) => md.escape(readable(cell)).replace(/[|]/g, '\\|');
+      const grid = rows.map(row => Array.from(row.cells).map(cellText));
+      const columns = grid[0]?.length ?? 0;
+      const native = columns > 0 && grid.every(row => row.length === columns) &&
+        !table.querySelector('[data-mdview-span], td table, th table, td br, th br, td p, th p, td div, th div');
+      if (!native) {
+        simplifiedTable = true;
+        // Keep nested text as text only; do not emit raw HTML in the download.
+        const fallback = md.escape(readable(table));
+        return '\n\n' + (table.querySelector('td table, th table, td br, th br, td p, th p, td div, th div')
+          ? fallback : [...captions, ...grid.map(row => row.join(' | '))].filter(Boolean).join('\n\n')) + '\n\n';
+      }
+      const firstRow = rows[0];
+      if (firstRow.parentElement?.localName !== 'thead' && !Array.from(firstRow.cells).every(cell => cell.localName === 'th')) {
+        addedTableHeaders = true;
+        grid.unshift(Array.from({ length: columns }, (_, i) => String(i + 1)));
+      }
+      grid.splice(1, 0, Array(columns).fill('---'));
+      return '\n\n' + [...captions, grid.map(row => '| ' + row.join(' | ') + ' |').join('\n')].filter(Boolean).join('\n\n') + '\n\n';
+    },
+  });
+  const markdown = md.turndown(root).trim();
+  if (!markdown) throw new Error('HTML_SOURCE_EMPTY');
+  return { markdown: markdown + '\n', simplifiedTable, addedTableHeaders };
+}
