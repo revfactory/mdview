@@ -11,7 +11,7 @@ interface ConverterResult {
   coverage?: string;
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html', locale: 'ko' | 'en' = 'ko') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html' | 'ods', locale: 'ko' | 'en' = 'ko') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
