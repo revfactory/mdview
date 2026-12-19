@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { CopyMarkdownResult } from './copy-markdown-result';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import type { OdtMarkdownResult } from '@/lib/odt-to-markdown';
 import { localePaths, type ToolLocale } from '@/lib/locale-paths';
 
@@ -28,6 +29,8 @@ function errorLabel(error: unknown, t: Translate) {
 export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   const t: Translate = (en, ko) => locale === 'en' ? en : ko;
   const request = useRef<AbortController | null>(null);
+  const currentOutput = useRef<Output | undefined>(undefined);
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('odt', locale);
   const url = useRef<string | null>(null);
   const [output, setOutput] = useState<Output>();
   const [dropActive, setDropActive] = useState(false);
@@ -56,9 +59,17 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     if (file) start(file);
   }
 
+  function markPrevious() {
+    currentOutput.current = undefined;
+    discardSavedResult();
+    clearOpenError();
+    setPrevious(!!output);
+  }
+
   function start(file: File) {
-    if (request.current) return;
+    if (request.current || locked.current) return;
     if (!/\.(?:odt|oth)$/i.test(file.name)) {
+      markPrevious();
       setWriterWeb(false);
       setError(errorLabel(new Error('ODT_TYPE'), t));
       setStatus('');
@@ -71,9 +82,10 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
     setDropActive(false);
-    if (request.current) return;
+    if (request.current || locked.current) return;
     const selection = readLocalFileDrop(event.dataTransfer);
     if (selection.kind !== 'files' || selection.files.length !== 1) {
+      markPrevious();
       setWriterWeb(false);
       setError(t('Drop one Writer file, not a folder or several files.', '폴더나 여러 파일 대신 Writer 파일 하나만 놓아 주세요.'));
       setStatus('');
@@ -83,7 +95,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
   }
 
   function trySample() {
-    if (request.current || output) return;
+    if (request.current || locked.current || output) return;
     void convert(async signal => {
       const response = await fetch('/examples/' + sampleFile, { signal });
       if (!response.ok) throw new Error('ODT_SAMPLE');
@@ -95,7 +107,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
     const job = new AbortController();
     request.current = job;
     setBusy(true);
-    setPrevious(!!output);
+    markPrevious();
     setError('');
     setWriterWeb(false);
     setStatus(isSample ? t('Reading the sample…', '예제 문서를 읽는 중입니다.') : t('Reading your document…', '문서를 읽는 중입니다.'));
@@ -110,7 +122,9 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       const next = URL.createObjectURL(new Blob([result.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (url.current) URL.revokeObjectURL(url.current);
       url.current = next;
-      setOutput({ ...result, url: next, name, isSample });
+      const completed = { ...result, url: next, name, isSample };
+      currentOutput.current = completed;
+      setOutput(completed);
       setPrevious(false);
       setStatus(isSample ? t('The sample Markdown is ready.', '예제 마크다운을 받을 수 있습니다.') : t('Your Markdown download is ready.', '마크다운 파일을 받을 수 있습니다.'));
     } catch (error) {
@@ -133,7 +147,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       onDragOver={event => {
         if (!hasLocalFiles(event.dataTransfer)) return;
         event.preventDefault();
-        const enabled = !request.current;
+        const enabled = !request.current && !locked.current;
         event.dataTransfer.dropEffect = enabled ? 'copy' : 'none';
         setDropActive(enabled);
       }}
@@ -143,7 +157,7 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
       onDrop={drop}>
       <label htmlFor="odt-file" className="sr-only">{t('Writer document or Writer/Web template', 'Writer 문서 또는 Writer/Web 서식 파일')}</label>
       <input id="odt-file" type="file" accept=".odt,.oth,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.text-web" aria-describedby="odt-drop-help odt-limit"
-        onChange={choose} disabled={busy} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
+        onChange={choose} disabled={busy || opening} className="block w-full min-w-0 rounded-lg border p-3 text-base" />
       <p id="odt-drop-help" className="mt-2 text-sm">{t('Drop a Writer .odt here, or a .oth template for recovery help.', 'Writer .odt 파일을 여기에 놓으세요. .oth 서식 파일은 복구 안내를 받을 수 있습니다.')}</p>
       <p id="odt-limit" className="mt-2 text-sm">{t('One file up to 16 MiB. Your original is not changed.', '파일 한 개, 최대 16 MiB. 원본은 변경되지 않습니다.')}</p>
     </div>
@@ -174,11 +188,22 @@ export function OdtImportConverter({ locale }: { locale: ToolLocale }) {
         className="block w-full min-w-0 rounded-lg border p-3 font-mono text-sm" />
       {output.markdown.length > 12000 && <p className="text-sm">{t('The preview is shortened. Copy or download for the full result.', '미리보기는 일부만 표시합니다. 복사·다운로드에는 전체 결과가 들어 있습니다.')}</p>}
       <div className="flex flex-wrap gap-3">
-        {!previous && <CopyMarkdownResult key={output.url} markdown={output.markdown} locale={locale} />}
+        {!previous && <CopyMarkdownResult key={output.url} markdown={output.markdown} locale={locale} disabled={opening} />}
         <a href={output.url} download={output.name} aria-describedby={previous ? 'odt-previous' : undefined}
           className={previous ? 'guide-button guide-button-secondary' : 'guide-button guide-button-primary'}>
           {previous ? t('Download previous .md', '이전 .md 다운로드') : t('Download .md', '.md 다운로드')}</a>
+        {!output.isSample && <button type="button" disabled={busy || previous || opening} aria-describedby="odt-editor-storage"
+          className="guide-button guide-button-secondary disabled:opacity-50"
+          onClick={() => { if (!request.current && !locked.current && currentOutput.current === output) void openInEditor(output); }}>
+          {opening ? t('Saving Markdown…', '마크다운을 저장하는 중…') : t('Open in Korean editor', '편집기에서 열기')}
+        </button>}
       </div>
+      {!output.isSample && <p id="odt-editor-storage" className="text-sm">
+        {t('Only the converted Markdown is saved to this browser when you open it in the Korean editor.',
+          '편집기에서 열기를 누를 때만 변환된 마크다운을 현재 브라우저에 새 문서로 저장합니다.')}
+        {!!output.warnings.length && t(' Review any missing content above before opening.', ' 열기 전에 위의 누락 안내를 확인하세요.')}
+      </p>}
+      {openError && <p role="alert" className="guide-note">{openError}</p>}
     </div>}
   </section>;
 }
