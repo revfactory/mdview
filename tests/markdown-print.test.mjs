@@ -331,3 +331,22 @@ test('copyable preview HTML is a safe body fragment, not a page or raw markup', 
   assert.match(standalone, /<!doctype html>/);
   assert.match(standalone, /<div class="table-scroll"><table>/);
 });
+
+test('viewer keeps all cells of bounded 21–50-column Markdown tables without widening the print parser', () => {
+  const table = (width, count = 1) => {
+    const row = make => '| ' + Array.from({ length: width }, (_, i) => make(i + 1)).join(' | ') + ' |';
+    return [row(i => 'Column ' + i), row(() => '---'), ...Array.from({length: count}, () =>
+      row(i => i === width ? '끝 00050' : i === 1 ? 'café' : '00001'))].join('\n');
+  };
+  for (const width of [21, 50]) {
+    const input = table(width);
+    assert.equal(prepareMarkdownPrint(input).error, 'limit');
+    const result = prepareMarkdownPrint(input, false, false, true);
+    const [head, body] = result.nodes[0].children;
+    assert.equal(head.children[0].children.length, width);
+    assert.equal(body.children[0].children.length, width);
+    assert.equal(body.children[0].children.at(-1).children[0], '끝 00050');
+  }
+  assert.equal(prepareMarkdownPrint(table(51), false, false, true).error, 'limit');
+  assert.equal(prepareMarkdownPrint(table(50, 151), false, false, true).error, 'limit');
+});

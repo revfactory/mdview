@@ -79,6 +79,9 @@
 }
 
 @media screen {
+  .md-view-wide-table { max-width: 100%; overflow-x: auto; }
+  .md-view-wide-table:focus-visible { outline: 2px solid #334b83; outline-offset: 2px; }
+  .md-view-wide-table table { min-width: var(--md-view-table-min); }
   .guide-note.preview-text-find { padding: .65rem .8rem; margin-bottom: .8rem; }
   .preview-text-find:is([data-search-active], :focus-within) { position: sticky; top: 0; z-index: 1; }
   ::highlight(mdview-preview-find-active) { color: #302100; background-color: #ffe58b; }
