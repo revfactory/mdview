@@ -96,8 +96,11 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
   }
 
   // Only unambiguous one-level bullet and decimal styles get markers.
-  type ListKind = 'bullet' | 'decimal' | 'unsupported';
-  const listStyles = new Map<string, ListKind>();
+  // Markdown ordered-list markers allow up to nine decimal digits.
+  const maxListNumber = 999_999_999;
+  const listStart = (value: string) => /^[1-9][0-9]{0,8}$/.test(value) ? Number(value) : undefined;
+  type ListStyle = 'bullet' | 'unsupported' | number;
+  const listStyles = new Map<string, ListStyle>();
   for (const doc of [root, styles]) {
     if (!doc) continue;
     for (const container of doc.children) {
@@ -108,15 +111,14 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
         if (!name) continue;
         const first = [...definition.children].filter(e => get(e, text, 'level') === '1');
         const level = first.length === 1 ? first[0] : undefined;
-        let kind: ListKind = 'unsupported';
+        let kind: ListStyle = 'unsupported';
         if (level && is(level, text, 'list-level-style-bullet') && get(level, text, 'bullet-char')?.trim()) {
           kind = 'bullet';
         } else if (level && is(level, text, 'list-level-style-number') &&
           get(level, style, 'num-format') === '1' && get(level, style, 'num-suffix') === '.' &&
           (get(level, style, 'num-prefix') ?? '') === '' &&
-          (get(level, text, 'start-value') ?? '1') === '1' &&
           (get(level, text, 'display-levels') ?? '1') === '1') {
-          kind = 'decimal';
+          kind = listStart(get(level, text, 'start-value') ?? '1') ?? 'unsupported';
         }
         const existing = listStyles.get(name);
         listStyles.set(name, existing === undefined || existing === kind ? kind : 'unsupported');
@@ -262,14 +264,19 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
     const kind = name ? listStyles.get(name) : undefined;
     if (!kind || kind === 'unsupported' || !list.children.length ||
         get(list, text, 'continue-list') !== null) return false;
-    if (kind === 'decimal' && (get(list, text, 'continue-numbering') ?? 'false') !== 'false') return false;
+    const decimal = typeof kind === 'number';
+    if (decimal && (get(list, text, 'continue-numbering') ?? 'false') !== 'false') return false;
     const items = [...list.children];
-    if (items.some(item => !is(item, text, 'list-item') || hidden(item) ||
-      get(item, text, 'start-value') !== null || item.children.length !== 1 ||
-      !is(item.children[0], text, 'p'))) return false;
+    if (items.some((item, index) => !is(item, text, 'list-item') || hidden(item) ||
+      get(item, text, 'style-override') !== null ||
+      ((!decimal || index !== 0) && get(item, text, 'start-value') !== null) ||
+      item.children.length !== 1 || !is(item.children[0], text, 'p'))) return false;
+    const override = get(items[0], text, 'start-value');
+    const firstNumber = typeof kind === 'number' ? (override === null ? kind : listStart(override)) : undefined;
+    if (decimal && (firstNumber === undefined || firstNumber + items.length - 1 > maxListNumber)) return false;
 
     // Separate adjacent ordered lists so a renderer does not merge their starts.
-    const delimiter = kind === 'decimal' ? (previousDecimal === '.' ? ')' : '.') : undefined;
+    const delimiter = decimal ? (previousDecimal === '.' ? ')' : '.') : undefined;
     let valueSize = 0;
     const values = items.map(item => {
       signal?.throwIfAborted();
@@ -289,7 +296,7 @@ export async function odtToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, l
     const lines: string[] = [];
     for (const [index, value] of values.entries()) {
       if (!value) continue;
-      const marker = delimiter ? (index + 1) + delimiter + ' ' : '- ';
+      const marker = delimiter && firstNumber !== undefined ? (firstNumber + index) + delimiter + ' ' : '- ';
       const line = marker + value.replaceAll('\n', '\n' + ' '.repeat(marker.length));
       size += line.length + 1;
       if (size > maxOutput) throw new Error('ODT_SIZE');
