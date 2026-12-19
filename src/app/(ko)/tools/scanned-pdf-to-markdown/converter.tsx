@@ -63,8 +63,8 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
   const bundleUrl = useRef<string | null>(null);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
-  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('scan-pdf');
-  const canEdit = !en && (!handoff || !!onEditorSavePending) && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('scan-pdf', locale);
+  const canEdit = (!handoff || !!onEditorSavePending) && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
 
   function stop() {
     if (!active.current) return;
@@ -352,8 +352,12 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
                 } finally {
                   onEditorSavePending?.(false);
                 }
-              }}>{opening ? '문서를 저장하는 중…' : '편집기에서 열기'}</button>
-            <p id="scan-edit-storage" className="text-sm">인식한 페이지의 마크다운만 현재 브라우저에 새 문서로 저장합니다. 원본 PDF는 저장하지 않습니다.{handoff && ' 앞서 만든 마크다운과 합치지 않습니다.'}</p>
+              }}>{opening ? ui('문서를 저장하는 중…', 'Saving Markdown…') : ui('편집기에서 열기', 'Save and open in the Korean editor')}</button>
+            <p id="scan-edit-storage" className="text-sm">{ui(
+              '인식한 페이지의 마크다운만 현재 브라우저에 새 문서로 저장합니다. 원본 PDF는 저장하지 않습니다.' + (handoff ? ' 앞서 만든 마크다운과 합치지 않습니다.' : ''),
+              'Saves only the Markdown from this recognition result as a new document in this browser. The editor is in Korean. ' +
+                (handoff ? 'This does not save the PDF or merge with the earlier conversion.' : 'This does not save the PDF.'),
+            )}</p>
             {openError && <p role="alert" className="guide-note">{openError}</p>}
           </div>}
           {officeEnabled && !result.isExample && result.needsReview && (

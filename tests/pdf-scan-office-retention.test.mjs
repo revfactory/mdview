@@ -107,7 +107,7 @@ test('previous-result group offers only already-created links, with their origin
   assert.equal(renderModule('document-export', []).ScanDocumentExport({ previousDownloadsOnly: true, pages, markdownName: 'first.md' }), null);
 });
 
-test('only current, complete results in a supported Korean scan flow can open in the editor', () => {
+test('only current, complete results in a supported scan flow can open in the editor', () => {
   const editNode = (result, current = true, props = { locale: 'ko' }, stage = '', opener = {}) => {
     const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current];
     return [...all(renderModule('converter', states, opener).ScanConverter(props))]
@@ -119,12 +119,25 @@ test('only current, complete results in a supported Korean scan flow can open in
   assert.equal(editNode({ ...previous, needsReview: true }), undefined);
   assert.equal(editNode({ ...previous, isExample: true }), undefined);
   assert.equal(editNode(previous, false), undefined);
-  assert.equal(editNode(previous, true, { locale: 'en' }), undefined);
+  assert.equal(editNode(previous, true, { locale: 'en' })?.props.children, 'Save and open in the Korean editor');
+  assert.equal(editNode(previous, true, { locale: 'en' }, '', { opening: true })?.props.disabled, true);
+  assert.equal(editNode(previous, false, { locale: 'en' }), undefined);
+  assert.equal(editNode({ ...previous, isExample: true }, true, { locale: 'en' }), undefined);
+  assert.equal(editNode({ ...previous, needsReview: true }, true, { locale: 'en' }), undefined);
   const handoff = { file: { name: 'source.pdf' }, range: { start: 1, end: 1 } };
   const inline = { locale: 'ko', handoff, onEditorSavePending() {} };
   assert.equal(editNode(previous, true, { locale: 'ko', handoff }), undefined);
   assert.equal(editNode(previous, true, inline)?.props.disabled, false);
   assert.equal(editNode({ ...previous, needsReview: true }, true, inline), undefined);
   assert.equal(editNode(previous, true, { ...inline, officeFormat: 'hwpx' }), undefined);
-  assert.equal(editNode(previous, true, { ...inline, locale: 'en' }), undefined);
+  assert.equal(editNode(previous, true, { ...inline, locale: 'en' })?.props.disabled, false);
+  assert.equal(editNode(previous, true, { locale: 'en', handoff }), undefined);
+  assert.equal(editNode(previous, true, { ...inline, locale: 'en', officeFormat: 'docx' }), undefined);
+  const english = { ...inline, locale: 'en' };
+  const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', '', '', '', previous, true];
+  const nodes = [...all(renderModule('converter', states).ScanConverter(english))];
+  const help = nodes.find(n => n.props.id === 'scan-edit-storage')?.props.children;
+  assert.match(help, /recognition.+this browser/i);
+  assert.match(help, /does not save the PDF or merge/i);
+  assert.ok(nodes.some(n => n.type === 'a' && n.props.download === previous.name));
 });
