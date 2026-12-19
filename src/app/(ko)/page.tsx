@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import dynamic from 'next/dynamic';
+import Link from 'next/link';
 import { AppShell } from '@/components/layout/app-shell';
 import { Sidebar } from '@/components/layout/sidebar';
 import { Toolbar } from '@/components/layout/toolbar';
@@ -41,6 +42,8 @@ import {
 } from '@/db/documents';
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
+import { localePaths } from '@/lib/locale-paths';
+import { takePptxVisualNotice } from '@/lib/pptx-notice-handoff';
 import { createSampleDocument } from '@/lib/sample-document';
 import { subscribeMarkdownFileLaunch } from '@/lib/markdown-file-launch';
 import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
@@ -713,6 +716,14 @@ export default function Home() {
   // Coverage belongs to the current converted result, not to exported Markdown or GA.
   const [pdfNotice, setPdfNotice] = useState<{ id: string; message: string } | null>(null);
   const directPdfNotice = useEditorStore((s) => s.pdfConversionNotice);
+  const pptxVisualNotice = useEditorStore((s) => s.pptxVisualNotice);
+  const activePptxSlides = pptxVisualNotice?.id === activeDocumentId ? pptxVisualNotice.slides : null;
+  useEffect(() => {
+    try {
+      const transferred = takePptxVisualNotice(window.sessionStorage);
+      if (transferred) actions.setPptxVisualNotice(transferred);
+    } catch { /* Storage is optional; do not interrupt opening the editor. */ }
+  }, [actions]);
   const activePdfNotice = pdfNotice?.id === activeDocumentId ? pdfNotice.message
     : directPdfNotice?.id === activeDocumentId ? directPdfNotice.message : null;
   const handlePdfConvert = useCallback(
@@ -825,6 +836,21 @@ export default function Home() {
                       if (!activeDocumentId || useEditorStore.getState().activeDocumentId !== activeDocumentId) return;
                       setPdfNotice((notice) => notice?.id === activeDocumentId ? null : notice);
                       actions.dismissPdfConversionNotice(activeDocumentId);
+                    }}>닫기</button>
+                </div>
+              )}
+              {activePptxSlides && (
+                <div data-pptx-coverage-notice className="flex items-start gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm text-[var(--color-text)]">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <p>PowerPoint의 그림·차트 등 일부 시각 요소는 이 마크다운에 포함되지 않았습니다.</p>
+                    <p className="max-h-16 overflow-y-auto break-words">누락을 감지한 원본 슬라이드: {activePptxSlides.join(', ')}</p>
+                    <p>이미지 속 글자가 필요하다면 슬라이드를 캡처한 뒤 <Link href={localePaths.imageToText.ko} className="underline">이미지 글자 추출</Link>을 이용하세요.</p>
+                  </div>
+                  <button type="button" aria-label="PowerPoint 변환 안내 닫기"
+                    className="shrink-0 rounded border border-[var(--color-border)] px-2 py-1"
+                    onClick={() => {
+                      if (!activeDocumentId || useEditorStore.getState().activeDocumentId !== activeDocumentId) return;
+                      actions.dismissPptxVisualNotice(activeDocumentId);
                     }}>닫기</button>
                 </div>
               )}

@@ -3,12 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { analytics } from '@/lib/analytics';
+import { stagePptxVisualNotice } from '@/lib/pptx-notice-handoff';
 
 interface ConverterResult {
   markdown: string;
   name: string;
   title?: string;
   coverage?: string;
+  omittedVisualSlides?: readonly number[];
 }
 
 export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html' | 'ods', locale: 'ko' | 'en' = 'ko') {
@@ -57,6 +59,13 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | '
       if (ui.isMobile) ui.actions.closeSidebar();
       const { actions } = useEditorStore.getState();
       if (source === 'pdf' || source === 'scan-pdf') actions.setPdfConversionNotice(result.coverage ? { id, message: result.coverage } : null);
+      if (source === 'pptx') {
+        const notice = result.omittedVisualSlides?.length ? { id, slides: result.omittedVisualSlides } : null;
+        actions.setPptxVisualNotice(notice);
+        if (locale === 'en') {
+          try { stagePptxVisualNotice(notice, window.sessionStorage); } catch { /* Result is already saved. */ }
+        }
+      }
       actions.setActiveDocument(id);
       router.push('/');
     } catch {
