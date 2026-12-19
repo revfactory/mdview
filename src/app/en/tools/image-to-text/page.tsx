@@ -21,7 +21,7 @@ export default function EnglishImageToText() {
         <p className="guide-eyebrow">English and Korean OCR · No image uploads</p>
         <h1>Extract text from a screenshot or photo</h1>
         <p className="guide-lead">Paste a screenshot, drop an image, or choose a PNG, JPG, or still WebP. Copy the text or download plain text (.txt) or Markdown. When recognition confidence is high enough, save the text as an editable Word file. No account or installation required. Correct any recognition errors on this page before copying or downloading the result.</p>
-        <p>Use one image up to 12 MiB, 16 megapixels, and 8,192 pixels on either side. Your browser downloads the OCR tools and language data on first use. Your image and extracted text are not sent to the server or added to saved documents.</p>
+        <p>Use one image up to 12 MiB, 16 megapixels, and 8,192 pixels on either side. Your browser downloads the OCR tools and language data on first use. Your image and text are not uploaded. Open your recognized text in the Korean editor only if you want to save it as a local document.</p>
       </header>
       <ImageTextConverter locale="en" />
       <section className="guide-section">
