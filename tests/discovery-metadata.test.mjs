@@ -927,6 +927,6 @@ test('HTML source converter has reciprocal public language metadata and no URL f
   for (const route of [koHtml, enHtml]) {
     assert.deepEqual({ ...route.metadata.alternates.languages }, { ko, en, 'x-default': ko });
   }
-  assert.match(enHtml.metadata.description, /Paste HTML source/);
-  assert.match(koHtml.metadata.description, /HTML 코드/);
+  assert.match(enHtml.metadata.description, /HTML file or paste source code/);
+  assert.match(koHtml.metadata.description, /HTML 파일을 선택하거나 코드를 붙여넣어/);
 });

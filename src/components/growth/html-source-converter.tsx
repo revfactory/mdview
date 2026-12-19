@@ -1,14 +1,15 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
+import { readHtmlSourceFile } from '@/lib/html-source-file';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
   en: '<h1>Project notes</h1>\n<p>Keep <strong>00123</strong> exactly as written.</p>\n<ul><li>Review the draft</li><li>Share the result</li></ul>',
   ko: '<h1>프로젝트 노트</h1>\n<p>문서 번호 <strong>00123</strong>을 그대로 유지합니다.</p>\n<ul><li>초안 검토</li><li>결과 공유</li></ul>',
 };
-type Result = { markdown: string; simplifiedTable: boolean; addedTableHeaders: boolean; url: string; source: string };
+type Result = { markdown: string; simplifiedTable: boolean; addedTableHeaders: boolean; url: string; source: string; fileName?: string };
 
 export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
@@ -17,6 +18,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const urlRef = useRef('');
+  const fileRef = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
   const active = useRef(false);
   useEffect(() => {
@@ -27,25 +29,40 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
     };
   }, []);
 
-  async function convert(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (pending.current || !source.trim()) return;
+  function onFileChange(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0];
+    event.currentTarget.value = '';
+    if (file) void convert(file);
+  }
+
+  async function convert(file?: File) {
+    if (pending.current || (!file && !source.trim())) return;
     pending.current = true;
     setBusy(true);
     setError('');
     try {
+      const input = file ? await readHtmlSourceFile(file) : source;
       const { htmlSourceToMarkdown } = await import('@/lib/html-source-to-markdown');
       if (!active.current) return;
-      const data = htmlSourceToMarkdown(source);
+      const data = htmlSourceToMarkdown(input);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       urlRef.current = url;
-      setResult({ ...data, source, url });
+      setResult({ ...data, source, url, fileName: file?.name });
     } catch (issue) {
       if (!active.current) return;
-      setError(issue instanceof Error && issue.message === 'HTML_SOURCE_LIMIT'
-        ? t('Use an HTML excerpt up to 256 KiB with simpler structure. Your input and previous result are unchanged.', '256 KiB 이하의 구조가 단순한 HTML 일부를 사용하세요. 입력과 이전 결과는 그대로입니다.')
-        : t('No Markdown could be made. Paste HTML with readable text and try again.', '마크다운을 만들지 못했습니다. 글자가 포함된 HTML 소스를 붙여넣고 다시 시도하세요.'));
+      const code = issue instanceof Error ? issue.message : '';
+      if (code === 'HTML_SOURCE_LIMIT') {
+        setError(t('Use HTML up to 256 KiB with simpler structure. Your input and previous result are unchanged.', '256 KiB 이하의 구조가 단순한 HTML을 사용하세요. 입력과 이전 결과는 그대로입니다.'));
+      } else if (file && code === 'HTML_FILE_TYPE') {
+        setError(t('Choose a .html or .htm file. Your previous result is unchanged.', '.html 또는 .htm 파일을 선택하세요. 이전 결과는 그대로입니다.'));
+      } else if (file && code === 'HTML_FILE_ENCODING') {
+        setError(t('Save the HTML file as UTF-8, or paste its source text. Your previous result is unchanged.', 'HTML 파일을 UTF-8로 저장하거나 소스 텍스트를 붙여넣으세요. 이전 결과는 그대로입니다.'));
+      } else if (file) {
+        setError(t('Could not convert this file. Choose a file with readable HTML text. Your previous result is unchanged.', '이 파일을 변환할 수 없습니다. 읽을 수 있는 글자가 포함된 HTML 파일을 선택하세요. 이전 결과는 그대로입니다.'));
+      } else {
+        setError(t('No Markdown could be made. Paste HTML with readable text and try again.', '마크다운을 만들지 못했습니다. 글자가 포함된 HTML 소스를 붙여넣고 다시 시도하세요.'));
+      }
     } finally {
       pending.current = false;
       if (active.current) setBusy(false);
@@ -56,7 +73,15 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   return (
     <section className="guide-section grid min-w-0 gap-4" aria-labelledby="html-converter-heading">
       <h2 id="html-converter-heading">{t('Convert your HTML', 'HTML 변환하기')}</h2>
-      <form onSubmit={convert} className="grid gap-3">
+      <div className="grid justify-items-start gap-2">
+        <input ref={fileRef} type="file" accept=".html,.htm,text/html" hidden onChange={onFileChange} />
+        <button type="button" disabled={busy} aria-describedby="html-file-help"
+          className="guide-button guide-button-secondary disabled:opacity-50" onClick={() => fileRef.current?.click()}>
+          {t('Choose HTML file', 'HTML 파일 선택')}
+        </button>
+        <p id="html-file-help" className="text-sm">{t('Choose a UTF-8 .html or .htm file up to 256 KiB to convert it in this browser. Pasted text stays unchanged.', '256 KiB 이하의 UTF-8 .html 또는 .htm 파일을 선택하면 이 브라우저에서 변환합니다. 붙여넣은 텍스트는 그대로 유지됩니다.')}</p>
+      </div>
+      <form onSubmit={event => { event.preventDefault(); void convert(); }} className="grid gap-3">
         <label className="font-semibold" htmlFor="html-source">{t('HTML source', 'HTML 소스')}</label>
         <textarea id="html-source" className={textarea} rows={8} value={source} spellCheck={false}
           aria-describedby="html-source-help" disabled={busy}
@@ -74,7 +99,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
       </form>
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-2">
-        <p role="status" className="text-sm">{source !== result.source
+        <p role="status" className="text-sm break-all">{result.fileName ? t('Result from file: ', '파일 변환 결과: ') + result.fileName : source !== result.source
           ? t('This is the previous result. Convert again to update it.', '이전 변환 결과입니다. 현재 입력을 반영하려면 다시 변환하세요.')
           : t('Markdown is ready to copy or download.', '마크다운을 복사하거나 다운로드할 수 있습니다.')}</p>
         {result.simplifiedTable && <p className="guide-note">{t('Complex tables were shown as text.', '복잡한 표는 글자로 옮겼습니다.')}</p>}
