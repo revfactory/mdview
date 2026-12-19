@@ -10,10 +10,10 @@ function load(path, deps = {}) {
     target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS,
   } });
   const exports = {};
-  vm.runInNewContext(outputText, { exports, require: key => deps[key] });
+  vm.runInNewContext(outputText, { exports, File, require: key => deps[key] });
   return exports;
 }
-const { imageOcrType, imageOcrName, suggestsHeifPhoto, transferImage, ImageInputError } = load('../src/lib/image-ocr-input.ts', {
+const { imageOcrType, imageOcrName, suggestsHeifPhoto, transferImage, readClipboardImage, ImageInputError } = load('../src/lib/image-ocr-input.ts', {
   './embedded-raster': load('../src/lib/embedded-raster.ts'),
 });
 function png(w, h) {
@@ -137,4 +137,34 @@ test('HEIC hints never change the raster accept list or transfer allowlist', () 
   assert.equal(transferImage({ files: [validJpeg] }), validJpeg);
   assert.equal(suggestsHeifPhoto({ type: 'image/svg+xml', name: 'photo.heic' }), false);
   assert.throws(() => imageOcrType(new TextEncoder().encode('....ftypheic').buffer), { code: 'type' });
+});
+
+test('explicit clipboard read requests only one supported raster payload, never its text or HTML alternatives', async () => {
+  const types = [];
+  const image = new Blob(['mock PNG bytes'], { type: 'image/png' });
+  const clipboard = { async read() {
+    return [{
+      types: ['text/plain', 'text/html', 'image/png'],
+      async getType(type) { types.push(type); return image; },
+    }];
+  }};
+  const file = await readClipboardImage(clipboard, new AbortController().signal);
+  assert.deepEqual(types, ['image/png']);
+  assert.equal(file.name, 'clipboard-image.png');
+  assert.equal(file.type, 'image/png');
+  assert.equal(await file.text(), 'mock PNG bytes');
+});
+
+test('a stale clipboard permission prompt does not read bytes; text, multiple items and over-limit images fail closed', async () => {
+  const controller = new AbortController();
+  const before = { types: ['image/png'], getType() { throw Error('must not read the clipboard payload'); } };
+  await assert.rejects(readClipboardImage({ async read() {
+    controller.abort();
+    return [before];
+  } }, controller.signal), { name: 'AbortError' });
+  const signal = new AbortController().signal;
+  assert.equal(await readClipboardImage({ async read() { return [{ ...before, types: ['text/plain', 'image/svg+xml'] }]; } }, signal), undefined);
+  assert.equal(await readClipboardImage({ async read() { return [before, before]; } }, signal), undefined);
+  const big = { types: ['image/png'], async getType() { return new Blob([new Uint8Array(12 * 1024 * 1024 + 1)], { type: 'image/png' }); } };
+  await assert.rejects(readClipboardImage({ async read() { return [big]; } }, signal), { code: 'size' });
 });
