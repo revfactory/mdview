@@ -225,3 +225,29 @@ test('pipe recovery is opt-in for invalid comma CSV with a rectangular alternati
     assert.equal(pipeCsvRecoveryColumns(source), undefined, source);
   }
 });
+
+test('single-record fallback leaves every selected cell as data under numbered headers', () => {
+  const output = delimitedToMarkdown('00123,,"one; two"\r\n', 'csv', true, {
+    headerLanguage: 'en', keepOnlyRowAsData: true, includeTablePreview: true,
+  });
+  assert.equal(output.markdown, '| Column 1 | Column 2 | Column 3 |\n| --- | --- | --- |\n| 00123 |  | one; two |\n');
+  assert.equal(output.keptOnlyRowAsData, true);
+  assert.deepEqual(output.tablePreview.rows, [['00123', '', 'one; two']]);
+  assert.equal(output.tablePreview.totalRows, 1);
+  const tsv = delimitedToMarkdown('"팀, A"\t00124', 'tsv', true, { keepOnlyRowAsData: true });
+  assert.match(tsv.markdown, /열 1 \| 열 2[^]*팀, A \| 00124/);
+  const list = delimitedToMarkdown('00017', 'lines', true, { keepOnlyRowAsData: true });
+  assert.equal(list.markdown, '| 열 1 |\n| --- |\n| 00017 |\n');
+});
+
+test('single-record fallback is scoped, retains explicit multi-row headers and delimiter ambiguity', () => {
+  const setting = { keepOnlyRowAsData: true };
+  const regular = delimitedToMarkdown('ID,Team\n00123,B', 'csv', true, setting);
+  assert.equal(regular.markdown, '| ID | Team |\n| --- | --- |\n| 00123 | B |\n');
+  assert.equal(regular.keptOnlyRowAsData, undefined);
+  assert.equal(delimitedToMarkdown('00123,X', 'csv', false, setting).keptOnlyRowAsData, undefined);
+  assert.throws(() => delimitedToMarkdown('00123', 'csv', true, setting), { code: 'columns' });
+  assert.throws(() => delimitedToMarkdown('00123,X\nB', 'csv', true, setting), { code: 'shape' });
+  assert.equal(detectPastedDelimiter('"팀, A"\t00124', false), 'tsv');
+  assert.equal(detectPastedDelimiter('A,B;C', false), 'ambiguous');
+});

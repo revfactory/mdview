@@ -189,7 +189,8 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     setStatus('');
     try {
       const allowSingleColumn = format === 'csv-single';
-      const delimiter = format === 'auto' ? detectPastedDelimiter(input, header) : format === 'csv-single' ? 'csv' : format;
+      // The only record is data even when the header preference is on.
+      const delimiter = format === 'auto' ? detectPastedDelimiter(input, false) : format === 'csv-single' ? 'csv' : format;
       if (delimiter === 'ambiguous' || delimiter === 'unknown') {
         setStale(true);
         setError(!input.trim() ? errorMessage(new DelimitedTableError('empty'), english) : delimiter === 'ambiguous'
@@ -198,7 +199,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         return;
       }
       const preserveCellLineBreaks = delimiter !== 'lines' && keepCellLineBreaks;
-      const data = delimitedToMarkdown(input, delimiter, header, { allowSingleColumn, headerLanguage: locale, preserveCellLineBreaks });
+      const data = delimitedToMarkdown(input, delimiter, header, { allowSingleColumn, headerLanguage: locale, preserveCellLineBreaks, keepOnlyRowAsData: true });
       const keptCellLineBreaks = preserveCellLineBreaks && data.markdown.includes('<br>');
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
@@ -330,6 +331,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-3">
         {(stale || awaitingEncoding) && <p id="table-stale-result" className="guide-note">{english ? 'This is the previous table. Convert again to use your new input.' : '아래는 이전에 변환한 표입니다. 새 입력을 반영하려면 다시 변환하세요.'}</p>}
+        {result.keptOnlyRowAsData && <p className="guide-note">{english
+          ? 'Only one row was provided. It stays as data under numbered column headers.'
+          : '한 행만 있어 제목 대신 데이터로 유지하고 열 번호를 붙였습니다.'}</p>}
         {result.normalizedWhitespaceCells > 0 && <p className="guide-note">{result.keptCellLineBreaks
           ? (english ? 'Tabs within cells were replaced with spaces.' : '셀 안의 탭을 공백으로 바꿨습니다.')
           : (english ? 'Line breaks or tabs within cells were replaced with spaces to fit the table format.' : '표 형식에 맞춰 셀 안의 줄바꿈이나 탭을 공백으로 바꿨습니다.')}</p>}

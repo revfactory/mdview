@@ -28,6 +28,7 @@ export interface DelimitedMarkdownResult {
   markdown: string;
   normalizedWhitespaceCells: number;
   syntheticHeaders: boolean;
+  keptOnlyRowAsData?: true;
   tablePreview?: MarkdownTablePreview;
 }
 
@@ -189,16 +190,18 @@ export function detectPastedDelimiter(raw: string, firstRowHeader: boolean): Pas
 
 export function delimitedToMarkdown(
   raw: string, format: TableInputFormat, firstRowHeader: boolean,
-  { allowSingleColumn = false, headerLanguage = 'ko', preserveCellLineBreaks = false, includeTablePreview = false }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en'; preserveCellLineBreaks?: boolean; includeTablePreview?: boolean } = {},
+  { allowSingleColumn = false, headerLanguage = 'ko', preserveCellLineBreaks = false, includeTablePreview = false, keepOnlyRowAsData = false }: { allowSingleColumn?: boolean; headerLanguage?: 'ko' | 'en'; preserveCellLineBreaks?: boolean; includeTablePreview?: boolean; keepOnlyRowAsData?: boolean } = {},
 ): DelimitedMarkdownResult {
   const records = parseRecords(raw, format);
   const width = records[0]?.length ?? 0;
   if (width < (allowSingleColumn || format === 'lines' ? 1 : 2)) throw new DelimitedTableError('columns', 1);
-  if (firstRowHeader && records.length < 2) throw new DelimitedTableError('records');
+  const recovered = firstRowHeader && records.length === 1 && keepOnlyRowAsData;
+  if (firstRowHeader && records.length < 2 && !recovered) throw new DelimitedTableError('records');
 
-  const syntheticHeaders = !firstRowHeader;
-  const headers = firstRowHeader ? records[0] : records[0].map((_, i) => (headerLanguage === 'en' ? 'Column ' : '열 ') + (i + 1));
-  const body = firstRowHeader ? records.slice(1) : records;
+  const useHeader = firstRowHeader && !recovered;
+  const syntheticHeaders = !useHeader;
+  const headers = useHeader ? records[0] : records[0].map((_, i) => (headerLanguage === 'en' ? 'Column ' : '열 ') + (i + 1));
+  const body = useHeader ? records.slice(1) : records;
   const flatten = (cell: string) => preserveCellLineBreaks ? cell.replace(/\t/g, ' ') : cell.replace(/\r\n|[\t\r\n]/g, ' ');
   let normalizedWhitespaceCells = 0;
   function encodeCell(rawCell: string): string {
@@ -227,6 +230,7 @@ export function delimitedToMarkdown(
     lines.push(next);
   }
   const result: DelimitedMarkdownResult = { markdown: lines.join(''), normalizedWhitespaceCells, syntheticHeaders };
+  if (recovered) result.keptOnlyRowAsData = true;
   if (includeTablePreview) {
     let clippedCells = false;
     const previewRow = (row: string[]) => row.slice(0, 8).map(cell => {
