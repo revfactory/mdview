@@ -11,7 +11,7 @@ interface ConverterResult {
   coverage?: string;
 }
 
-export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table') {
+export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table', locale: 'ko' | 'en' = 'ko') {
   const router = useRouter();
   const mounted = useRef(false);
   const locked = useRef(false);
@@ -60,9 +60,14 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | '
       actions.setActiveDocument(id);
       router.push('/');
     } catch {
-      if (mounted.current) setOpenError(saved.current?.result === result
-        ? '문서는 저장했습니다. 다시 열거나 홈의 문서 목록에서 찾을 수 있습니다.'
-        : '변환 결과를 이 브라우저에 저장하지 못했습니다. 다시 시도하거나 .md로 다운로드하세요.');
+      if (mounted.current) {
+        const alreadySaved = saved.current?.result === result;
+        setOpenError(locale === 'en'
+          ? (alreadySaved ? 'Markdown was saved. Try opening it again or find it in the Korean editor’s document list.'
+            : 'Could not save Markdown in this browser. Try again or download the .md file.')
+          : (alreadySaved ? '문서는 저장했습니다. 다시 열거나 홈의 문서 목록에서 찾을 수 있습니다.'
+            : '변환 결과를 이 브라우저에 저장하지 못했습니다. 다시 시도하거나 .md로 다운로드하세요.'));
+      }
     } finally {
       locked.current = false;
       if (mounted.current) setOpening(false);
