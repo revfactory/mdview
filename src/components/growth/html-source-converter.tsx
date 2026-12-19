@@ -61,7 +61,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
       setFailed(true);
       const code = issue instanceof Error ? issue.message : '';
       if (code === 'HTML_SOURCE_LIMIT') {
-        setError(t('Use HTML up to 256 KiB with simpler structure. Your input and previous result are unchanged.', '256 KiB 이하의 구조가 단순한 HTML을 사용하세요. 입력과 이전 결과는 그대로입니다.'));
+        setError(t('Use simpler HTML up to 256 KiB after decoding. Your input and previous result are unchanged.', '변환할 텍스트가 256 KiB 이하인 단순한 HTML을 사용하세요. 입력과 이전 결과는 그대로입니다.'));
       } else if (file && code === 'HTML_FILE_TYPE') {
         setError(t('Choose a .html or .htm file. Your previous result is unchanged.', '.html 또는 .htm 파일을 선택하세요. 이전 결과는 그대로입니다.'));
       } else if (file && code === 'HTML_FILE_ENCODING') {
@@ -88,7 +88,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
           className="guide-button guide-button-secondary disabled:opacity-50" onClick={() => fileRef.current?.click()}>
           {t('Choose HTML file', 'HTML 파일 선택')}
         </button>
-        <p id="html-file-help" className="text-sm">{t('Choose a UTF-8 .html or .htm file up to 256 KiB to convert it in this browser. Pasted text stays unchanged.', '256 KiB 이하의 UTF-8 .html 또는 .htm 파일을 선택하면 이 브라우저에서 변환합니다. 붙여넣은 텍스트는 그대로 유지됩니다.')}</p>
+        <p id="html-file-help" className="text-sm">{t('Choose a UTF-8 or BOM-marked UTF-16 .html or .htm file up to 256 KiB. Conversion stays in this browser.', '256 KiB 이하의 UTF-8 또는 BOM이 있는 UTF-16 .html·.htm 파일을 이 브라우저에서 변환합니다.')}</p>
       </div>
       <form onSubmit={event => { event.preventDefault(); void convert(); }} className="grid gap-3">
         <label className="font-semibold" htmlFor="html-source">{t('HTML source', 'HTML 소스')}</label>
