@@ -5,6 +5,7 @@ import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
 import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, readClipboardImage, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
+import { loadImageOcrSample } from '@/lib/image-ocr-sample';
 import { IMAGE_OCR_MAX_EDIT_LENGTH, prepareImageOcrCorrection } from '@/lib/image-ocr-edit';
 import { describeImageOcrError, previewOcrImage, recognizeImage } from '@/lib/image-ocr';
 import type { OcrLanguage } from '@/lib/local-ocr-worker';
@@ -16,9 +17,9 @@ const subscribeClipboardSupport = () => () => {};
 const hasClipboardRead = () => typeof navigator.clipboard?.read === 'function';
 const noServerClipboard = () => false;
 type Run = { controller: AbortController; timer: number };
-type Selected = { file: File; source: ImageInputSource; revision: number };
+type Selected = { file: File; source: ImageInputSource | 'sample'; revision: number };
 type ResultUrls = { markdown: string; plain: string };
-type Result = { text: string; urls: ResultUrls; name: string; confidence: number; language: OcrLanguage };
+type Result = { text: string; urls: ResultUrls; name: string; confidence: number; language: OcrLanguage; isSample: boolean };
 
 function revokeResultUrls(urls: ResultUrls) {
   URL.revokeObjectURL(urls.markdown);
@@ -88,6 +89,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const textBox = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const selectionRevision = useRef(0);
+  const sampleJob = useRef<AbortController | null>(null);
+  const [loadingSample, setLoadingSample] = useState(false);
   const clipboardJob = useRef<AbortController | null>(null);
   const canReadClipboard = useSyncExternalStore(subscribeClipboardSupport, hasClipboardRead, noServerClipboard);
   const [readingClipboard, setReadingClipboard] = useState(false);
@@ -97,6 +100,13 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     clipboardJob.current.abort();
     clipboardJob.current = null;
     setReadingClipboard(false);
+  }
+
+  function endSampleLoad() {
+    if (!sampleJob.current) return;
+    sampleJob.current.abort();
+    sampleJob.current = null;
+    setLoadingSample(false);
   }
 
   function stop() {
@@ -110,6 +120,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     stop();
     clipboardJob.current?.abort();
     clipboardJob.current = null;
+    sampleJob.current?.abort();
+    sampleJob.current = null;
     if (outputUrls.current) revokeResultUrls(outputUrls.current);
   }, []);
 
@@ -129,8 +141,9 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
 
   useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
-  function select(file: File | undefined, source: ImageInputSource) {
+  function select(file: File | undefined, source: Selected['source']) {
     endClipboardRead();
+    endSampleLoad();
     setSelection(file ? { file, source, revision: ++selectionRevision.current } : undefined);
     setError('');
     setNotice('');
@@ -167,6 +180,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
 
   async function pasteFromClipboard() {
     if (!navigator.clipboard?.read || clipboardJob.current || active.current) return;
+    endSampleLoad();
     const controller = new AbortController();
     clipboardJob.current = controller;
     setReadingClipboard(true);
@@ -191,10 +205,34 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     }
   }
 
+  async function chooseSample() {
+    if (active.current || sampleJob.current) return;
+    endClipboardRead();
+    const controller = new AbortController();
+    sampleJob.current = controller;
+    setLoadingSample(true);
+    setError('');
+    try {
+      const file = await loadImageOcrSample(controller.signal);
+      if (sampleJob.current !== controller) return;
+      if (chooser.current) chooser.current.value = '';
+      select(file, 'sample');
+      setLanguage('mixed');
+      setRotation(0);
+      setShowPreview(true);
+    } catch {
+      if (sampleJob.current === controller) setError(t('Could not load the sample. Try again or choose your own image.',
+        '예제 이미지를 열지 못했습니다. 다시 시도하거나 내 이미지를 선택하세요.'));
+    } finally {
+      if (sampleJob.current === controller) endSampleLoad();
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selection || active.current || editing) return;
     endClipboardRead();
+    endSampleLoad();
     const { file, source } = selection;
     setShowPreview(false);
     const controller = new AbortController();
@@ -229,10 +267,10 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
       const urls = makeResultUrls(recognized.text);
       setEditStatus('');
       setEditError('');
-      setResult({ text: recognized.text, urls, name: imageOcrName(file.name), confidence: recognized.confidence, language });
+      setResult({ text: recognized.text, urls, name: imageOcrName(file.name), confidence: recognized.confidence, language, isSample: source === 'sample' });
       const confident = isImageOcrConfident(recognized.confidence);
       setNotice(!confident ? t('Text extracted with low confidence. Compare it with the original.', '글자를 인식했습니다. 정확도가 낮으니 원본과 비교해 주세요.') : t('Text extracted.', '글자를 인식했습니다.'));
-      if (confident) analytics.imageOcrReady(source);
+      if (confident && source !== 'sample') analytics.imageOcrReady(source);
     } catch (reason) {
       if (active.current === run) {
         const error = reason instanceof ImageInputError && reason.code === 'type' && suggestsHeifPhoto(file)
@@ -321,6 +359,16 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
           <p id="image-ocr-transfer-help" className="text-sm">
             {t('Paste a screenshot here with Ctrl+V (⌘V on Mac). If your browser cannot paste images, choose a file instead.', '캡처한 이미지를 이 칸에 Ctrl+V(맥은 ⌘V)로 붙여넣을 수 있습니다. 브라우저에서 붙여넣을 수 없다면 파일을 선택하세요.')}
           </p>
+          <div className="grid justify-items-start gap-2">
+            <button type="button" className="guide-button guide-button-secondary disabled:opacity-50"
+              disabled={loadingSample} aria-describedby="image-ocr-sample-help" onClick={() => void chooseSample()}>
+              {loadingSample ? t('Loading the sample…', '예제 이미지를 여는 중…') : t('Try a sample image', '예제 이미지로 체험하기')}
+            </button>
+            <p id="image-ocr-sample-help" className="text-sm">
+              {t('No image handy? Open a sample with Korean and English text, then select Extract text.',
+                '이미지가 없어도 체험할 수 있습니다. 한글·영문 예제를 열고 글자 인식 시작을 누르세요.')}
+            </p>
+          </div>
           <p role="status" className="break-all">{selection ? t('Selected image: ', '선택한 이미지: ') + (selection.file.name || t('Clipboard image', '클립보드 이미지')) : ''}</p>
           <label className="grid gap-1">{t('Text language in the image', '이미지 속 글자의 언어')}
             <select className={field} value={language} aria-describedby="image-ocr-language-help" onChange={event => {
@@ -365,6 +413,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     {result && <section className="guide-section" aria-labelledby="image-ocr-result">
       <h2 id="image-ocr-result">{t('Last recognized result', '마지막 인식 결과')}</h2>
       <p className="break-all">{result.name}</p>
+      {result.isSample && <p className="text-sm">{t('Sample result. Choose your own image to extract its text.',
+        '예제 인식 결과입니다. 내 이미지의 글자를 추출하려면 해당 파일을 선택하세요.')}</p>}
       <p className="text-sm">{t('Recognition language: ', '인식에 사용한 언어: ')}{languageLabel(result.language)}</p>
       <div hidden={editing}>
         <div className="flex flex-wrap gap-3">
