@@ -170,6 +170,13 @@ const koTextExport = load('../src/app/(ko)/tools/markdown-to-text/page.tsx', {
 });
 const enTextExport = load('../src/app/en/tools/markdown-to-text/page.tsx', { ...englishPageImports, ...textExportImports });
 
+const htmlImport = { '@/components/growth/html-source-converter': { HtmlSourceConverter: 'section' } };
+const koHtml = load('../src/app/(ko)/tools/html-to-markdown/page.tsx', {
+  ...guideImports, ...htmlImport, '../../guides/guides.css': {},
+});
+const enHtml = load('../src/app/en/tools/html-to-markdown/page.tsx', { ...englishPageImports, ...htmlImport });
+
+
 
 const enHancomSingle = load('../src/app/en/tools/hwp-to-docx/page.tsx', {
   ...englishPageImports, '@/app/(ko)/tools/hwp-to-docx/converter': { HwpWordConverter: 'form' },
@@ -246,6 +253,8 @@ const pages = [
   { path: '/en/tools/markdown-to-docx', metadata: enDocx.metadata },
   { path: '/tools/markdown-to-text', metadata: koTextExport.metadata },
   { path: '/en/tools/markdown-to-text', metadata: enTextExport.metadata },
+  { path: '/tools/html-to-markdown', metadata: koHtml.metadata },
+  { path: '/en/tools/html-to-markdown', metadata: enHtml.metadata },
   { path: '/tools/markdown-to-pptx', metadata: koPptxExport.metadata },
   { path: '/en/tools/markdown-to-pptx', metadata: enPptxExport.metadata },
   { path: '/en/tools/markdown-batch-to-docx', metadata: enMarkdownWordBatch.metadata },
@@ -911,4 +920,13 @@ test('PDF batch HWPX exposes reciprocal canonical language alternates without mo
     assert.equal(page.metadata.alternates.canonical, canonical);
     assert.deepEqual({ ...page.metadata.alternates.languages }, { ko, en, 'x-default': ko });
   }
+});
+
+test('HTML source converter has reciprocal public language metadata and no URL fetching claim', () => {
+  const ko = absolute('/tools/html-to-markdown'), en = absolute('/en/tools/html-to-markdown');
+  for (const route of [koHtml, enHtml]) {
+    assert.deepEqual({ ...route.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+  }
+  assert.match(enHtml.metadata.description, /Paste HTML source/);
+  assert.match(koHtml.metadata.description, /HTML 코드/);
 });

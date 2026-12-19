@@ -140,12 +140,14 @@ test('Obsidian searches lead to the local Word tool and honor format filters', (
   assert.deepEqual(hit('옵시디언 → Word', 'markdown', 'xlsx'), []);
 });
 
-test('Korean HTML searches and output filtering lead only to the offline Markdown preview', () => {
+test('Korean HTML searches keep source conversion and offline export distinct', () => {
   assert.deepEqual(findConversionTools('markdown', 'html').map(x => x.route), ['/tools/markdown-viewer']);
   for (const query of ['마크다운에서 HTML로', '마크다운 HTML로 저장', 'md → html']) {
     assert.deepEqual(searchConversionTools(query).map(x => x.route), ['/tools/markdown-viewer'], query);
   }
-  assert.deepEqual(searchConversionTools('HTML → 마크다운'), []);
+  assert.deepEqual(searchConversionTools('HTML → 마크다운').map(x => x.route), ['/tools/html-to-markdown']);
+  assert.deepEqual(searchConversionTools('HTML 소스를 마크다운으로 변환').map(x => x.route), ['/tools/html-to-markdown']);
+  assert.deepEqual(searchConversionTools('HTML 마크다운으로 저장').map(x => x.route), ['/tools/html-to-markdown']);
   assert.deepEqual(searchConversionTools('Word → HTML'), []);
 });
 

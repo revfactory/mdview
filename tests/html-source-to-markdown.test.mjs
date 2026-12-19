@@ -1,0 +1,38 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { test } from 'node:test';
+import { marked } from 'marked';
+import domino from '@mixmark-io/domino';
+import ts from 'typescript';
+
+const body = readFileSync(new URL('../src/lib/html-source-to-markdown.ts', import.meta.url), 'utf8')
+  .replace("'turndown'", JSON.stringify(import.meta.resolve('turndown')));
+const compiled = ts.transpileModule(body, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const { htmlSourceToMarkdown: convert, HTML_SOURCE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(compiled).toString('base64'));
+const doc = () => domino.createDocument('');
+test('keeps readable formatting without keeping original targets, form values or images', () => {
+  const d = doc();
+  const baseline = d.documentElement.outerHTML;
+  const { markdown } = convert('<title>Page title</title><main><h1>회의록</h1><p>Hi <strong>팀</strong> <a href="https://example.invalid/resource">reference</a> &lt;tag&gt;.</p><ol start="4"><li>첫째</li><li>둘째</li></ol><div hidden>Hidden navigation</div><img src="https://example.invalid/image" alt="photo"><form><textarea>Not content</textarea></form><p><del>draft</del></p></main>', d);
+  assert.match(markdown, /# 회의록\n\nHi \*\*팀\*\* reference &lt;tag&gt;\./);
+  assert.match(markdown, /4\. +첫째\n5\. +둘째/);
+  assert.match(markdown, /~~draft~~/);
+  assert.doesNotMatch(markdown, /example\.invalid|Not content|photo|Hidden navigation|Page title/);
+  assert.equal(d.documentElement.outerHTML, baseline);
+});
+test('keeps simple table cells and inserts a new header instead of taking the first row', () => {
+  const { markdown, addedTableHeaders, simplifiedTable } = convert('<table><caption>보고서</caption><tr><td>00123</td><td>A | B</td></tr><tr><td></td><td>완료</td></tr></table>', doc());
+  assert.equal(addedTableHeaders, true);
+  assert.equal(simplifiedTable, false);
+  const t = marked.lexer(markdown).find(x => x.type === 'table');
+  assert.deepEqual(t.rows.map(r=>r.map(c=>c.text)), [['00123','A | B'],['','완료']]);
+  assert.match(markdown, /^보고서/);
+});
+test('keeps complex tables as text and rejects input with no text or outside resource bounds', () => {
+  const { markdown, simplifiedTable } = convert('<table><tr><td colspan="2">Total</td></tr><tr><td>한글</td><td>42</td></tr></table>', doc());
+  assert.equal(simplifiedTable,true);
+  assert.match(markdown, /Total\n\n한글 \| 42/);
+  assert.throws(() => convert('<img src="https://example.invalid/a">', doc()), /HTML_SOURCE_EMPTY/);
+  assert.throws(() => convert('가'.repeat(HTML_SOURCE_MAX_BYTES / 2), doc()), /HTML_SOURCE_LIMIT/);
+  assert.throws(() => convert('<div>'.repeat(60) + 'deep' + '</div>'.repeat(60), doc()), /HTML_SOURCE_LIMIT/);
+});
