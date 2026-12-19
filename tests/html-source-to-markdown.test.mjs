@@ -5,10 +5,10 @@ import { marked } from 'marked';
 import domino from '@mixmark-io/domino';
 import ts from 'typescript';
 
-const fileModule = ts.transpileModule(readFileSync(new URL('../src/lib/html-source-file.ts', import.meta.url), 'utf8'), {
-  compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext },
-}).outputText;
-const fileModuleUrl = 'data:text/javascript;base64,' + Buffer.from(fileModule).toString('base64');
+const options = { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } };
+const moduleURL = source => 'data:text/javascript;base64,' + Buffer.from(ts.transpileModule(source, options).outputText).toString('base64');
+const decoder = moduleURL(readFileSync(new URL('../src/lib/text-import-encoding.ts', import.meta.url), 'utf8'));
+const fileModuleUrl = moduleURL(readFileSync(new URL('../src/lib/html-source-file.ts', import.meta.url), 'utf8').replace('./text-import-encoding', decoder));
 const { HTML_SOURCE_MAX_BYTES } = await import(fileModuleUrl);
 const body = readFileSync(new URL('../src/lib/html-source-to-markdown.ts', import.meta.url), 'utf8')
   .replace("'turndown'", JSON.stringify(import.meta.resolve('turndown')))
