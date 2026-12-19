@@ -1,14 +1,14 @@
 'use client';
 
 import { create } from 'zustand';
+import type { PptxVisualNotice } from '@/lib/pptx-notice-handoff';
 
 type PdfConversionNotice = { id: string; message: string } | null;
-type PptxVisualNotice = { id: string; slides: readonly number[] } | null;
 
 interface EditorState {
   activeDocumentId: string | null;
   pdfConversionNotice: PdfConversionNotice;
-  pptxVisualNotice: PptxVisualNotice;
+  pptxVisualNotice: PptxVisualNotice | null;
   saveStatus: 'idle' | 'saving' | 'saved' | 'error';
   wordCount: number;
   charCount: number;
@@ -19,7 +19,7 @@ interface EditorActions {
   setActiveDocument: (id: string | null) => void;
   setPdfConversionNotice: (notice: PdfConversionNotice) => void;
   dismissPdfConversionNotice: (id: string) => void;
-  setPptxVisualNotice: (notice: PptxVisualNotice) => void;
+  setPptxVisualNotice: (notice: PptxVisualNotice | null) => void;
   dismissPptxVisualNotice: (id: string) => void;
   setSaveStatus: (status: 'idle' | 'saving' | 'saved' | 'error') => void;
   updateCounts: (wordCount: number, charCount: number) => void;

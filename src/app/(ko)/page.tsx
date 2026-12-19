@@ -43,6 +43,7 @@ import {
 import type { Editor as TipTapEditor } from '@tiptap/react';
 import { analytics } from '@/lib/analytics';
 import { localePaths } from '@/lib/locale-paths';
+import { takePptxVisualNotice } from '@/lib/pptx-notice-handoff';
 import { createSampleDocument } from '@/lib/sample-document';
 import { subscribeMarkdownFileLaunch } from '@/lib/markdown-file-launch';
 import type { MarkdownBatchEntry } from '@/lib/markdown-batch-import';
@@ -717,6 +718,12 @@ export default function Home() {
   const directPdfNotice = useEditorStore((s) => s.pdfConversionNotice);
   const pptxVisualNotice = useEditorStore((s) => s.pptxVisualNotice);
   const activePptxSlides = pptxVisualNotice?.id === activeDocumentId ? pptxVisualNotice.slides : null;
+  useEffect(() => {
+    try {
+      const transferred = takePptxVisualNotice(window.sessionStorage);
+      if (transferred) actions.setPptxVisualNotice(transferred);
+    } catch { /* Storage is optional; do not interrupt opening the editor. */ }
+  }, [actions]);
   const activePdfNotice = pdfNotice?.id === activeDocumentId ? pdfNotice.message
     : directPdfNotice?.id === activeDocumentId ? directPdfNotice.message : null;
   const handlePdfConvert = useCallback(
