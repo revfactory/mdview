@@ -21,7 +21,7 @@ export default function EnglishOdtToMarkdown() {
     <OdtImportConverter locale="en" />
     <section className="guide-section mt-9">
       <h2>What carries over?</h2>
-      <p>Body text, simple headings, single-level bullets and simple numbered lists starting at 1, and basic unmerged tables. Continued numbering and nested lists become plain text. Heading numbering, images, footnotes, conditional content and page layout are not preserved. Compare complex tables and forms with the original. No linked files or external addresses are fetched.</p>
+      <p>Body text, simple headings, single-level bullets and single-level decimal lists with a set starting number, and basic unmerged tables. Continued numbering and nested lists become plain text. Heading numbering, images, footnotes, conditional content and page layout are not preserved. Compare complex tables and forms with the original. No linked files or external addresses are fetched.</p>
       <p>Files with passwords or tracked changes are not supported. Finalize any changes in a copy in Writer before converting.</p>
       <p>Have a .docx instead? Use <Link href={localePaths.wordToMarkdown.en} className="guide-editor-link">Word to Markdown</Link>.</p>
     </section>

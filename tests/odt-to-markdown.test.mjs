@@ -107,24 +107,41 @@ test('ODT preserves simple decimal list order, continuation indentation, and adj
   assert.match(html, /<br>/);
 });
 
+test('ODT retains explicit first numbers for bounded standalone decimal lists', async () => {
+  const tx = key => uri('text') + key;
+  const { markdown, warnings } = await run([
+    p('먼저 설명'),
+    list('start', item(p('일곱 번째')), item(p('여덟 번째', t('line-break', {}), '설명'))),
+    list('start', t('list-item', {[tx('start-value')]: '12'}, p('열두 번째')), item(p('열세 번째'))),
+  ], [decimal('start', {[tx('start-value')]: '7'})]);
+  assert.deepEqual(warnings, []);
+  assert.equal(markdown, '먼저 설명\n\n7. 일곱 번째\n8. 여덟 번째  \n   설명\n\n12) 열두 번째\n13) 열세 번째\n');
+  const html = marked.parse(markdown, {gfm: true});
+  assert.match(html, /<ol start="7">/);
+  assert.match(html, /<ol start="12">/);
+  assert.equal((html.match(/<li>/g) ?? []).length, 4);
+});
+
 test('ODT numbering with restarts inside a list, continuations, nondecimal labels or empty items stays plain', async () => {
   const tx = key => uri('text') + key;
   const st = key => uri('style') + key;
   const { markdown, warnings } = await run([
     t('list', {[tx('style-name')]: 'steps', [tx('continue-numbering')]: 'true'}, item(p('이어지는 번호'))),
-    list('steps', t('list-item', {[tx('start-value')]: '5'}, p('개별 시작값'))),
+    list('steps', item(p('재시작 앞')), t('list-item', {[tx('start-value')]: '5'}, p('개별 시작값'))),
     list('steps', item(p('빈 줄 앞')), item(p(' ')), item(p('빈 줄 뒤'))),
     list('steps', item(p('보이는 항목')), item(t('p', {[tx('display')]: 'none'}, literal('숨김')))),
     list('steps', item(p('부모'), list('steps', item(p('자식'))))),
     list('roman', item(p('로마 숫자'))),
-    list('start', item(p('시작 7'))),
+    list('overflow', item(p('상한 첫 항목')), item(p('상한 다음 항목'))),
+    list('ambiguous', item(p('서로 다른 시작값'))),
     list('prefix', item(p('접두사'))),
     list('conflict', item(p('다른 정의'))),
-  ], [decimal('steps'), decimal('roman', {[st('num-format')]: 'I'}), decimal('start', {[tx('start-value')]: '7'}),
+  ], [decimal('steps'), decimal('roman', {[st('num-format')]: 'I'}), decimal('overflow', {[tx('start-value')]: '999999999'}),
+    decimal('ambiguous', {[tx('start-value')]: '7'}),
     decimal('prefix', {[st('num-prefix')]: 'Step '}), decimal('conflict')],
-    [style('conflict', 'bullet')]);
+    [style('conflict', 'bullet'), decimal('ambiguous', {[tx('start-value')]: '8'})]);
   assert.deepEqual(warnings.sort(), ['hidden', 'list']);
-  assert.equal(markdown, '이어지는 번호\n\n개별 시작값\n\n빈 줄 앞\n\n빈 줄 뒤\n\n보이는 항목\n\n부모\n\n자식\n\n로마 숫자\n\n시작 7\n\n접두사\n\n다른 정의\n');
+  assert.equal(markdown, '이어지는 번호\n\n재시작 앞\n\n개별 시작값\n\n빈 줄 앞\n\n빈 줄 뒤\n\n보이는 항목\n\n부모\n\n자식\n\n로마 숫자\n\n상한 첫 항목\n\n상한 다음 항목\n\n서로 다른 시작값\n\n접두사\n\n다른 정의\n');
 });
 
 
