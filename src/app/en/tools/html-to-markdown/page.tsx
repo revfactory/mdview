@@ -10,6 +10,7 @@ const alternates = localizedAlternates('htmlToMarkdown', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
   openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'en_US', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary', title, description, images: ['/banner.png'] },
 };
 
 export default function EnglishHtmlToMarkdownPage() {

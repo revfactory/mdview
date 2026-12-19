@@ -10,6 +10,7 @@ const alternates = localizedAlternates('htmlToMarkdown', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
   openGraph: { title, description, url: alternates.canonical, type: 'website', locale: 'ko_KR', siteName: 'MDView', images: ['/banner.png'] },
+  twitter: { card: 'summary_large_image', title, description, images: ['/banner.png'] },
 };
 
 export default function KoreanHtmlToMarkdownPage() {
