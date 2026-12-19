@@ -9,6 +9,7 @@ import type { ToolLocale } from '@/lib/locale-paths';
 import { renderPrintElements } from './markdown-print-converter';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { PreviewTextFind } from './preview-text-find';
+import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 
 type PickerSource = 'guide' | 'repeat';
 type ReadingGuide = { id: string; title: string; action: string; content: ReactNode };
@@ -45,6 +46,8 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   const [preview, setPreview] = useState<Preview>();
   const [busy, setBusy] = useState(false);
+  const [currentPreview, setCurrentPreview] = useState(false);
+  const { locked, opening, openInEditor, openError, clearOpenError, discardSavedResult } = useOpenConvertedMarkdown('hancom', locale);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
   const job = useRef<AbortController | null>(null);
@@ -98,6 +101,12 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
     pending?.abort();
   }, []);
 
+  function invalidateEditorPreview() {
+    setCurrentPreview(false);
+    clearOpenError();
+    discardSavedResult();
+  }
+
   function cancel() {
     const pending = job.current;
     job.current = null;
@@ -108,11 +117,14 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
   }
 
   async function select(input: File | 'example', source?: PickerSource) {
+    if (locked.current) return;
     setPickerSource(source);
+    invalidateEditorPreview();
+    job.current?.abort();
+    job.current = null;
     const example = input === 'example';
     const invalid = example ? null : hancomPrintFileError(input, locale);
-    if (invalid) { setError(invalid); return; }
-    job.current?.abort();
+    if (invalid) { setBusy(false); setStatus(''); setError(invalid); return; }
     const controller = new AbortController();
     job.current = controller;
     const signal = controller.signal;
@@ -144,6 +156,7 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
       const id = ++previewId.current;
       focusPreviewId.current = source || example ? id : null;
       setPickerSource(undefined);
+      setCurrentPreview(true);
       setPreview({ id, name: file.name, markdown: readOnly ? '' : result.content, document, readOnly, example, limitations: result.omittedPictures === true || result.warnings.length > 0 || document.hasFallback });
       setStatus(readOnly ? t('읽기 전용으로 본문과 표를 열었습니다.', 'The text and tables are ready to read.')
         : t('본문을 읽을 수 있습니다. PDF 저장은 선택 사항입니다.', 'The document is ready to read. Saving as PDF is optional.'));
@@ -166,8 +179,14 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
   function drop(event: DragEvent<HTMLDivElement>) {
     if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
+    if (locked.current) return;
     const entry = readLocalFileDrop(event.dataTransfer);
     if (entry.kind !== 'files' || entry.files.length !== 1) {
+      invalidateEditorPreview();
+      job.current?.abort();
+      job.current = null;
+      setBusy(false);
+      setStatus('');
       setPickerSource(undefined);
       setError(t('폴더나 여러 파일 대신 한글 파일 한 개를 놓아 주세요.', 'Drop one Hancom file, not a folder or multiple files.'));
       return;
@@ -196,7 +215,7 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
         <label className="grid gap-2 font-semibold" htmlFor="hancom-print-file">{t('HWP·HWPX 파일 선택', 'Choose an HWP or HWPX file')}</label>
         <input id="hancom-print-file" type="file" accept=".hwp,.hwpx" aria-describedby="hancom-print-limits"
           className="mt-2 block w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base"
-          onChange={event => choose(event)} />
+          disabled={opening} onChange={event => choose(event)} />
         <p id="hancom-print-limits" className="mt-2 text-sm">{t('파일 한 개, 최대 20 MB. 추출한 본문은 최대 256 KB. 파일을 여기에 끌어다 놓아도 됩니다.', 'One file, up to 20 MB. Extracted text is limited to 256 KB. You can also drop a file here.')}</p>
       </div>
       <div className="mt-3 flex flex-wrap items-center gap-3">
@@ -234,6 +253,21 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
         <div data-hancom-copy-markdown className="mt-2">
           <CopyMarkdownResult key={preview.id} markdown={preview.markdown} locale={locale} disabled={busy} />
         </div>
+        {!preview.example && <div className="mt-2">
+          <button type="button" data-hancom-open-editor aria-describedby="hancom-editor-help"
+            className="guide-button guide-button-secondary disabled:opacity-50"
+            disabled={busy || opening || !currentPreview} onClick={() => {
+              if (!busy && currentPreview && !job.current && !locked.current) {
+                void openInEditor({ name: reserveBatchOutputName(preview.name, new Set()), markdown: preview.markdown });
+              }
+            }}>{opening ? t('마크다운을 저장하는 중…', 'Saving Markdown…') : t('편집기에서 열기', 'Open in Korean editor')}</button>
+          <p id="hancom-editor-help" className="text-sm">{currentPreview
+            ? t('이 버튼을 누를 때만 표시된 본문을 마크다운 사본으로 이 브라우저에 저장합니다. 원본은 변경하지 않습니다.',
+              'Only this button saves an editable Markdown copy in this browser. The original file stays unchanged.')
+            : t('이전 미리보기입니다. 파일을 다시 열면 편집기로 보낼 수 있습니다.',
+              'This is an earlier preview. Open the file again to send it to the editor.')}</p>
+          {openError && <p role="alert" className="guide-note">{openError}</p>}
+        </div>}
         <p id="hancom-markdown-download-help" className="text-sm">{t('지금 표시된 파일의 본문과 기본 표를 마크다운으로 복사하거나 .md로 받을 수 있습니다. 파일을 다시 선택할 필요는 없습니다.', 'Copy or download the text and basic tables shown here as Markdown. No need to select the file again.')}</p>
         {downloadError && <p role="alert" className="guide-note">{downloadError}</p>}
         </>}
@@ -248,11 +282,12 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
         <summary className="guide-editor-link">{t('다른 문서를 읽거나 미리보기 지우기', 'Read another document or clear the preview')}</summary>
         <div className="mt-2 flex flex-wrap gap-2">
           <input ref={repeatPicker} hidden type="file" accept=".hwp,.hwpx" onChange={event => choose(event, 'repeat')} />
-          <button type="button" data-hancom-repeat-picker className="guide-button guide-button-secondary" disabled={busy}
+          <button type="button" data-hancom-repeat-picker className="guide-button guide-button-secondary" disabled={busy || opening}
             onClick={() => repeatPicker.current?.click()}>{t('다른 파일 열기', 'Open another file')}</button>
           {busy && pickerSource === 'repeat' && <button type="button" className="guide-button guide-button-secondary"
             onClick={cancel}>{t('취소', 'Cancel')}</button>}
-          <button type="button" className="guide-button guide-button-secondary" disabled={busy} onClick={() => {
+          <button type="button" className="guide-button guide-button-secondary" disabled={busy || opening} onClick={() => {
+            invalidateEditorPreview();
             setPreview(undefined);
             setPickerSource(undefined);
             setDownloadError('');
@@ -269,7 +304,7 @@ export function HancomPrintConverter({ locale = 'ko', readingGuide, favorite }: 
       <h2 id={readingGuide.id + '-title'}>{readingGuide.title}</h2>
       <input ref={guidePicker} hidden type="file" accept=".hwp,.hwpx" onChange={event => choose(event, 'guide')} />
       <div className="flex flex-wrap gap-2">
-        <button type="button" data-hancom-guide-picker className="guide-button guide-button-primary" disabled={busy}
+        <button type="button" data-hancom-guide-picker className="guide-button guide-button-primary" disabled={busy || opening}
           onClick={() => guidePicker.current?.click()}>{readingGuide.action}</button>
         {busy && pickerSource === 'guide' && <button type="button" className="guide-button guide-button-secondary"
           onClick={cancel}>{t('취소', 'Cancel')}</button>}
