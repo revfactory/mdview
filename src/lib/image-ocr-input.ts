@@ -15,6 +15,29 @@ export function transferImage(data: Pick<DataTransfer, 'files'>): File | undefin
     || (['', 'application/octet-stream'].includes(file.type) && /\.(png|jpe?g|webp)$/i.test(file.name)))) return file;
 }
 
+const clipboardRasterTypes = [
+  ['image/png', 'png'],
+  ['image/jpeg', 'jpg'],
+  ['image/webp', 'webp'],
+] as const;
+
+// Only called from the user's paste button. ClipboardItem payloads can be lazy;
+// check for superseding input before asking the browser for image bytes.
+export async function readClipboardImage(clipboard: Pick<Clipboard, 'read'>, signal: AbortSignal): Promise<File | undefined> {
+  signal.throwIfAborted();
+  const items = await clipboard.read();
+  signal.throwIfAborted();
+  if (items.length !== 1) return;
+  const item = items[0];
+  const format = clipboardRasterTypes.find(([mime]) => item.types.includes(mime));
+  if (!format) return;
+  const [mime, extension] = format;
+  const blob = await item.getType(mime);
+  signal.throwIfAborted();
+  if (!blob.size || blob.size > IMAGE_OCR_MAX_BYTES) throw new ImageInputError('size');
+  return new File([blob], 'clipboard-image.' + extension, { type: mime });
+}
+
 // Metadata is used only for choosing guidance after rejection, never to allow decoding.
 export function suggestsHeifPhoto(file: Pick<File, 'name' | 'type'>) {
   return /^image\/hei[cf](?:-sequence)?$/i.test(file.type)

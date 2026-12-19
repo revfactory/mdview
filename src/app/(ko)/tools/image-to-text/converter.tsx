@@ -1,10 +1,10 @@
 'use client';
 
-import { useEffect, useRef, useState, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type DragEvent, type FormEvent } from 'react';
 import { ImageWordExport } from './word-export';
 import { analytics } from '@/lib/analytics';
 import type { ToolLocale } from '@/lib/locale-paths';
-import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
+import { IMAGE_OCR_ACCEPT, IMAGE_OCR_MAX_BYTES, ImageInputError, imageOcrName, readClipboardImage, suggestsHeifPhoto, transferImage, type ImageInputSource } from '@/lib/image-ocr-input';
 import { IMAGE_OCR_MAX_EDIT_LENGTH, prepareImageOcrCorrection } from '@/lib/image-ocr-edit';
 import { describeImageOcrError, previewOcrImage, recognizeImage } from '@/lib/image-ocr';
 import type { OcrLanguage } from '@/lib/local-ocr-worker';
@@ -12,6 +12,9 @@ import { isImageOcrConfident } from '@/lib/pdf-scan-document';
 import { scanTextBlock, SCAN_DEADLINE_MS, type ScanRotation } from '@/lib/pdf-scan-output';
 
 const field = 'min-w-0 w-full rounded-lg border border-[var(--color-border)] p-2 text-base';
+const subscribeClipboardSupport = () => () => {};
+const hasClipboardRead = () => typeof navigator.clipboard?.read === 'function';
+const noServerClipboard = () => false;
 type Run = { controller: AbortController; timer: number };
 type Selected = { file: File; source: ImageInputSource; revision: number };
 type ResultUrls = { markdown: string; plain: string };
@@ -85,6 +88,16 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   const textBox = useRef<HTMLTextAreaElement>(null);
   const chooser = useRef<HTMLInputElement>(null);
   const selectionRevision = useRef(0);
+  const clipboardJob = useRef<AbortController | null>(null);
+  const canReadClipboard = useSyncExternalStore(subscribeClipboardSupport, hasClipboardRead, noServerClipboard);
+  const [readingClipboard, setReadingClipboard] = useState(false);
+
+  function endClipboardRead() {
+    if (!clipboardJob.current) return;
+    clipboardJob.current.abort();
+    clipboardJob.current = null;
+    setReadingClipboard(false);
+  }
 
   function stop() {
     const run = active.current;
@@ -95,6 +108,8 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   }
   useEffect(() => () => {
     stop();
+    clipboardJob.current?.abort();
+    clipboardJob.current = null;
     if (outputUrls.current) revokeResultUrls(outputUrls.current);
   }, []);
 
@@ -115,6 +130,7 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
   useEffect(() => { if (editing) textBox.current?.focus(); }, [editing]);
 
   function select(file: File | undefined, source: ImageInputSource) {
+    endClipboardRead();
     setSelection(file ? { file, source, revision: ++selectionRevision.current } : undefined);
     setError('');
     setNotice('');
@@ -149,9 +165,36 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
     offerTransfer(event.dataTransfer, 'drop');
   }
 
+  async function pasteFromClipboard() {
+    if (!navigator.clipboard?.read || clipboardJob.current || active.current) return;
+    const controller = new AbortController();
+    clipboardJob.current = controller;
+    setReadingClipboard(true);
+    setError('');
+    try {
+      const file = await readClipboardImage(navigator.clipboard, controller.signal);
+      if (clipboardJob.current !== controller) return;
+      if (!file) {
+        setError(t('Copy one PNG, JPG, or still WebP image and try again, or choose a file.',
+          'PNG·JPG·정지 WebP 이미지 한 장을 복사해 다시 시도하거나 파일을 선택하세요.'));
+        return;
+      }
+      if (chooser.current) chooser.current.value = '';
+      select(file, 'paste');
+    } catch (problem) {
+      if (clipboardJob.current !== controller) return;
+      setError(problem instanceof ImageInputError ? problem.localized(locale)
+        : t('Could not paste from the clipboard. Try the keyboard shortcut or choose a file.',
+          '클립보드에서 붙여넣지 못했습니다. 단축키를 쓰거나 파일을 선택하세요.'));
+    } finally {
+      if (clipboardJob.current === controller) endClipboardRead();
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!selection || active.current || editing) return;
+    endClipboardRead();
     const { file, source } = selection;
     setShowPreview(false);
     const controller = new AbortController();
@@ -269,6 +312,12 @@ export function ImageTextConverter({ locale = 'ko' }: { locale?: ToolLocale } = 
               aria-describedby="image-ocr-transfer-help" placeholder={t('Paste or drop an image here', '이 칸에 이미지 붙여넣기 또는 끌어놓기')}
               onChange={() => {}} onPaste={paste} onDrop={drop} onDragOver={event => event.preventDefault()} />
           </label>
+          {canReadClipboard && <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50"
+            disabled={readingClipboard} aria-describedby="image-ocr-transfer-help"
+            onClick={() => void pasteFromClipboard()}>
+            {readingClipboard ? t('Reading the clipboard…', '클립보드를 확인하는 중…')
+              : t('Paste image from clipboard', '클립보드 이미지 붙여넣기')}
+          </button>}
           <p id="image-ocr-transfer-help" className="text-sm">
             {t('Paste a screenshot here with Ctrl+V (⌘V on Mac). If your browser cannot paste images, choose a file instead.', '캡처한 이미지를 이 칸에 Ctrl+V(맥은 ⌘V)로 붙여넣을 수 있습니다. 브라우저에서 붙여넣을 수 없다면 파일을 선택하세요.')}
           </p>
