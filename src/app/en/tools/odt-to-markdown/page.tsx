@@ -16,7 +16,7 @@ export default function EnglishOdtToMarkdown() {
     <header className="guide-hero guide-article-hero">
       <p className="guide-eyebrow">Runs in your browser · No uploads</p>
       <h1>Convert LibreOffice ODT to Markdown</h1>
-      <p className="guide-lead">Choose an OpenDocument Text file from LibreOffice or OpenOffice Writer. Preview, copy, or download its Markdown without exporting to Word first.</p>
+      <p className="guide-lead">Choose an OpenDocument Text file from LibreOffice or OpenOffice Writer. Preview, download, or open the result in the Korean Markdown editor without exporting to Word first.</p>
     </header>
     <OdtImportConverter locale="en" />
     <section className="guide-section mt-9">

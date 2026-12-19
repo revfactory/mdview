@@ -25,7 +25,7 @@ export default function KoreanOdtToMarkdown() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">설치·가입·파일 업로드 없이</p>
         <h1>LibreOffice ODT를 마크다운으로 변환</h1>
-        <p className="guide-lead">Writer에서 만든 OpenDocument 문서(.odt)를 선택해 제목, 본문과 간단한 표를 확인하고 .md로 받으세요. Word로 먼저 변환할 필요가 없습니다.</p>
+        <p className="guide-lead">Writer에서 만든 OpenDocument 문서(.odt)를 선택해 제목, 본문과 간단한 표를 확인하고 .md로 받거나 편집기로 바로 여세요. Word로 먼저 변환할 필요가 없습니다.</p>
       </header>
       <OdtImportConverter locale="ko" />
       <section className="guide-section mt-9">
