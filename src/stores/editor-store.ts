@@ -3,10 +3,12 @@
 import { create } from 'zustand';
 
 type PdfConversionNotice = { id: string; message: string } | null;
+type PptxVisualNotice = { id: string; slides: readonly number[] } | null;
 
 interface EditorState {
   activeDocumentId: string | null;
   pdfConversionNotice: PdfConversionNotice;
+  pptxVisualNotice: PptxVisualNotice;
   saveStatus: 'idle' | 'saving' | 'saved' | 'error';
   wordCount: number;
   charCount: number;
@@ -17,6 +19,8 @@ interface EditorActions {
   setActiveDocument: (id: string | null) => void;
   setPdfConversionNotice: (notice: PdfConversionNotice) => void;
   dismissPdfConversionNotice: (id: string) => void;
+  setPptxVisualNotice: (notice: PptxVisualNotice) => void;
+  dismissPptxVisualNotice: (id: string) => void;
   setSaveStatus: (status: 'idle' | 'saving' | 'saved' | 'error') => void;
   updateCounts: (wordCount: number, charCount: number) => void;
   setCursorPosition: (line: number, col: number) => void;
@@ -27,6 +31,7 @@ export type EditorStore = EditorState & { actions: EditorActions };
 export const useEditorStore = create<EditorStore>()((set) => ({
   activeDocumentId: null,
   pdfConversionNotice: null,
+  pptxVisualNotice: null,
   saveStatus: 'idle',
   wordCount: 0,
   charCount: 0,
@@ -38,6 +43,10 @@ export const useEditorStore = create<EditorStore>()((set) => ({
     setPdfConversionNotice: (pdfConversionNotice) => set({ pdfConversionNotice }),
     dismissPdfConversionNotice: (id) => set((state) => state.pdfConversionNotice?.id === id
       ? { pdfConversionNotice: null }
+      : state),
+    setPptxVisualNotice: (pptxVisualNotice) => set({ pptxVisualNotice }),
+    dismissPptxVisualNotice: (id) => set((state) => state.pptxVisualNotice?.id === id
+      ? { pptxVisualNotice: null }
       : state),
     setSaveStatus: (status) => set({ saveStatus: status }),
     updateCounts: (wordCount, charCount) => set({ wordCount, charCount }),

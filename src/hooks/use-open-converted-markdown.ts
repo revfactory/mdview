@@ -9,6 +9,7 @@ interface ConverterResult {
   name: string;
   title?: string;
   coverage?: string;
+  omittedVisualSlides?: readonly number[];
 }
 
 export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | 'xlsx' | 'pptx' | 'table' | 'html' | 'ods', locale: 'ko' | 'en' = 'ko') {
@@ -57,6 +58,8 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | '
       if (ui.isMobile) ui.actions.closeSidebar();
       const { actions } = useEditorStore.getState();
       if (source === 'pdf' || source === 'scan-pdf') actions.setPdfConversionNotice(result.coverage ? { id, message: result.coverage } : null);
+      if (source === 'pptx') actions.setPptxVisualNotice(result.omittedVisualSlides?.length
+        ? { id, slides: result.omittedVisualSlides } : null);
       actions.setActiveDocument(id);
       router.push('/');
     } catch {
