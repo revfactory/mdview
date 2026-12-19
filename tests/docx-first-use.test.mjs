@@ -159,8 +159,8 @@ for (const locale of ['ko', 'en']) {
 }
 
 for (const locale of ['ko', 'en']) test(`Word reuses only the last successful file after an option change: ${locale}`, async () => {
-  const state = [], refs = [], calls = [];
-  let si, ri, wait;
+  const state = [], refs = [], calls = [], opened = [];
+  let si, ri, wait, openLanguage;
   const {DocxImportConverter: Converter} = load('../src/components/growth/docx-import-converter.tsx', {
     react: {
       useState(initial) {
@@ -174,16 +174,21 @@ for (const locale of ['ko', 'en']) test(`Word reuses only the last successful fi
     '@/lib/analytics': {analytics:{docxMarkdownReady(){}}},
     '@/lib/local-file-drop': {},
     '@/components/growth/copy-markdown-result': {CopyMarkdownResult: () => null},
-    '@/hooks/use-open-converted-markdown': {useOpenConvertedMarkdown: () => ({
-      opening:false, locked:{current:false}, clearOpenError(){}, discardSavedResult(){},
-    })},
+    '@/hooks/use-open-converted-markdown': {useOpenConvertedMarkdown: (source, language = 'ko') => {
+      assert.equal(source, 'docx');
+      openLanguage = language;
+      return {
+        opening:false, locked:{current:false}, clearOpenError(){}, discardSavedResult(){},
+        openInEditor(result) { opened.push(result); },
+      };
+    }},
     '@/lib/docx-to-markdown': {
       async convertDocxFile(file, signal, options) {
         calls.push({file, options});
         if (file.name === 'broken.docx') throw new Error('DOCX_EMPTY');
         if (wait) await wait;
         signal.throwIfAborted();
-        return {markdown:options.keepBodyWebLinks ? '[Label](https://example.invalid)' : 'Label', omitted:[]};
+        return {markdown: file.name === 'lines.docx' ? '| a<br>b |' : options.keepBodyWebLinks ? '[Label](https://example.invalid)' : 'Label', omitted:[]};
       },
     },
   });
@@ -200,10 +205,19 @@ for (const locale of ['ko', 'en']) test(`Word reuses only the last successful fi
   };
   const again = () => get(p => p.id === 'docx-reconvert');
   const download = () => get(p => p.download)?.href;
+  const open = () => get(p => p['aria-describedby'] === 'docx-edit-storage');
+  const storage = () => get(p => p.id === 'docx-edit-storage');
   const turn = () => new Promise(resolve => setImmediate(resolve));
   const original = new File(['fixture'], 'original.docx');
   pick(original); await turn();
   const previous = download();
+  assert.equal(opened.length, 0, 'converting must not write a local document');
+  assert.equal(openLanguage, locale);
+  assert.equal(open()?.children, locale === 'en' ? 'Open in Korean editor' : '편집기에서 열기');
+  assert.match(storage()?.children, locale === 'en' ? /save.*this browser.*Korean/i : /현재 브라우저/);
+  assert.equal(open().disabled, false);
+  open().onClick();
+  assert.deepEqual(opened.map(({name, markdown}) => [name, markdown]), [['original.md', 'Label']]);
   assert.equal(again(), undefined);
   linkOption().onChange({currentTarget:{checked:true}});
   assert.equal(calls.length, 1, 'settings alone must not run a conversion');
@@ -214,6 +228,9 @@ for (const locale of ['ko', 'en']) test(`Word reuses only the last successful fi
   assert.equal(calls[1].file, original);
   assert.equal(calls[1].options.keepBodyWebLinks, true);
   assert.equal(download(), previous);
+  assert.equal(open().disabled, true);
+  open().onClick();
+  assert.equal(opened.length, 1, 'busy jobs cannot save a previous result');
   const cancel = get(p => typeof p.onClick === 'function' && ['Cancel conversion','변환 취소'].includes(p.children));
   cancel.onClick();
   wait = undefined; task.resolve(); await turn();
@@ -226,5 +243,15 @@ for (const locale of ['ko', 'en']) test(`Word reuses only the last successful fi
   pick(new File(['corrupt'],'broken.docx')); await turn();
   assert.equal(again(), undefined, 'a new failed file must not offer the older file as the selected one');
   assert.equal(download(), revised);
-  URL.revokeObjectURL(revised);
+  assert.equal(open().disabled, true);
+  open().onClick();
+  assert.equal(opened.length, 1, 'a failed replacement cannot save the stale result');
+  const breakOption = () => get(p => p.type === 'checkbox');
+  breakOption().onChange({currentTarget:{checked:true}});
+  pick(new File(['test'], 'lines.docx')); await turn();
+  assert.equal(open().disabled, true);
+  assert.match(storage()?.children, locale === 'en' ? /line breaks.*download|download.*line breaks/i : /줄바꿈.*파일/);
+  open().onClick();
+  assert.equal(opened.length, 1, 'line breaks that the editor cannot preserve remain download-only');
+  URL.revokeObjectURL(download());
 });

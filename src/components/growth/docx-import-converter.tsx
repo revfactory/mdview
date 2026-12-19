@@ -46,7 +46,7 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
 } = {}) {
   const english = locale === 'en';
   const t = (en: string, ko: string) => english ? en : ko;
-  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('docx');
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('docx', locale);
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [pendingFile, setPendingFile] = useState(initialFile);
@@ -221,17 +221,17 @@ export function DocxImportConverter({ locale = 'ko', initialFile, onOpeningChang
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">{t('Download .md', '.md 다운로드')}</a>
-          {!english && <button type="button" onClick={() => { if (!current.current && !stale && !result.keptTableCellLineBreaks) void openInEditor(result); }} disabled={busy || stale || opening || result.keptTableCellLineBreaks}
+          <button type="button" onClick={() => { if (!current.current && !stale && !result.keptTableCellLineBreaks) void openInEditor(result); }} disabled={busy || stale || opening || result.keptTableCellLineBreaks}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="docx-edit-storage">
-            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
-          </button>}
+            {opening ? t('Saving Markdown…', '문서를 저장하는 중…') : t('Open in Korean editor', '편집기에서 열기')}
+          </button>
         </div>
-        {!english && <p id="docx-edit-storage" className="text-sm">{
+        <p id="docx-edit-storage" className="text-sm">{
           result.keptTableCellLineBreaks
-            ? '표 셀 안의 줄바꿈을 유지하려면 .md 파일을 받으세요. 편집기에서는 이 줄바꿈을 보존하지 못합니다.'
-            : '편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.'
-        }</p>}
-        {!english && openError && <p role="alert" className="guide-note">{openError}</p>}
+            ? t('Download the .md file to keep table cell line breaks. The editor does not preserve those line breaks.', '표 셀 안의 줄바꿈을 유지하려면 .md 파일을 받으세요. 편집기에서는 이 줄바꿈을 보존하지 못합니다.')
+            : t('Opening the result saves a new Markdown document in this browser. The editor interface is in Korean.', '편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.')
+        }</p>
+        {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
   );
