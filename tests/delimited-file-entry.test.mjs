@@ -35,3 +35,14 @@ test('CSV cell line breaks are opt-in and cannot be lost through the editor hand
   assert.match(ui, /restart\(true\); setKeepCellLineBreaks/);
   assert.match(ui, /!reading && !result.keptCellLineBreaks\) void openInEditor\(result\)/);
 });
+
+test('English CSV result has a localized explicit local-save action and keeps the download fallback', () => {
+  assert.match(ui, /useOpenConvertedMarkdown\('table', locale\)/);
+  assert.match(ui, /Open in Korean editor/);
+  assert.match(ui, /Saved as a new document in this browser only when you open it/);
+  assert.match(ui, /Download the \.md file to preserve cell line breaks/);
+  assert.match(ui, /disabled=\{stale \|\| awaitingEncoding \|\| reading \|\| opening \|\| result\.keptCellLineBreaks\}/);
+  assert.match(ui, /<a href=\{result\.url\} download="table.md"/);
+  const hook = readFileSync(new URL('../src/hooks/use-open-converted-markdown.ts',import.meta.url),'utf8');
+  assert.match(hook, /source === 'table' && locale === 'ko'\) analytics\.tableResultSaved\(\)/);
+});

@@ -52,7 +52,7 @@ export function useOpenConvertedMarkdown(source: 'docx' | 'pdf' | 'scan-pdf' | '
         else if (source === 'pdf') analytics.pdfResultSaved();
         else if (source === 'xlsx') analytics.xlsxResultSaved();
         else if (source === 'pptx' && locale === 'ko') analytics.pptxResultSaved();
-        else if (source === 'table') analytics.tableResultSaved();
+        else if (source === 'table' && locale === 'ko') analytics.tableResultSaved();
       }
       if (!mounted.current) return;
       const ui = useUIStore.getState();
