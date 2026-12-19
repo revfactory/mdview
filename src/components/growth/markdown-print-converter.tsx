@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
 import { CopyMarkdownResult } from './copy-markdown-result';
@@ -12,10 +12,10 @@ import { fitsMarkdownPrintInput, readMarkdownPrintFile, type PrintLegacyEncoding
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
 const control = 'block w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3 text-base';
-export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof buildViewerOutline>['ids']): ReactNode {
+export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: ReturnType<typeof buildViewerOutline>['ids'], viewer = false): ReactNode {
   return nodes.map((node, i) => {
     if (typeof node === 'string') return <Fragment key={i}>{node}</Fragment>;
-    const children = renderPrintElements(node.children, english, ids);
+    const children = renderPrintElements(node.children, english, ids, viewer);
     // Keep the view's own explicit allowlist, independent of the Worker's parser.
     switch (node.tag) {
       case 'h1':
@@ -38,7 +38,19 @@ export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: 
       case 'ol': return <ol key={i} start={node.start}>{children}</ol>;
       case 'ul': return <ul key={i}>{children}</ul>;
       case 'li': return <li key={i}>{children}</li>;
-      case 'table': return <table key={i}>{children}</table>;
+      case 'table': {
+        const head = node.children[0];
+        const firstRow = typeof head === 'object' && head.tag === 'thead' ? head.children[0] : undefined;
+        const columns = typeof firstRow === 'object' && firstRow.tag === 'tr' ? firstRow.children.length : 0;
+        if (viewer && columns > 20 && columns <= 50) {
+          const label = english ? 'Wide table, scroll horizontally' : '넓은 표, 가로로 스크롤';
+          return <div key={i} className="md-view-wide-table" role="region" aria-label={label} tabIndex={0}
+            style={{ '--md-view-table-min': (columns * 4) + 'rem' } as CSSProperties}>
+            <table>{children}</table>
+          </div>;
+        }
+        return <table key={i}>{children}</table>;
+      }
       case 'thead': return <thead key={i}>{children}</thead>;
       case 'tbody': return <tbody key={i}>{children}</tbody>;
       case 'tr': return <tr key={i}>{children}</tr>;
@@ -269,7 +281,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
       job.onmessageerror = () => fail(english ? 'Could not read the preview.' : '문서 결과를 읽지 못했습니다.');
       timer.current = setTimeout(() => fail(english ? 'The preview took too long. Split the document and try again.' : '문서를 읽는 데 너무 오래 걸립니다. 문서를 나누어 다시 시도해 주세요.'), 12_000);
       setStatus('preparing');
-      job.postMessage(text);
+      job.postMessage(viewer ? { mode: 'viewer', source: text } : text);
     } catch {
       fail(english ? 'This browser could not start the preview.' : '이 브라우저에서 변환을 시작하지 못했습니다.');
     }
@@ -413,7 +425,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
           </details>}
           {viewer && <PreviewTextFind tool="markdown" key={`find-${previewId}`} article={article} locale={locale} />}
           <article key={`article-${previewId}`} id={viewer ? 'markdown-preview-text' : undefined} ref={article}
-            className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids)}</article>
+            className="md-print-paper">{renderPrintElements(ready.nodes, english, outline?.ids, viewer)}</article>
         </section>
       )}
     </>
