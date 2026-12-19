@@ -19,7 +19,7 @@ export default function EnglishPptxToMarkdown() {
       <header className="guide-hero guide-article-hero">
         <p className="guide-eyebrow">Runs in your browser · No uploads</p>
         <h1>Convert PowerPoint to Markdown</h1>
-        <p className="guide-lead">Open a PowerPoint .pptx file and extract slide titles, visible text, tables, and optional speaker notes. Preview, copy, or download a single Markdown file. No account or installation required.</p>
+        <p className="guide-lead">Open a PowerPoint .pptx file and extract slide titles, visible text, tables, and optional speaker notes. Preview, copy, or download Markdown, or open your result in the Korean editor. No account or installation required.</p>
       </header>
       <PptxImportConverter locale="en" />
       <section className="guide-section mt-9">

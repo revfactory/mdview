@@ -48,7 +48,7 @@ function errorText(code: string, english: boolean) {
 export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const t = (ko: string, en: string) => english ? en : ko;
-  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pptx');
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pptx', locale);
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [dropActive, setDropActive] = useState(false);
@@ -333,12 +333,13 @@ export function PptxImportConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' })
         </div>
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} className="guide-button guide-button-primary">{english ? (stale ? 'Download previous .md' : 'Download Markdown (.md)') : (stale ? '이전 .md 다운로드' : '.md 다운로드')}</a>
-          {!english && !result.example && <button type="button" onClick={() => { if (!current.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
+          {!result.example && <button type="button" onClick={() => { if (!current.current && !locked.current && !stale) void openInEditor(result); }} disabled={busy || stale || opening}
             className="guide-button guide-button-secondary disabled:opacity-50" aria-describedby="pptx-edit-storage">
-            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
+            {opening ? t('문서를 저장하는 중…', 'Saving Markdown…') : t('편집기에서 열기', 'Open in Korean editor')}
           </button>}
         </div>
-        {!english && !result.example && <p id="pptx-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {!result.example && <p id="pptx-edit-storage" className="text-sm">{t('편집기에서 열 때만 추가로 선택한 발표자 노트를 포함한 마크다운 결과를 현재 브라우저에 새 문서로 저장합니다.',
+          'Opening saves the Markdown, including any speaker notes you chose to include, as a new document in this browser. The editor is in Korean.')}</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
       </div>}
     </section>
