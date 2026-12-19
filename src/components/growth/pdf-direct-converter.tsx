@@ -20,7 +20,7 @@ const ScanConverter = dynamic(() => import('@/app/(ko)/tools/scanned-pdf-to-mark
 export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const t = (ko: string, en: string) => english ? en : ko;
-  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pdf');
+  const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pdf', locale);
   const current = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [stage, setStage] = useState<Stage>();
@@ -382,10 +382,10 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       </form>}
       {result && <section className="guide-note grid min-w-0 gap-3" aria-labelledby="pdf-result-title">
         <h2 id="pdf-result-title">{stale ? t('이전 변환 결과', 'Previous conversion') : t('변환 결과', 'Conversion result')}</h2>
-        {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy the new result.')}</p>}
+        {stale && <p id="pdf-stale-result" className="text-sm">{t('아래 내용은 이전에 변환한 결과입니다. 선택한 파일이나 페이지를 다시 변환하면 복사하거나 편집기에서 열 수 있습니다.', 'This result is from a previous conversion. Convert the current file or page range to copy or open the new result.')}</p>}
         <p className="break-all text-sm">{result.name}</p>
         {!stale && !result.supportsOcr && <p className="text-sm">{t('변환한 마크다운에는 원본 PDF의 암호가 적용되지 않습니다.',
-          'The downloaded Markdown is not protected by the original PDF password.')}</p>}
+          'The converted Markdown is not protected by the original PDF password.')}</p>}
         {result.columnNotice && <p className="text-sm" role="status">{result.columnNotice}</p>}
         {result.coverage && <p className="text-sm font-semibold" role="status">{result.coverage}</p>}
         {result.supportsOcr && !stale && !stage && !error && recovery}
@@ -393,13 +393,19 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
         <div className="flex flex-wrap gap-3">
           <a href={result.url} download={result.name} aria-describedby={stale ? 'pdf-stale-result' : undefined}
             className="guide-button guide-button-primary">{stale ? t('이전 .md 다운로드', 'Download previous .md') : t('마크다운 받기 (.md)', 'Download Markdown (.md)')}</a>
-          {!english && <button type="button" disabled={scanOpen || stale || !!stage || opening} aria-describedby="pdf-edit-storage"
+          {(!english || !result.coverage) && <button type="button" disabled={scanOpen || stale || !!stage || opening} aria-describedby="pdf-edit-storage"
             className="guide-button guide-button-secondary disabled:opacity-50"
-            onClick={() => { if (!stale && !current.current) void openInEditor(result); }}>
-            {opening ? '문서를 저장하는 중…' : '편집기에서 열기'}
+            onClick={() => { if (!scanOpen && !stale && !stage && !locked.current && !current.current) void openInEditor(result); }}>
+            {opening ? t('문서를 저장하는 중…', 'Saving Markdown…') : t('편집기에서 열기', 'Save and open in the Korean editor')}
           </button>}
         </div>
-        {!english && <p id="pdf-edit-storage" className="text-sm">편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.</p>}
+        {(!english || !result.coverage) && <p id="pdf-edit-storage" className="text-sm">{t(
+          '편집기에서 열 때만 변환 결과를 현재 브라우저의 새 문서로 저장합니다.',
+          'Saves the extracted text as a new Markdown document in this browser, not the original PDF. The editor is in Korean.',
+        )}</p>}
+        {english && result.coverage && !stale && <p id="pdf-edit-scan-note" className="text-sm">{result.supportsOcr
+          ? 'For pages without selectable text, use OCR first. Download and copy still contain only the extracted text.'
+          : 'Download and copy contain only the extracted text. Check the missing pages in your original PDF.'}</p>}
         {openError && <p role="alert" className="guide-note">{openError}</p>}
         <label htmlFor="pdf-direct-result" className="text-sm font-semibold">{t('마크다운 미리보기', 'Markdown preview')}</label>
         <textarea id="pdf-direct-result" value={result.markdown} readOnly

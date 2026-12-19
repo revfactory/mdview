@@ -11,8 +11,8 @@ const js = ts.transpileModule(code, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup(locale, { needsRange = false, reportPageCount = false, passwordProtected = false } = {}) {
-  const state = [], refs = [], calls = [];
+function setup(locale, { needsRange = false, reportPageCount = false, passwordProtected = false, scannedPage = false } = {}) {
+  const state = [], refs = [], calls = [], opened = [];
   let si, ri, reject;
   const exported = {};
   const mocks = {
@@ -29,13 +29,13 @@ function setup(locale, { needsRange = false, reportPageCount = false, passwordPr
     'next/dynamic': () => 'mock-scan',
     '@/components/growth/copy-markdown-result': {CopyMarkdownResult: 'mock-copy'},
     '@/hooks/use-open-converted-markdown': {useOpenConvertedMarkdown: () => ({
-      locked: {current: false}, clearOpenError() {}, discardSavedResult() {},
+      locked: {current: false}, clearOpenError() {}, discardSavedResult() {}, openInEditor: result => opened.push(result),
     })},
     '@/lib/analytics': { analytics: {pdfMarkdownReady() {}, pdfMarkdownDownload() {}} },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: {en: '/en/ocr', ko: '/ocr'} } },
     '@/lib/local-file-drop': {},
     '@/lib/pdf-scan-output': {ocrHandoffRange: () => false, ocrMissingTextRange: () => undefined},
-    '@/lib/pdf-to-markdown': {pdfCoverageNotice: () => '', pdfColumnNotice: () => ''},
+    '@/lib/pdf-to-markdown': {pdfCoverageNotice: () => scannedPage ? 'Page 2 has no text.' : undefined, pdfColumnNotice: () => ''},
     '@/lib/pdf-direct': {
       PDF_DIRECT_MAX_PAGES: 200,
       directPdfMetaError: file => file.name === 'large.pdf' ? 'Too large' : file.name.endsWith('.pdf') ? null : 'Not a PDF',
@@ -65,7 +65,7 @@ function setup(locale, { needsRange = false, reportPageCount = false, passwordPr
     return React.Children.toArray(node.props.children).map(child => find(child, predicate)).find(Boolean);
   }
   function get(test) { si = ri = 0; return find(exported.PdfDirectConverter({locale}), test); }
-  return {get, calls, fail: () => reject(new Error('Synthetic conversion error'))};
+  return {get, calls, opened, fail: () => reject(new Error('Synthetic conversion error'))};
 }
 
 for (const locale of ['ko','en']) test('PDF can return from one page to the selected whole file without another picker: ' + locale, async () => {
@@ -301,4 +301,31 @@ for (const locale of ['ko','en']) test('a replacement PDF starts with a fresh ra
   assert.deepEqual(calls.at(-1).range, {start:1,end:1});
   assert.notEqual(get(p => p.download).href, oldDownload);
   URL.revokeObjectURL(get(p => p.download).href);
+});
+
+test('English selectable PDFs can be saved to the clearly labeled Korean editor, but missing pages use OCR first', async () => {
+  for (const scannedPage of [false, true]) {
+    const { get, opened } = setup('en', { needsRange: true, scannedPage });
+    get(p => p.type === 'file').onChange({ currentTarget: { files: [new File(['%PDF-1.7'], 'local.pdf')], value: '' } });
+    await new Promise(resolve => setImmediate(resolve));
+    const download = get(p => typeof p.download === 'string');
+    assert.ok(download);
+    const edit = get(p => p['aria-describedby'] === 'pdf-edit-storage');
+    if (scannedPage) {
+      assert.equal(edit, undefined);
+      assert.match(get(p => p.id === 'pdf-edit-scan-note')?.children, /OCR first/);
+    } else {
+      assert.equal(edit?.children, 'Save and open in the Korean editor');
+      assert.equal(Boolean(edit.disabled), false);
+      assert.match(get(p => p.id === 'pdf-edit-storage').children, /this browser.*original PDF/i);
+      assert.equal(opened.length, 0);
+      edit.onClick();
+      assert.equal(opened.length, 1);
+      assert.equal(opened[0].markdown, '# First');
+      get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked:true}});
+      assert.equal(get(p => p['aria-describedby'] === 'pdf-edit-storage').disabled, true);
+      assert.equal(get(p => typeof p.download === 'string').href, download.href);
+    }
+    URL.revokeObjectURL(download.href);
+  }
 });
