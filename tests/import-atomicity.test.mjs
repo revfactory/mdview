@@ -279,7 +279,10 @@ test('batch appends duplicate names separately and preserves every large Markdow
 }) => {
   await db.documents.add({ id: 'existing', title: 'same', content: 'do not replace' });
   const exact = '001 😀\r\n## Title\r\n';
-  await saveMarkdownBatch([{ title: 'same', content: exact }, { title: 'same', content: source }]);
+  const ids = await saveMarkdownBatch([{ title: 'same', content: exact }, { title: 'same', content: source }]);
+  assert.equal(ids.length, 2);
+  assert.equal((await db.documents.get(ids[0])).content, exact);
+  assert.equal((await db.documents.get(ids[1])).content, source);
   const all = await db.documents.toArray();
   assert.equal(all.length, 3);
   assert.equal(new Set(all.map(d => d.id)).size, 3);
