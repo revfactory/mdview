@@ -11,7 +11,7 @@ const js = ts.transpileModule(code, { compilerOptions: {
   target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX,
 } }).outputText;
 
-function setup(locale, { needsRange = false, reportPageCount = false, passwordProtected = false, scannedPage = false } = {}) {
+function setup(locale, { needsRange = false, reportPageCount = false, passwordProtected = false, scannedPage = false, probe = async () => 3 } = {}) {
   const state = [], refs = [], calls = [], opened = [];
   let si, ri, reject;
   const exported = {};
@@ -41,6 +41,7 @@ function setup(locale, { needsRange = false, reportPageCount = false, passwordPr
       directPdfMetaError: file => file.name === 'large.pdf' ? 'Too large' : file.name.endsWith('.pdf') ? null : 'Not a PDF',
       canOpenLargerPdfInReader: file => file.name === 'large.pdf',
       directPdfOutputName: (_name, range) => range ? 'pages-p1.md' : 'pages.md',
+      probeDirectPdfPageCount: probe,
       describeDirectPdfFailure: err => err.name === 'PasswordException'
         ? {kind: 'password', message: err.message}
         : err.pageCount
@@ -328,4 +329,37 @@ test('English selectable PDFs can be saved to the clearly labeled Korean editor,
     }
     URL.revokeObjectURL(download.href);
   }
+});
+
+for (const locale of ['ko','en']) test('range-first PDF metadata does not extract pages and cannot carry a stale page count: ' + locale, async () => {
+  const probes = [];
+  const probe = (file, signal) => new Promise(resolve => probes.push({file, signal, resolve}));
+  const {get, calls} = setup(locale, {needsRange: true, probe});
+  const pick = name => get(p => p.type === 'file').onChange({currentTarget:{files:[new File(['%PDF-1.7'], name)], value:''}});
+  const toggle = checked => get(p => p['aria-controls'] === 'pdf-range-fields').onChange({currentTarget:{checked}});
+  const rangeMax = () => get(p => p.type === 'number' && p.required)?.max;
+  const turn = () => new Promise(resolve => setImmediate(resolve));
+  pick('previous.pdf');
+  await turn();
+  const previous = get(p => p.download).href;
+  toggle(true);
+  pick('a.pdf');
+  pick('b.pdf');
+  assert.equal(probes.length, 3);
+  assert.ok(probes.slice(0, 2).every(p => p.signal.aborted));
+  assert.equal(rangeMax(), undefined);
+  probes[2].resolve(6);
+  await turn();
+  probes[1].resolve(75);
+  await turn();
+  assert.equal(rangeMax(), 6);
+  assert.ok(get(p => p.id === 'pdf-range-source-pages'));
+  assert.equal(calls.length, 1);
+  assert.equal(get(p => p.download).href, previous);
+  pick('c.pdf');
+  get(p => typeof p.onSubmit === 'function').onSubmit({preventDefault(){}});
+  assert.ok(probes[3].signal.aborted, 'explicit conversion supersedes its metadata probe');
+  await turn();
+  assert.equal(calls[1].file.name, 'c.pdf');
+  URL.revokeObjectURL(get(p => p.download).href);
 });
