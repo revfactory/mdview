@@ -50,7 +50,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.markdownToPptx.en]: { from: markdown + ' outline draft', to: 'powerpoint ppt pptx slide slides presentation deck editable', task: 'export create' },
   [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation speaker notes', to: markdown + ' speaker notes', task: 'extract slide tables presentation' },
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
-  [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx csv tsv' },
+  [localePaths.mixedToMarkdown.en]: { from: 'mixed office meeting', to: markdown, task: 'combine batch notes zip bundle multiple pdf word docx hwp hwpx pptx xlsx csv tsv txt' },
   [localePaths.markdownTableToXlsx.en]: { from: markdown + ' table tables', to: excel, task: 'paste worksheets sheets spreadsheet' },
   [localePaths.markdownToWord.en]: { from: markdown, to: word + ' editable', task: 'export' },
   [localePaths.markdownBatchToHancom.en]: {
@@ -226,7 +226,7 @@ function isWordToMarkdownWithHttpsLinks(tokens: string[]) {
 // Aliases of one source (for example “Excel XLSX”) do not count as a mix.
 function isMixedLocalToMarkdown({ from, to }: Direction) {
   if (!to.some(isMarkdown) || !hasAll(to, markdown + ' zip')) return false;
-  const sources = [hancom, 'pdf', word, 'writer odt', 'calc ods', 'powerpoint pptx', excel, 'csv tsv'];
+  const sources = [hancom, 'pdf', word, 'writer odt', 'calc ods', 'powerpoint pptx', excel, 'csv tsv', 'txt'];
   const groups = new Set<number>();
   for (const token of from) {
     if (['and', 'mixed', 'together', ...batchModifiers].includes(token)) continue;

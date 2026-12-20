@@ -334,3 +334,12 @@ test('copied AI answer intent finds Korean TXT conversion without broadening for
   assert.deepEqual(routes('챗GPT 답변을 TXT로 저장', 'pdf'), []);
   assert.deepEqual(routes('챗GPT 답변을 TXT로 저장', '', 'docx'), []);
 });
+
+test('TXT plus another supported document family routes only to the mixed Markdown converter', () => {
+  for (const query of ['TXT와 PDF를 마크다운으로', 'Word와 TXT → 마크다운 ZIP', '한글 및 TXT → MD']) {
+    assert.deepEqual(searchConversionTools(query).map(x => x.route), ['/tools/mixed-batch-to-markdown'], query);
+  }
+  for (const query of ['스캔 PDF와 TXT → 마크다운', 'TXT와 ZIP → 마크다운', 'TXT와 PDF → Word']) {
+    assert.ok(!searchConversionTools(query).some(x => x.from === 'mixed-documents'), query);
+  }
+});

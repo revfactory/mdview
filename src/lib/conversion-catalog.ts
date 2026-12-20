@@ -11,7 +11,7 @@ export const sourceFormats = [
   { id: 'csv', label: 'CSV·TSV 또는 복사한 엑셀 표' },
   { id: 'pptx', label: 'PowerPoint (.pptx)' },
   { id: 'image', label: '사진·캡처 이미지' },
-  { id: 'mixed-documents', label: '한글·PDF·Word·PPTX·엑셀·CSV 섞어서' },
+  { id: 'mixed-documents', label: '한글·PDF·Word·PPTX·엑셀·CSV·TXT 섞어서' },
 ] as const;
 
 export const outcomeFormats = [
@@ -35,7 +35,7 @@ type Tool = {
 };
 
 export const conversionTools = [
-  { from: 'mixed-documents', to: 'markdown-zip', route: '/tools/mixed-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '한글·PDF·Word·PPTX·엑셀·CSV 함께 → 마크다운', description: '한글, 텍스트 PDF, Word, Writer ODT, Calc ODS, PowerPoint, 엑셀, CSV·TSV를 섞어 ZIP이나 하나의 .md로 받습니다.' },
+  { from: 'mixed-documents', to: 'markdown-zip', route: '/tools/mixed-batch-to-markdown', target: '마크다운 (.md ZIP)', title: '한글·PDF·Word·PPTX·엑셀·CSV·TXT 함께 → 마크다운', description: '한글, 텍스트 PDF, Word, Writer ODT, Calc ODS, PowerPoint, 엑셀, CSV·TSV·TXT를 섞어 ZIP이나 하나의 .md로 받습니다.' },
   { from: 'hanword', to: 'docx', route: '/tools/hwp-to-docx', target: 'Word (.docx)', title: '한글 → Word', description: '한글 본문과 표를 편집 가능한 Word 파일로 바꿉니다.' },
   { from: 'hanword', to: 'docx-zip', route: '/tools/hwp-batch-to-docx', target: 'Word (.docx ZIP)', title: '한글 → Word 일괄 변환', description: 'HWP·HWPX를 최대 10개까지 변환하고 Word 파일을 ZIP으로 받습니다.' },
   { from: 'hanword', to: 'markdown', route: '/tools/hwp-batch', target: '마크다운 (.md ZIP)', title: '한글 → 마크다운', description: '한글 파일을 한 개 이상 선택해 마크다운 ZIP으로 받습니다.' },
@@ -151,7 +151,7 @@ function obsidianWordRoute(from: readonly string[], to: readonly string[]) {
 // A mixed request needs two genuinely different supported source families.
 const mixedSearchSources = [
   '한글 한컴 hwp hwpx hancom', 'pdf', '워드 word docx',
-  '작성기 writer odt', 'calc 칼크 ods', '파워포인트 pptx powerpoint', '엑셀 excel xlsx', 'csv tsv',
+  '작성기 writer odt', 'calc 칼크 ods', '파워포인트 pptx powerpoint', '엑셀 excel xlsx', 'csv tsv', 'txt',
 ];
 function hasMixedSearchSources(from: readonly string[]) {
   const groups = new Set<number>();

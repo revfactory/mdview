@@ -459,3 +459,12 @@ test('OCR to Word without a source asks which local converter to use', () => {
     assert.equal(needsOcrWordSource(query), false, query);
   }
 });
+
+test('finds the supported mixed plain-text file workflow without offering unrelated formats', () => {
+  for (const query of ['TXT and PDF to Markdown', 'DOCX and TXT to Markdown ZIP', '.txt + .xlsx to md']) {
+    assert.deepEqual(routes(query), ['mixed-batch-to-markdown'], query);
+  }
+  for (const query of ['scanned PDF and TXT to Markdown', 'TXT and ZIP to Markdown', 'TXT and PDF to DOCX']) {
+    assert.ok(!routes(query).includes('mixed-batch-to-markdown'), query);
+  }
+});
