@@ -1,6 +1,6 @@
-export const MIXED_MARKDOWN_ACCEPT = '.hwp,.hwpx,.pdf,.docx,.odt,.oth,.ods,.pptx,.xlsx,.csv,.tsv,.txt,.md,.markdown,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.text-web,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const MIXED_MARKDOWN_ACCEPT = '.hwp,.hwpx,.pdf,.docx,.odt,.oth,.ods,.pptx,.xlsx,.csv,.tsv,.txt,.html,.htm,.md,.markdown,application/x-hwp,application/hwp+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/vnd.oasis.opendocument.text-web,application/vnd.oasis.opendocument.spreadsheet,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 export const MIXED_MARKDOWN_SOURCE_MAX = 1024 * 1024;
-const CONVERTIBLE_EXTENSION = /\.(?:hwp|hwpx|pdf|docx|odt|oth|ods|pptx|xlsx|csv|tsv|txt)$/i;
+const CONVERTIBLE_EXTENSION = /\.(?:hwp|hwpx|pdf|docx|odt|oth|ods|pptx|xlsx|csv|tsv|txt|html?)$/i;
 const EXTENSION = /\.(?:md|markdown)$/i;
 
 export function isMixedMarkdownSource(name: string): boolean {

@@ -136,6 +136,7 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './pdf-document-batch': { convertPdfDocumentBatch },
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
   './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
+  './html-source-file': load('html-source-file', { './text-import-encoding': load('text-import-encoding') }),
   './mixed-markdown-source': load('mixed-markdown-source'),
   './source-bundle-text': load('source-bundle-text'),
   './delimited-to-markdown': load('delimited-to-markdown', { './table-file-limits': load('table-file-limits') }),
@@ -538,4 +539,39 @@ test('cancelled TXT read does not start later conversions', async () => {
     readPlainText: async () => {controller.abort();return new Uint8Array([65]).buffer;},
     readPdf: async () => assert.fail('cancellation started a later file'),
   }), {name:'AbortError'});
+});
+
+test('mixed HTML and Markdown reserve names, reject invalid inputs, and keep successes', async () => {
+  const read = [];
+  const signal = new AbortController().signal;
+  const rows = await convertMixedMarkdownBatch([
+    file('report.HTM'), file('REPORT.md', 10), file('bad.html'),
+    file('huge.html', 256 * 1024 + 1), file('table.html'), file('blank.html'),
+  ], {
+    signal, locale: 'en', readMarkdown: () => new TextEncoder().encode('Note 00123').buffer,
+    readHtml: async f => {
+      read.push(f.name);
+      if (f.name === 'bad.html') throw new Error('HTML_FILE_ENCODING');
+      if (f.name === 'blank.html') throw new Error('HTML_SOURCE_EMPTY');
+      return { markdown: '# café 00123', simplifiedTable: f.name === 'table.html', addedTableHeaders: true };
+    },
+  });
+  assert.deepEqual(read, ['report.HTM', 'bad.html', 'table.html', 'blank.html']);
+  assert.deepEqual(rows.map(r => r.error ?? r.output.name),
+    ['report.md', 'REPORT (2).md', 'unreadable', 'size', 'table-partial.md', 'empty']);
+  assert.match(rows[0].output.advisory, /numbered headers/);
+  assert.match(rows[4].output.coverage, /Complex tables/);
+  const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer());
+  assert.equal(await zip.file('report.md').async('string'), '# café 00123');
+  assert.equal(await zip.file('REPORT (2).md').async('string'), 'Note 00123');
+});
+
+test('aborting a mixed HTML read does not run the next input', async () => {
+  const controller = new AbortController();
+  let reads = 0;
+  await assert.rejects(convertMixedMarkdownBatch([file('a.htm'),file('b.html')], {
+    signal: controller.signal,
+    async readHtml() { reads++; controller.abort(); return { markdown:'will not return' }; },
+  }), {name:'AbortError'});
+  assert.equal(reads, 1);
 });

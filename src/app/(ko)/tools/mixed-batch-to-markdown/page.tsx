@@ -5,8 +5,8 @@ import { LocalDocumentBatchConverter } from '@/components/growth/local-document-
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import '../../guides/guides.css';
 
-const title = '한글·PDF·Word·PPTX·엑셀·CSV 일괄 마크다운 변환 | MDView';
-const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, LibreOffice Writer ODT, Calc ODS, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV·TXT를 섞어 최대 10개까지 마크다운으로 변환하세요. 작성해 둔 마크다운 메모도 함께 묶을 수 있습니다. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
+const title = '한글·PDF·Word·PPTX·엑셀·CSV·HTML 일괄 마크다운 변환 | MDView';
+const description = '한글 HWP·HWPX, 텍스트 PDF, Word DOCX, LibreOffice Writer ODT, Calc ODS, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV·TXT·HTML을 섞어 최대 10개까지 마크다운으로 변환하세요. 작성해 둔 마크다운 메모도 함께 묶을 수 있습니다. 가입이나 업로드 없이 ZIP 또는 하나의 .md로 받거나 브라우저의 편집기에서 엽니다.';
 const alternates = localizedAlternates('mixedToMarkdown', 'ko');
 const url = alternates.canonical;
 export const metadata: Metadata = {
@@ -30,7 +30,7 @@ export default function MixedMarkdownBatchPage() {
         <header className="guide-hero guide-article-hero">
           <p className="guide-eyebrow">설치·가입·업로드 없이 · 서로 다른 형식을 섞어 최대 10개</p>
           <h1>한글·PDF·Word·PowerPoint·엑셀을 한 번에 마크다운으로 변환</h1>
-          <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), Writer(.odt), Calc(.ods), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV·TXT를 함께 고르면 파일마다 .md를 만듭니다.
+          <p className="guide-lead">한글(.hwp·.hwpx), 텍스트 PDF, Word(.docx), Writer(.odt), Calc(.ods), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV·TXT·HTML을 함께 고르면 파일마다 .md를 만듭니다.
             작성해 둔 마크다운도 함께 골라 ZIP 또는 하나의 .md로 받거나, 변환을 완료한 파일은 이 브라우저의 문서 목록에 추가할 수 있습니다.</p>
         </header>
         <LocalDocumentBatchConverter direction="mixed-markdown" favorite={<ResultToolFavorite tool="mixedToMarkdown" locale="ko" />} />
@@ -53,6 +53,7 @@ export default function MixedMarkdownBatchPage() {
             .ppt와 .pptm은 지원하지 않습니다.</p>
           <p>작성해 둔 마크다운은 파일당 1 MiB까지 UTF-8 .md·.markdown을 지원합니다. 개별 파일에는 원본 내용을 그대로 두고, 묶음에서는 서식이 서로 섞이지 않도록 일반 텍스트로 담습니다.</p>
           <p>일반 텍스트(.txt)는 파일당 256 KiB까지 읽습니다. UTF-8이나 BOM이 있는 UTF-16을 지원하며, 문서의 마크다운 기호와 링크는 서식으로 해석하지 않고 글자 그대로 옮깁니다.</p>
+          <p>HTML(.html·.htm)은 파일당 256 KiB까지 지원합니다. UTF-8 또는 BOM이 있는 UTF-16의 제목·본문·목록·기본 표를 옮기며, 이미지나 외부 페이지를 불러오지 않습니다.</p>
           <p>CSV·TSV는 UTF-8과 BOM이 있는 UTF-16을 파일당 256 KiB, 501행, 50열까지 처리합니다. 첫 행을 제목으로 쓰고, 값이 한 행뿐이면 제목을 추가해 값을 보존합니다. 셀 안 줄바꿈·탭이 바뀐 파일은 일부 추출로 표시합니다.</p>
           <p>엑셀은 파일당 8 MiB, 표시된 워크시트 12개, 변환 결과 1 MiB까지 처리합니다.
             시트 순서를 지키고 첫 행을 표의 제목 행으로 씁니다. 값이 한 행뿐이면 제목을 만들어 값을 보존합니다.

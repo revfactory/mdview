@@ -13,6 +13,8 @@ import { convertDocxMarkdownBatch } from './docx-markdown-batch';
 import { HWP_BATCH_MAX_FILE_BYTES, reservePortableBatchName, validateHwpBatch } from './hwp-batch';
 import { HWP_WORD_BATCH_OUTPUT_MAX, type LocalDocumentBatchItem } from './hwp-word-batch';
 import { convertPdfDocumentBatch } from './pdf-document-batch';
+import { HTML_SOURCE_MAX_BYTES } from './html-source-file';
+import type { htmlSourceToMarkdown } from './html-source-to-markdown';
 import type { PdfMarkdownResult } from './pdf-to-markdown';
 
 type Input = Pick<File, 'name' | 'size'>;
@@ -21,6 +23,7 @@ type MarkdownItem = LocalDocumentBatchItem<'markdown'>;
 type Options<F extends Input> = {
   readMarkdown?: (file: F) => Promise<ArrayBuffer>;
   readTable?: (file: F) => Promise<ArrayBuffer>;
+  readHtml?: (file: F, signal: AbortSignal) => Promise<ReturnType<typeof htmlSourceToMarkdown>>;
   readPlainText?: (file: F) => Promise<ArrayBuffer>;
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
@@ -36,7 +39,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readMarkdown, readTable, readPlainText, readPdf, readDocx, readOdt, readOds, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
+  files: readonly F[], { readMarkdown, readTable, readPlainText, readHtml, readPdf, readDocx, readOdt, readOds, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -91,6 +94,32 @@ export async function convertMixedMarkdownBatch<F extends Input>(
     } catch {
       signal.throwIfAborted();
       return { file: file.name, error: 'unreadable' };
+    }
+  }
+
+  async function html(file: F): Promise<MarkdownItem> {
+    if (!file.size || file.size > HTML_SOURCE_MAX_BYTES) return { file: file.name, error: 'size' };
+    if (!readHtml) return { file: file.name, error: 'unreadable' };
+    try {
+      const result = await readHtml(file, signal);
+      signal.throwIfAborted();
+      if (!result.markdown.trim()) return { file: file.name, error: 'empty' };
+      if (result.markdown.length > remaining) return { file: file.name, error: 'output-limit' };
+      const warning = result.simplifiedTable;
+      const coverage = warning ? t('복잡한 표를 글자로 옮겼습니다. 원본과 비교해 주세요.',
+        'Complex tables became plain text. Compare with the original.') : undefined;
+      const advisory = t('본문 구조와 글자만 변환합니다. 이미지와 외부 페이지는 불러오지 않습니다.',
+        'Only text and document structure were converted. No image or external page was fetched.')
+        + (result.addedTableHeaders ? t(' 머리글 없는 표에 열 번호를 추가했습니다.', ' Added numbered headers to tables without headers.') : '')
+        + (result.keptListNumbers ? t(' 사용자 지정 목록 번호는 글머리표 옆에 표시했습니다.', ' Kept custom list numbers as bullet labels.') : '');
+      return { file: file.name, output: {
+        name: '', bytes: encoder.encode(result.markdown), kind: 'markdown', warning, coverage, advisory,
+      } };
+    } catch (error) {
+      signal.throwIfAborted();
+      const code = error instanceof Error ? error.message : '';
+      return { file: file.name, error: code === 'HTML_SOURCE_LIMIT' ? 'limit'
+        : code === 'HTML_SOURCE_EMPTY' ? 'empty' : 'unreadable' };
     }
   }
 
@@ -274,10 +303,10 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   for (const file of files) {
     signal.throwIfAborted();
     const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.(?:odt|oth)$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.txt$/i.test(file.name) ? 'txt' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.(?:odt|oth)$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.txt$/i.test(file.name) ? 'txt' : /\.html?$/i.test(file.name) ? 'html' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
-      const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'txt' ? [await plainText(file)] : format === 'pdf'
+      const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'txt' ? [await plainText(file)] : format === 'html' ? [await html(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal, locale })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
         : [format === 'odt' ? await writer(file) : format === 'ods' ? await calc(file) : format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
