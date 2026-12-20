@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
+import { PdfRangeExample } from '@/components/growth/pdf-range-example';
 import { PdfDirectConverter } from '@/components/growth/pdf-direct-converter';
 import '../../guides/guides.css';
 
@@ -33,6 +34,7 @@ export default function PdfDirectPage() {
           <p className="guide-lead">파일을 고르면 전체 변환을 시작합니다. 필요한 부분만 옮기려면 페이지 범위를 지정한 뒤 .md로 받거나 편집을 이어가세요. 변환만 할 때는 원본이나 결과를 문서 목록에 추가하지 않습니다.</p>
         </header>
         <PdfDirectConverter />
+        <PdfRangeExample locale="ko" />
         <div className="guide-note grid gap-2 text-sm">
           <p>글자를 선택할 수 없는 이미지 PDF는 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식 (OCR)</Link>을 이용하세요.</p>
           <p>Word 파일이 필요하면 <Link href="/tools/pdf-to-docx" prefetch={false} className="guide-editor-link">텍스트 PDF → Word</Link>, 한컴오피스에서 편집하려면 <Link href="/tools/pdf-to-hwpx" prefetch={false} className="guide-editor-link">텍스트 PDF → 한글 HWPX</Link>를 이용하세요.</p>
