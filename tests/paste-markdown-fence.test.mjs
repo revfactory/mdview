@@ -24,7 +24,7 @@ function find(node, predicate) {
   }
 }
 
-function mount() {
+function mount(clipboardAvailable = false) {
   const state = [], refs = [], created = [];
   let si, ri;
   const { PasteMarkdownForm } = load('../src/components/growth/paste-markdown-form.tsx', {
@@ -32,6 +32,7 @@ function mount() {
       useId: () => 'qa',
       useEffect() {},
       useMemo: fn => fn(),
+      useSyncExternalStore: () => clipboardAvailable,
       useState(initial) { const i = si++; if (!(i in state)) state[i] = initial; return [state[i], next => { state[i] = next; }]; },
       useRef(initial) { const i = ri++; return refs[i] ??= { current: initial }; },
     },
@@ -50,6 +51,7 @@ function mount() {
   const choose = () => find(render(), n => n.type === 'input' && n.props.type === 'checkbox');
   return {
     field, choose, created,
+    clipboard: () => find(render(), n => n.props?.['data-paste-clipboard-text'] === true),
     input: value => field().props.onChange({ target: { value }, nativeEvent: { inputType: 'insertFromPaste' } }),
     submit: () => render().props.onSubmit({ preventDefault() {} }),
   };
@@ -81,4 +83,41 @@ test('does not offer a format choice for ordinary code, unclosed blocks, or a mi
     await a.submit();
     assert.equal(a.created.at(-1), source);
   }
+});
+
+test('clipboard read is explicit, does not save until submit, and ignores a late reply after typing', async (t) => {
+  let resolve, reads = 0;
+  const original = Object.getOwnPropertyDescriptor(globalThis.navigator, 'clipboard');
+  Object.defineProperty(globalThis.navigator, 'clipboard', { configurable: true, value: { readText() {
+    reads++;
+    return new Promise(done => { resolve = done; });
+  } } });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis.navigator, 'clipboard', original);
+    else delete globalThis.navigator.clipboard;
+  });
+
+  assert.equal(mount().clipboard(), undefined);
+  const a = mount(true);
+  const field = { value: '', focus() {} };
+  a.field().props.ref.current = field;
+  assert.equal(reads, 0);
+  a.clipboard().props.onClick();
+  a.clipboard().props.onClick();
+  assert.equal(reads, 1);
+  resolve('# 제목\r\n00123');
+  await new Promise(done => setImmediate(done));
+  assert.equal(a.field().props.value, '# 제목\n00123');
+  assert.deepEqual(a.created, []);
+  await a.submit();
+  assert.deepEqual(a.created, ['# 제목\n00123']);
+
+  a.input('');
+  a.clipboard().props.onClick();
+  field.value = '새 초안';
+  a.input(field.value);
+  resolve('이전 클립보드');
+  await new Promise(done => setImmediate(done));
+  assert.equal(a.field().props.value, '새 초안');
+  assert.equal(a.clipboard(), undefined);
 });
