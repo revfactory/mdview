@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useId, useRef, useState, type FormEvent, type ClipboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ClipboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { IMPORT_CHUNK_THRESHOLD, PASTED_MARKDOWN_MAX_LENGTH, PastedMarkdownLimitError } from '@/lib/import-document';
 import { clipboardTableToMarkdown, isLiteralMarkdownTable } from '@/lib/clipboard-table';
+import { docxMarkdownFence as unwrapTaggedMarkdownFence } from '@/lib/docx-input';
 
 interface PasteMarkdownFormProps {
   onCreate: (markdown: string) => Promise<void>;
@@ -16,13 +17,16 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   const fieldRef = useRef<HTMLTextAreaElement>(null);
   const pendingTable = useRef<{ plain: string; markdown: string } | null>(null);
   const [markdown, setMarkdown] = useState('');
+  const [useFenceContents, setUseFenceContents] = useState(false);
   const [tableAlternative, setTableAlternative] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<'length' | 'page' | 'storage' | null>(null);
   const [pasteRejected, setPasteRejected] = useState(false);
   const pending = useRef(false);
   const tooLong = markdown.length > PASTED_MARKDOWN_MAX_LENGTH;
-  const blocked = tooLong || !markdown.trim();
+  const fenceContents = useMemo(() => tooLong ? undefined : unwrapTaggedMarkdownFence(markdown), [markdown, tooLong]);
+  const source = useFenceContents && fenceContents !== undefined ? fenceContents : markdown;
+  const blocked = tooLong || !source.trim();
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -33,7 +37,7 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
     setError(null);
     setPasteRejected(false);
     try {
-      await onCreate(markdown);
+      await onCreate(source);
     } catch (problem) {
       setError(problem instanceof PastedMarkdownLimitError ? problem.reason : 'storage');
     } finally {
@@ -95,6 +99,7 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
           const rich = pendingTable.current;
           pendingTable.current = null;
           setMarkdown(value);
+          setUseFenceContents(false);
           setTableAlternative((event.nativeEvent as InputEvent).inputType === 'insertFromPaste'
             && rich?.plain === value ? rich.markdown : null);
           setError(null);
@@ -107,11 +112,18 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
       </p>
       {tableAlternative && (
         <Button type="button" variant="secondary" className="w-fit" disabled={saving}
-          onClick={() => { setMarkdown(tableAlternative); setTableAlternative(null); setError(null); setPasteRejected(false); fieldRef.current?.focus(); }}>
+          onClick={() => { setMarkdown(tableAlternative); setUseFenceContents(false); setTableAlternative(null); setError(null); setPasteRejected(false); fieldRef.current?.focus(); }}>
           복사한 표 살리기
         </Button>
       )}
-      {!tooLong && markdown.length > IMPORT_CHUNK_THRESHOLD && <p className="text-sm">긴 글은 페이지를 나누어 새 문서로 저장합니다.</p>}
+      {fenceContents !== undefined && (
+        <label className="flex w-fit items-start gap-2 text-sm">
+          <input className="mt-1" type="checkbox" checked={useFenceContents} disabled={saving}
+            onChange={(event) => { setUseFenceContents(event.target.checked); setError(null); }} />
+          바깥 코드 표시를 빼고 제목·표 서식 살리기
+        </label>
+      )}
+      {!tooLong && source.length > IMPORT_CHUNK_THRESHOLD && <p className="text-sm">긴 글은 페이지를 나누어 새 문서로 저장합니다.</p>}
       {(tooLong || pasteRejected || error === 'length') && <p role="alert" className="text-sm text-[var(--color-danger)]">붙여넣기 길이 한도를 넘었습니다. 기존 입력은 그대로입니다. 글을 나누거나 .md 파일로 열어 주세요.</p>}
       {error === 'page' && <p role="alert" className="text-sm text-[var(--color-danger)]">한 페이지로 열기에는 너무 긴 구간이 있습니다. 문단이나 코드 블록을 나눠 주세요. 입력한 내용은 그대로입니다.</p>}
       {error === 'storage' && <p role="alert" className="text-sm text-[var(--color-danger)]">문서를 저장하지 못했습니다. 입력한 내용은 그대로입니다. 다시 시도해 주세요.</p>}
