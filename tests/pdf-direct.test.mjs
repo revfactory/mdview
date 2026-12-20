@@ -231,3 +231,17 @@ test('large PDF handoff uses only the reader-supported type and size', () => {
     ['large.txt', first, 'text/plain', false],
   ]) assert.equal(a.canOpenLargerPdfInReader({ name, size, type }), expected, name);
 });
+
+test('reports the original page count without text extraction or progress, then frees the task', async () => {
+  const a = setup({ pages: 475 });
+  assert.equal(await a.probeDirectPdfPageCount(good, opts().signal, 'en'), 475);
+  assert.deepEqual(a.counts(), [1, 0, 1]);
+  assert.deepEqual(a.options, [undefined]);
+  const locked = setup({ allowCopy: false });
+  await assert.rejects(locked.probeDirectPdfPageCount(good, opts().signal, 'en'), /does not allow text copying/);
+  assert.deepEqual(locked.counts(), [1, 0, 1]);
+  const controller = new AbortController();
+  const late = setup({ afterOpen: () => controller.abort(), error: new Error('late probe error') });
+  await assert.rejects(late.probeDirectPdfPageCount(good, controller.signal, 'en'), { name: 'AbortError' });
+  assert.deepEqual(late.counts(), [1, 0, 1]);
+});

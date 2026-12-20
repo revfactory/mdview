@@ -9,7 +9,7 @@ import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'r
 import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { analytics } from '@/lib/analytics';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
-import { PDF_DIRECT_MAX_PAGES, canOpenLargerPdfInReader, convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
+import { PDF_DIRECT_MAX_PAGES, canOpenLargerPdfInReader, convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directPdfOutputName, probeDirectPdfPageCount, type PdfDirectFailure, type PdfDirectRange } from '@/lib/pdf-direct';
 import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
@@ -22,6 +22,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   const t = (ko: string, en: string) => english ? en : ko;
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('pdf', locale);
   const current = useRef<AbortController | null>(null);
+  const rangeProbe = useRef<AbortController | null>(null);
   const objectUrl = useRef<string | null>(null);
   const [stage, setStage] = useState<Stage>();
   const [result, setResult] = useState<Result>();
@@ -81,9 +82,28 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   useEffect(() => () => {
     current.current?.abort();
     current.current = null;
+    rangeProbe.current?.abort();
+    rangeProbe.current = null;
     if (objectUrl.current) URL.revokeObjectURL(objectUrl.current);
     objectUrl.current = null;
   }, []);
+
+  function stopRangeProbe() {
+    rangeProbe.current?.abort();
+    rangeProbe.current = null;
+  }
+
+  function probeRange(file: File) {
+    const request = new AbortController();
+    rangeProbe.current = request;
+    void probeDirectPdfPageCount(file, request.signal, locale).then(count => {
+      if (rangeProbe.current === request && !request.signal.aborted) setPageCount(count);
+    }).catch(() => {
+      // Protected or unreadable documents still use the normal conversion flow.
+    }).finally(() => {
+      if (rangeProbe.current === request) rangeProbe.current = null;
+    });
+  }
 
   function select(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -98,6 +118,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
       setSelectionError({ message: issue, reader: canOpenLargerPdfInReader(file) });
       return;
     }
+    stopRangeProbe();
     setSelectionError(undefined);
     setScanSource(undefined);
     if (selected && selected !== file) {
@@ -113,6 +134,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
     if (chooseRange) {
       setError(undefined);
       setMessage('');
+      probeRange(file);
       return;
     }
     void convert(file);
@@ -132,6 +154,7 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
 
   async function convert(file: File, range?: PdfDirectRange, password?: string, useTwoColumns = twoColumns, usePageHeadings = pageHeadings) {
     if (locked.current || scanOpen) return;
+    stopRangeProbe();
     setSelectionError(undefined);
     setScanSource(undefined);
     clearOpenError();
@@ -190,6 +213,8 @@ export function PdfDirectConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) 
   }
 
   function changeRange(enabled: boolean) {
+    stopRangeProbe();
+    if (enabled && selected && pageCount === undefined && !passwordRetry && !current.current) probeRange(selected);
     setScanSource(undefined);
     setChooseRange(enabled);
     setPasswordRetry(undefined);
