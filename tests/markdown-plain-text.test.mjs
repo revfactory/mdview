@@ -72,3 +72,25 @@ test('list items keep quote paragraph breaks and tab-separated nested tables, in
     hasFallback: false,
   });
 });
+
+test('wide GFM tables retain every column through 50 cells, including an empty final cell', async () => {
+  const { prepareMarkdownPrint } = await import(parser);
+  const makeTable = width => {
+    const headers = Array.from({ length: width }, (_, i) => 'Field ' + (i + 1));
+    const cells = Array.from({ length: width }, (_, i) => i === width - 1 ? '' : String(i + 1).padStart(5, '0'));
+    const row = values => '| ' + values.join(' | ') + ' |';
+    return { source: [row(headers), row(headers.map(() => '---')), row(cells)].join('\n'), headers, cells };
+  };
+  for (const width of [20, 21, 50]) {
+    const { source, headers, cells } = makeTable(width);
+    assert.deepEqual(markdownToPlainText(source), {
+      text: headers.join('\t') + '\n' + cells.join('\t') + '\n',
+      hasFallback: false,
+    }, `plain text with ${width} columns`);
+    if (width > 20) assert.deepEqual(prepareMarkdownPrint(source), { error: 'limit' });
+  }
+  assert.deepEqual(markdownToPlainText(makeTable(51).source), { error: 'limit' });
+  const { source } = makeTable(50);
+  const [header, divider, row] = source.split('\n');
+  assert.deepEqual(markdownToPlainText([header, divider, ...Array(501).fill(row)].join('\n')), { error: 'limit' });
+});
