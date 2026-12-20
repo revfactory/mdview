@@ -12,6 +12,7 @@ const supported = new Set([
   'table', 'caption', 'thead', 'tbody', 'tfoot', 'tr', 'td', 'th',
 ]);
 const blockWrappers = new Set(['main', 'article', 'section', 'header', 'footer', 'aside', 'nav', 'figure', 'figcaption', 'address']);
+const cellBlock = 'p, div, br, hr, h1, h2, h3, h4, h5, h6, ul, ol, li, blockquote, pre, table';
 const ignored = new Set([
   'head', 'title', 'meta', 'base', 'link', 'script', 'style', 'template', 'noscript',
   'iframe', 'object', 'embed', 'img', 'picture', 'audio', 'video', 'source', 'track',
@@ -127,7 +128,7 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
           if (node.nodeType === 3) parts.push(node.nodeValue ?? '');
           else if (node.nodeType === 1) {
             const tag = (node as Element).localName;
-            const boundary = ['p', 'div', 'br', 'td', 'th', 'tr', 'li', 'pre', 'blockquote'].includes(tag);
+            const boundary = ['p', 'div', 'br', 'hr', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'td', 'th', 'tr', 'ul', 'ol', 'li', 'pre', 'blockquote'].includes(tag);
             if (boundary) parts.push(' ');
             for (const child of Array.from(node.childNodes)) walk(child);
             if (boundary) parts.push(' ');
@@ -137,15 +138,27 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
         return parts.join('').replace(/\s+/gu, ' ').trim();
       };
       const cellText = (cell: HTMLTableCellElement) => md.escape(readable(cell)).replace(/[|]/g, '\\|');
-      const grid = rows.map(row => Array.from(row.cells).map(cellText));
+      const cells = rows.map(row => Array.from(row.cells));
+      const grid = cells.map(row => row.map(cellText));
       const columns = grid[0]?.length ?? 0;
+      // Editors often wrap every cell in one paragraph. Remove that structural
+      // wrapper only if it is the entire cell, with no further block boundary.
+      const complexCell = (cell: HTMLTableCellElement) => {
+        const firstBlock = cell.querySelector(cellBlock);
+        if (!firstBlock) return false;
+        if (firstBlock.localName !== 'p' && firstBlock.localName !== 'div') return true;
+        if (firstBlock.parentNode !== cell || firstBlock.querySelector(cellBlock)) return true;
+        return Array.from(cell.childNodes).some(node => node !== firstBlock &&
+          (node.nodeType !== 3 || !!node.textContent?.trim()));
+      };
+      const complexContents = cells.some(row => row.some(complexCell));
       const native = columns > 0 && grid.every(row => row.length === columns) &&
-        !table.querySelector('[data-mdview-span], td table, th table, td br, th br, td p, th p, td div, th div');
+        !table.querySelector('[data-mdview-span]') && !complexContents;
       if (!native) {
         simplifiedTable = true;
         // Keep nested text as text only; do not emit raw HTML in the download.
         const fallback = md.escape(readable(table));
-        return '\n\n' + (table.querySelector('td table, th table, td br, th br, td p, th p, td div, th div')
+        return '\n\n' + (complexContents
           ? fallback : [...captions, ...grid.map(row => row.join(' | '))].filter(Boolean).join('\n\n')) + '\n\n';
       }
       const firstRow = rows[0];

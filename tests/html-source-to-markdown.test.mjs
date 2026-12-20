@@ -68,3 +68,29 @@ test('label fallback keeps paragraph and empty-item boundaries without interpret
   assert.match(rendered, /3\. label/);
   assert.doesNotMatch(markdown, /invalid|https:|data-mdview/);
 });
+
+test('keeps a rectangular HTML table when each cell wraps its text in one paragraph', () => {
+  const source = '<table><caption>안건 café</caption><thead><tr><th><p>번호</p></th><th><p>Notes</p></th></tr></thead>' +
+    '<tbody><tr><td>\n <p>00123</p> \n</td><td><p><strong>A | B</strong> 완료</p></td></tr>' +
+    '<tr><td></td><td><p></p></td></tr></tbody></table>';
+  const { markdown, simplifiedTable, addedTableHeaders } = convert(source, doc());
+  assert.equal(simplifiedTable, false);
+  assert.equal(addedTableHeaders, false);
+  const table = marked.lexer(markdown).find(x => x.type === 'table');
+  assert.deepEqual(table.header.map(c => c.text), ['번호', 'Notes']);
+  assert.deepEqual(table.rows.map(row => row.map(c => c.text)), [['00123', 'A | B 완료'], ['', '']]);
+  assert.match(markdown, /^안건 café/);
+});
+
+test('still reports flattening for multiple blocks, mixed text, explicit line breaks, and nested tables', () => {
+  for (const cell of [
+    '<p>First</p><p>Second</p>', 'First<p>Second</p>', '<p>First<br>Second</p>',
+    '<p>First</p><table><tr><td>Second</td></tr></table>',
+    'First<ul><li>Second</li></ul>',
+  ]) {
+    const r = convert('<table><tr><td>' + cell + '</td><td>00123</td></tr></table>', doc());
+    assert.equal(r.simplifiedTable, true, cell);
+    assert.match(r.markdown, /First Second 00123/, cell);
+    assert.equal(marked.lexer(r.markdown).some(x => x.type === 'table'), false);
+  }
+});
