@@ -42,3 +42,29 @@ test('keeps complex tables as text and rejects input with no text or outside res
   assert.throws(() => convert('가'.repeat(HTML_SOURCE_MAX_BYTES / 2), doc()), /HTML_SOURCE_LIMIT/);
   assert.throws(() => convert('<div>'.repeat(60) + 'deep' + '</div>'.repeat(60), doc()), /HTML_SOURCE_LIMIT/);
 });
+
+test('ordered HTML lists retain explicit resets and descending numbers as visible labels', () => {
+  const source = '<ol reversed><li>Third</li><li value="7"><strong>Jump</strong><ul><li>detail</li></ul></li><li>After jump</li></ol>' +
+    '<ol start="8"><li>Eight</li><li value="12">Twelve</li><li>Thirteen</li></ol>' +
+    '<ol start="-2"><li>Negative</li><li>Next</li></ol><ol start="4"><li value="4">Ordinary</li></ol>';
+  const { markdown, keptListNumbers } = convert(source, doc());
+  assert.equal(keptListNumbers, true);
+  const rendered = marked.parse(markdown);
+  for (const label of ['3. Third','7. <strong>Jump</strong>','6. After jump','8. Eight','12. Twelve','13. Thirteen','-2. Negative','-1. Next']) {
+    assert.ok(rendered.includes(label), label + '\n' + rendered);
+  }
+  assert.match(rendered, /<ul>\s*<li>detail<\/li>/);
+  assert.match(rendered, /<ol start="4">\s*<li>Ordinary<\/li>/);
+  assert.doesNotMatch(markdown, /data-mdview|reversed|value="/);
+});
+
+test('label fallback keeps paragraph and empty-item boundaries without interpreting attributes as markup', () => {
+  const { markdown } = convert('<ol reversed start="5"><li><p>paragraph</p><p>more</p></li><li></li>' +
+    '<li value="invalid"><a href="https://example.invalid/file">label</a></li></ol>', doc());
+  const rendered = marked.parse(markdown);
+  assert.match(rendered, /5\. paragraph/);
+  assert.match(rendered, /more/);
+  assert.match(rendered, /4\./);
+  assert.match(rendered, /3\. label/);
+  assert.doesNotMatch(markdown, /invalid|https:|data-mdview/);
+});
