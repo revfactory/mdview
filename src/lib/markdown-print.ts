@@ -86,7 +86,7 @@ function plainWebAddress(raw: string): string | undefined {
   } catch { /* Keep the label only. */ }
 }
 
-export function prepareMarkdownPrint(input: string, hancomReadOnly = false, includePlainWebAddresses = false, wideViewerTables = false): PrintReply {
+export function prepareMarkdownPrint(input: string, hancomReadOnly = false, includePlainWebAddresses = false, wideGfmTables = false): PrintReply {
   if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) return { error: 'limit' };
   const cleaned = input.replace(/^\uFEFF/, '');
   if (!cleaned.trim()) return { error: 'empty' };
@@ -157,7 +157,7 @@ export function prepareMarkdownPrint(input: string, hancomReadOnly = false, incl
         }
         case 'table': {
           const t = token as Tokens.Table;
-          if (!t.header.length || t.header.length > (wideViewerTables ? 50 : 20) || t.rows.length > 500) throw limit;
+          if (!t.header.length || t.header.length > (wideGfmTables ? 50 : 20) || t.rows.length > 500) throw limit;
           const row = (cells: Tokens.TableCell[], tag: 'th' | 'td') => {
             visit(depth + 1);
             return node('tr', cells.map((cell, i) => {
