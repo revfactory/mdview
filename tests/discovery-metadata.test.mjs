@@ -95,8 +95,12 @@ const csvXlsx = load('../src/app/(ko)/tools/csv-to-xlsx/page.tsx', {
 const markdownXlsx = load('../src/app/(ko)/tools/markdown-table-to-xlsx/page.tsx', {
   ...guideImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' }, '../../guides/guides.css': {},
 });
+const { PdfRangeExample } = load('../src/components/growth/pdf-range-example.tsx', {
+  './copy-markdown-result': { CopyMarkdownResult: 'button' },
+  '@/lib/pdf-range-example': load('../src/lib/pdf-range-example.ts'),
+});
 const quickPdf = load('../src/app/(ko)/tools/pdf-to-markdown/page.tsx', {
-  ...guideImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' }, '../../guides/guides.css': {},
+  ...guideImports, '@/components/growth/pdf-direct-converter': { PdfDirectConverter: 'form' }, '@/components/growth/pdf-range-example': { PdfRangeExample }, '../../guides/guides.css': {},
 });
 const pdfWord = load('../src/app/(ko)/tools/pdf-to-docx/page.tsx', {
   ...guideImports, '@/components/growth/pdf-document-converter': { PdfDocumentConverter: 'section' }, '../../guides/guides.css': {},
@@ -929,4 +933,13 @@ test('HTML source converter has reciprocal public language metadata and no URL f
   }
   assert.match(enHtml.metadata.description, /HTML file or paste source code/);
   assert.match(koHtml.metadata.description, /HTML 파일을 선택하거나 코드를 붙여넣어/);
+});
+
+test('the Korean PDF converter offers a separately localized opt-in sample after the real-file tool', () => {
+  const html = renderToStaticMarkup(quickPdf.default());
+  const action = html.indexOf('PDF 예제 2페이지만 변환');
+  assert.ok(action > 0 && html.indexOf('<form') < action);
+  assert.match(html, /영문 예제/);
+  assert.match(html, /내 파일·페이지 범위·변환 결과는 바뀌지 않습니다/);
+  assert.doesNotMatch(html, /Try page 2 of a sample PDF|download="mdview-sample-page-2/);
 });
