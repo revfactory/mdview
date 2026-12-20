@@ -1,3 +1,4 @@
+import { HancomMarkdownBatchExample } from '@/components/growth/hancom-markdown-batch-example';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -30,9 +31,11 @@ export default function HwpBatchPage() {
           <p className="guide-eyebrow">설치 없는 한글 문서 일괄 변환</p>
           <h1>HWP·HWPX 여러 파일을 마크다운으로 변환</h1>
           <p className="guide-lead">한글 문서를 여러 개 고르면 성공한 결과를 .md 파일로 하나씩 받거나 ZIP으로 한꺼번에 받을 수 있습니다. 파일은 내 브라우저에서 처리하며, MDView 문서 목록에 자동으로 추가하지 않습니다.</p>
+          <a href="#hancom-batch-example" className="guide-editor-link">파일 없이 예제 먼저 체험하기</a>
         </section>
         <p className="guide-section">PDF·Word·PowerPoint가 섞여 있나요? <Link href="/tools/mixed-batch-to-markdown" prefetch={false} className="guide-editor-link">다른 형식과 함께 변환</Link></p>
         <HwpBatchConverter />
+        <HancomMarkdownBatchExample />
         <section className="guide-section mt-9">
           <h2>변환 후 확인할 점</h2>
           <p>경고 없이 변환된 1 MiB 이하의 결과는 ‘편집용 사본 저장’을 눌러 이 브라우저의 문서 목록에 추가할 수 있습니다. 원본 파일과 다운로드는 그대로입니다.</p>
