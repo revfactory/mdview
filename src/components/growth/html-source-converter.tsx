@@ -1,9 +1,11 @@
 'use client';
 
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { readHtmlSourceFile } from '@/lib/html-source-file';
+import { markdownExportFilename } from '@/lib/docx-input';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
@@ -20,6 +22,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   const [error, setError] = useState('');
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [dropActive, setDropActive] = useState(false);
   const urlRef = useRef('');
   const fileRef = useRef<HTMLInputElement>(null);
   const pending = useRef(false);
@@ -36,6 +39,19 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
     const file = event.currentTarget.files?.[0];
     event.currentTarget.value = '';
     if (file) void convert(file);
+  }
+
+  function drop(event: DragEvent<HTMLDivElement>) {
+    if (!hasLocalFiles(event.dataTransfer)) return;
+    event.preventDefault();
+    setDropActive(false);
+    if (pending.current || locked.current) return;
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
+      setError(t('Drop one .html or .htm file. Your previous result is unchanged.', '.html 또는 .htm 파일 한 개를 놓으세요. 이전 결과는 그대로입니다.'));
+      return;
+    }
+    void convert(selection.files[0]);
   }
 
   async function convert(file?: File) {
@@ -55,7 +71,8 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
       const title = file?.name.replace(/\.html?$/i, '').trim() || t('HTML conversion', 'HTML 변환');
       discardSavedResult();
       setFailed(false);
-      setResult({ ...data, source, url, name: 'converted.md', title, fileName: file?.name });
+      const name = file ? markdownExportFilename(title, 'md') : 'converted.md';
+      setResult({ ...data, source, url, name, title, fileName: file?.name });
     } catch (issue) {
       if (!active.current) return;
       setFailed(true);
@@ -82,13 +99,24 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   return (
     <section className="guide-section grid min-w-0 gap-4" aria-labelledby="html-converter-heading">
       <h2 id="html-converter-heading">{t('Convert your HTML', 'HTML 변환하기')}</h2>
-      <div className="grid justify-items-start gap-2">
+      <div data-html-drop aria-busy={busy || opening}
+        className={`grid justify-items-start gap-2 rounded-lg border p-3 ${dropActive ? 'border-[var(--color-accent)] bg-[var(--color-accent-light)]' : 'border-[var(--color-border)]'}`}
+        onDragOver={event => {
+          if (!hasLocalFiles(event.dataTransfer)) return;
+          event.preventDefault();
+          const blocked = pending.current || locked.current;
+          event.dataTransfer.dropEffect = blocked ? 'none' : 'copy';
+          setDropActive(!blocked);
+        }}
+        onDragLeave={event => {
+          if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) setDropActive(false);
+        }} onDrop={drop}>
         <input ref={fileRef} type="file" accept=".html,.htm,text/html" hidden onChange={onFileChange} />
         <button type="button" disabled={busy || opening} aria-describedby="html-file-help"
           className="guide-button guide-button-secondary disabled:opacity-50" onClick={() => fileRef.current?.click()}>
           {t('Choose HTML file', 'HTML 파일 선택')}
         </button>
-        <p id="html-file-help" className="text-sm">{t('Choose a UTF-8 or BOM-marked UTF-16 .html or .htm file up to 256 KiB. Conversion stays in this browser.', '256 KiB 이하의 UTF-8 또는 BOM이 있는 UTF-16 .html·.htm 파일을 이 브라우저에서 변환합니다.')}</p>
+        <p id="html-file-help" className="text-sm">{t('Drop or choose one UTF-8 or BOM-marked UTF-16 .html or .htm file up to 256 KiB. Conversion stays in this browser.', '256 KiB 이하의 UTF-8 또는 BOM이 있는 UTF-16 .html·.htm 파일 한 개를 놓거나 선택하세요. 이 브라우저에서만 변환합니다.')}</p>
       </div>
       <form onSubmit={event => { event.preventDefault(); void convert(); }} className="grid gap-3">
         <label className="font-semibold" htmlFor="html-source">{t('HTML source', 'HTML 소스')}</label>

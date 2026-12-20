@@ -19,3 +19,11 @@ test('an outdated or failed result stays downloadable but cannot be saved via th
   assert.match(converter, /disabled=\{busy \|\| opening \|\| previous\}/);
   assert.match(converter, /download=\{result\.name\}/);
 });
+
+test('HTML file drops go through the bounded reader and retain output on rejected multi-file drops', () => {
+  assert.match(converter, /if \(!hasLocalFiles\(event\.dataTransfer\)\) return;\s*event\.preventDefault\(\)/);
+  assert.match(converter, /if \(pending\.current \|\| locked\.current\) return;\s*const selection = readLocalFileDrop/);
+  assert.match(converter, /selection\.kind !== 'files' \|\| selection\.files\.length !== 1[\s\S]+?return;[\s\S]+?void convert\(selection\.files\[0\]\)/);
+  assert.match(converter, /await readHtmlSourceFile\(file\)/);
+  assert.match(converter, /file \? markdownExportFilename\(title, 'md'\) : 'converted\.md'/);
+});
