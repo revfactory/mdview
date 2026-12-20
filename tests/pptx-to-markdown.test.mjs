@@ -477,3 +477,20 @@ test('skips inconsistent merged geometry without exposing orphan and overlap cel
     assert.equal(result.markdown, '## 슬라이드 1\n\nKeep\n');
   }
 });
+
+test('preserves right-parenthesis decimal numbering without merging independent boxes', async () => {
+  const paren = (value, options = {}) => autoNumPara(value, {type:'arabicParenR', ...options});
+  const deck = parts([slide([
+    numberBox([paren('단계 00123', {startAt:'12', nextLine:'계속'}), paren('둘째')]),
+    numberBox([paren('Independent', {startAt:'5'}), paren('Next')]),
+    numberBox([autoNumPara('Period', {startAt:'8'}), autoNumPara('Final')]),
+    numberBox([paren('혼합 시작', {startAt:'3'}), autoNumPara('혼합 끝')]),
+  ])]);
+  for (const locale of ['ko', 'en']) {
+    const {markdown} = await convert(deck, undefined, locale);
+    assert.match(markdown, /12\) 단계 00123\\\n {4}계속\n13\) 둘째/);
+    const lists = marked.lexer(markdown).filter(entry => entry.type === 'list');
+    assert.deepEqual(lists.map(list => [list.start, list.items.length]), [[12,2], [5,2], [8,2]]);
+    assert.match(markdown, /\n혼합 시작\n\n혼합 끝\n/);
+  }
+});

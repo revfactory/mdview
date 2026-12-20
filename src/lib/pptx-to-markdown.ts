@@ -89,12 +89,17 @@ function flatNumberedShape(body: Element, ns: Convention, previous: string | und
   const items = children(body, ns.a, 'p');
   if (!items.length) return;
   let start = 1;
+  let sourceSeparator: '.' | ')' | undefined;
   const texts: string[] = [];
   for (const [index, paragraph] of items.entries()) {
     const props = children(paragraph, ns.a, 'pPr');
     if (props.length !== 1 || (props[0].hasAttribute('lvl') && attr(props[0], 'lvl') !== '0')) return;
     const markers = [...props[0].children].filter(e => e.namespaceURI === ns.a && bulletKinds.includes(e.localName));
-    if (markers.length !== 1 || !is(markers[0], ns.a, 'buAutoNum') || attr(markers[0], 'type') !== 'arabicPeriod') return;
+    if (markers.length !== 1 || !is(markers[0], ns.a, 'buAutoNum')) return;
+    const type = attr(markers[0], 'type');
+    const separator = type === 'arabicPeriod' ? '.' : type === 'arabicParenR' ? ')' : undefined;
+    if (!separator || (sourceSeparator && sourceSeparator !== separator)) return;
+    sourceSeparator = separator;
     if (markers[0].hasAttribute('startAt')) {
       const explicit = attr(markers[0], 'startAt');
       if (index || !/^[1-9]\d{0,4}$/.test(explicit) || Number(explicit) > 32767) return;
@@ -106,7 +111,11 @@ function flatNumberedShape(body: Element, ns: Convention, previous: string | und
   }
   // Blank lines alone can join two adjacent Markdown lists. Alternate the
   // valid marker delimiter between independent boxes so each starts correctly.
-  const separator = /^\d{1,9}\. /.test(previous ?? '') ? ')' : '.';
+  if (!sourceSeparator) return;
+  const previousSeparator = /^\d{1,9}([.)]) /.exec(previous ?? '')?.[1];
+  const separator = previousSeparator === sourceSeparator
+    ? (sourceSeparator === '.' ? ')' : '.')
+    : sourceSeparator;
   return texts.map((text, index) => {
     const marker = String(start + index) + separator + ' ';
     return marker + hardBreaks(text, ' '.repeat(marker.length));
