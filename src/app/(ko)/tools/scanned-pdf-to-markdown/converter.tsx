@@ -9,11 +9,11 @@ import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { analytics } from '@/lib/analytics';
 import { directPdfOutputName } from '@/lib/pdf-direct';
 import { supportsScanOfficeExport } from '@/lib/pdf-scan-document';
-import { describeScanError, scanPdf } from '@/lib/pdf-scan';
+import { describeScanError, probeScanPdfPageCount, scanPdf } from '@/lib/pdf-scan';
 import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
 import {
   combinedScanRange, nextScanRange, recoverScanPages, retainPriorScanRanges, scanMarkdown, scanPageLabel, scanPlainText,
-  scanPageNeedsReview, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange,
+  scanPageNeedsReview, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, validScanRange,
   type ScanPage, type ScanRange, type ScanRotation, type ScanMode,
 } from '@/lib/pdf-scan-output';
 
@@ -50,6 +50,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
   const [end, setEnd] = useState(handoff ? String(handoff.range.end) : '');
   const [rotation, setRotation] = useState<ScanRotation>(0);
   const [mode, setMode] = useState<ScanMode>(handoff ? 'all-image' : 'auto');
+  const [pageCount, setPageCount] = useState<number>();
   const [stage, setStage] = useState('');
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -120,7 +121,42 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
       setError(ui('25 MB 이하의 PDF만 열 수 있습니다.', "Choose a PDF up to 25 MB."));
       return;
     }
+    if (pageCount !== undefined && range.end > pageCount) {
+      setError(ui(`이 PDF는 ${pageCount}페이지입니다. 범위를 확인하세요.`,
+        `The selected page is outside this PDF (${pageCount} ${pageCount === 1 ? 'page' : 'pages'}).`));
+      return;
+    }
     await runScan({ kind: 'own', file, range, rotation, mode });
+  }
+
+  async function checkPageCount() {
+    if (!file || active.current || locked.current) return;
+    setError('');
+    setNotice('');
+    const controller = new AbortController();
+    const run = { controller, timer: window.setTimeout(() => {
+      if (active.current !== run) return;
+      stop();
+      setStage('');
+      setError(ui('페이지 수 확인에 시간이 오래 걸립니다. 다시 시도해 주세요.', 'Checking the page count took too long. Try again.'));
+    }, 15_000) };
+    active.current = run;
+    setStage(ui('페이지 수 확인 중…', 'Checking page count…'));
+    try {
+      const count = await probeScanPdfPageCount(file, controller.signal);
+      if (active.current === run) {
+        setPageCount(count);
+        setNotice(ui(`선택한 PDF는 총 ${count}페이지입니다.`, `The selected PDF has ${count} ${count === 1 ? 'page' : 'pages'}.`));
+      }
+    } catch (reason) {
+      if (active.current === run) setError(describeScanError(reason, locale));
+    } finally {
+      if (active.current === run) {
+        clearTimeout(run.timer);
+        active.current = null;
+        setStage('');
+      }
+    }
   }
 
   async function runScan(source: Source) {
@@ -154,6 +190,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
       });
       if (active.current !== run) return;
       const { totalPages } = scanned;
+      if (!isExample) setPageCount(totalPages);
       const pages = previous ? recoverScanPages(previous.pages, scanned.pages, range) : scanned.pages;
       if (!pages || (previous && (previous.url !== lastUrl.current || previous.totalPages !== totalPages))) {
         setError(ui('다시 인식한 결과를 이전 결과와 맞출 수 없습니다. 이전 결과는 그대로입니다.', "The retried pages did not match the previous result. Your previous result is unchanged."));
@@ -293,18 +330,25 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
                 discardSavedResult();
                 setStage('');
                 setFile(event.currentTarget.files?.[0]);
+                setPageCount(undefined);
                 setDocumentIsCurrent(false);
                 clearHistory();
                 setError('');
                 setNotice('');
               }} />
             </label>}
+            {file && <div className="flex flex-wrap items-center gap-2">
+              {pageCount === undefined ? <button className="guide-button guide-button-secondary w-fit" type="button"
+                onClick={() => void checkPageCount()}>{ui('전체 페이지 수 확인', 'Check total pages')}</button>
+                : <p id="scan-page-count" className="text-sm">{ui(`선택한 PDF: 총 ${pageCount}페이지`,
+                  `Selected PDF: ${pageCount} ${pageCount === 1 ? 'page' : 'pages'}`)}</p>}
+            </div>}
             <div className="grid min-w-0 grid-cols-2 gap-3">
               <label className="grid gap-1">{ui("시작 페이지", "Start page")}
-                <input className={field} type="number" min={1} max={2000} step={1} inputMode="numeric" required value={start} onChange={event => setStart(event.currentTarget.value)} />
+                <input className={field} type="number" min={1} max={pageCount ?? SCAN_MAX_SOURCE_PAGES} aria-describedby={pageCount === undefined ? undefined : "scan-page-count"} step={1} inputMode="numeric" required value={start} onChange={event => setStart(event.currentTarget.value)} />
               </label>
               <label className="grid gap-1">{ui("끝 페이지 (선택)", "End page (optional)")}
-                <input className={field} type="number" min={1} max={2000} step={1} inputMode="numeric" value={end} onChange={event => setEnd(event.currentTarget.value)} />
+                <input className={field} type="number" min={1} max={pageCount ?? SCAN_MAX_SOURCE_PAGES} aria-describedby={pageCount === undefined ? undefined : "scan-page-count"} step={1} inputMode="numeric" value={end} onChange={event => setEnd(event.currentTarget.value)} />
               </label>
             </div>
             <label className="grid gap-1">{ui("이미지 페이지 회전 (시계 방향)", "Image rotation (clockwise)")}

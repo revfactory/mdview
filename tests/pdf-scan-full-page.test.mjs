@@ -41,7 +41,7 @@ function harness(input, controller = new AbortController()) {
       return {items:[{str:row.original??'',hasEOL:true}]};
     },
   };
-  const {scanPdf}=load('pdf-scan',{'./pdf-file':pdfFile,'./pdf-scan-output':scanOutput,'./pdfjs':pdfjs,'./local-ocr-worker':{
+  const {scanPdf,probeScanPdfPageCount}=load('pdf-scan',{'./pdf-file':pdfFile,'./pdf-scan-output':scanOutput,'./pdfjs':pdfjs,'./local-ocr-worker':{
     ScanWorkerError,
     ocrClient() {
       return { async recognize(blob) {
@@ -54,6 +54,7 @@ function harness(input, controller = new AbortController()) {
     },
   }},document);
   return {
+    count:()=>probeScanPdfPageCount(file,controller.signal),
     run:(mode,progress=()=>{},retry)=>scanPdf(file,{signal:controller.signal,mode,range:{start:1,end:input.length},rotation:0,progress,retry}),
     counts:()=>({rendered,canceled,cleaned,closed,destroyed,seen}),
   };
@@ -115,4 +116,21 @@ test('sparse retry rejects empty, unordered, duplicate, out-of-range or differen
     await assert.rejects(h.run('auto',()=>assert.fail('untrusted page read'),retry));
     assert.deepEqual(h.counts().cleaned,[]);
   }
+});
+
+test('scanned PDF page count does not read, render or OCR pages and releases the PDF', async () => {
+  const h=harness([{readFail:true},{ocr:'Do not recognize'}]);
+  assert.equal(await h.count(),2);
+  assert.deepEqual(h.counts(),{rendered:[],canceled:[],cleaned:[],closed:0,destroyed:1,seen:[]});
+  const oversized=harness(Array(2001));
+  await assert.rejects(oversized.count(),/2,000/);
+  assert.equal(oversized.counts().destroyed,1);
+});
+
+test('cancelled PDF page count does not open the PDF or run OCR', async () => {
+  const c=new AbortController();
+  const h=harness([{original:'Untouched'}],c);
+  c.abort(Error('cancel count'));
+  await assert.rejects(h.count(),/cancel count/);
+  assert.deepEqual(h.counts(),{rendered:[],canceled:[],cleaned:[],closed:0,destroyed:0,seen:[]});
 });

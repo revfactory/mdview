@@ -26,7 +26,7 @@ function renderModule(name, states, opener = {}) {
     }) },
     '@/lib/locale-paths': { localePaths: { scannedPdfToMarkdown: routes, pdfToMarkdown: routes } },
     '@/lib/pdf-scan-document': { supportsScanOfficeExport: (locale, inline) => locale === 'en' || !inline },
-    '@/lib/pdf-scan-output': { nextScanRange: () => null, scanRangeLabel: () => '1', scanPageLabel: state => state, scanPageNeedsReview: page => page.state === 'empty' },
+    '@/lib/pdf-scan-output': { nextScanRange: () => null, scanRangeLabel: () => '1', scanPageLabel: state => state, SCAN_MAX_SOURCE_PAGES: 2000, scanPageNeedsReview: page => page.state === 'empty' },
   };
   const exports = {};
   vm.runInNewContext(sources.get(name), { exports, require: id => modules[id] ?? {} });
@@ -41,7 +41,7 @@ function* all(node) {
 const pages = [{ number: 1, state: 'recognized', text: 'Local fixture' }];
 const previous = { url: 'blob:previous', name: 'first-scan.md', pages, totalPages: 1, range: { start: 1, end: 1 }, isExample: false };
 const formatNodes = (result, current, stage, props = { locale: 'en' }, officeResult = result) => {
-  const states = [{ name: 'selected.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current, officeResult];
+  const states = [{ name: 'selected.pdf' }, '1', '', 0, 'auto', undefined, stage, '', '', result, current, officeResult];
   return [...all(renderModule('converter', states).ScanConverter(props))].filter(n => n.type === 'office-export');
 };
 const formatNode = (...args) => formatNodes(...args)[0];
@@ -109,7 +109,7 @@ test('previous-result group offers only already-created links, with their origin
 
 test('only current, complete results in a supported scan flow can open in the editor', () => {
   const editNode = (result, current = true, props = { locale: 'ko' }, stage = '', opener = {}) => {
-    const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', stage, '', '', result, current];
+    const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', undefined, stage, '', '', result, current];
     return [...all(renderModule('converter', states, opener).ScanConverter(props))]
       .find(n => n.type === 'button' && n.props['aria-describedby'] === 'scan-edit-storage');
   };
@@ -134,10 +134,20 @@ test('only current, complete results in a supported scan flow can open in the ed
   assert.equal(editNode(previous, true, { locale: 'en', handoff }), undefined);
   assert.equal(editNode(previous, true, { ...inline, locale: 'en', officeFormat: 'docx' }), undefined);
   const english = { ...inline, locale: 'en' };
-  const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', '', '', '', previous, true];
+  const states = [{ name: 'source.pdf' }, '1', '', 0, 'auto', undefined, '', '', '', previous, true];
   const nodes = [...all(renderModule('converter', states).ScanConverter(english))];
   const help = nodes.find(n => n.props.id === 'scan-edit-storage')?.props.children;
   assert.match(help, /recognition.+this browser/i);
   assert.match(help, /does not save the PDF or merge/i);
   assert.ok(nodes.some(n => n.type === 'a' && n.props.download === previous.name));
+});
+
+test('a page count bounds both range fields without replacing the earlier download', () => {
+  const states = [{ name: 'replacement.pdf' }, '1', '', 0, 'auto', 3, '', '', '', previous, false];
+  const nodes = [...all(renderModule('converter', states).ScanConverter({ locale: 'en' }))];
+  const inputs = nodes.filter(n => n.type === 'input' && n.props.type === 'number');
+  assert.deepEqual(inputs.map(n => n.props.max), [3, 3]);
+  assert.ok(inputs.every(n => n.props['aria-describedby'] === 'scan-page-count'));
+  assert.match(nodes.find(n => n.props.id === 'scan-page-count').props.children, /3 pages/);
+  assert.equal(nodes.find(n => n.type === 'a' && n.props.download === previous.name).props.href, previous.url);
 });
