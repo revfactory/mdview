@@ -194,3 +194,16 @@ test('Auto declines a rectangular pipe-only table instead of silently producing 
   assert.equal(resolvePastedXlsxDelimiter('code,note\n00123,A|B'), 'csv');
   assert.deepEqual((await delimitedToXlsx('A|B\n00123|name', 'lines')).rows, [['A|B'],['00123|name']]);
 });
+
+test('Markdown downloads use a portable local table filename, with generic fallback for pasted text', async () => {
+  const { delimitedMarkdownFilename } = await import(moduleUrl('delimited-table-file', {'./delimited-to-markdown': delimited}));
+  assert.equal(delimitedMarkdownFilename('monthly.report.CSV'), 'monthly.report.md');
+  assert.equal(delimitedMarkdownFilename('매출.tsv'), '매출.md');
+  assert.equal(delimitedMarkdownFilename('금액?.txt'), '금액_.md');
+  assert.equal(delimitedMarkdownFilename('CONIN$.csv'), '_CONIN$.md');
+  assert.equal(delimitedMarkdownFilename(''), 'table.md');
+  assert.equal(delimitedMarkdownFilename('...txt'), 'table.md');
+  const long = delimitedMarkdownFilename('월' + '📋'.repeat(70) + '.txt');
+  assert.match(long, /^월(?:📋)+\.md$/u);
+  assert.ok(Buffer.byteLength(long) <= 240);
+});

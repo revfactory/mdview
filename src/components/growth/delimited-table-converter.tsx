@@ -9,7 +9,7 @@ import { CopyMarkdownResult } from '@/components/growth/copy-markdown-result';
 import { decodeImportedText, decodeLegacyDelimitedText, type DelimitedLegacyEncoding } from '@/lib/text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, TABLE_MAX_BYTES, type DelimitedMarkdownResult, type TableDelimiter, type TableInputFormat } from '@/lib/delimited-to-markdown';
 
-import { delimitedTableFileInput } from '@/lib/delimited-table-file';
+import { delimitedMarkdownFilename, delimitedTableFileInput } from '@/lib/delimited-table-file';
 
 const englishDelimiterLabels: Record<TableDelimiter, string> = { tsv: 'Tabs', csv: 'Commas', semicolon: 'Semicolons', pipe: 'Vertical bars' };
 const delimiterLabels: Record<TableDelimiter, string> = { tsv: '탭', csv: '쉼표(,)', semicolon: '세미콜론(;)', pipe: '세로줄(|)' };
@@ -47,6 +47,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table', locale);
   const [input, setInput] = useState('');
+  const [sourceName, setSourceName] = useState('');
   const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean; pipeColumns?: number }>({ value: 'auto' });
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
@@ -144,6 +145,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     const { text, delimiter, preamble, pipeColumns } = delimitedTableFileInput(name, value);
     restart(true);
     setInput(text);
+    setSourceName(name);
     setFormatSelection({ value: delimiter, fromFile: true, pipeColumns });
     if (preamble) {
       setStatus(english
@@ -205,7 +207,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       if (activeUrl.current) URL.revokeObjectURL(activeUrl.current);
       activeUrl.current = url;
       discardSavedResult();
-      setResult({ ...data, url, name: 'table.md', title: english ? 'Markdown table' : '마크다운 표', keptCellLineBreaks });
+      setResult({ ...data, url, name: delimitedMarkdownFilename(sourceName), title: english ? 'Markdown table' : '마크다운 표', keptCellLineBreaks });
       setStale(false);
       setStatus(format === 'auto' && delimiter !== 'lines'
         ? english ? englishDelimiterLabels[delimiter] + ' detected. Markdown is ready.' : delimiterLabels[delimiter] + ' 구분 기호로 변환했습니다.'
@@ -257,8 +259,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                   return;
                 }
                 // A full paste starts a new table; an edit or a manual choice does not.
-                if (formatSelection.fromFile && text && field.selectionStart === 0 && field.selectionEnd === field.value.length) {
-                  setFormatSelection({ value: 'auto' });
+                if (text && field.selectionStart === 0 && field.selectionEnd === field.value.length) {
+                  setSourceName('');
+                  if (formatSelection.fromFile) setFormatSelection({ value: 'auto' });
                 }
               }}
               onChange={(event) => {
@@ -269,6 +272,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                   return;
                 }
                 restart();
+                if (!text) setSourceName('');
                 setFormatSelection(selection => !text && selection.fromFile
                   ? { value: 'auto' }
                   : selection.pipeColumns ? { ...selection, pipeColumns: undefined } : selection);
@@ -345,7 +349,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
         </div>
         {!stale && !awaitingEncoding && <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={reading || opening} />}
         <div className="flex flex-wrap gap-3">
-          <a href={result.url} download="table.md" className="guide-button guide-button-primary"
+          <a href={result.url} download={result.name} className="guide-button guide-button-primary"
             aria-describedby={stale || awaitingEncoding ? 'table-stale-result' : undefined}>{english ? (stale || awaitingEncoding ? 'Download previous .md' : 'Download .md') : (stale || awaitingEncoding ? '이전 .md 다운로드' : '.md 다운로드')}</a>
           <button type="button" disabled={stale || awaitingEncoding || reading || opening || result.keptCellLineBreaks}
             onClick={() => { if (!stale && !awaitingEncoding && !reading && !result.keptCellLineBreaks) void openInEditor(result); }}
