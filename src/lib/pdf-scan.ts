@@ -3,7 +3,7 @@ import {
   SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, scanRasterScale, validScanPageSubset, validScanRange,
   type ScanPage, type ScanRange, type ScanRotation, type ScanMode,
 } from './pdf-scan-output';
-import type { PDFDocumentLoadingTask, PDFPageProxy } from './pdfjs';
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from './pdfjs';
 
 import { ocrClient, ScanWorkerError } from './local-ocr-worker';
 
@@ -68,18 +68,86 @@ export async function scanPdf(file: File, { signal, range, rotation, mode = 'aut
       retry.totalPages < range.end || retry.totalPages > SCAN_MAX_SOURCE_PAGES)) {
     throw new ScanInputError('다시 인식할 페이지 범위를 확인하세요.', 'Check the page range to retry.');
   }
+  return withScanPdf(file, signal, async pdf => {
+    const { readPageText } = await import('./pdfjs');
+    signal.throwIfAborted();
+    let engine: ReturnType<typeof ocrClient> | undefined;
+    try {
+      if (range.end > pdf.numPages) throw new ScanInputError(`이 PDF는 ${pdf.numPages}페이지입니다. 범위를 확인하세요.`,
+        `This PDF has ${pdf.numPages} ${pdf.numPages === 1 ? "page" : "pages"}. Check the page range.`);
+      if (retry && retry.totalPages !== pdf.numPages) {
+        throw new ScanInputError('원본 PDF의 페이지 수가 달라졌습니다. 새로 인식해 주세요.', 'The PDF page count changed. Start a new scan.');
+      }
+      const pages: ScanPage[] = [];
+      let workerError = false;
+      for (const number of numbers) {
+        signal.throwIfAborted();
+        progress(number, 'read');
+        let page: PDFPageProxy | undefined;
+        let originalText = '';
+        const unavailable = (state: 'empty' | 'failed'): ScanPage =>
+          originalText ? { number, state: 'original-fallback', text: originalText } : { number, state };
+        try {
+          page = await pdf.getPage(number);
+          signal.throwIfAborted();
+          try {
+            const original = await readPageText(page);
+            signal.throwIfAborted();
+            const text = original.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').trim();
+            if (mode === 'auto' && text) {
+              pages.push(text.length > 150_000 ? { number, state: 'failed' } : { number, state: 'original', text });
+              continue;
+            }
+            if (text.length <= 150_000) originalText = text;
+          } catch (error) {
+            // Whole-page image recognition does not require a readable PDF text layer.
+            signal.throwIfAborted();
+            if (mode === 'auto') throw error;
+          }
+          if (workerError) { pages.push(unavailable('failed')); continue; }
+          progress(number, 'ocr');
+          const png = await rasterize(page, rotation, signal);
+          engine ??= ocrClient(signal);
+          const result = await engine.recognize(png);
+          signal.throwIfAborted();
+          const recognized = result.text.trim();
+          pages.push(recognized ? {
+            number, text: recognized, state: result.confidence < 70 ? 'low-confidence' : 'recognized',
+          } : unavailable('empty'));
+        } catch (error) {
+          signal.throwIfAborted();
+          if (error instanceof ScanWorkerError) workerError = true;
+          pages.push(unavailable('failed'));
+        } finally {
+          page?.cleanup();
+        }
+      }
+      if (workerError && !pages.some(page => 'text' in page)) throw new ScanWorkerError();
+      return { pages, totalPages: pdf.numPages };
+    } finally {
+      engine?.close();
+    }
+  });
+}
+
+/** Count only the pages: no text extraction, rasterization or OCR. */
+export function probeScanPdfPageCount(file: File, signal: AbortSignal) {
+  return withScanPdf(file, signal, pdf => pdf.numPages);
+}
+
+async function withScanPdf<T>(file: File, signal: AbortSignal, handle: (pdf: PDFDocumentProxy) => T | Promise<T>): Promise<T> {
+  signal.throwIfAborted();
   const fileError = validatePdfFileMeta(file);
   if (fileError) throw new ScanInputError(fileError, file.size === 0 ? "This file is empty." : "Choose a PDF file up to 25 MB.");
   if (file.size > SCAN_MAX_BYTES) throw new ScanInputError('25 MB 이하의 PDF만 열 수 있습니다.', 'Choose a PDF up to 25 MB.');
   const head = new Uint8Array(await file.slice(0, PDF_HEADER_SEARCH_BYTES).arrayBuffer());
   signal.throwIfAborted();
   if (!hasPdfHeader(head)) throw new ScanInputError('올바른 PDF 파일을 선택하세요.', 'Choose a valid PDF file.');
-  const { openPdfDocument, readPageText } = await import('./pdfjs');
+  const { openPdfDocument } = await import('./pdfjs');
   signal.throwIfAborted();
   const bytes = new Uint8Array(await file.arrayBuffer());
   signal.throwIfAborted();
   let task: PDFDocumentLoadingTask | undefined;
-  let engine: ReturnType<typeof ocrClient> | undefined;
   let closed = false;
   const close = () => {
     if (!task || closed) return;
@@ -97,60 +165,9 @@ export async function scanPdf(file: File, { signal, range, rotation, mode = 'aut
     const pdf = await task.promise;
     signal.throwIfAborted();
     if (pdf.numPages > SCAN_MAX_SOURCE_PAGES) throw new ScanInputError('원본은 최대 2,000페이지까지 열 수 있습니다.', 'The PDF can have up to 2,000 pages.');
-    if (range.end > pdf.numPages) throw new ScanInputError(`이 PDF는 ${pdf.numPages}페이지입니다. 범위를 확인하세요.`,
-      `This PDF has ${pdf.numPages} ${pdf.numPages === 1 ? "page" : "pages"}. Check the page range.`);
-    if (retry && retry.totalPages !== pdf.numPages) {
-      throw new ScanInputError('원본 PDF의 페이지 수가 달라졌습니다. 새로 인식해 주세요.', 'The PDF page count changed. Start a new scan.');
-    }
-    const pages: ScanPage[] = [];
-    let workerError = false;
-    for (const number of numbers) {
-      signal.throwIfAborted();
-      progress(number, 'read');
-      let page: PDFPageProxy | undefined;
-      let originalText = '';
-      const unavailable = (state: 'empty' | 'failed'): ScanPage =>
-        originalText ? { number, state: 'original-fallback', text: originalText } : { number, state };
-      try {
-        page = await pdf.getPage(number);
-        signal.throwIfAborted();
-        try {
-          const original = await readPageText(page);
-          signal.throwIfAborted();
-          const text = original.items.map(item => item.str + (item.hasEOL ? '\n' : ' ')).join('').trim();
-          if (mode === 'auto' && text) {
-            pages.push(text.length > 150_000 ? { number, state: 'failed' } : { number, state: 'original', text });
-            continue;
-          }
-          if (text.length <= 150_000) originalText = text;
-        } catch (error) {
-          // Whole-page image recognition does not require a readable PDF text layer.
-          signal.throwIfAborted();
-          if (mode === 'auto') throw error;
-        }
-        if (workerError) { pages.push(unavailable('failed')); continue; }
-        progress(number, 'ocr');
-        const png = await rasterize(page, rotation, signal);
-        engine ??= ocrClient(signal);
-        const result = await engine.recognize(png);
-        signal.throwIfAborted();
-        const recognized = result.text.trim();
-        pages.push(recognized ? {
-          number, text: recognized, state: result.confidence < 70 ? 'low-confidence' : 'recognized',
-        } : unavailable('empty'));
-      } catch (error) {
-        signal.throwIfAborted();
-        if (error instanceof ScanWorkerError) workerError = true;
-        pages.push(unavailable('failed'));
-      } finally {
-        page?.cleanup();
-      }
-    }
-    if (workerError && !pages.some(page => 'text' in page)) throw new ScanWorkerError();
-    return { pages, totalPages: pdf.numPages };
+    return await handle(pdf);
   } finally {
     signal.removeEventListener('abort', close);
-    engine?.close();
     close();
   }
 }
