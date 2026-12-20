@@ -52,3 +52,11 @@ test('ignores ordinary launch, refuses overlap and abandonment, never replaces a
   await next();
   assert.deepEqual(opened,[['first.md']]);
 });
+
+test('missing launch files can be picked directly without dismissing the notice on cancel', () => {
+  const page=readFileSync(new URL('../src/app/(ko)/page.tsx', import.meta.url), 'utf8');
+  const notice=page.slice(page.indexOf('{fileLaunchNotice &&'), page.indexOf('안내 닫기</button>'));
+  assert.match(notice, /if \(!launchBusy.current\) fileLaunchPicker.current\?\.click\(\);/);
+  assert.match(notice, /if \(!initialFile \|\| launchBusy.current\) return;[\s\S]*?dismissFileLaunchNotice\(\);[\s\S]*?setMdImport\(\{ source: 'direct', batch: false, initialFile \}\);/);
+  assert.doesNotMatch(notice, /handleStart\('import-markdown'/);
+});

@@ -225,6 +225,7 @@ export default function Home() {
   }, []);
 
   const launchBusy = useRef(false);
+  const fileLaunchPicker = useRef<HTMLInputElement>(null);
   const [fileLaunchNotice, setFileLaunchNotice] = useState<string | null>(null);
   useLayoutEffect(() => {
     launchBusy.current = !!(mdImport || hwpImport || pdfImport || pasteSource || hwpExportOpen ||
@@ -783,12 +784,20 @@ export default function Home() {
       {fileLaunchNotice && <div data-file-launch-notice
         className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm">
         <p role="status" className="min-w-0 grow">{fileLaunchNotice}</p>
-        <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
-          onClick={() => {
-            if (launchBusy.current) return;
+        <button type="button" className="min-h-11 rounded border border-[var(--color-border)] px-2 py-1"
+          onClick={() => { if (!launchBusy.current) fileLaunchPicker.current?.click(); }}>마크다운 파일 직접 선택</button>
+        <input ref={fileLaunchPicker} type="file" hidden accept=".md,.markdown,.txt,.mdx"
+          onChange={event => {
+            const initialFile = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (!initialFile || launchBusy.current) return;
+            launchBusy.current = true;
             dismissFileLaunchNotice();
-            handleStart('import-markdown', 'direct');
-          }}>마크다운 파일 직접 선택</button>
+            const ui = useUIStore.getState();
+            if (ui.isMobile) ui.actions.closeSidebar();
+            analytics.startAction('import-markdown', 'direct');
+            setMdImport({ source: 'direct', batch: false, initialFile });
+          }} />
         <button type="button" className="rounded border border-[var(--color-border)] px-2 py-1"
           onClick={dismissFileLaunchNotice}>안내 닫기</button>
       </div>}
