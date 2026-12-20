@@ -26,7 +26,7 @@ type ScanBundle = Download & { range: ScanRange };
 const markdownMime = 'text/markdown;charset=utf-8';
 type Result = PriorDownload & {
   markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode; rotation: ScanRotation;
-  totalPages: number; needsReview: boolean; textUrl?: string;
+  totalPages: number; needsReview: boolean; plainText?: Download & { content: string };
 };
 type Source = { kind: 'example' } |
   { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode } |
@@ -233,17 +233,20 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
         ], { type: markdownMime })),
       } : undefined);
       // Keep TXT bound to the same result as the Markdown, never to a newly chosen file.
-      let textUrl: string | undefined;
+      let plainText: Result['plainText'];
       if (!officeFormat) {
-        try { textUrl = URL.createObjectURL(new Blob([scanPlainText(pages, locale)], { type: 'text/plain;charset=utf-8' })); }
-        catch { /* The Markdown result is still available. */ }
+        try {
+          const content = scanPlainText(pages, locale);
+          const url = URL.createObjectURL(new Blob([content], { type: 'text/plain;charset=utf-8' }));
+          plainText = { content, url, name: nextResult.name.replace(/\.md$/, '.txt') };
+        } catch { /* The Markdown result is still available. */ }
       }
       if (lastTextUrl.current) URL.revokeObjectURL(lastTextUrl.current);
-      lastTextUrl.current = textUrl ?? null;
+      lastTextUrl.current = plainText?.url ?? null;
       lastUrl.current = url;
       discardSavedResult();
       clearOpenError();
-      setResult({ ...nextResult, textUrl });
+      setResult({ ...nextResult, plainText });
       if (officeEnabled && !isExample && !needsReview) {
         setOfficeResult({ url, name: nextResult.name, pages });
       }
@@ -394,9 +397,13 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
           </ul>
           <div className="mb-4 flex flex-wrap items-start gap-2">
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
-            {result.textUrl && <a href={result.textUrl} download={result.name.replace(/\.md$/, '.txt')}
-              className="guide-button guide-button-secondary">{ui('일반 텍스트 받기 (.txt)', 'Download plain text (.txt)')}</a>}
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage || opening} />
+            {result.plainText && <>
+              <a href={result.plainText.url} download={result.plainText.name}
+                className="guide-button guide-button-secondary">{ui('일반 텍스트 받기 (.txt)', 'Download plain text (.txt)')}</a>
+              <CopyMarkdownResult key={result.plainText.url} kind="plain" markdown={result.plainText.content} locale={locale}
+                label={ui('일반 텍스트 복사', 'Copy plain text')} disabled={!!stage || opening} />
+            </>}
           </div>
           {canEdit && <div className="mb-4 grid gap-2">
             <button type="button" className="guide-button guide-button-secondary w-fit disabled:opacity-50"
