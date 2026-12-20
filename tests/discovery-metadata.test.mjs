@@ -159,10 +159,15 @@ const koOds = load('../src/app/(ko)/tools/ods-to-markdown/page.tsx', {
 });
 const enOds = load('../src/app/en/tools/ods-to-markdown/page.tsx', { ...englishPageImports, ...odsImports });
 const enWordToMarkdown = load('../src/app/en/tools/docx-to-markdown/page.tsx', englishPageImports);
+const englishHomePreview = load('../src/components/growth/english-home-markdown-preview.tsx', {
+  '@/lib/locale-paths': localeModule,
+});
 const enHome = load('../src/app/en/page.tsx', {
   ...englishPageImports,
   '@/components/growth/tool-favorites': { ToolFavoriteButton: 'button', ToolFavoritesPanel: 'aside', ToolFavoritesProvider: 'div' },
   '@/components/growth/english-tool-search': { EnglishToolSearch: 'div' },
+  '@/components/growth/english-home-markdown-preview': englishHomePreview,
+  '../(ko)/tools/markdown-to-pdf/print.css': {},
 });
 const enDocx = load('../src/app/en/tools/markdown-to-docx/page.tsx', englishPageImports);
 const pptxExportImports = { '@/components/growth/markdown-pptx-converter': { MarkdownPptxConverter: 'section' } };
@@ -576,6 +581,17 @@ test('English home groups every English converter by intended output and links d
   const converter = read('../src/components/growth/local-document-batch.tsx');
   assert.match(converter, /const exampleId = hwpWordEn \? 'hancom-word-example' : 'mixed-batch-example'/);
   assert.match(converter, /id=\{exampleId\} tabIndex=\{-1\}/);
+});
+
+test('English homepage exposes a collapsed Markdown preview before the English converter list', () => {
+  const content = [...elements(enHome.default())];
+  const quick = content.find(n => n.type === englishHomePreview.EnglishHomeMarkdownPreview);
+  assert.ok(quick);
+  assert.ok(content.indexOf(quick) < content.findIndex(n => n.props.id === 'to-markdown'));
+  const component = renderToStaticMarkup(quick);
+  assert.match(component, /<details[^>]*><summary[^>]*>Preview your Markdown here/);
+  assert.ok(!component.includes('<textarea'));
+  assert.ok(component.includes(`href="${localeModule.localePaths.markdownViewer.en}"`));
 });
 
 test('the real English catalog sends explicit local Markdown reading tasks only to the viewer', () => {
