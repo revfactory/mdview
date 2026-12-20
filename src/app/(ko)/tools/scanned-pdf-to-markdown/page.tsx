@@ -5,7 +5,7 @@ import { ScanConverter } from './converter';
 import '../../guides/guides.css';
 
 const title = '스캔 PDF OCR → 한글 HWPX·Word·마크다운 | MDView';
-const description = '스캔 PDF에서 한글·영어를 인식해 마크다운이나 편집 가능한 한글 HWPX·Word로 받으세요. 선택 가능한 글자와 스캔 이미지가 섞여 있어도 페이지 전체를 인식할 수 있습니다. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
+const description = '스캔 PDF에서 한글·영어를 인식해 TXT·마크다운이나 편집 가능한 한글 HWPX·Word로 받으세요. 선택 가능한 글자와 스캔 이미지가 섞여 있어도 페이지 전체를 인식할 수 있습니다. 가입이나 문서 업로드 없이 브라우저에서 처리합니다.';
 const alternates = localizedAlternates('scannedPdfToMarkdown', 'ko');
 
 export const metadata: Metadata = {

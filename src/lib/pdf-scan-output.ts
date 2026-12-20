@@ -120,11 +120,14 @@ export function scanRasterScale(width: number, height: number) {
   return capped;
 }
 
+function normalizeScanText(input: string) {
+  return input.replace(/\r\n?/g, '\n').replace(/[\u0000\u000b\u000c]/g, '').trim();
+}
+
 export function scanTextBlock(input: string) {
-  const text = input.replace(/\r\n?/g, '\n').replace(/[\u0000\u000b\u000c]/g, '').trim();
   // Treat raw scan text as literal Markdown. A 4-space-indented block prevents
   // HTML, links, headings and delimiter content from becoming active markup.
-  return text.split('\n').map(line => `    ${line}`).join('\n');
+  return normalizeScanText(input).split('\n').map(line => `    ${line}`).join('\n');
 }
 
 const stateLabel = {
@@ -149,9 +152,21 @@ export function scanPageLabel(state: ScanPage['state'], locale: 'ko' | 'en' = 'k
   return (locale === 'en' ? stateLabelEn : stateLabel)[state];
 }
 
-export function scanMarkdown(pages: ScanPage[], locale: "ko" | "en" = "ko"): string {
+function scanPageHeading(page: ScanPage, locale: 'ko' | 'en') {
+  return `${locale === 'en' ? `Page ${page.number}` : `원본 ${page.number}페이지`} (${scanPageLabel(page.state, locale)})`;
+}
+
+export function scanMarkdown(pages: ScanPage[], locale: 'ko' | 'en' = 'ko'): string {
   return pages.map(page => [
-    `## ${locale === "en" ? `Page ${page.number}` : `원본 ${page.number}페이지`} (${scanPageLabel(page.state, locale)})`,
+    `## ${scanPageHeading(page, locale)}`,
     ...('text' in page ? [scanTextBlock(page.text)] : []),
+  ].join('\n\n')).join('\n\n') + '\n';
+}
+
+/** Keep page provenance and review statuses even when saving without Markdown markup. */
+export function scanPlainText(pages: ScanPage[], locale: 'ko' | 'en' = 'ko'): string {
+  return pages.map(page => [
+    scanPageHeading(page, locale),
+    ...('text' in page ? [normalizeScanText(page.text)] : []),
   ].join('\n\n')).join('\n\n') + '\n';
 }
