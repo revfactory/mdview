@@ -12,7 +12,7 @@ import { supportsScanOfficeExport } from '@/lib/pdf-scan-document';
 import { describeScanError, scanPdf } from '@/lib/pdf-scan';
 import { loadScanExample, ScanExampleError } from '@/lib/pdf-scan-example';
 import {
-  combinedScanRange, nextScanRange, recoverScanPages, retainPriorScanRanges, scanMarkdown, scanPageLabel,
+  combinedScanRange, nextScanRange, recoverScanPages, retainPriorScanRanges, scanMarkdown, scanPageLabel, scanPlainText,
   scanPageNeedsReview, scanRangeLabel, SCAN_DEADLINE_MS, SCAN_MAX_BYTES, validScanRange,
   type ScanPage, type ScanRange, type ScanRotation, type ScanMode,
 } from '@/lib/pdf-scan-output';
@@ -26,7 +26,7 @@ type ScanBundle = Download & { range: ScanRange };
 const markdownMime = 'text/markdown;charset=utf-8';
 type Result = PriorDownload & {
   markdown: string; pages: ScanPage[]; isExample: boolean; mode: ScanMode; rotation: ScanRotation;
-  totalPages: number; needsReview: boolean;
+  totalPages: number; needsReview: boolean; textUrl?: string;
 };
 type Source = { kind: 'example' } |
   { kind: 'own'; file: File; range: ScanRange; rotation: ScanRotation; mode: ScanMode } |
@@ -63,6 +63,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
   const bundleUrl = useRef<string | null>(null);
   const active = useRef<Run | null>(null);
   const lastUrl = useRef<string | null>(null);
+  const lastTextUrl = useRef<string | null>(null);
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('scan-pdf', locale);
   const canEdit = (!handoff || !!onEditorSavePending) && !officeFormat && documentIsCurrent && result && !result.isExample && !result.needsReview;
 
@@ -100,6 +101,7 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
   useEffect(() => () => {
     stop();
     if (lastUrl.current) URL.revokeObjectURL(lastUrl.current);
+    if (lastTextUrl.current) URL.revokeObjectURL(lastTextUrl.current);
     if (bundleUrl.current) URL.revokeObjectURL(bundleUrl.current);
     for (const entry of historyRef.current.ranges) URL.revokeObjectURL(entry.url);
   }, []);
@@ -193,10 +195,18 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
           ...historyRef.current.ranges.flatMap(entry => [entry.blob, '\n']), blob,
         ], { type: markdownMime })),
       } : undefined);
+      // Keep TXT bound to the same result as the Markdown, never to a newly chosen file.
+      let textUrl: string | undefined;
+      if (!officeFormat) {
+        try { textUrl = URL.createObjectURL(new Blob([scanPlainText(pages, locale)], { type: 'text/plain;charset=utf-8' })); }
+        catch { /* The Markdown result is still available. */ }
+      }
+      if (lastTextUrl.current) URL.revokeObjectURL(lastTextUrl.current);
+      lastTextUrl.current = textUrl ?? null;
       lastUrl.current = url;
       discardSavedResult();
       clearOpenError();
-      setResult(nextResult);
+      setResult({ ...nextResult, textUrl });
       if (officeEnabled && !isExample && !needsReview) {
         setOfficeResult({ url, name: nextResult.name, pages });
       }
@@ -338,8 +348,10 @@ export function ScanConverter({ locale = 'ko', handoff, officeFormat, onEditorSa
           <ul className="guide-bullets">
             {result.pages.map(page => <li key={page.number}>{ui(`원본 ${page.number}페이지`, `Page ${page.number}`)}: {scanPageLabel(page.state, locale)}</li>)}
           </ul>
-          <div className="mb-4 grid items-start gap-2 sm:grid-cols-[auto_1fr]">
+          <div className="mb-4 flex flex-wrap items-start gap-2">
             <a href={result.url} download={result.name} className="guide-button guide-button-primary justify-self-start">{ui("마크다운 받기 (.md)", "Download Markdown (.md)")}</a>
+            {result.textUrl && <a href={result.textUrl} download={result.name.replace(/\.md$/, '.txt')}
+              className="guide-button guide-button-secondary">{ui('일반 텍스트 받기 (.txt)', 'Download plain text (.txt)')}</a>}
             <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} disabled={!!stage || opening} />
           </div>
           {canEdit && <div className="mb-4 grid gap-2">

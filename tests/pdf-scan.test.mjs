@@ -141,3 +141,20 @@ test('English scan output localizes labels but preserves the original text and p
   assert.equal(md, '## Page 2 (OCR incomplete · selectable PDF text only)\n\n    한글 00123\n\n## Page 3 (No text recognized)\n');
   assert.equal(api.scanRangeLabel({ start: 2, end: 3 }, 'en'), 'pages 2–3');
 });
+
+test('scan TXT keeps original page labels, multiline recognized text and status without adding Markdown fences', () => {
+  const pages = [
+    {number: 4,state:'recognized',text:'첫 줄 00123\r\n둘째 줄'},
+    {number: 5,state:'failed'},
+    {number: 6,state:'low-confidence',text:'review\rme\u0000'},
+    {number: 7,state:'original-fallback',text:'Existing text'},
+  ];
+  const expectedKo = '원본 4페이지 (OCR)\n\n첫 줄 00123\n둘째 줄\n\n원본 5페이지 (페이지 처리 실패)\n\n원본 6페이지 (OCR · 정확도 확인 필요)\n\nreview\nme\n\n원본 7페이지 (OCR 미완료 · 원본 텍스트만)\n\nExisting text\n';
+  assert.equal(api.scanPlainText(pages), expectedKo);
+  const en = api.scanPlainText(pages, 'en');
+  assert.match(en, /^Page 4 \(OCR\)\n\n첫 줄 00123\n둘째 줄\n/);
+  assert.match(en, /Page 5 \(Page could not be processed\)/);
+  assert.match(en, /Page 6 \(OCR · check accuracy\)/);
+  assert.match(en, /Page 7 \(OCR incomplete · selectable PDF text only\)/);
+  assert.doesNotMatch(en, /^## |^ {4}/m);
+});

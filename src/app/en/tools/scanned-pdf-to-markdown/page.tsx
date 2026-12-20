@@ -5,7 +5,7 @@ import { ScanConverter } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converte
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 
 const title = 'Scanned PDF OCR to Markdown, Word or HWPX | MDView';
-const description = 'Extract English or Korean text from scanned PDF pages. Download Markdown or editable Word or Hancom HWPX for pages that pass review checks, without uploading your PDF.';
+const description = 'Extract English or Korean text from scanned PDF pages. Download plain text or Markdown, or editable Word or Hancom HWPX for pages that pass review checks, without uploading your PDF.';
 const alternates = localizedAlternates('scannedPdfToMarkdown', 'en');
 
 export const metadata: Metadata = {
