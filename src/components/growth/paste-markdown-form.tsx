@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent, type ClipboardEvent } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type ClipboardEvent } from 'react';
 import { Button } from '@/components/ui/button';
 import { IMPORT_CHUNK_THRESHOLD, PASTED_MARKDOWN_MAX_LENGTH, PastedMarkdownLimitError } from '@/lib/import-document';
 import { clipboardTableToMarkdown, isLiteralMarkdownTable } from '@/lib/clipboard-table';
 import { docxMarkdownFence as unwrapTaggedMarkdownFence } from '@/lib/docx-input';
+
+const subscribeToClipboardCapability = () => () => {};
+const clipboardCapability = () => typeof navigator.clipboard?.readText === 'function';
+const serverClipboardCapability = () => false;
 
 interface PasteMarkdownFormProps {
   onCreate: (markdown: string) => Promise<void>;
@@ -22,7 +26,7 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<'length' | 'page' | 'storage' | null>(null);
   const [pasteRejected, setPasteRejected] = useState(false);
-  const [clipboardAvailable, setClipboardAvailable] = useState(false);
+  const clipboardAvailable = useSyncExternalStore(subscribeToClipboardCapability, clipboardCapability, serverClipboardCapability);
   const [readingClipboard, setReadingClipboard] = useState(false);
   const [clipboardNotice, setClipboardNotice] = useState('');
   const clipboardPending = useRef(false);
@@ -32,10 +36,6 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   const fenceContents = useMemo(() => tooLong ? undefined : unwrapTaggedMarkdownFence(markdown), [markdown, tooLong]);
   const source = useFenceContents && fenceContents !== undefined ? fenceContents : markdown;
   const blocked = tooLong || !source.trim();
-
-  useEffect(() => {
-    setClipboardAvailable(typeof navigator.clipboard?.readText === 'function');
-  }, []);
 
   async function readClipboard() {
     const field = fieldRef.current;
