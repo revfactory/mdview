@@ -22,11 +22,53 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<'length' | 'page' | 'storage' | null>(null);
   const [pasteRejected, setPasteRejected] = useState(false);
+  const [clipboardAvailable, setClipboardAvailable] = useState(false);
+  const [readingClipboard, setReadingClipboard] = useState(false);
+  const [clipboardNotice, setClipboardNotice] = useState('');
+  const clipboardPending = useRef(false);
+  const editRevision = useRef(0);
   const pending = useRef(false);
   const tooLong = markdown.length > PASTED_MARKDOWN_MAX_LENGTH;
   const fenceContents = useMemo(() => tooLong ? undefined : unwrapTaggedMarkdownFence(markdown), [markdown, tooLong]);
   const source = useFenceContents && fenceContents !== undefined ? fenceContents : markdown;
   const blocked = tooLong || !source.trim();
+
+  useEffect(() => {
+    setClipboardAvailable(typeof navigator.clipboard?.readText === 'function');
+  }, []);
+
+  async function readClipboard() {
+    const field = fieldRef.current;
+    if (!field || field.value || clipboardPending.current || pending.current || tableAlternative !== null) return;
+    const revision = editRevision.current;
+    const canApply = () => fieldRef.current === field && field.value === '' && editRevision.current === revision;
+    clipboardPending.current = true;
+    setReadingClipboard(true);
+    setClipboardNotice('');
+    setPasteRejected(false);
+    try {
+      const plain = await navigator.clipboard.readText();
+      if (!canApply()) return;
+      if (plain.length > PASTED_MARKDOWN_MAX_LENGTH) {
+        setPasteRejected(true);
+        return;
+      }
+      const normalized = plain.replace(/\r\n?/g, '\n');
+      if (!normalized.trim()) {
+        setClipboardNotice('클립보드에 붙여넣을 텍스트가 없습니다.');
+        return;
+      }
+      field.focus({ preventScroll: true });
+      setMarkdown(normalized);
+      setUseFenceContents(false);
+      setError(null);
+    } catch {
+      if (canApply()) setClipboardNotice('클립보드를 읽지 못했습니다. 입력란을 눌러 기기의 붙여넣기를 사용해 주세요.');
+    } finally {
+      clipboardPending.current = false;
+      if (fieldRef.current === field) setReadingClipboard(false);
+    }
+  }
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -48,6 +90,8 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
 
   function handlePaste(event: ClipboardEvent<HTMLTextAreaElement>) {
     if (pending.current) return;
+    editRevision.current += 1;
+    setClipboardNotice('');
     const field = event.currentTarget;
     const plain = event.clipboardData.getData('text/plain');
     const normalized = plain.includes('\r') ? plain.replace(/\r\n?/g, '\n') : plain;
@@ -95,6 +139,8 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
         value={markdown}
         readOnly={saving}
         onChange={(event) => {
+          editRevision.current += 1;
+          setClipboardNotice('');
           const value = event.target.value;
           const rich = pendingTable.current;
           pendingTable.current = null;
@@ -110,6 +156,13 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
       <p id={helpId} className="text-xs leading-5 text-[var(--color-text-secondary)]">
         파일 없이 편집을 시작하세요. 문서는 현재 브라우저에 저장됩니다.
       </p>
+      {clipboardAvailable && markdown === '' && tableAlternative === null && (
+        <Button type="button" variant="secondary" className="min-h-11 w-fit" disabled={saving || readingClipboard}
+          data-paste-clipboard-text onClick={() => void readClipboard()}>
+          {readingClipboard ? '클립보드 읽는 중…' : '클립보드 텍스트 가져오기'}
+        </Button>
+      )}
+      {clipboardNotice && <p role="status" className="text-sm">{clipboardNotice}</p>}
       {tableAlternative && (
         <Button type="button" variant="secondary" className="w-fit" disabled={saving}
           onClick={() => { setMarkdown(tableAlternative); setUseFenceContents(false); setTableAlternative(null); setError(null); setPasteRejected(false); fieldRef.current?.focus(); }}>
