@@ -19,10 +19,8 @@ export function delimitedTableFileInput(name: string, text: string) {
   };
 }
 
-// A valid 255-byte CSV basename can exceed a filesystem's per-name limit
-// when its extension is replaced by .xlsx. Leave some headroom for "(1)".
-export function delimitedWorkbookFilename(sourceName: string): string {
-  const suffix = '.xlsx';
+// Leave headroom for the filesystem limit and duplicate-download suffixes.
+function delimitedOutputFilename(sourceName: string, suffix: '.xlsx' | '.md'): string {
   const stem = sourceName.normalize('NFC').replace(/\.(?:csv|tsv|txt)$/i, '')
     .replace(/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069<>:"/\\|?*]/g, '_')
     .trim().replace(/^[. ]+|[. ]+$/g, '');
@@ -37,4 +35,12 @@ export function delimitedWorkbookFilename(sourceName: string): string {
     name += character;
   }
   return (name.replace(/[. ]+$/g, '') || 'table') + suffix;
+}
+
+export function delimitedWorkbookFilename(sourceName: string): string {
+  return delimitedOutputFilename(sourceName, '.xlsx');
+}
+
+export function delimitedMarkdownFilename(sourceName: string): string {
+  return delimitedOutputFilename(sourceName, '.md');
 }

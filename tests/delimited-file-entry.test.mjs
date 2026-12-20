@@ -42,7 +42,7 @@ test('English CSV result has a localized explicit local-save action and keeps th
   assert.match(ui, /Saved as a new document in this browser only when you open it/);
   assert.match(ui, /Download the \.md file to preserve cell line breaks/);
   assert.match(ui, /disabled=\{stale \|\| awaitingEncoding \|\| reading \|\| opening \|\| result\.keptCellLineBreaks\}/);
-  assert.match(ui, /<a href=\{result\.url\} download="table.md"/);
+  assert.match(ui, /<a href=\{result\.url\} download=\{result\.name\}/);
   const hook = readFileSync(new URL('../src/hooks/use-open-converted-markdown.ts',import.meta.url),'utf8');
   assert.match(hook, /source === 'table' && locale === 'ko'\) analytics\.tableResultSaved\(\)/);
 });
