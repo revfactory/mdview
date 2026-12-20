@@ -2,9 +2,12 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { EnglishToolSearch } from '@/components/growth/english-tool-search';
 import type { EnglishToolSearchEntry } from '@/lib/english-tool-search';
+import { EnglishHomeMarkdownPreview } from '@/components/growth/english-home-markdown-preview';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
 import { localePaths, localizedAlternates, toolCatalogPaths } from '@/lib/locale-paths';
+
+import '../(ko)/tools/markdown-to-pdf/print.css';
 
 const title = 'MDView English | Private Markdown conversion';
 const description = 'Convert PDF, Word, Excel, and meeting files to Markdown, or turn Markdown into Excel, Word or PDF. Try sample files without uploading documents or creating an account.';
@@ -86,6 +89,7 @@ export default function EnglishHome() {
           <Link href={localePaths.hancomToPdf.en + '#hancom-print-file'} prefetch={false} className="guide-button guide-button-secondary">Read an HWP or HWPX file</Link>
         </nav>
       </header>
+      <EnglishHomeMarkdownPreview />
       <ToolFavoritesProvider locale="en" entries={favoritesCatalog}>
         <ToolFavoritesPanel show="saved" />
         <EnglishToolSearch entries={searchCatalog} />

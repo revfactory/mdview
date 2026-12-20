@@ -78,7 +78,7 @@ const viewerExample = {
   ko: '# 회의 요약\n\n## 다음 할 일\n\n- 초안 검토\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |',
 };
 
-export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { locale?: 'ko' | 'en'; mode?: 'print' | 'view' }) {
+export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPrint = true }: { locale?: 'ko' | 'en'; mode?: 'print' | 'view'; allowPrint?: boolean }) {
   const english = locale === 'en';
   const viewer = mode === 'view';
   const previewHeading = viewer ? (english ? 'Markdown preview' : '마크다운 미리보기') : (english ? 'Print preview' : '인쇄 미리보기');
@@ -323,7 +323,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
               onChange={event => { reset(); setSourceFilename(undefined); setViewerExampleSelected(false); setInput(event.currentTarget.value); }}
               aria-describedby="md-print-input-limit" placeholder={english ? "# Meeting summary" : "# 회의 요약"} />
           </label>
-          <p id="md-print-input-limit" className="text-sm">{english ? 'Up to 256 KB of UTF-8 text. Typing, previewing and printing do not save or upload your input.' : 'UTF-8 기준 최대 256 KB입니다. 입력·미리보기·인쇄만으로는 저장하거나 업로드하지 않습니다.'}</p>
+          <p id="md-print-input-limit" className="text-sm">{english ? (allowPrint ? 'Up to 256 KB of UTF-8 text. Typing, previewing and printing do not save or upload your input.' : 'Up to 256 KB of UTF-8 text. Typing and previewing do not save or upload your input.') : 'UTF-8 기준 최대 256 KB입니다. 입력·미리보기·인쇄만으로는 저장하거나 업로드하지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
             <button className="guide-button guide-button-primary" type="submit" disabled={!!status || !!legacyFile} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
             {viewer && !input.trim() && !status && !legacyFile && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
@@ -359,12 +359,12 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
         <section id={viewer ? 'markdown-rendered-preview' : undefined} tabIndex={viewer ? -1 : undefined} className="guide-section md-print-result" aria-label={previewHeading}>
           <div className="md-print-screen">
             <h2>{previewHeading}</h2>
-            <p id="md-print-dialog-help">{english
+            {allowPrint && <p id="md-print-dialog-help">{english
               ? 'Only the document below is printed. Choose Save as PDF in the print dialog to keep a copy.'
-              : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>
+              : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>}
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
             <div className="flex flex-wrap gap-3">
-              <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence || !!legacyFile}
+              {allowPrint && <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence || !!legacyFile}
                 aria-describedby="md-print-dialog-help" onClick={() => {
                   setPrintError('');
                   try {
@@ -373,7 +373,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print' }: { loca
                   } catch {
                     setPrintError(english ? 'Could not open the print dialog. Use the Print option in your browser menu.' : '인쇄 창을 열지 못했습니다. 브라우저의 인쇄 메뉴를 이용해 주세요.');
                   }
-                }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>
+                }}>{english ? 'Open print dialog' : '인쇄 창 열기'}</button>}
               {viewer && <div className="flex flex-wrap items-end gap-3">
                 <label className="grid gap-1 text-sm font-medium">
                   {english ? 'HTML document language' : 'HTML 문서 언어'}
