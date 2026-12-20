@@ -109,7 +109,7 @@ export function probeDirectPdfPageCount(file: File, signal: AbortSignal, locale:
 }
 
 async function withDirectPdf<T>(file: File, signal: AbortSignal, locale: 'ko' | 'en', password: string | undefined,
-  use: (doc: PDFDocumentProxy) => T | Promise<T>): Promise<T> {
+  handle: (doc: PDFDocumentProxy) => T | Promise<T>): Promise<T> {
   const t = (ko: string, en: string) => locale === 'en' ? en : ko;
   signal.throwIfAborted();
   const meta = directPdfMetaError(file, locale);
@@ -147,7 +147,7 @@ async function withDirectPdf<T>(file: File, signal: AbortSignal, locale: 'ko' | 
     if (doc.numPages > PDF_DIRECT_MAX_SOURCE_PAGES) {
       throw new InputError(t(`원본은 최대 ${PDF_DIRECT_MAX_SOURCE_PAGES}페이지까지 열 수 있습니다. PDF를 나누어 다시 선택해 주세요.`, `The original PDF can have at most ${PDF_DIRECT_MAX_SOURCE_PAGES} pages. Split the file and try again.`));
     }
-    return await use(doc);
+    return await handle(doc);
   } finally {
     signal.removeEventListener('abort', dispose);
     dispose();
