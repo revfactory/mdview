@@ -226,6 +226,18 @@ export default function Home() {
 
   const launchBusy = useRef(false);
   const fileLaunchPicker = useRef<HTMLInputElement>(null);
+  const manualLaunchPickerOpen = useRef(false);
+  const bindFileLaunchPicker = useCallback((picker: HTMLInputElement | null) => {
+    if (!picker) return;
+    fileLaunchPicker.current = picker;
+    // React's cancel event is installed on dialogs, not on a file input.
+    const cancel = () => { manualLaunchPickerOpen.current = false; };
+    picker.addEventListener('cancel', cancel);
+    return () => {
+      picker.removeEventListener('cancel', cancel);
+      if (fileLaunchPicker.current === picker) fileLaunchPicker.current = null;
+    };
+  }, []);
   const [fileLaunchNotice, setFileLaunchNotice] = useState<string | null>(null);
   useLayoutEffect(() => {
     launchBusy.current = !!(mdImport || hwpImport || pdfImport || pasteSource || hwpExportOpen ||
@@ -245,7 +257,7 @@ export default function Home() {
         }, 2000);
       }
       unsubscribe = subscribeMarkdownFileLaunch(window, {
-        busy: () => launchBusy.current,
+        busy: () => launchBusy.current || manualLaunchPickerOpen.current,
         open(files) {
           clearFallback();
           setFileLaunchNotice(null);
@@ -261,6 +273,7 @@ export default function Home() {
         },
         error(message) {
           clearFallback();
+          if (manualLaunchPickerOpen.current) return;
           if (fromFileHandler) setFileLaunchNotice(message);
           else useToastStore.getState().actions.addToast(message, 'error');
         },
@@ -270,6 +283,7 @@ export default function Home() {
   }, []);
 
   const dismissFileLaunchNotice = useCallback(() => {
+    manualLaunchPickerOpen.current = false;
     const url = new URL(window.location.href);
     if (url.searchParams.get('open') === 'markdown-file') {
       url.searchParams.delete('open');
@@ -785,9 +799,16 @@ export default function Home() {
         className="flex shrink-0 flex-wrap items-center gap-2 border-b border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-2 text-sm">
         <p role="status" className="min-w-0 grow">{fileLaunchNotice}</p>
         <button type="button" className="min-h-11 rounded border border-[var(--color-border)] px-2 py-1"
-          onClick={() => { if (!launchBusy.current) fileLaunchPicker.current?.click(); }}>마크다운 파일 직접 선택</button>
-        <input ref={fileLaunchPicker} type="file" hidden accept=".md,.markdown,.txt,.mdx"
+          onClick={() => {
+            const picker = fileLaunchPicker.current;
+            if (launchBusy.current || !picker) return;
+            // Let the user's chosen file win if a delayed Finder payload arrives while the chooser is open.
+            manualLaunchPickerOpen.current = true;
+            picker.click();
+          }}>마크다운 파일 직접 선택</button>
+        <input ref={bindFileLaunchPicker} type="file" hidden accept=".md,.markdown,.txt,.mdx"
           onChange={event => {
+            manualLaunchPickerOpen.current = false;
             const initialFile = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (!initialFile || launchBusy.current) return;
