@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
-import { decodeImportedText } from '@/lib/text-import-encoding';
+import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence, docxBodyWithoutFrontMatter } from '@/lib/docx-input';
 
@@ -124,13 +124,26 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     setNotice(copy.loaded);
   }
 
-  function readLegacyKorean() {
+  function readLegacy(encoding: 'euc-kr' | 'windows-1252') {
     if (!legacyFile) return;
     const { bytes, name } = legacyFile;
     restartOperation();
-    const reading = decodeImportedText(bytes, true);
-    if (reading.kind === 'decoded') acceptText(reading.text, name);
-    else setError(copy.fileUnreadable);
+    const reading = decodeLegacyText(bytes, encoding);
+    if (reading.kind !== 'decoded') {
+      setError(copy.fileUnreadable);
+      return;
+    }
+    // A single-byte decoder can otherwise treat binary data as text.
+    if (encoding === 'windows-1252') {
+      for (let i = 0; i < reading.text.length; i++) {
+        const code = reading.text.charCodeAt(i);
+        if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)) {
+          setError(copy.fileUnreadable);
+          return;
+        }
+      }
+    }
+    acceptText(reading.text, name);
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
@@ -230,7 +243,8 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
         {legacyFile && <div className="guide-note mt-3 grid gap-2" aria-labelledby="docx-legacy-notice">
           <p id="docx-legacy-notice" className="break-all text-sm" role="status"><bdi>{legacyFile.name}</bdi>: {copy.legacyNotice}</p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="guide-button guide-button-primary" onClick={readLegacyKorean}>{copy.legacyChoose}</button>
+            <button type="button" className="guide-button guide-button-primary" onClick={() => readLegacy('euc-kr')}>{copy.legacyChoose}</button>
+            <button type="button" className="guide-button guide-button-secondary" onClick={() => readLegacy('windows-1252')}>{copy.legacyChooseWestern}</button>
             <button type="button" className="guide-button guide-button-secondary" onClick={() => {
               restartOperation();
               setNotice(copy.cancelled);
