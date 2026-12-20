@@ -128,8 +128,21 @@ test('single-file UTF-16 import and rejected replacements preserve content until
   assert.equal(source().props.value, '한글');
   assert.equal(name(), 'legacy.txt');
 
+  for (const [bytes, fileName, expectedText] of [
+    [[0x80, 0x01], 'binary-legacy.txt', '한글'],
+    [[0x23, 0x20, 0x43, 0x61, 0x66, 0xe9, 0x20, 0x80], 'western.txt', '# Café €'],
+  ]) {
+    const file = new File([Uint8Array.from(bytes)], fileName);
+    find(render(), 'input').props.onChange({ currentTarget: { files: [file], value: file.name } });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(source().props.value, '한글');
+    findButton(render(), 'Open as Western European Windows (1252)').props.onClick();
+    assert.equal(source().props.value, expectedText);
+    assert.equal(name(), fileName === 'binary-legacy.txt' ? 'legacy.txt' : 'western.txt');
+  }
+
   edit('# April revised');
-  assert.equal(name(), 'legacy.txt');
+  assert.equal(name(), 'western.txt');
   edit('  ');
   assert.equal(name(), undefined);
   edit('# December');
