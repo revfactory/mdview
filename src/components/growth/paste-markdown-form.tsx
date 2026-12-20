@@ -126,7 +126,7 @@ function PasteFields({ onCreate, onCancel }: PasteMarkdownFormProps & { onCancel
 export function PasteMarkdownForm(props: PasteMarkdownFormProps) {
   return (
     <details className="mt-5 rounded-xl border border-[var(--color-border)] p-4">
-      <summary className="cursor-pointer text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">
+      <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">
         마크다운 붙여넣기
       </summary>
       <PasteFields {...props} />

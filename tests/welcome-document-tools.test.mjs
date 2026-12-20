@@ -53,13 +53,13 @@ test('first-visit home links directly to mixed batch and keeps ordinary editing 
   ]);
   assert.equal(page.querySelectorAll('a[href="/tools/pdf-to-markdown"]').length, 1);
   const paste = page.querySelector('details#qa-paste');
-  assert.ok(links[0].compareDocumentPosition(paste) & 4); // The first conversion action precedes the paste form.
+  assert.ok(paste.compareDocumentPosition(links[0]) & 4); // Keep the first-document path before the secondary tools.
   assert.equal(page.querySelectorAll('a[href="/tools/mixed-batch-to-markdown"]').length, 1);
   assert.deepEqual([...page.querySelectorAll('section > div button')].slice(0, 5).map(el => el.textContent),
     ['HWP·HWPX 열기', '마크다운 열기', 'PDF 열기', '새 문서 만들기', '마크다운 여러 파일 열기']);
   const word = page.querySelector('nav[aria-label="문서 변환 바로가기"] button[aria-haspopup="dialog"]');
   assert.equal(word?.textContent.trim(), 'Word(.docx) 열기');
-  assert.ok(word.compareDocumentPosition(paste) & 4);
+  assert.ok(paste.compareDocumentPosition(word) & 4);
   assert.ok(page.querySelector('a[href="/tools/hwp-batch"]'));
   assert.ok(page.querySelector('a[href="/tools/image-to-text"]'));
   assert.ok(page.querySelector('a[href="/tools/scanned-pdf-to-markdown"]'));
@@ -98,7 +98,7 @@ test('first visit can select several local documents without relying on desktop 
     assert.ok(accepts.includes(extension));
   }
   assert.equal(pick?.closest('[data-welcome-markdown-drop]'), null);
-  assert.ok(pick.compareDocumentPosition(page.querySelector('details#qa-paste')) & 4);
+  assert.ok(page.querySelector('details#qa-paste').compareDocumentPosition(pick) & 4);
 });
 
 
@@ -165,4 +165,12 @@ test('the home file converter keeps its modal on a backdrop tap without disablin
 test('a first visit has no empty favorites block or hard-coded saved tool links', () => {
   const page = render();
   assert.ok(!page.querySelector('nav[aria-label="즐겨찾는 변환 도구"]'));
+});
+
+test('the home paste entry comes before the secondary OCR tools', () => {
+  const page = render();
+  const paste = page.querySelector('details#qa-paste');
+  const ocr = page.querySelector('nav[aria-label="글자 추출 도구"]');
+  assert.ok(paste && ocr);
+  assert.ok(paste.compareDocumentPosition(ocr) & 4);
 });

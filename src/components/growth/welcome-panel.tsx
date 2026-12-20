@@ -256,6 +256,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB). Calc(.ods)도 함께 묶을 수 있습니다.</p>
       </div>
       {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError}</p>}
+      <PasteMarkdownForm onCreate={onPasteMarkdown} />
       <nav aria-label="문서 변환 바로가기" className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
         <Link href="/tools/pdf-to-markdown" prefetch={false}
           className="inline-flex min-h-11 min-w-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm font-semibold text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)]">
@@ -296,7 +297,6 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           </Link>
         ))}
       </nav>
-      <PasteMarkdownForm onCreate={onPasteMarkdown} />
       <Link href="/tools/hwp-batch" className="mt-4 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">한글 파일 여러 개 일괄 변환</Link>
       <Link href="/tools/docx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">Word 문서를 마크다운으로 열기</Link>
       <Link href="/tools/markdown-to-docx" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">마크다운을 편집 가능한 Word로 변환</Link>
