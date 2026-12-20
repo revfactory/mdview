@@ -3,6 +3,7 @@ import TurndownService from 'turndown';
 import { HTML_SOURCE_MAX_BYTES } from './html-source-file';
 const MAX_NODES = 8000;
 const MAX_DEPTH = 45;
+const ordinal = /^-?\d{1,6}$/;
 
 const htmlNamespace = 'http://www.w3.org/1999/xhtml';
 const supported = new Set([
@@ -35,6 +36,7 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
   let count = 0;
   let simplifiedTable = false;
   let addedTableHeaders = false;
+  let keptListNumbers = false;
 
   function copy(node: Node, target: Node, depth: number) {
     if (++count > MAX_NODES || depth > MAX_DEPTH) throw new Error('HTML_SOURCE_LIMIT');
@@ -52,7 +54,12 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
     // retain resource URLs, event handlers, styles, or active form values.
     if (name === 'ol') {
       const start = el.getAttribute('start') ?? '';
-      if (/^\d{1,6}$/.test(start)) (next as Element).setAttribute('start', start);
+      if (ordinal.test(start)) (next as Element).setAttribute('start', start);
+      if (el.hasAttribute('reversed')) (next as Element).setAttribute('reversed', '');
+    }
+    if (name === 'li') {
+      const value = el.getAttribute('value') ?? '';
+      if (ordinal.test(value)) (next as Element).setAttribute('value', value);
     }
     if ((name === 'td' || name === 'th') && ['rowspan', 'colspan'].some(attr => el.hasAttribute(attr) && el.getAttribute(attr) !== '1')) {
       (next as Element).setAttribute('data-mdview-span', '');
@@ -62,9 +69,51 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
   }
   for (const node of Array.from(template.content.childNodes)) copy(node, root, 0);
 
+  // Markdown renderers count up automatically. Keep non-sequential source
+  // labels as text on bullets rather than silently renumbering the document.
+  for (const list of Array.from(root.querySelectorAll('ol'))) {
+    const items = Array.from(list.children).filter(item => item.localName === 'li');
+    const reversed = list.hasAttribute('reversed');
+    const start = list.getAttribute('start');
+    let number = start === null ? (reversed ? items.length : 1) : Number(start);
+    if (!items.length) continue;
+    let needsLabels = reversed || number < 0;
+    const numbers = items.map(item => {
+      const value = item.getAttribute('value');
+      if (value !== null && Number(value) !== number) {
+        number = Number(value);
+        needsLabels = true;
+      }
+      const current = number;
+      number += reversed ? -1 : 1;
+      return current;
+    });
+    if (!needsLabels) continue;
+    keptListNumbers = true;
+    items.forEach((item, index) => {
+      const number = numbers[index];
+      const label = inert.createElement('span');
+      label.setAttribute('data-mdview-list-label', String(number));
+      label.textContent = number + '.';
+      const first = item.firstElementChild;
+      const children = Array.from(item.childNodes);
+      const leadingNodes = first ? children.slice(0, children.indexOf(first)) : [];
+      const container = first?.localName === 'p' &&
+        leadingNodes.every(node => node.nodeType === 3 && !node.textContent?.trim()) ? first : item;
+      container.insertBefore(label, container.firstChild);
+    });
+    const bullets = inert.createElement('ul');
+    while (list.firstChild) bullets.appendChild(list.firstChild);
+    list.parentNode!.replaceChild(bullets, list);
+  }
+
   const md = new TurndownService({ headingStyle: 'atx', bulletListMarker: '-', codeBlockStyle: 'fenced', emDelimiter: '*', strongDelimiter: '**' });
   const escape = md.escape.bind(md);
   md.escape = text => escape(text.replace(/[&<>]/g, ch => ch === '&' ? '&amp;' : ch === '<' ? '&lt;' : '&gt;'));
+  md.addRule('explicitListLabel', {
+    filter: node => node.nodeName === 'SPAN' && node.hasAttribute('data-mdview-list-label'),
+    replacement: (_content, node) => node.getAttribute('data-mdview-list-label') + '\\. ',
+  });
   md.addRule('strikethrough', { filter: node => /^(?:DEL|S|STRIKE)$/.test(node.nodeName), replacement: content => content ? '~~' + content + '~~' : '' });
   md.addRule('boundedTable', {
     filter: 'table',
@@ -110,5 +159,5 @@ export function htmlSourceToMarkdown(source: string, owner: Document = document)
   });
   const markdown = md.turndown(root).trim();
   if (!markdown) throw new Error('HTML_SOURCE_EMPTY');
-  return { markdown: markdown + '\n', simplifiedTable, addedTableHeaders };
+  return { markdown: markdown + '\n', simplifiedTable, addedTableHeaders, keptListNumbers };
 }

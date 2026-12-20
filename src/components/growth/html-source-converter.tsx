@@ -10,7 +10,7 @@ const examples = {
   en: '<h1>Project notes</h1>\n<p>Keep <strong>00123</strong> exactly as written.</p>\n<ul><li>Review the draft</li><li>Share the result</li></ul>',
   ko: '<h1>프로젝트 노트</h1>\n<p>문서 번호 <strong>00123</strong>을 그대로 유지합니다.</p>\n<ul><li>초안 검토</li><li>결과 공유</li></ul>',
 };
-type Result = { markdown: string; simplifiedTable: boolean; addedTableHeaders: boolean; url: string; name: string; title: string; source: string; fileName?: string };
+type Result = { markdown: string; simplifiedTable: boolean; addedTableHeaders: boolean; keptListNumbers: boolean; url: string; name: string; title: string; source: string; fileName?: string };
 
 export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
@@ -113,6 +113,7 @@ export function HtmlSourceConverter({ locale }: { locale: ToolLocale }) {
           : result.fileName ? t('Result from file: ', '파일 변환 결과: ') + result.fileName
           : t('Markdown is ready.', '마크다운이 준비됐습니다.')}</p>
         {result.simplifiedTable && <p className="guide-note">{t('Complex tables were shown as text.', '복잡한 표는 글자로 옮겼습니다.')}</p>}
+        {result.keptListNumbers && <p className="guide-note">{t('Descending or custom list numbers were kept as labels on bullets.', '역순이거나 중간 번호가 바뀌는 목록은 글머리표에 원래 번호를 적어 옮겼습니다.')}</p>}
         {result.addedTableHeaders && <p className="text-sm">{t('Tables without headers use numbered columns; the first row remains data.', '머리글 없는 표에 열 번호를 붙였습니다. 첫 행은 데이터로 유지됩니다.')}</p>}
         <label className="font-semibold" htmlFor="html-markdown-output">{t('Markdown result', '마크다운 결과')}</label>
         <textarea id="html-markdown-output" value={result.markdown} readOnly className={textarea} rows={8} spellCheck={false} />
