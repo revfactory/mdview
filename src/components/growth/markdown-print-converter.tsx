@@ -5,6 +5,7 @@ import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { analytics } from '@/lib/analytics';
+import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { markdownPreviewHtml, markdownPreviewHtmlFragment } from '@/lib/markdown-preview-html';
 import { docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
@@ -96,7 +97,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   const outline = useMemo(() => viewer && ready ? buildViewerOutline(ready.nodes) : undefined, [ready, viewer]);
   const htmlFragment = useMemo(() => viewer && ready ? markdownPreviewHtmlFragment(ready.nodes, locale) : '', [locale, ready, viewer]);
   const [fence, setFence] = useState<FenceChoice>();
-  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string; autoPreview: boolean }>();
   const [status, setStatus] = useState<Status>();
   const [error, setError] = useState('');
   const [printError, setPrintError] = useState('');
@@ -156,17 +157,17 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     if (file) void readFile(file);
   }
   function dropFile(event: DragEvent<HTMLDivElement>) {
-    if (!event.dataTransfer.types.includes('Files')) return;
+    if (!hasLocalFiles(event.dataTransfer)) return;
     event.preventDefault();
-    const files = event.dataTransfer.files;
-    if (files.length !== 1 || !files[0]) {
+    const selection = readLocalFileDrop(event.dataTransfer);
+    if (selection.kind !== 'files' || selection.files.length !== 1) {
       reset(true);
       setError(english ? 'Drop one Markdown file at a time.' : '마크다운 파일은 한 번에 하나만 놓아 주세요.');
       return;
     }
-    void readFile(files[0]);
+    void readFile(selection.files[0], true);
   }
-  async function readFile(file: File) {
+  async function readFile(file: File, autoPreview = viewer) {
     const id = reset(true);
     if (!PRINT_FILE_PATTERN.test(file.name) || file.size > PRINT_INPUT_MAX) {
       setError(fileError);
@@ -178,11 +179,11 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
       if (id !== generation.current) return;
       const result = readMarkdownPrintFile(bytes);
       if ('error' in result) {
-        if (result.canTryLegacy) setLegacyFile({ bytes, name: file.name });
+        if (result.canTryLegacy) setLegacyFile({ bytes, name: file.name, autoPreview });
         else reportFileError(result.error);
         return;
       }
-      acceptFile(result.text, file.name);
+      acceptFile(result.text, file.name, autoPreview);
     } catch {
       if (id === generation.current) setError(english ? 'Could not read the file. Your previous input was kept.' : '파일을 읽지 못했습니다. 기존 입력은 그대로 두었습니다.');
     } finally {
@@ -194,15 +195,15 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
       : reason === 'limit' ? textLimitError : encodingError);
   }
 
-  function acceptFile(text: string, name: string) {
-    // The viewer keeps the last result until the replacement preview succeeds.
-    if (viewer) prepareText(text, { text, name });
+  function acceptFile(text: string, name: string, autoPreview: boolean) {
+    // Keep the last result until the replacement preview succeeds.
+    if (autoPreview) prepareText(text, { text, name });
     else { setReady(undefined); setInput(text); }
   }
 
   function readLegacyFile(encoding: PrintLegacyEncoding) {
     if (!legacyFile) return;
-    const { bytes, name } = legacyFile;
+    const { bytes, name, autoPreview } = legacyFile;
     const result = readMarkdownPrintFile(bytes, encoding);
     if ('error' in result) {
       if (result.error === 'encoding') setError(english
@@ -212,7 +213,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
       return;
     }
     reset(true);
-    acceptFile(result.text, name);
+    acceptFile(result.text, name, autoPreview);
   }
 
   function prepare(event: FormEvent<HTMLFormElement>) {
@@ -291,16 +292,16 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
       <section className="guide-section md-print-screen" aria-labelledby="md-print-input-heading">
         <h2 id="md-print-input-heading">{english ? 'Markdown input' : '마크다운 입력'}</h2>
         <form onSubmit={prepare} className="grid gap-3">
-          <div className={viewer ? 'grid gap-2 rounded-lg border border-dashed border-[var(--color-border)] p-3' : undefined}
-            onDragOver={viewer ? event => {
-              if (!event.dataTransfer.types.includes('Files')) return;
+          <div data-md-print-file-drop className="grid gap-2 rounded-lg border border-dashed border-[var(--color-border)] p-3"
+            onDragOver={event => {
+              if (!hasLocalFiles(event.dataTransfer)) return;
               event.preventDefault();
               event.dataTransfer.dropEffect = 'copy';
-            } : undefined}
-            onDrop={viewer ? dropFile : undefined}>
+            }}
+            onDrop={dropFile}>
             <label className="grid gap-1">{english ? 'Choose a Markdown file' : '마크다운 파일 선택'}
               <input className={control} type="file" accept=".md,.markdown,.txt,text/markdown,text/plain" onChange={chooseFile}
-                aria-describedby={viewer ? 'md-view-drop-hint md-print-file-encoding' : 'md-print-file-encoding'} />
+                aria-describedby="md-view-drop-hint md-print-file-encoding" />
             </label>
             <p id="md-print-file-encoding" className="text-sm">{english ? 'UTF-8 or BOM-marked UTF-16 files, up to 256 KB.' : '최대 256 KB의 UTF-8 또는 BOM이 있는 UTF-16 파일을 지원합니다.'}</p>
             {legacyFile && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-legacy-choice">
@@ -316,7 +317,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
                   onClick={() => reset(true)}>{english ? 'Cancel' : '취소'}</button>
               </div>
             </div>}
-            {viewer && <p id="md-view-drop-hint" className="text-sm">{english ? 'Or drop one Markdown file here to preview it.' : '또는 여기에 마크다운 파일 하나를 놓아 미리 볼 수 있습니다.'}</p>}
+            <p id="md-view-drop-hint" className="text-sm">{viewer
+              ? (english ? 'Or drop one Markdown file here to preview it.' : '또는 여기에 마크다운 파일 하나를 놓아 미리 볼 수 있습니다.')
+              : (english ? 'Drop one Markdown file to create a print preview without opening the print dialog.'
+                : '마크다운 파일 하나를 놓으면 인쇄 창을 열지 않고 미리보기를 만듭니다.')}</p>
           </div>
           <label className="grid gap-1">{english ? 'File contents or pasted Markdown' : '파일 내용 또는 붙여넣기'}
             <textarea className={control + ' min-h-40 resize-y font-mono'} value={input}
