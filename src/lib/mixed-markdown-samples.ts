@@ -23,6 +23,12 @@ export async function loadHancomViewerSample(signal: AbortSignal, locale: 'ko' |
   return file;
 }
 
+/** The Hancom batch demo uses two public HWPX files, never the PDFs. */
+export function loadHancomMarkdownBatchSample(signal: AbortSignal, locale: 'ko' | 'en', request: typeof fetch = fetch) {
+  const pair = locale === 'en' ? [englishAssets[0], koreanAssets[0]] : [koreanAssets[0], englishAssets[0]];
+  return loadPublicSamples(pair, signal, request);
+}
+
 async function loadPublicSamples(
   assets: readonly { url: string; name: string; size: number; type: string }[],
   signal: AbortSignal,

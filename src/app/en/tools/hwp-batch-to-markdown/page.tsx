@@ -1,3 +1,4 @@
+import { HancomMarkdownBatchExample } from '@/components/growth/hancom-markdown-batch-example';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { HwpBatchConverter } from '@/app/(ko)/tools/hwp-batch/converter';
@@ -21,8 +22,10 @@ export default function EnglishHancomBatchMarkdown() {
         <p className="guide-eyebrow">No account, installation, or file upload</p>
         <h1>Batch convert HWP and HWPX to Markdown</h1>
         <p className="guide-lead">Choose up to 10 Hancom Hangul files and download the results one by one or as a ZIP. If at least two files convert, you can also download one Markdown document with the sources labeled separately.</p>
+        <a href="#hancom-batch-example" className="guide-editor-link">Try a sample batch first</a>
       </header>
       <HwpBatchConverter locale="en" />
+      <HancomMarkdownBatchExample locale="en" />
       <section className="guide-section mt-9">
         <h2>Which download should I use?</h2>
         <p>To check text before sharing, open a preview. You can copy the whole Markdown result, not just the part shown in the preview. Results over 2 MiB are available as downloads.</p>

@@ -6,7 +6,7 @@ import JSZip from 'jszip';
 
 const source = readFileSync(new URL('../src/lib/mixed-markdown-samples.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { loadMixedMarkdownSamples, loadHancomWordSample, loadHancomViewerSample } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { loadMixedMarkdownSamples, loadHancomWordSample, loadHancomViewerSample, loadHancomMarkdownBatchSample } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 const paths = ['/examples/mdview-meeting-sample.hwpx','/examples/pdf-to-markdown-sample.pdf'];
 const inputs = paths.map(p=>readFileSync(new URL('../public'+p,import.meta.url)));
 
@@ -113,5 +113,26 @@ test('Hancom viewer sample selects one language-specific file and shares bounded
     assert.deepEqual(calls, [path]);
     assert.equal(example.name, name);
     assert.deepEqual(Buffer.from(await example.arrayBuffer()), original);
+  }
+});
+
+test('dedicated HWPX Markdown batch sample reads exactly two distinct public HWPX assets', async () => {
+  const ko = '/examples/mdview-meeting-sample.hwpx';
+  const en = '/examples/mdview-atlas-meeting-en.hwpx';
+  for (const [locale, expected] of [['ko', [ko, en]], ['en', [en, ko]]]) {
+    const controller = new AbortController(), seen = [];
+    const files = await loadHancomMarkdownBatchSample(controller.signal, locale, async (path, options) => {
+      seen.push(path);
+      assert.equal(options.signal, controller.signal);
+      assert.equal(options.mode, 'same-origin');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.body, undefined);
+      return new Response(readFileSync(new URL('../public'+path, import.meta.url)));
+    });
+    assert.deepEqual(seen, expected);
+    assert.equal(new Set(files.map(file => file.name)).size, 2);
+    assert.ok(files.every(file => /[.]hwpx$/.test(file.name)));
+    assert.notDeepEqual(Buffer.from(await files[0].arrayBuffer()), Buffer.from(await files[1].arrayBuffer()));
   }
 });

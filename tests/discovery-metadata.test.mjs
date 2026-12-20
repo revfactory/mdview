@@ -23,8 +23,10 @@ function load(path, overrides = {}) {
 // CSS are inert: these tests do not simulate Next's head rendering or a crawl.
 const guideModule = load('../src/lib/guides.ts');
 const localeModule = load('../src/lib/locale-paths.ts');
+const hancomMarkdownExample = load('../src/components/growth/hancom-markdown-batch-example.tsx');
 const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
   '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' },
+  '@/components/growth/hancom-markdown-batch-example': hancomMarkdownExample,
   '@/components/growth/hwpx-paste-converter': { HwpxPasteConverter: 'section' }, };
 const notFound = new Error('not found');
 const { PdfGuideExample } = load('../src/app/(ko)/guides/pdf-guide-example.tsx', {
@@ -942,4 +944,17 @@ test('the Korean PDF converter offers a separately localized opt-in sample after
   assert.match(html, /영문 예제/);
   assert.match(html, /내 파일·페이지 범위·변환 결과는 바뀌지 않습니다/);
   assert.doesNotMatch(html, /Try page 2 of a sample PDF|download="mdview-sample-page-2/);
+});
+
+
+test('both Hancom batch pages link to a separate opt-in sample with no initial archive', () => {
+  for (const [locale, page] of [['ko', batch], ['en', enHancomMarkdown]]) {
+    const tree = [...elements(page.default())];
+    assert.ok(tree.some(node => node.props.href === '#hancom-batch-example'));
+    assert.ok(tree.some(node => node.type === hancomMarkdownExample.HancomMarkdownBatchExample &&
+      (node.props.locale ?? 'ko') === locale));
+    const html = renderToStaticMarkup(require('react').createElement(hancomMarkdownExample.HancomMarkdownBatchExample, { locale }));
+    assert.match(html, /id="hancom-batch-example"/);
+    assert.doesNotMatch(html, /download=/);
+  }
 });
