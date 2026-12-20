@@ -44,7 +44,7 @@ const pdfIssues: typeof wordIssues = {
   unreadable: 'PDF를 읽지 못했습니다. 암호, 손상 또는 최대 200페이지 한도를 확인하세요.',
 };
 const mixedIssuesEn: typeof wordIssues = {
-  format: 'Unsupported file type. Choose .hwp, .hwpx, .pdf, .docx, .odt, .ods, .pptx, .xlsx, .csv, .tsv, .md or .markdown.',
+  format: 'Unsupported file type. Choose .hwp, .hwpx, .pdf, .docx, .odt, .ods, .pptx, .xlsx, .csv, .tsv, .txt, .md or .markdown.',
   size: 'The file is empty or exceeds the limit for its format.',
   unreadable: 'Could not read the file. Check for damage, password protection, or the 200-page PDF limit.',
   empty: 'No supported text or table data could be read.',
@@ -137,11 +137,11 @@ const profiles = {
   },
   'mixed-markdown': {
     id: 'mixed-markdown-batch-file', limitsId: 'mixed-markdown-batch-limits',
-    input: '한글·PDF·Word·Writer·PPTX·엑셀·CSV·TSV·마크다운', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
+    input: '한글·PDF·Word·Writer·PPTX·엑셀·CSV·TSV·TXT·마크다운', target: '마크다운', form: '여러 형식을 함께 마크다운으로 변환',
     accept: MIXED_MARKDOWN_ACCEPT, inputMb: 25,
     zip: 'MDView-Mixed-Markdown.zip',
-    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, Writer ODT, Calc ODS, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV, 마크다운 .md·.markdown을 선택할 수 있습니다.',
-      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·ODT·PPTX 16 MiB, XLSX·ODS 8 MiB, CSV·TSV 256 KiB, 마크다운 1 MiB)를 초과했습니다.',
+    issue: { ...pdfIssues, format: '한글 HWP·HWPX, PDF, Word DOCX, Writer ODT, Calc ODS, PowerPoint PPTX, 엑셀 XLSX, CSV·TSV·TXT, 마크다운 .md·.markdown을 선택할 수 있습니다.',
+      size: '비어 있거나 파일당 한도(한글 20 MiB, PDF 25 MiB, Word·ODT·PPTX 16 MiB, XLSX·ODS 8 MiB, CSV·TSV·TXT 256 KiB, 마크다운 1 MiB)를 초과했습니다.',
       unreadable: '파일을 읽지 못했습니다. 암호, 손상 또는 PDF 최대 200페이지 한도를 확인하세요.',
       limit: '본문이나 문서 구조가 한도를 초과했습니다. PowerPoint 100장, 엑셀 표시된 워크시트 12개·결과 1 MiB 한도를 확인하세요.',
       failed: '마크다운 파일을 만들지 못했습니다.' },
@@ -188,6 +188,7 @@ async function runFiles(direction: Direction, files: File[], signal: AbortSignal
     return convertMixedMarkdownBatch(files, {
       readMarkdown: file => file.arrayBuffer(),
       readTable: file => file.arrayBuffer(),
+      readPlainText: file => file.arrayBuffer(),
       readPdf: (file, sourceSignal) => convertDirectPdf(file, { signal: sourceSignal, locale, onProgress() {} }),
       readDocx: (file, sourceSignal) => convertDocxFile(file, sourceSignal, { strictContent: true, preserveSimpleDecimalLists: true, joinTableCellParagraphs: true, preserveSingleRowTables: true, headerLocale: locale }),
       readOds: async (file, sourceSignal) => {
@@ -422,7 +423,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
       return;
     }
     if (mixedMarkdown && !next.some(file => isMixedMarkdownSource(file.name) || isMixedMarkdownConvertible(file.name))) {
-      setError(ui('Choose at least one supported file. Your selection is unchanged.', '한글(.hwp·.hwpx), PDF, Word(.docx), Writer(.odt), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV 또는 마크다운(.md·.markdown) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.'));
+      setError(ui('Choose at least one supported file. Your selection is unchanged.', '한글(.hwp·.hwpx), PDF, Word(.docx), Writer(.odt), PowerPoint(.pptx), 엑셀(.xlsx), CSV·TSV·TXT 또는 마크다운(.md·.markdown) 파일을 하나 이상 넣어 주세요. 기존 선택은 유지했습니다.'));
       return;
     }
     clearOutput();
@@ -630,7 +631,7 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
           accept={profile.accept} disabled={busy || editorSaving}
           onChange={event => choose(event)} aria-describedby={profile.limitsId + (hwpWord ? ` ${archiveHelpId}` : acceptsDrop ? ` ${dropHelpId}` : '')}
           className="block w-full min-w-0 rounded-lg border border-[var(--color-border)] p-3 text-base" />
-        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfNativeEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : (docxMarkdownEn || wordHwpxEn) ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/ODT/PPTX 16 MiB, XLSX·ODS 8 MiB, CSV/TSV 256 KiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·ODT·PPTX 16 MiB/파일 · XLSX·ODS 8 MiB/파일 · CSV·TSV 256 KiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
+        <p id={profile.limitsId} className="mt-2 text-sm">{ui(hwpWordEn ? 'Up to 10 files, 20 MiB per file, and 50 MiB total. Output up to 16 MiB.' : (pdfNativeEn || pdfMarkdownEn) ? 'Up to 10 PDFs, 25 MiB and 200 pages per file, and 50 MiB total. Output up to 16 MiB.' : (docxMarkdownEn || wordHwpxEn) ? 'Up to 10 Word files, 16 MiB per file, and 50 MiB total. Output up to 16 MiB.' : 'Up to 10 files and 50 MiB total. Per file: Hancom 20 MiB, PDF 25 MiB, Word/ODT/PPTX 16 MiB, XLSX·ODS 8 MiB, CSV/TSV/TXT 256 KiB, Markdown 1 MiB. Output up to 16 MiB.', '최대 10개 · ' + (mixedMarkdown ? '한글 20 MiB/파일 · PDF 25 MiB/파일 · Word·ODT·PPTX 16 MiB/파일 · XLSX·ODS 8 MiB/파일 · CSV·TSV·TXT 256 KiB/파일 · 마크다운 1 MiB/파일' : '파일당 ' + profile.inputMb + ' MB') + ' · 전체 50 MB · 결과 합계 16 MiB')}</p>
         {mixedMarkdown && files.length > 0 && <div className="mt-3 grid gap-2">
           <input ref={appendInput} type="file" multiple hidden accept={profile.accept}
             disabled={busy || editorSaving} onChange={event => choose(event, true)} />
@@ -746,6 +747,9 @@ export function LocalDocumentBatchConverter({ direction, locale = 'ko', droppedF
             <p className="break-all font-semibold"><bdi>{row.file}</bdi></p>
             {'error' in row ? <p>{ui('Failed: ', '변환 실패: ')}{mixedMarkdown && isMixedMarkdownSource(row.file) && ['size', 'unreadable', 'empty'].includes(row.error)
               ? ui('Choose a non-empty UTF-8 Markdown file up to 1 MiB.', 'UTF-8로 저장된 1 MiB 이하의 비어 있지 않은 마크다운 파일을 선택하세요.')
+              : mixedMarkdown && /\.txt$/i.test(row.file) && ['size', 'unreadable', 'empty'].includes(row.error)
+              ? ui('Choose a non-empty TXT file up to 256 KiB saved as UTF-8 or BOM-marked UTF-16.',
+                'UTF-8 또는 BOM이 있는 UTF-16으로 저장된 256 KiB 이하의 비어 있지 않은 .txt 파일을 선택하세요.')
               : mixedMarkdown && /\.(?:csv|tsv)$/i.test(row.file) && row.error !== 'output-limit'
               ? ui('Use a non-empty, consistent table up to 256 KiB, 501 records and 50 columns. Save as UTF-8 or BOM-marked UTF-16, or try the CSV & TSV tool below.',
                 '256 KiB, 501행, 50열 이하의 비어 있지 않고 행마다 열 수가 같은 표를 선택하세요. UTF-8 또는 BOM이 있는 UTF-16으로 저장하거나 아래 CSV·TSV 도구를 이용하세요.')
