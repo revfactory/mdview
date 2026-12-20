@@ -75,7 +75,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       return;
     }
     if (!files.some(file => isMixedMarkdownConvertible(file.name) || isMixedMarkdownSource(file.name))) {
-      setDropError('한글·PDF·Word·Writer·PowerPoint·엑셀·CSV·TSV·마크다운 중 지원하는 파일을 하나 이상 선택해 주세요.');
+      setDropError('한글·PDF·Word·Writer·PowerPoint·엑셀·CSV·TSV·TXT·마크다운 중 지원하는 파일을 하나 이상 선택해 주세요.');
       return;
     }
     setDropError('');
@@ -253,7 +253,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       >
         <p className="text-sm text-[var(--color-text-secondary)]">파일 하나를 여기에 놓고 확인한 뒤 열기 <span className="text-xs">(한글 20 MiB 이하, 마크다운·텍스트 8 MiB 이하, PDF 100 MiB 이하, Word 16 MiB 이하)</span></p>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">.md·.markdown은 여러 개를 함께 놓을 수 있습니다 (최대 {MARKDOWN_BATCH_LIMITS.count}개, 파일당 1 MiB, 전체 8 MiB).</p>
-        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB). Calc(.ods)도 함께 묶을 수 있습니다.</p>
+        <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Writer(.odt)·PowerPoint(.pptx)·Excel(.xlsx)·CSV·TSV는 하나만 놓아도 마크다운으로 바꿀 수 있습니다. 여러 형식은 함께 변환할 수 있습니다 (최대 10개, 전체 50 MiB). Calc(.ods)와 일반 텍스트(.txt)도 함께 묶을 수 있습니다.</p>
       </div>
       {dropError && <p role="alert" className="mt-2 text-sm text-[var(--color-danger)]">{dropError}</p>}
       <PasteMarkdownForm onCreate={onPasteMarkdown} />

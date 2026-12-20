@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import ts from 'typescript';
+import { marked } from 'marked';
 
 const require = createRequire(import.meta.url);
 function load(file, imports={}, timer=setTimeout) {
@@ -136,6 +137,7 @@ const { convertMixedMarkdownBatch } = load('mixed-markdown-batch', {
   './docx-package': { DOCX_MAX_BYTES: 16 * 1024 * 1024 },
   './xlsx-to-markdown': { XLSX_FILE_LIMIT: 8 * 1024 * 1024 },
   './mixed-markdown-source': load('mixed-markdown-source'),
+  './source-bundle-text': load('source-bundle-text'),
   './delimited-to-markdown': load('delimited-to-markdown', { './table-file-limits': load('table-file-limits') }),
   './text-import-encoding': load('text-import-encoding'),
 });
@@ -495,4 +497,45 @@ test('mixed ODS keeps workbook order, flags partial sheets, and preserves the re
   const zip = await require('jszip').loadAsync(await (await local.zipHwpWordBatch(rows, signal)).arrayBuffer(), { checkCRC32: true });
   assert.deepEqual(Object.keys(zip.files), ['calc.md','other-partial.md','tail.md']);
   assert.match(await zip.file('calc.md').async('string'), /00123/);
+});
+
+
+test('mixed batch treats TXT as inert text and keeps its original name in the shared ZIP naming scope', async () => {
+  const text = '# 문자 그대로\r\n\n~~~\n````\n[링크](https://example.invalid/)\n<em>literal</em>\n00123';
+  const bytes = new TextEncoder().encode(text).buffer;
+  const wide = Uint8Array.from([255,254,65,0,10,0,66,0]).buffer;
+  const bad = new Uint8Array([88,1,89]).buffer;
+  const empty = new TextEncoder().encode('   ').buffer;
+  const files = [file('meeting.txt', bytes.byteLength), file('Meeting.pdf'), file('Unicode.TXT',wide.byteLength),
+    file('binary.txt',bad.byteLength),file('empty.txt',empty.byteLength),file('oversize.txt',256*1024+1)];
+  const outputs = await convertMixedMarkdownBatch(files, {
+    ...options(), locale: 'en', readPlainText: async f => {
+      assert.notEqual(f.name, 'oversize.txt');
+      return {'meeting.txt':bytes,'Unicode.TXT':wide,'binary.txt':bad,'empty.txt':empty}[f.name];
+    },
+    readPdf: async () => data('PDF text'),
+  });
+  assert.deepEqual(outputs.map(o=>o.output?.name??o.error),['meeting.md','Meeting (2).md','Unicode.md','unreadable','empty','size']);
+  const result = new TextDecoder().decode(outputs[0].output.bytes);
+  const tokens = marked.lexer(result).filter(x=>x.type!=='space');
+  assert.equal(tokens.length,1);
+  assert.equal(tokens[0].type,'code');
+  assert.equal(tokens[0].text,text.replace(/\r\n/g,'\n'));
+  assert.equal(marked.lexer(new TextDecoder().decode(outputs[2].output.bytes))[0].text,'A\nB');
+  assert.match(outputs[0].output.advisory,/plain text/i);
+  const bundle = load('local-markdown-bundle', { './source-bundle-text': load('source-bundle-text') }).makeLocalMarkdownBundle(outputs, true, 'en');
+  assert.equal(bundle.kind,'ready');
+  const blocks = marked.lexer(bundle.text).filter(token => token.type === 'code');
+  assert.equal(blocks.length,3);
+  assert.match(blocks[0].text,/Original file: meeting\.txt/);
+  assert.ok(blocks[0].text.includes(text.replace(/\r\n/g,'\n')));
+});
+
+test('cancelled TXT read does not start later conversions', async () => {
+  const controller = new AbortController();
+  await assert.rejects(convertMixedMarkdownBatch([file('notes.txt', 1),file('next.pdf')], {
+    ...options(), signal:controller.signal,
+    readPlainText: async () => {controller.abort();return new Uint8Array([65]).buffer;},
+    readPdf: async () => assert.fail('cancellation started a later file'),
+  }), {name:'AbortError'});
 });

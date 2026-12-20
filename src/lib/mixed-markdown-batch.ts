@@ -1,4 +1,5 @@
 import { inspectMixedMarkdownSource, isMixedMarkdownSource, MIXED_MARKDOWN_SOURCE_MAX } from './mixed-markdown-source';
+import { fenceFor } from './source-bundle-text';
 import { decodeImportedText } from './text-import-encoding';
 import { DelimitedTableError, delimitedToMarkdown, detectPastedDelimiter, readCsvFileTable, TABLE_MAX_BYTES } from './delimited-to-markdown';
 import { DOCX_MAX_BYTES } from './docx-package';
@@ -20,6 +21,7 @@ type MarkdownItem = LocalDocumentBatchItem<'markdown'>;
 type Options<F extends Input> = {
   readMarkdown?: (file: F) => Promise<ArrayBuffer>;
   readTable?: (file: F) => Promise<ArrayBuffer>;
+  readPlainText?: (file: F) => Promise<ArrayBuffer>;
   readPdf: (file: F, signal: AbortSignal) => Promise<PdfMarkdownResult>;
   readDocx: (file: F, signal: AbortSignal) => Promise<DocxMarkdownResult>;
   readOds: (file: F, signal: AbortSignal) => Promise<OdsWorkbookMarkdown>;
@@ -34,7 +36,7 @@ type Options<F extends Input> = {
 
 /** One bounded parser at a time, in selection order; one ZIP name and output budget across formats. */
 export async function convertMixedMarkdownBatch<F extends Input>(
-  files: readonly F[], { readMarkdown, readTable, readPdf, readDocx, readOdt, readOds, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
+  files: readonly F[], { readMarkdown, readTable, readPlainText, readPdf, readDocx, readOdt, readOds, readPptx, readHwp, readXlsx, signal, onProgress, locale }: Options<F>,
 ): Promise<LocalDocumentBatchItem<'markdown'>[]> {
   signal.throwIfAborted();
   validateHwpBatch(files);
@@ -57,6 +59,35 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       const check = inspectMixedMarkdownSource(bytes);
       if (check !== 'ready') return { file: file.name, error: check };
       return { file: file.name, output: { name: '', bytes, kind: 'markdown', warning: false } };
+    } catch {
+      signal.throwIfAborted();
+      return { file: file.name, error: 'unreadable' };
+    }
+  }
+
+  async function plainText(file: F): Promise<MarkdownItem> {
+    if (!file.size || file.size > TABLE_MAX_BYTES) return { file: file.name, error: 'size' };
+    if (!readPlainText) return { file: file.name, error: 'unreadable' };
+    try {
+      const buffer = await readPlainText(file);
+      signal.throwIfAborted();
+      if (buffer.byteLength !== file.size) return { file: file.name, error: 'unreadable' };
+      const decoded = decodeImportedText(buffer);
+      if (decoded.kind !== 'decoded' || /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(decoded.text)) {
+        return { file: file.name, error: 'unreadable' };
+      }
+      if (encoder.encode(decoded.text).byteLength > TABLE_MAX_BYTES) return { file: file.name, error: 'size' };
+      const text = decoded.text.replace(/\r\n?/g, '\n');
+      if (!text.trim()) return { file: file.name, error: 'empty' };
+      // A fenced block keeps Markdown, HTML and URLs literal. Pick a fence
+      // longer than any matching run in the text, using the shorter option.
+      const fence = fenceFor(text);
+      const bytes = encoder.encode(fence + 'text\n' + text + (text.endsWith('\n') ? '' : '\n') + fence + '\n');
+      return { file: file.name, output: {
+        name: '', bytes, kind: 'markdown', warning: false,
+        advisory: t('일반 텍스트는 마크다운 서식으로 해석하지 않고 글자 그대로 옮겼습니다.',
+          'Kept the plain text literal without interpreting Markdown formatting.'),
+      } };
     } catch {
       signal.throwIfAborted();
       return { file: file.name, error: 'unreadable' };
@@ -243,10 +274,10 @@ export async function convertMixedMarkdownBatch<F extends Input>(
   for (const file of files) {
     signal.throwIfAborted();
     const format = isMixedMarkdownSource(file.name) ? 'md' : /\.pdf$/i.test(file.name) ? 'pdf' : /\.docx$/i.test(file.name) ? 'docx'
-      : /\.(?:odt|oth)$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
+      : /\.(?:odt|oth)$/i.test(file.name) ? 'odt' : /\.ods$/i.test(file.name) ? 'ods' : /\.pptx$/i.test(file.name) ? 'pptx' : /\.xlsx$/i.test(file.name) ? 'xlsx' : /\.csv$/i.test(file.name) ? 'csv' : /\.tsv$/i.test(file.name) ? 'tsv' : /\.txt$/i.test(file.name) ? 'txt' : /\.(?:hwp|hwpx)$/i.test(file.name) ? 'hwp' : undefined;
     if (!format) rows.push({ file: file.name, error: 'format' });
     else {
-      const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'pdf'
+      const [row] = format === 'md' ? [await existingMarkdown(file)] : format === 'txt' ? [await plainText(file)] : format === 'pdf'
         ? await convertPdfDocumentBatch([file], 'markdown', { read: readPdf, signal, locale })
         : format === 'docx' ? await convertDocxMarkdownBatch([file], { read: readDocx, signal, locale })
         : [format === 'odt' ? await writer(file) : format === 'ods' ? await calc(file) : format === 'pptx' ? await powerpoint(file) : format === 'xlsx' ? await spreadsheet(file)
@@ -256,7 +287,7 @@ export async function convertMixedMarkdownBatch<F extends Input>(
       else if (row.output.bytes.byteLength > remaining) rows.push({ file: file.name, error: 'output-limit' });
       else {
         remaining -= row.output.bytes.byteLength;
-        const kind = format === 'md' ? 'md-to-md' : `${format}-to-${row.output.warning ? 'partial-md' : 'md'}` as const;
+        const kind = format === 'md' ? 'md-to-md' : format === 'txt' ? 'txt-to-md' : `${format}-to-${row.output.warning ? 'partial-md' : 'md'}` as const;
         rows.push({ ...row, output: { ...row.output, name: reservePortableBatchName(file.name, names, kind) } });
       }
     }
