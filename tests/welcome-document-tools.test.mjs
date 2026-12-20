@@ -166,3 +166,11 @@ test('a first visit has no empty favorites block or hard-coded saved tool links'
   const page = render();
   assert.ok(!page.querySelector('nav[aria-label="즐겨찾는 변환 도구"]'));
 });
+
+test('the home paste entry comes before the secondary OCR tools', () => {
+  const page = render();
+  const paste = page.querySelector('details#qa-paste');
+  const ocr = page.querySelector('nav[aria-label="글자 추출 도구"]');
+  assert.ok(paste && ocr);
+  assert.ok(paste.compareDocumentPosition(ocr) & 4);
+});

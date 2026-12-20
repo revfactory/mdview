@@ -286,6 +286,7 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           문서 변환 도구 <ArrowRight className="h-4 w-4 shrink-0" aria-hidden="true" />
         </Link>
       </nav>
+      <PasteMarkdownForm onCreate={onPasteMarkdown} />
       <SavedToolLinks />
       <nav aria-label="글자 추출 도구" className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:flex sm:flex-wrap">
         {ocrTools.map(({ href, source, label, icon: Icon }) => (
@@ -296,7 +297,6 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
           </Link>
         ))}
       </nav>
-      <PasteMarkdownForm onCreate={onPasteMarkdown} />
       <Link href="/tools/hwp-batch" className="mt-4 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">한글 파일 여러 개 일괄 변환</Link>
       <Link href="/tools/docx-to-markdown" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">Word 문서를 마크다운으로 열기</Link>
       <Link href="/tools/markdown-to-docx" className="mt-3 w-fit text-sm font-semibold text-[var(--color-accent)] underline underline-offset-4">마크다운을 편집 가능한 Word로 변환</Link>
