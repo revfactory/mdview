@@ -55,7 +55,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const unwrapped = unwrap && fencedBody !== undefined;
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
-  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string; convertOnOpen: boolean }>();
   const [busy, setBusy] = useState<'read' | 'convert'>();
   const active = useRef<AbortController | null>(null);
   const resultUrls = useRef<string[]>([]);
@@ -104,7 +104,15 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     setUnwrap(false);
     setInputName(name);
   }
-  function read(file: File) {
+  async function openFileText(text: string, name: string, convertOnOpen: boolean, signal: AbortSignal) {
+    acceptText(text, name);
+    setLegacyFile(undefined);
+    if (convertOnOpen) {
+      setBusy('convert');
+      await updateResult(text, name, undefined, keepWebAddresses, signal);
+    }
+  }
+  function read(file: File, convertOnOpen = false) {
     setLegacyFile(undefined);
     return run('read', async signal => {
       if (!/\.(?:md|markdown)$/i.test(file.name)) throw new Error('type');
@@ -113,21 +121,20 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       signal.throwIfAborted();
       const decoded = decodeImportedText(bytes);
       if (decoded.kind === 'needs-encoding') {
-        setLegacyFile({ bytes, name: file.name });
+        setLegacyFile({ bytes, name: file.name, convertOnOpen });
         return;
       }
       if (decoded.kind !== 'decoded') throw new Error('encoding');
-      acceptText(decoded.text, file.name);
+      await openFileText(decoded.text, file.name, convertOnOpen, signal);
     });
   }
   function retryEncoding(encoding: 'euc-kr' | 'windows-1252') {
     if (!legacyFile || active.current) return;
-    const { bytes, name } = legacyFile;
-    void run('read', async () => {
+    const { bytes, name, convertOnOpen } = legacyFile;
+    void run('read', async signal => {
       const decoded = decodeLegacyText(bytes, encoding);
       if (decoded.kind !== 'decoded') throw new Error('encoding');
-      acceptText(decoded.text, name);
-      setLegacyFile(undefined);
+      await openFileText(decoded.text, name, convertOnOpen, signal);
     });
   }
   function drop(event: DragEvent<HTMLDivElement>) {
@@ -139,24 +146,27 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       setError(t('폴더가 아닌 마크다운 파일 한 개를 놓아 주세요.', 'Drop one Markdown file, not a folder.'));
       return;
     }
-    void read(selection.files[0]);
+    void read(selection.files[0], true);
+  }
+  async function updateResult(input: string, inputName: string, fencedBody: string | undefined,
+    keepWebAddresses: boolean, signal: AbortSignal) {
+    const unwrapped = fencedBody !== undefined;
+    if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
+    const r = await prepare(fencedBody ?? input, keepWebAddresses, signal);
+    signal.throwIfAborted();
+    if ('error' in r) throw new Error(r.error);
+    const type = 'text/plain;charset=utf-8';
+    releaseResultUrls();
+    const url = URL.createObjectURL(new Blob([r.text], { type }));
+    resultUrls.current.push(url);
+    const windowsUrl = URL.createObjectURL(new Blob(['\uFEFF', r.text.replace(/\r\n|[\r\n]/g, '\r\n')], { type }));
+    resultUrls.current.push(windowsUrl);
+    setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url, windowsUrl });
   }
   function convert(event: FormEvent) {
     event.preventDefault();
     if (active.current || legacyFile) return;
-    void run('convert', async signal => {
-      if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
-      const r = await prepare(unwrapped ? fencedBody : input, keepWebAddresses, signal);
-      signal.throwIfAborted();
-      if ('error' in r) throw new Error(r.error);
-      const type = 'text/plain;charset=utf-8';
-      releaseResultUrls();
-      const url = URL.createObjectURL(new Blob([r.text], { type }));
-      resultUrls.current.push(url);
-      const windowsUrl = URL.createObjectURL(new Blob(['\uFEFF', r.text.replace(/\r\n|[\r\n]/g, '\r\n')], { type }));
-      resultUrls.current.push(windowsUrl);
-      setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url, windowsUrl });
-    });
+    void run('convert', signal => updateResult(input, inputName, unwrapped ? fencedBody : undefined, keepWebAddresses, signal));
   }
   const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped || result.keepWebAddresses !== keepWebAddresses);
   return <section className="guide-section grid gap-4" aria-labelledby="markdown-text-title">
@@ -186,7 +196,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
           event.dataTransfer.dropEffect = active.current ? 'none' : 'copy';
         }} onDrop={drop}>
         <label className="grid gap-1 text-sm">
-          {t('마크다운 파일 한 개를 여기로 끌어다 놓거나 선택하세요.', 'Drop one Markdown file here or choose a file.')}
+          {t('마크다운 파일 한 개를 끌어놓으면 TXT 미리보기가 만들어집니다. 파일을 선택해 먼저 편집할 수도 있습니다.', 'Drop one Markdown file to preview plain text, or choose a file to edit it first.')}
           <input id="markdown-text-file" type="file" accept=".md,.markdown,text/markdown" className="w-full min-w-0 rounded-lg border p-2 text-base"
             aria-describedby="markdown-text-limits"
             onChange={e => {
