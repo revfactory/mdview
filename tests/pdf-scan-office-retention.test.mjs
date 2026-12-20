@@ -20,6 +20,7 @@ function renderModule(name, states, opener = {}) {
     'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' },
     'next/link': { default: 'a' },
     './document-export': { ScanDocumentExport: 'office-export' },
+    '@/components/growth/copy-markdown-result': { CopyMarkdownResult: 'copy-result' },
     '@/lib/analytics': { analytics: {} },
     '@/hooks/use-open-converted-markdown': { useOpenConvertedMarkdown: () => ({
       opening: false, openError: '', locked: { current: false }, ...opener,
@@ -150,4 +151,22 @@ test('a page count bounds both range fields without replacing the earlier downlo
   assert.ok(inputs.every(n => n.props['aria-describedby'] === 'scan-page-count'));
   assert.match(nodes.find(n => n.props.id === 'scan-page-count').props.children, /3 pages/);
   assert.equal(nodes.find(n => n.type === 'a' && n.props.download === previous.name).props.href, previous.url);
+});
+
+test('plain-text copy and download are from the same scan and remain available after choosing another file', () => {
+  const content = 'Page 1 (OCR)\n\n00123\n\nPage 2 (Page processing failed)\n';
+  const plainText = { url: 'blob:plain-previous', name: 'first-scan.txt', content };
+  const result = { ...previous, plainText, markdown: '## Page 1\n', needsReview: true };
+  for (const stage of ['', 'checking']) {
+    const states = [{ name: 'replacement.pdf' }, '1', '', 0, 'auto', undefined, stage, '', '', result, false];
+    const nodes = [...all(renderModule('converter', states).ScanConverter({ locale: 'en' }))];
+    const copy = nodes.find(n => n.type === 'copy-result' && n.props.kind === 'plain');
+    assert.equal(copy.key, plainText.url);
+    assert.equal(copy.props.markdown, content);
+    assert.equal(copy.props.label, 'Copy plain text');
+    assert.equal(copy.props.disabled, !!stage);
+    const download = nodes.find(n => n.type === 'a' && n.props.download === plainText.name);
+    assert.equal(download?.props.href, plainText.url);
+    assert.equal(nodes.find(n => n.type === 'copy-result' && n.props.kind === undefined).props.markdown, result.markdown);
+  }
 });
