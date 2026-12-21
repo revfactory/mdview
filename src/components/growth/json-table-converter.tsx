@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
-import { JSON_TABLE_MAX_BYTES, JsonTableError, jsonToMarkdown, findJsonRecordArrays, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
+import { JSON_TABLE_MAX_BYTES, JSON_TABLE_MAX_ROWS, JsonTableError, jsonToMarkdown, findJsonRecordArrays, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
@@ -36,6 +36,8 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
   const [choices, setChoices] = useState<JsonArrayChoice[]>([]);
   const [choice, setChoice] = useState('');
   const selected = choice === '' ? undefined : choices[Number(choice)];
+  const canConvertChoice = !!selected && selected.rows <= JSON_TABLE_MAX_ROWS;
+  const hasUsableChoice = choices.some(item => item.rows <= JSON_TABLE_MAX_ROWS);
   function resetChoices() {
     setChoices([]);
     setChoice('');
@@ -91,7 +93,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         setChoices(found);
         return;
       }
-      if (choices.length && !selected) return;
+      if (choices.length && !canConvertChoice) return;
       const data = jsonToMarkdown(input, selected?.path);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (download.current) URL.revokeObjectURL(download.current);
@@ -124,18 +126,27 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         <p className="text-sm" id="json-table-limits">{t('Up to 256 KiB, 500 rows and 50 columns. Your input stays in this tab.', '최대 256 KiB, 500행, 50열입니다. 입력은 이 탭 밖으로 전송하지 않습니다.')}</p>
         {choices.length > 0 && <div className="grid gap-1">
           <label htmlFor="json-record-array">{t('Choose the array to convert', '변환할 배열 선택')}</label>
-          <select id="json-record-array" className={field} value={choice} disabled={busy} onChange={event => {
+          <select id="json-record-array" className={field} value={choice} disabled={busy || !hasUsableChoice} aria-describedby="json-choice-help" onChange={event => {
             setChoice(event.currentTarget.value); setError(''); setFailed(false);
           }}>
             <option value="">{t('Select one array', '배열을 선택하세요')}</option>
-            {choices.map((item, index) => <option key={item.label} value={index}>
-              {item.label} ({t(item.rows + ' rows', item.rows + '행')})
-            </option>)}
+            {choices.map((item, index) => {
+              const overLimit = item.rows > JSON_TABLE_MAX_ROWS;
+              return <option key={item.label} value={index} disabled={overLimit}>
+                {item.label} ({t(item.rows + ' rows', item.rows + '행')})
+                {overLimit && t(' · over ' + JSON_TABLE_MAX_ROWS + ' rows', ' · ' + JSON_TABLE_MAX_ROWS + '행 초과')}
+              </option>;
+            })}
           </select>
-          <p className="text-sm" role="status">{t('Only the array you select will be converted.', '선택한 배열만 변환합니다.')}</p>
+          <p id="json-choice-help" className="text-sm" role="status">{hasUsableChoice
+            ? t('Only the array you select will be converted.', '선택한 배열만 변환합니다.')
+            : t(
+              'Every array is over ' + JSON_TABLE_MAX_ROWS + ' rows. Paste a smaller list or use a file containing fewer records.',
+              '모든 배열이 ' + JSON_TABLE_MAX_ROWS + '행을 넘습니다. 더 짧은 배열을 붙여넣거나 레코드 수를 줄인 파일을 여세요.',
+            )}</p>
         </div>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="guide-button guide-button-primary" disabled={busy || !input.trim() || (choices.length > 0 && !selected)}>
+          <button type="submit" className="guide-button guide-button-primary" disabled={busy || !input.trim() || (choices.length > 0 && !canConvertChoice)}>
             {!choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{')
               ? t('Find arrays', '배열 찾기') : t('Convert to Markdown table', '마크다운 표로 변환')}
           </button>

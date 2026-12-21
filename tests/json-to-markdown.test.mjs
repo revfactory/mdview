@@ -103,3 +103,15 @@ test('preview is a bounded literal table and does not alter the full Markdown', 
   assert.ok(result.markdown.includes('😀'.repeat(161)));
   assert.doesNotMatch(result.markdown,/…/);
 });
+
+test('discovers oversized siblings without blocking an explicitly selected 500-row array', () => {
+  const at = Array.from({length:500}, (_, i) => ({ code: i ? 'x' : '00123', status: '검토' }));
+  const input = JSON.stringify({history:[...at, {code:'over'}],data:{items:at}});
+  const choices = findJsonRecordArrays(input);
+  assert.deepEqual(choices.map(choice => choice.rows), [501, 500]);
+  assert.throws(() => jsonToMarkdown(input, choices[0].path), { code: 'rows' });
+  const result = jsonToMarkdown(input, choices[1].path);
+  assert.equal(result.rows,500);
+  assert.match(result.markdown,/00123 \| 검토/);
+  assert.doesNotMatch(result.markdown,/over/);
+});
