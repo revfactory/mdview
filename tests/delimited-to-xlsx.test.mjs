@@ -207,3 +207,28 @@ test('Markdown downloads use a portable local table filename, with generic fallb
   assert.match(long, /^월(?:📋)+\.md$/u);
   assert.ok(Buffer.byteLength(long) <= 240);
 });
+
+test('only multiline CSV and TSV cells opt into XLSX word wrap, including CR-only fields', async () => {
+  for (const [separator, format] of [[',', 'csv'], ['\t', 'tsv']]) {
+    const source = [
+      ['Code','Notes','Typed as text','Trailing'].join(separator),
+      ['00123','"first\rsecond\r\nthird\nfourth"','=2+2',''].join(separator),
+    ].join('\r\n');
+    const {bytes, rows} = await delimitedToXlsx(source, format);
+    assert.deepEqual(rows[1], ['00123','first\rsecond\r\nthird\nfourth','=2+2','']);
+    const zip = await JSZip.loadAsync(bytes, {checkCRC32:true});
+    const sheet = await zip.file('xl/worksheets/sheet1.xml').async('string');
+    assert.match(sheet, /<c r="B2" s="1" t="inlineStr"><is><t xml:space="preserve">first&#13;second&#13;\nthird\nfourth<\/t>/);
+    assert.match(sheet, /<c r="A2" t="inlineStr"><is><t xml:space="preserve">00123<\/t>/);
+    assert.match(sheet, /<c r="D2" t="inlineStr"><is><t xml:space="preserve"><\/t>/);
+    assert.equal((sheet.match(/ s="1"/g) ?? []).length, 1);
+    assert.doesNotMatch(sheet, /<f[\s>]/);
+    assert.match(await zip.file('xl/styles.xml').async('string'), /<alignment wrapText="1"\/>/);
+    assert.match(await zip.file('xl/_rels/workbook.xml.rels').async('string'), /relationships\/styles" Target="styles\.xml"/);
+    assert.match(await zip.file('[Content_Types].xml').async('string'), /PartName="\/xl\/styles\.xml"/);
+  }
+  const crOnly = await delimitedToXlsx('id,note\n00123,"first\rsecond"', 'csv');
+  assert.match(await xml(crOnly.bytes), /<c r="B2" s="1" t="inlineStr">.*first&#13;second/);
+  const flat = await delimitedToXlsx('one,\n00123,flat\n', 'csv');
+  assert.equal((await JSZip.loadAsync(flat.bytes)).file('xl/styles.xml'), null);
+});
