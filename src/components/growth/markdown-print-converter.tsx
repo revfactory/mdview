@@ -8,7 +8,7 @@ import { analytics } from '@/lib/analytics';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { buildViewerOutline } from '@/lib/markdown-viewer-outline';
 import { markdownPreviewHtml, markdownPreviewHtmlFragment } from '@/lib/markdown-preview-html';
-import { docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
+import { docxBodyWithoutFrontMatter, docxMarkdownFence as taggedMarkdownFence, markdownExportFilename } from '@/lib/docx-input';
 import { fitsMarkdownPrintInput, readMarkdownPrintFile, type PrintLegacyEncoding } from '@/lib/markdown-print-file';
 import { PRINT_FILE_PATTERN, PRINT_INPUT_MAX, type PrintDocument, type PrintNode, type PrintReply } from '@/lib/markdown-print-input';
 
@@ -95,6 +95,8 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   const [input, setInput] = useState('');
   const [viewerExampleSelected, setViewerExampleSelected] = useState(false);
   const [ready, setReady] = useState<PrintDocument>();
+  const [metadataOmitted, setMetadataOmitted] = useState(false);
+  const printableBody = useMemo(() => !viewer && ready ? docxBodyWithoutFrontMatter(input) : undefined, [input, ready, viewer]);
   const [previewId, setPreviewId] = useState(0);
   const article = useRef<HTMLElement>(null);
   const [sourceFilename, setSourceFilename] = useState<string>();
@@ -303,7 +305,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     }
     preview(text, replacement);
   }
-  function preview(text: string, replacement?: PreviewReplacement) {
+  function preview(text: string, replacement?: PreviewReplacement, omitMetadata = false) {
     const keepPrevious = replacement !== undefined;
     const id = reset(keepPrevious);
     function fail(message: string) {
@@ -331,6 +333,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
           setViewerExampleSelected(false);
         }
         setReady(data);
+        setMetadataOmitted(omitMetadata);
         // Do not reset the language on a rejected replacement. Only a new
         // successful preview starts with the interface language again.
         if (viewer) {
@@ -436,6 +439,19 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
             {allowPrint && <p id="md-print-dialog-help">{english
               ? 'Only the document below is printed. Choose Save as PDF in the print dialog to keep a copy.'
               : '아래 문서만 인쇄됩니다. PDF 사본이 필요하면 인쇄 창에서 ‘PDF로 저장’을 선택하세요.'}</p>}
+            {printableBody !== undefined && <div className="guide-note grid gap-2">
+              <button type="button" className="guide-button guide-button-secondary w-fit"
+                data-print-toggle-metadata disabled={!!status || !!fence || !!legacyFile}
+                aria-describedby="md-print-metadata-help" onClick={() => {
+                  if (status || fence || legacyFile) return;
+                  preview(metadataOmitted ? input : printableBody, { text: input, name: sourceFilename }, !metadataOmitted);
+                }}>{metadataOmitted
+                  ? (english ? 'Restore metadata in preview' : '미리보기에 문서 속성 다시 넣기')
+                  : (english ? 'Omit leading metadata from PDF' : 'PDF에서 맨 위 문서 속성 빼기')}</button>
+              <p id="md-print-metadata-help">{english
+                ? 'Use this for a leading block such as Obsidian properties. It changes the preview and PDF only, not your input or source file.'
+                : 'Obsidian 속성처럼 문서 맨 위 구분선 사이의 제목·태그를 뺄 수 있습니다. 미리보기와 PDF에만 적용되며 원본은 그대로입니다.'}</p>
+            </div>}
             {ready.hasFallback && <p className="guide-note">{english ? 'Images use alternative text. Links and HTML are shown without being activated.' : '이미지는 대체 글자로, 링크와 HTML은 활성화하지 않고 글자로 표시했습니다.'}</p>}
             <div className="flex flex-wrap gap-3">
               {allowPrint && <button className="guide-button guide-button-primary" type="button" disabled={!!status || !!fence || !!legacyFile}
