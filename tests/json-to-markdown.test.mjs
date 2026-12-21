@@ -115,3 +115,28 @@ test('discovers oversized siblings without blocking an explicitly selected 500-r
   assert.match(result.markdown,/00123 \| 검토/);
   assert.doesNotMatch(result.markdown,/over/);
 });
+
+test('large arrays require a range and preserve exact record positions and number spelling', () => {
+  const data = '[' + Array.from({length: 507}, (_, i) =>
+    i === 502 ? '{"id":"00123","score":9007199254740999}' : '{"id":"id-' + (i + 1) + '"}').join(',') + ']';
+  assert.throws(() => jsonToMarkdown(data), {code:'rows', recordCount:507});
+  const two = jsonToMarkdown(data, [], {first:502,last:503});
+  assert.equal(two.rows, 2);
+  assert.match(two.markdown, /id-502/);
+  assert.match(two.markdown, /00123 \| 9007199254740999/);
+  assert.doesNotMatch(two.markdown, /id-50[014]/);
+  const wrapped = jsonToMarkdown('{"data":' + data + '}', ['data'], {first:507,last:507});
+  assert.equal(wrapped.rows, 1);
+  assert.equal(wrapped.markdown, '| id |\n| --- |\n| id-507 |\n');
+  for(const [first,last] of [[0,500],[1,501],[505,504],[500,508],[1.2,2],[1,Infinity]]) {
+    assert.throws(() => jsonToMarkdown(data, [], {first,last}), {code:'rows', recordCount:507});
+  }
+});
+
+test('explicit range does not bypass whole-input syntax, shape, duplicate or byte limits', () => {
+  const range = {first:1,last:1};
+  assert.throws(() => jsonToMarkdown('[{"id":1},null]', [], range), {code:'shape'});
+  assert.throws(() => jsonToMarkdown('[{"id":1},{"id":2,"id":3}]', [], range), {code:'duplicate'});
+  assert.throws(() => jsonToMarkdown('[{"id":1},]', [], range), {code:'syntax'});
+  assert.throws(() => jsonToMarkdown('[{"id":1},{"long":"'+'x'.repeat(262144)+'"}]', [], range), {code:'size'});
+});

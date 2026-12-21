@@ -9,7 +9,7 @@ const encoder = new TextEncoder();
 
 export type JsonTableErrorCode = 'empty' | 'size' | 'syntax' | 'duplicate' | 'depth' | 'shape' | 'rows' | 'columns' | 'choices';
 export class JsonTableError extends Error {
-  constructor(readonly code: JsonTableErrorCode) {
+  constructor(readonly code: JsonTableErrorCode, readonly recordCount?: number) {
     super(code);
   }
 }
@@ -127,19 +127,30 @@ export function findJsonRecordArrays(raw: string): JsonArrayChoice[] {
   return choices;
 }
 
-export function jsonToMarkdown(raw: string, path: readonly string[] = []) {
+export type JsonRecordRange = { first: number; last: number };
+
+export function validJsonRecordRange(range: JsonRecordRange, rows: number): boolean {
+  return Number.isSafeInteger(range.first) && Number.isSafeInteger(range.last)
+    && range.first >= 1 && range.last >= range.first && range.last <= rows
+    && range.last - range.first + 1 <= JSON_TABLE_MAX_ROWS;
+}
+
+export function jsonToMarkdown(raw: string, path: readonly string[] = [], range?: JsonRecordRange) {
   let parsed: JsonValue | undefined = parseInput(raw);
   for (const key of path) {
     if (!(parsed instanceof Map)) throw new JsonTableError('shape');
     parsed = parsed.get(key);
   }
   if (!Array.isArray(parsed) || !parsed.length) throw new JsonTableError('shape');
-  if (parsed.length > JSON_TABLE_MAX_ROWS) throw new JsonTableError('rows');
+  if (!parsed.every(item => item instanceof Map)) throw new JsonTableError('shape');
+  if (range ? !validJsonRecordRange(range, parsed.length) : parsed.length > JSON_TABLE_MAX_ROWS) {
+    throw new JsonTableError('rows', parsed.length);
+  }
+  const chosen = range ? parsed.slice(range.first - 1, range.last) : parsed;
 
   const columns = new Set<string>();
   const records: JsonObject[] = [];
-  for (const item of parsed) {
-    if (!(item instanceof Map)) throw new JsonTableError('shape');
+  for (const item of chosen) {
     for (const key of item.keys()) {
       columns.add(key);
       if (columns.size > JSON_TABLE_MAX_COLUMNS) throw new JsonTableError('columns');
