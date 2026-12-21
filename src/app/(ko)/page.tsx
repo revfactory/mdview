@@ -450,7 +450,7 @@ export default function Home() {
           }
           await duplicateSavedPages(id);
           // Do not switch away from the original or override a later selection.
-          useToastStore.getState().actions.addToast('페이지를 복제했습니다. 문서 목록에서 복사본을 열 수 있습니다.', 'success');
+          useToastStore.getState().actions.addToast('모든 페이지를 복제했습니다. 문서 목록에서 복사본을 열 수 있습니다.', 'success');
           analytics.documentDuplicate();
         } else if (doc) {
           try {

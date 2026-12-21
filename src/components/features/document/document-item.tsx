@@ -60,7 +60,7 @@ export function DocumentItem({
 
     if (onDuplicate) {
       items.push({
-        label: isChunked && kind !== 'pdf' ? '페이지 복제' : '복제',
+        label: isChunked && kind !== 'pdf' ? '모든 페이지 복제' : '복제',
         icon: Copy,
         onClick: () => onDuplicate(id),
       });
