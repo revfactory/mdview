@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type DragEvent, type FormEvent } from 'react';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
-import { docxMarkdownFence } from '@/lib/docx-input';
+import { docxBodyWithoutFrontMatter, docxMarkdownFence } from '@/lib/docx-input';
 import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
 import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
 import { CopyMarkdownResult } from './copy-markdown-result';
@@ -13,7 +13,7 @@ const TXT_EXAMPLE = {
   en: '# Meeting notes\n\n- **Owner:** Jamie\n- **Next step:** Request review\n\n| Item | Status |\n| --- | --- |\n| Draft | Done |',
 } as const;
 
-type Result = { text: string; input: string; inputName: string; unwrapped: boolean; keepWebAddresses: boolean; name: string; url: string; windowsUrl: string; hasFallback: boolean };
+type Result = { text: string; input: string; inputName: string; unwrapped: boolean; omittedMetadata: boolean; keepWebAddresses: boolean; name: string; url: string; windowsUrl: string; hasFallback: boolean };
 
 function fileStem(name: string) {
   const normalized = name.normalize('NFC').replace(/\.(?:md|markdown)$/i, '')
@@ -27,9 +27,13 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
   const [input, setInput] = useState('');
   const [inputName, setInputName] = useState('');
   const [unwrap, setUnwrap] = useState(false);
+  const [omitMetadata, setOmitMetadata] = useState(false);
   const [keepWebAddresses, setKeepWebAddresses] = useState(false);
   const fencedBody = useMemo(() => input.length <= PRINT_INPUT_MAX ? docxMarkdownFence(input) : undefined, [input]);
   const unwrapped = unwrap && fencedBody !== undefined;
+  const activeSource = unwrapped ? fencedBody : input;
+  const metadataBody = useMemo(() => docxBodyWithoutFrontMatter(activeSource), [activeSource]);
+  const omittedMetadata = omitMetadata && metadataBody !== undefined;
   const [result, setResult] = useState<Result>();
   const [error, setError] = useState('');
   const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string; convertOnOpen: boolean }>();
@@ -79,6 +83,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     if (!text.trim()) throw new Error('empty');
     setInput(text);
     setUnwrap(false);
+    setOmitMetadata(false);
     setInputName(name);
   }
   async function openFileText(text: string, name: string, convertOnOpen: boolean, signal: AbortSignal) {
@@ -86,7 +91,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     setLegacyFile(undefined);
     if (convertOnOpen) {
       setBusy('convert');
-      await updateResult(text, name, undefined, keepWebAddresses, signal);
+      await updateResult(text, name, text, false, false, keepWebAddresses, signal);
     }
   }
   function read(file: File, convertOnOpen = false) {
@@ -125,11 +130,10 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     }
     void read(selection.files[0], true);
   }
-  async function updateResult(input: string, inputName: string, fencedBody: string | undefined,
-    keepWebAddresses: boolean, signal: AbortSignal) {
-    const unwrapped = fencedBody !== undefined;
+  async function updateResult(input: string, inputName: string, source: string, unwrapped: boolean,
+    omittedMetadata: boolean, keepWebAddresses: boolean, signal: AbortSignal) {
     if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
-    const r = await prepareMarkdownText(fencedBody ?? input, keepWebAddresses, signal);
+    const r = await prepareMarkdownText(source, keepWebAddresses, signal);
     signal.throwIfAborted();
     if ('error' in r) throw new Error(r.error);
     const type = 'text/plain;charset=utf-8';
@@ -138,14 +142,14 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     resultUrls.current.push(url);
     const windowsUrl = URL.createObjectURL(new Blob(['\uFEFF', r.text.replace(/\r\n|[\r\n]/g, '\r\n')], { type }));
     resultUrls.current.push(windowsUrl);
-    setResult({ ...r, input, inputName, unwrapped, keepWebAddresses, name: fileStem(inputName) + '.txt', url, windowsUrl });
+    setResult({ ...r, input, inputName, unwrapped, omittedMetadata, keepWebAddresses, name: fileStem(inputName) + '.txt', url, windowsUrl });
   }
   function convert(event: FormEvent) {
     event.preventDefault();
     if (active.current || legacyFile) return;
-    void run('convert', signal => updateResult(input, inputName, unwrapped ? fencedBody : undefined, keepWebAddresses, signal));
+    void run('convert', signal => updateResult(input, inputName, omittedMetadata ? metadataBody : activeSource, unwrapped, omittedMetadata, keepWebAddresses, signal));
   }
-  const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped || result.keepWebAddresses !== keepWebAddresses);
+  const stale = result && (result.input !== input || result.inputName !== inputName || result.unwrapped !== unwrapped || result.omittedMetadata !== omittedMetadata || result.keepWebAddresses !== keepWebAddresses);
   return <section className="guide-section grid gap-4" aria-labelledby="markdown-text-title">
     <h2 id="markdown-text-title">{t('마크다운 입력', 'Enter Markdown')}</h2>
     <form onSubmit={convert} className="grid gap-3">
@@ -164,6 +168,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
           setInput(value);
           if (value === '') setInputName('');
           setUnwrap(false);
+          setOmitMetadata(false);
           setError('');
         }} />
       <div data-markdown-text-drop className="grid min-w-0 gap-1 rounded-lg border border-dashed border-[var(--color-border)] p-3"
@@ -200,9 +205,20 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
       <p id="markdown-text-limits" className="text-sm">{t('UTF-8 또는 BOM이 있는 UTF-16을 열 수 있습니다. 최대 256 KiB이며 원본을 수정하거나 업로드하지 않습니다.', 'Supports UTF-8 and UTF-16 with a BOM. Up to 256 KiB. The original is not changed or uploaded.')}</p>
       {fencedBody !== undefined && <label className="flex items-start gap-2 text-sm">
         <input id="markdown-text-unwrap" type="checkbox" className="mt-1" checked={unwrap} disabled={!!busy}
-          onChange={e => { setUnwrap(e.currentTarget.checked); setError(''); }} />
+          onChange={e => { setUnwrap(e.currentTarget.checked); setOmitMetadata(false); setError(''); }} />
         {t('바깥쪽 마크다운 코드 블록 안의 글을 변환', 'Convert Markdown inside the outer code fence')}
       </label>}
+      {metadataBody !== undefined && <div className="grid gap-1">
+        <label className="flex min-h-11 items-center gap-2 text-sm">
+          <input id="markdown-text-omit-metadata" type="checkbox" checked={omitMetadata} disabled={!!busy || !!legacyFile}
+            aria-describedby="markdown-text-metadata-help" onChange={e => { setOmitMetadata(e.currentTarget.checked); setError(''); }} />
+          {t('TXT에서 맨 위 문서 속성 빼기', 'Omit leading metadata from TXT')}
+        </label>
+        <p id="markdown-text-metadata-help" className="text-sm">{t(
+          'Obsidian 속성처럼 맨 위에 적힌 메타데이터만 복사·다운로드에서 뺍니다. 입력과 원본 파일은 그대로입니다.',
+          'Only the leading metadata, such as Obsidian properties, is left out of copied text and downloads. The source is unchanged.',
+        )}</p>
+      </div>}
       <label className="flex min-h-11 items-center gap-2 text-sm">
         <input id="markdown-text-web-addresses" type="checkbox" checked={keepWebAddresses} disabled={!!busy}
           onChange={e => { setKeepWebAddresses(e.currentTarget.checked); setError(''); }} />

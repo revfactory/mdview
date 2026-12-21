@@ -94,3 +94,22 @@ test('wide GFM tables retain every column through 50 cells, including an empty f
   const [header, divider, row] = source.split('\n');
   assert.deepEqual(markdownToPlainText([header, divider, ...Array(501).fill(row)].join('\n')), { error: 'limit' });
 });
+
+const {docxBodyWithoutFrontMatter, docxMarkdownFence} = await import(moduleUrl('docx-input'));
+test('TXT can omit leading properties while keeping tabular body values and later thematic breaks', () => {
+  const body = '# 보고\n\n| Code | Empty |\n| --- | --- |\n| 00123 | |\n\n---\n\n후속';
+  const source = '---\nowner: test-only\ntags: [draft]\n---\n' + body;
+  assert.equal(docxBodyWithoutFrontMatter(source), body);
+  assert.match(markdownToPlainText(source).text, /owner: test-only/);
+  const expected = '보고\n\nCode\tEmpty\n00123\t\n\n후속\n';
+  assert.equal(markdownToPlainText(docxBodyWithoutFrontMatter(source)).text, expected);
+  const fence = '\x60\x60\x60markdown\n' + source + '\n\x60\x60\x60';
+  assert.equal(docxBodyWithoutFrontMatter(fence), undefined);
+  assert.equal(markdownToPlainText(docxBodyWithoutFrontMatter(docxMarkdownFence(fence))).text, expected);
+});
+
+test('a regular separator or an unclosed header is never offered as removable properties', () => {
+  for (const source of ['---\n\n# Heading\n\nBody', '---\nkey: value\n\n# Body', '# Heading\n\n---\nkey: value\n---']) {
+    assert.equal(docxBodyWithoutFrontMatter(source), undefined);
+  }
+});
