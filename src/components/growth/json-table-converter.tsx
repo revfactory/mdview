@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
-import { JSON_TABLE_MAX_BYTES, JsonTableError, jsonToMarkdown, type JsonTableErrorCode } from '@/lib/json-to-markdown';
+import { JSON_TABLE_MAX_BYTES, JsonTableError, jsonToMarkdown, findJsonRecordArrays, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
@@ -17,9 +17,10 @@ const errors: Record<JsonTableErrorCode, [string, string]> = {
   size: ['Use up to 256 KiB of JSON and split any result larger than 1 MiB.', 'JSON은 256 KiB 이하로 넣고, 결과가 1 MiB를 넘으면 입력을 나눠 주세요.'],
   rows: ['Use up to 500 records at a time.', '한 번에 레코드 500개까지 넣을 수 있습니다.'],
   columns: ['Use up to 50 distinct field names across the records.', '전체 레코드에서 서로 다른 필드 이름을 50개 이하로 줄여 주세요.'],
+  choices: ['There are more than 50 lists. Paste a smaller part of the response.', '배열이 50개를 넘습니다. 응답의 일부만 붙여넣어 주세요.'],
   depth: ['The JSON is too deeply nested. Select a smaller array of records.', 'JSON 구조가 너무 깊습니다. 더 단순한 레코드 배열을 골라 주세요.'],
 };
-type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string };
+type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string; label?: string };
 const field = 'block min-w-0 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 font-mono text-sm';
 
 export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
@@ -30,6 +31,13 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [failed, setFailed] = useState(false);
+  const [choices, setChoices] = useState<JsonArrayChoice[]>([]);
+  const [choice, setChoice] = useState('');
+  const selected = choice === '' ? undefined : choices[Number(choice)];
+  function resetChoices() {
+    setChoices([]);
+    setChoice('');
+  }
   const active = useRef(false);
   const reading = useRef(false);
   const download = useRef('');
@@ -56,6 +64,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
       const bytes = await file.arrayBuffer();
       if (!active.current) return;
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      resetChoices();
       setFilename(file.name);
       setInput(source);
       setFailed(false);
@@ -74,11 +83,18 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
     if (reading.current) return;
     setError('');
     try {
-      const data = jsonToMarkdown(input);
+      if (!selected && !choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{')) {
+        const found = findJsonRecordArrays(input);
+        if (!found.length) throw new JsonTableError('shape');
+        setChoices(found);
+        return;
+      }
+      if (choices.length && !selected) return;
+      const data = jsonToMarkdown(input, selected?.path);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (download.current) URL.revokeObjectURL(download.current);
       download.current = url;
-      setResult({ ...data, source: input, name: 'json-table.md', url });
+      setResult({ ...data, source: input, name: 'json-table.md', label: selected?.label, url });
       setFailed(false);
     } catch (cause) {
       setFailed(true);
@@ -99,23 +115,36 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
           }} />
         </label>
         {filename && <p className="break-all text-sm">{t('Input from: ', '입력 파일: ')}<bdi>{filename}</bdi></p>}
-        <label className="grid gap-1">{t('Or paste a JSON array', '또는 JSON 배열 붙여넣기')}
+        <label className="grid gap-1">{t('Or paste JSON', '또는 JSON 붙여넣기')}
           <textarea className={field} id="json-table-input" rows={8} spellCheck={false} disabled={busy} value={input}
-            aria-describedby="json-table-limits" onChange={event => { setInput(event.currentTarget.value); setFilename(''); setError(''); setFailed(false); }} />
+            aria-describedby="json-table-limits" onChange={event => { resetChoices(); setInput(event.currentTarget.value); setFilename(''); setError(''); setFailed(false); }} />
         </label>
         <p className="text-sm" id="json-table-limits">{t('Up to 256 KiB, 500 rows and 50 columns. Your input stays in this tab.', '최대 256 KiB, 500행, 50열입니다. 입력은 이 탭 밖으로 전송하지 않습니다.')}</p>
+        {choices.length > 0 && <div className="grid gap-1">
+          <label htmlFor="json-record-array">{t('Choose the array to convert', '변환할 배열 선택')}</label>
+          <select id="json-record-array" className={field} value={choice} disabled={busy} onChange={event => {
+            setChoice(event.currentTarget.value); setError(''); setFailed(false);
+          }}>
+            <option value="">{t('Select one array', '배열을 선택하세요')}</option>
+            {choices.map((item, index) => <option key={item.label} value={index}>
+              {item.label} ({t(item.rows + ' rows', item.rows + '행')})
+            </option>)}
+          </select>
+          <p className="text-sm" role="status">{t('Only the array you select will be converted.', '선택한 배열만 변환합니다.')}</p>
+        </div>}
         <div className="flex flex-wrap gap-2">
-          <button type="submit" className="guide-button guide-button-primary" disabled={busy || !input.trim()}>
-            {t('Convert to Markdown table', '마크다운 표로 변환')}
+          <button type="submit" className="guide-button guide-button-primary" disabled={busy || !input.trim() || (choices.length > 0 && !selected)}>
+            {!choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{')
+              ? t('Find arrays', '배열 찾기') : t('Convert to Markdown table', '마크다운 표로 변환')}
           </button>
           <button type="button" className="guide-button guide-button-secondary" disabled={busy || !!input.trim()}
-            onClick={() => { setInput(examples[locale]); setFilename(''); setError(''); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
+            onClick={() => { resetChoices(); setInput(examples[locale]); setFilename(''); setError(''); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
         </div>
       </form>
       {busy && <p role="status">{t('Reading your file…', '파일을 읽는 중입니다…')}</p>}
       {error && <p role="alert" className="guide-note">{error}</p>}
       {result && <div className="grid min-w-0 gap-2">
-        <p role="status" className="text-sm">{failed || input !== result.source
+        <p role="status" className="text-sm">{failed || input !== result.source || selected?.label !== result.label
           ? t('Showing the previous result. Convert again to update it.', '이전 변환 결과입니다. 새 입력을 변환하면 바뀝니다.')
           : t(result.rows + ' rows · ' + result.columns + ' columns', result.rows + '행 · ' + result.columns + '열')}</p>
         <label className="grid gap-1">{t('Markdown table result', '마크다운 표 결과')}

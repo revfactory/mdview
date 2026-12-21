@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/json-to-markdown.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { jsonToMarkdown, JSON_TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { jsonToMarkdown, findJsonRecordArrays, JSON_TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('creates first-seen columns, fills only missing values with blank and preserves number tokens', () => {
   const { markdown, rows, columns } = jsonToMarkdown('\uFEFF[{"b":9007199254740993,"1":"00123","a":false}, {"a":null,"2":1e+400,"b":-0}, {"a":""}]');
@@ -55,4 +55,34 @@ test('invalid, empty, duplicate, too deep, unsupported shape and resource limits
   err(JSON.stringify(Array.from({length:501},()=>({a:1}))),'rows');
   err(JSON.stringify([Object.fromEntries(Array.from({length:51},(_,i)=>['a'+i,1]))]),'columns');
   err(JSON.stringify([{x:'<'.repeat(210000)}]),'size');
+});
+
+test('discovers only record arrays under object keys and never guesses which to convert', () => {
+  const input = '{"data":{"items":[{"code":"00123","id":9007199254740993}]},"extra":[{"name":"omit"}],"mixed":[{"x":1},0],"primitives":[1,2],"none":[{}]}';
+  assert.throws(() => jsonToMarkdown(input), { code: 'shape' });
+  const choices = findJsonRecordArrays(input);
+  assert.deepEqual(choices, [
+    { path: ['data','items'], label: '$["data"]["items"]', rows: 1 },
+    { path: ['extra'], label: '$["extra"]', rows: 1 },
+  ]);
+  assert.equal(jsonToMarkdown(input, choices[0].path).markdown, '| code | id |\n| --- | --- |\n| 00123 | 9007199254740993 |\n');
+  assert.match(jsonToMarkdown(input, choices[1].path).markdown, /omit/);
+  assert.throws(() => jsonToMarkdown(input, ['items']), { code: 'shape' });
+});
+
+test('keeps exact field identity and does not walk into array elements', () => {
+  const input = '{"a.b":{"__proto__":[{"x":-0}]},"a":{"b":[{"x":2}]},"legacy":[{"nested":[{"x":3}]}]}';
+  const choices = findJsonRecordArrays(input);
+  assert.deepEqual(choices.map(choice => choice.path), [['a.b','__proto__'],['a','b'],['legacy']]);
+  assert.match(jsonToMarkdown(input, choices[0].path).markdown, /-0/);
+  assert.match(jsonToMarkdown(input, choices[1].path).markdown, /2/);
+});
+
+test('requires valid JSON throughout and enforces discovery and selected-array bounds', () => {
+  assert.throws(() => findJsonRecordArrays('{"good":[{"x":1}],"bad":{"x":2,"x":3}}'), { code: 'duplicate' });
+  const big = JSON.stringify({ data: Array.from({length: 501}, () => ({x: 1})) });
+  assert.equal(findJsonRecordArrays(big)[0].rows, 501);
+  assert.throws(() => jsonToMarkdown(big, ['data']), { code: 'rows' });
+  assert.throws(() => findJsonRecordArrays(JSON.stringify(Object.fromEntries(Array.from({length: 51}, (_, i) => ['key' + i, [{a:i}]])))), { code: 'choices' });
+  assert.deepEqual(findJsonRecordArrays('[{"a":1}]'), []);
 });
