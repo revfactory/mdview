@@ -86,9 +86,12 @@ function asJson(value: JsonValue): string {
   return JSON.stringify(value);
 }
 
-function plainCell(text: string) {
-  const visible = /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(text) ? JSON.stringify(text)
+function visibleCell(text: string) {
+  return /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(text) ? JSON.stringify(text)
     .replace(/[\u007f-\u009f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) : text;
+}
+
+function plainCell(visible: string) {
   // Leave no pipes, markup, native link syntax or bare URL/email autolinks.
   const safe = visible.replace(/[!$&*@<>\x60_~\\|\[\]():]/g, c => '&#' + c.charCodeAt(0) + ';')
     .replace(/www\./gi, m => m.slice(0, -1) + '&#46;');
@@ -124,7 +127,7 @@ export function findJsonRecordArrays(raw: string): JsonArrayChoice[] {
   return choices;
 }
 
-export function jsonToMarkdown(raw: string, path: readonly string[] = []): { markdown: string; rows: number; columns: number } {
+export function jsonToMarkdown(raw: string, path: readonly string[] = []) {
   let parsed: JsonValue | undefined = parseInput(raw);
   for (const key of path) {
     if (!(parsed instanceof Map)) throw new JsonTableError('shape');
@@ -146,17 +149,36 @@ export function jsonToMarkdown(raw: string, path: readonly string[] = []): { mar
   if (!columns.size) throw new JsonTableError('shape');
   const headers = [...columns];
   const line = (cells: string[]) => '| ' + cells.join(' | ') + ' |\n';
-  const lines = [line(headers.map(plainCell)), line(headers.map(() => '---'))];
+  const visibleHeaders = headers.map(visibleCell);
+  const preview = { headers: [] as string[], rows: [] as string[][], clippedCells: false };
+  const limit = 8;
+  function clip(value: string) {
+    let offset = 0;
+    let length = 0;
+    for (const character of value) {
+      if (length === 160) {
+        preview.clippedCells = true;
+        return value.slice(0, offset) + '…';
+      }
+      offset += character.length;
+      length++;
+    }
+    return value;
+  }
+  preview.headers = visibleHeaders.slice(0, limit).map(clip);
+  const lines = [line(visibleHeaders.map(plainCell)), line(headers.map(() => '---'))];
   let bytes = encoder.encode(lines.join('')).byteLength;
   if (bytes > MAX_OUTPUT_BYTES) throw new JsonTableError('size');
   for (const record of records) {
-    const row = line(headers.map(key => {
+    const cells = headers.map(key => {
       const v = record.get(key);
-      return v === undefined ? '' : plainCell(typeof v === 'string' ? v : asJson(v));
-    }));
+      return v === undefined ? '' : visibleCell(typeof v === 'string' ? v : asJson(v));
+    });
+    if (preview.rows.length < limit) preview.rows.push(cells.slice(0, limit).map(clip));
+    const row = line(cells.map(plainCell));
     bytes += encoder.encode(row).byteLength;
     if (bytes > MAX_OUTPUT_BYTES) throw new JsonTableError('size');
     lines.push(row);
   }
-  return { markdown: lines.join(''), rows: records.length, columns: headers.length };
+  return { markdown: lines.join(''), rows: records.length, columns: headers.length, preview };
 }

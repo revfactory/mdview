@@ -86,3 +86,20 @@ test('requires valid JSON throughout and enforces discovery and selected-array b
   assert.throws(() => findJsonRecordArrays(JSON.stringify(Object.fromEntries(Array.from({length: 51}, (_, i) => ['key' + i, [{a:i}]])))), { code: 'choices' });
   assert.deepEqual(findJsonRecordArrays('[{"a":1}]'), []);
 });
+
+test('preview is a bounded literal table and does not alter the full Markdown', () => {
+  const long = '😀'.repeat(161) + '<img>';
+  const first = { 'A|B': long, B: 'https://example.test', C: '<img src="x">', D: null, E: 'a\nb', F: '00123', G: 0, H: '  ', I: 'ninth column' };
+  const result = jsonToMarkdown(JSON.stringify([first, ...Array.from({length:8}, (_, i) => ({'A|B': 'record-' + i}))]));
+  assert.equal(result.preview.headers.length,8);
+  assert.equal(result.preview.rows.length,8);
+  assert.deepEqual(result.preview.rows[0], ['😀'.repeat(160) + '…','https://example.test','<img src="x">','null','"a\\nb"','00123','0','  ']);
+  assert.equal(result.preview.clippedCells,true);
+  assert.equal(result.preview.rows[1][1],'');
+  assert.equal(result.columns,9);
+  assert.equal(result.rows,9);
+  assert.match(result.markdown, /ninth column/);
+  assert.match(result.markdown, /record-7/);
+  assert.ok(result.markdown.includes('😀'.repeat(161)));
+  assert.doesNotMatch(result.markdown,/…/);
+});
