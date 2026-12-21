@@ -6,7 +6,7 @@ import { docxMarkdownFence } from '@/lib/docx-input';
 import { PRINT_INPUT_MAX } from '@/lib/markdown-print-input';
 import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
 import { CopyMarkdownResult } from './copy-markdown-result';
-import type { PlainTextReply } from '@/lib/markdown-plain-text';
+import { prepareMarkdownText } from '@/lib/markdown-text-browser';
 
 const TXT_EXAMPLE = {
   ko: '# 회의 메모\n\n- **담당:** 지민\n- **다음 작업:** 검토 요청\n\n| 항목 | 상태 |\n| --- | --- |\n| 초안 | 완료 |',
@@ -20,29 +20,6 @@ function fileStem(name: string) {
     .replace(/[\p{C}<>:"/\\|?*]/gu, '_').replace(/^[. ]+|[. ]+$/g, '');
   const stem = Array.from(normalized).slice(0, 55).join('').replace(/[. ]+$/g, '');
   return !stem || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:[.]|$)/i.test(stem) ? 'markdown' : stem;
-}
-
-function prepare(source: string, keepWebAddresses: boolean, signal: AbortSignal): Promise<PlainTextReply> {
-  signal.throwIfAborted();
-  return new Promise((resolve, reject) => {
-    const worker = new Worker(new URL('../../workers/markdown-plain-text.worker.ts', import.meta.url));
-    const stop = () => finish(() => reject(signal.reason));
-    const error = () => finish(() => reject(new Error('invalid')));
-    const timer = setTimeout(error, 12_000);
-    function finish(after: () => void) {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', stop);
-      worker.terminate();
-      after();
-    }
-    signal.addEventListener('abort', stop, { once: true });
-    worker.onmessage = (event: MessageEvent<PlainTextReply>) => {
-      if (event.isTrusted && event.origin === '' && event.source === null) finish(() => resolve(event.data));
-    };
-    worker.onerror = error;
-    worker.onmessageerror = error;
-    try { worker.postMessage({ source, keepWebAddresses }); } catch { error(); }
-  });
 }
 
 export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
@@ -152,7 +129,7 @@ export function MarkdownTextConverter({ locale }: { locale: 'ko' | 'en' }) {
     keepWebAddresses: boolean, signal: AbortSignal) {
     const unwrapped = fencedBody !== undefined;
     if (input.length > PRINT_INPUT_MAX || new TextEncoder().encode(input).length > PRINT_INPUT_MAX) throw new Error('limit');
-    const r = await prepare(fencedBody ?? input, keepWebAddresses, signal);
+    const r = await prepareMarkdownText(fencedBody ?? input, keepWebAddresses, signal);
     signal.throwIfAborted();
     if ('error' in r) throw new Error(r.error);
     const type = 'text/plain;charset=utf-8';
