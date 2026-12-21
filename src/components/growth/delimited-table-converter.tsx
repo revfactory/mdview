@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent } from 'react';
+import { copiedSpreadsheet, insertClipboardPlainText, type CopiedSpreadsheet } from '@/lib/clipboard-spreadsheet';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { analytics } from '@/lib/analytics';
@@ -47,8 +48,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   const english = locale === 'en';
   const { opening, openError, openInEditor, clearOpenError, discardSavedResult, locked } = useOpenConvertedMarkdown('table', locale);
   const [input, setInput] = useState('');
+  const [copied, setCopied] = useState<CopiedSpreadsheet>();
   const [sourceName, setSourceName] = useState('');
-  const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean; pipeColumns?: number }>({ value: 'auto' });
+  const [formatSelection, setFormatSelection] = useState<{ value: FormatSelection; fromFile?: boolean; pipeColumns?: number; copiedSingleColumn?: boolean }>({ value: 'auto' });
   const format = formatSelection.value;
   const [header, setHeader] = useState(true);
   const [keepCellLineBreaks, setKeepCellLineBreaks] = useState(false);
@@ -71,6 +73,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
   function restart(keepLegacyFile = false) {
     generation.current++;
     clearOpenError();
+    setCopied(undefined);
     setReading(false);
     if (!keepLegacyFile) setLegacyFile(undefined);
     setError('');
@@ -110,6 +113,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
       return;
     }
     const id = ++generation.current;
+    setCopied(undefined);
     setError('');
     setStatus('');
     setReading(true);
@@ -190,7 +194,7 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
     setError('');
     setStatus('');
     try {
-      const allowSingleColumn = format === 'csv-single';
+      const allowSingleColumn = format === 'csv-single' || (format === 'tsv' && formatSelection.copiedSingleColumn);
       // The only record is data even when the header preference is on.
       const delimiter = format === 'auto' ? detectPastedDelimiter(input, false) : format === 'csv-single' ? 'csv' : format;
       if (delimiter === 'ambiguous' || delimiter === 'unknown') {
@@ -252,6 +256,26 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                 if (locked.current) { event.preventDefault(); return; }
                 const text = event.clipboardData.getData('text/plain');
                 const field = event.currentTarget;
+                const whole = field.selectionStart === 0 && field.selectionEnd === field.value.length;
+                const table = whole ? copiedSpreadsheet(event.clipboardData.getData('text/html')) : undefined;
+                setCopied(table);
+                if (table) {
+                  // Keep plain paste unchanged in meaning; only the button may use the cell structure.
+                  event.preventDefault();
+                  const next = insertClipboardPlainText(field.value, 0, field.value.length, text);
+                  if (next) {
+                    restart();
+                    setCopied(table);
+                    setInput(next.value);
+                    setSourceName('');
+                    setFormatSelection(selection => selection.fromFile || selection.copiedSingleColumn
+                      ? { value: 'auto' } : selection);
+                    requestAnimationFrame(() => field.setSelectionRange(next.caret, next.caret));
+                  } else if (text) {
+                    setError(english ? 'The pasted table is too large. Your previous input was kept.' : '붙여넣을 표가 너무 큽니다. 기존 입력은 그대로 두었습니다.');
+                  }
+                  return;
+                }
                 const total = input.length - (field.selectionEnd - field.selectionStart) + text.length;
                 if (total > TABLE_MAX_BYTES) {
                   event.preventDefault();
@@ -259,9 +283,9 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                   return;
                 }
                 // A full paste starts a new table; an edit or a manual choice does not.
-                if (text && field.selectionStart === 0 && field.selectionEnd === field.value.length) {
+                if (text && whole) {
                   setSourceName('');
-                  if (formatSelection.fromFile) setFormatSelection({ value: 'auto' });
+                  if (formatSelection.fromFile || formatSelection.copiedSingleColumn) setFormatSelection({ value: 'auto' });
                 }
               }}
               onChange={(event) => {
@@ -273,13 +297,26 @@ export function TableConverter({ locale = 'ko' }: { locale?: 'ko' | 'en' }) {
                 }
                 restart();
                 if (!text) setSourceName('');
-                setFormatSelection(selection => !text && selection.fromFile
+                setFormatSelection(selection => !text && (selection.fromFile || selection.copiedSingleColumn)
                   ? { value: 'auto' }
                   : selection.pipeColumns ? { ...selection, pipeColumns: undefined } : selection);
                 setInput(text);
               }}
               className="mt-2 block w-full rounded-lg border border-[var(--color-border)] p-3 font-mono text-base" />
           </div>
+          {copied && <div className="grid gap-2">
+            <p role="status" className="text-sm">{english
+              ? `Found ${copied.rows} rows × ${copied.columns} columns in the clipboard. Replace the current input with the copied cell text, without formatting.`
+              : `클립보드에서 ${copied.rows}행 × ${copied.columns}열을 찾았습니다. 현재 입력을 복사한 셀 텍스트로 바꿀 수 있습니다. 셀 서식은 포함하지 않습니다.`}</p>
+            <button type="button" className="guide-button guide-button-secondary w-fit" disabled={reading} onClick={() => {
+              if (reading || locked.current) return;
+              restart();
+              setInput(copied.tsv);
+              setSourceName('');
+              setFormatSelection({ value: 'tsv', copiedSingleColumn: copied.columns === 1 });
+              setKeepCellLineBreaks(true);
+            }}>{english ? 'Use copied table structure' : '복사한 표 구조 사용'}</button>
+          </div>}
           {legacyFile && <div className="grid gap-2">
             <div className="flex flex-wrap gap-3">
               <button type="button" className="guide-button guide-button-secondary" onClick={() => retryEncoding('euc-kr')}>{english ? 'Retry with Korean Windows encoding (CP949)' : '한글 Windows 인코딩(CP949)으로 다시 읽기'}</button>

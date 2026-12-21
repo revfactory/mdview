@@ -88,3 +88,19 @@ test('rich clipboard alternative declines nested, merged, inconsistent, hidden a
     assert.equal(clipboard(html), undefined, html.slice(0, 75));
   }
 });
+
+test('structured paste produces exact Markdown with wrapped cells, leading zeros and a blank tail', () => {
+  const parsed = clipboard('<table><tr><td>Code</td><td>Note</td><td>Last</td></tr>' +
+    '<tr><td>00123</td><td>첫 줄<br>Second | line</td><td></td></tr></table>');
+  const result = delimited.delimitedToMarkdown(parsed.tsv, 'tsv', true, { preserveCellLineBreaks: true });
+  assert.equal(result.markdown, '| Code | Note | Last |\n| --- | --- | --- |\n| 00123 | 첫 줄<br>Second &#124; line |  |\n');
+});
+
+test('a copied single-column spreadsheet cell stays data even with headers enabled', () => {
+  const { tsv } = clipboard('<table><tr><td>00123, note<br>line 2</td></tr></table>');
+  const result = delimited.delimitedToMarkdown(tsv, 'tsv', true, {
+    allowSingleColumn: true, keepOnlyRowAsData: true, preserveCellLineBreaks: true,
+  });
+  assert.equal(result.keptOnlyRowAsData, true);
+  assert.match(result.markdown, /\| 00123, note<br>line 2 \|/);
+});
