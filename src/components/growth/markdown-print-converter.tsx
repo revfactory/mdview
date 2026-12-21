@@ -106,8 +106,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   const [error, setError] = useState('');
   const [printError, setPrintError] = useState('');
   const [htmlError, setHtmlError] = useState('');
+  const [markdownError, setMarkdownError] = useState('');
   const [htmlLanguage, setHtmlLanguage] = useState(locale);
   const htmlDownload = useRef<{ document: PrintDocument; language: 'ko' | 'en'; url: string } | null>(null);
+  const markdownDownload = useRef<{ document: PrintDocument; url: string } | null>(null);
   const worker = useRef<Worker | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
@@ -172,6 +174,32 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     }
   }
 
+  useEffect(() => () => {
+    if (markdownDownload.current?.document === ready && markdownDownload.current) {
+      URL.revokeObjectURL(markdownDownload.current.url);
+      markdownDownload.current = null;
+    }
+  }, [ready]);
+
+  function downloadMarkdown() {
+    if (!viewer || !ready || status || fence || legacyFile || viewerExampleSelected || !input.trim()) return;
+    setMarkdownError('');
+    try {
+      if (markdownDownload.current?.document !== ready) {
+        const url = URL.createObjectURL(new Blob([input], { type: 'text/markdown;charset=utf-8' }));
+        if (markdownDownload.current) URL.revokeObjectURL(markdownDownload.current.url);
+        markdownDownload.current = { document: ready, url };
+      }
+      const link = document.createElement('a');
+      link.href = markdownDownload.current.url;
+      link.download = markdownExportFilename(sourceFilename, 'md');
+      document.body.appendChild(link);
+      try { link.click(); } finally { link.remove(); }
+    } catch {
+      setMarkdownError(english ? 'Could not download the Markdown file. Your preview was kept.' : '마크다운 파일을 내려받지 못했습니다. 미리보기는 그대로 두었습니다.');
+    }
+  }
+
   function reset(keepReady = false) {
     stop();
     setStatus(undefined);
@@ -181,6 +209,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     setError('');
     setPrintError('');
     setHtmlError('');
+    setMarkdownError('');
     return ++generation.current;
   }
   function chooseFile(event: ChangeEvent<HTMLInputElement>) {
@@ -448,8 +477,19 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
                 ? 'Copy just the preview’s content as code, for places that accept HTML source. Links stay as text and images use alternative text.'
                 : '미리보기의 본문만 HTML 코드로 복사합니다. HTML 소스를 입력할 수 있는 곳에 붙여넣을 수 있으며, 링크와 이미지는 글자로 남습니다.'}</p>
             </div>}
-            {viewer && !viewerExampleSelected && <ViewerCopyControl
-              content={input} filename={sourceFilename} locale={locale} disabled={!!status || !!fence || !!legacyFile} />}
+            {viewer && !viewerExampleSelected && <>
+              <div className="my-2 grid gap-1">
+                <button className="guide-button guide-button-secondary w-fit" type="button" data-md-download-source
+                  disabled={!!status || !!fence || !!legacyFile} aria-describedby="md-source-download-help"
+                  onClick={downloadMarkdown}>{english ? 'Download Markdown (.md)' : '마크다운(.md) 다운로드'}</button>
+                <p id="md-source-download-help" className="text-sm">{english
+                  ? 'Download the source shown in the input box as a UTF-8 file. This does not save it to MDView’s document list.'
+                  : '입력란의 원문을 UTF-8 파일로 내려받습니다. MDView 문서 목록에는 저장하지 않습니다.'}</p>
+              </div>
+              <ViewerCopyControl content={input} filename={sourceFilename} locale={locale}
+                disabled={!!status || !!fence || !!legacyFile} />
+            </>}
+            {markdownError && <p role="alert">{markdownError}</p>}
             {htmlError && <p role="alert">{htmlError}</p>}
             {printError && <p role="alert">{printError}</p>}
           </div>
