@@ -96,6 +96,16 @@ test('PDF to Word keeps its last download until a new usable result, including c
     pick([file('first.pdf')]);
     await submit();
     assert.equal(download().href, 'blob:result/1');
+    const textRecovery = get(p => p['aria-controls'] === 'pdf-word-inline-ocr');
+    assert.equal(textRecovery['aria-expanded'], false);
+    assert.equal(get(p => p.handoff), undefined);
+    assert.ok(get(p => p.id === 'pdf-word-ocr-body-help'));
+    textRecovery.onClick({detail:1});
+    assert.equal(get(p => p.handoff).handoff.file.name, 'first.pdf');
+    assert.deepEqual(get(p => p.handoff).handoff.range, {start:1,end:1});
+    assert.equal(download().href, 'blob:result/1');
+    get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
+    assert.equal(download().href, 'blob:result/1');
     for (const invalid of [[file('empty.pdf', '')], [file('wrong.txt')], [file('one.pdf'), file('two.pdf')]]) {
       drop(invalid);
       assert.equal(download().href, 'blob:result/1');
@@ -104,6 +114,7 @@ test('PDF to Word keeps its last download until a new usable result, including c
     }
     get(p => p.type === 'checkbox').onChange({ currentTarget: { checked: true } });
     await submit();
+    assert.equal(get(p => p['aria-controls'] === 'pdf-word-inline-ocr'), undefined);
     assert.equal(download()['aria-describedby'], 'pdf-word-previous-native');
     assert.deepEqual(revoked, []);
     drop([file('broken.pdf')]);
@@ -220,6 +231,11 @@ test('PDF to Word keeps its last download until a new usable result, including c
     await submit();
     assert.equal(download().download, 'large.docx');
     assert.deepEqual(attempts.at(-1), ['large.pdf', {start:201,end:201}, undefined]);
+    get(p => p['aria-controls'] === 'pdf-word-inline-ocr').onClick({detail:1});
+    assert.deepEqual(get(p => p.handoff).handoff.range, {start:201,end:201});
+    assert.equal(get(p => p.officeFormat).officeFormat,'docx');
+    assert.equal(download().download, 'large.docx');
+    get(p => p.children === 'Close OCR and clear its result').onClick({detail:1});
 
     pick([file('locked-large.pdf')]);
     assert.equal(get(p => p.type === 'checkbox').checked, false);
