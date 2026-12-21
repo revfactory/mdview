@@ -23,6 +23,8 @@ const errors: Record<JsonTableErrorCode, [string, string]> = {
 type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string; label?: string };
 const field = 'block min-w-0 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 font-mono text-sm';
 
+const previewCell = 'min-w-28 whitespace-pre-wrap border p-2 align-top [overflow-wrap:anywhere]';
+
 export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
   const [input, setInput] = useState('');
@@ -147,9 +149,30 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         <p role="status" className="text-sm">{failed || input !== result.source || selected?.label !== result.label
           ? t('Showing the previous result. Convert again to update it.', '이전 변환 결과입니다. 새 입력을 변환하면 바뀝니다.')
           : t(result.rows + ' rows · ' + result.columns + ' columns', result.rows + '행 · ' + result.columns + '열')}</p>
-        <label className="grid gap-1">{t('Markdown table result', '마크다운 표 결과')}
-          <textarea className={field} id="json-table-output" rows={8} spellCheck={false} readOnly value={result.markdown} />
-        </label>
+        <h3 id="json-preview-title" className="font-semibold">{t('Table preview', '표 미리보기')}</h3>
+        <p id="json-preview-size" className="text-sm">
+          {t(
+            `Showing ${result.preview.rows.length} of ${result.rows} rows and ${result.preview.headers.length} of ${result.columns} columns. Copy or download the full table.`,
+            `전체 ${result.rows}행·${result.columns}열 중 처음 ${result.preview.rows.length}행·${result.preview.headers.length}열을 표시합니다. 복사하거나 다운로드하면 전체 표를 받을 수 있습니다.`,
+          )}{result.preview.clippedCells && t(' Long cells are shortened only here.', ' 긴 셀은 미리보기에서만 줄여 표시합니다.')}
+        </p>
+        <div role="region" aria-labelledby="json-preview-title" aria-describedby="json-preview-size" tabIndex={0}
+          className="min-w-0 overflow-x-auto rounded-lg border focus-visible:outline-2 focus-visible:outline-offset-2">
+          <table className="w-full border-collapse text-left text-sm" data-json-table-preview>
+            <thead className="bg-[var(--color-sidebar)]"><tr>{result.preview.headers.map((cell, column) =>
+              <th key={column} scope="col" aria-label={cell.trim() ? undefined : t(`Column ${column + 1}`, `열 ${column + 1}`)}
+                className={previewCell}>{cell}</th>)}</tr></thead>
+            <tbody>{result.preview.rows.map((row, index) =>
+              <tr key={index}>{row.map((cell, column) =>
+                <td key={column} className={previewCell}>{cell}</td>)}</tr>)}</tbody>
+          </table>
+        </div>
+        <details key={result.url}>
+          <summary className="cursor-pointer py-2 font-semibold">{t('Show Markdown source', '마크다운 원문 보기')}</summary>
+          <label className="grid gap-1">{t('Markdown table result', '마크다운 표 결과')}
+            <textarea className={field} id="json-table-output" rows={8} spellCheck={false} readOnly value={result.markdown} />
+          </label>
+        </details>
         <div className="flex flex-wrap items-start gap-2">
           <a className="guide-button guide-button-secondary" data-json-md-download href={result.url} download={result.name}>{t('Download .md', '.md 다운로드')}</a>
           <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} />
