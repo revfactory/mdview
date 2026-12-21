@@ -7,7 +7,7 @@ const MAX_DEPTH = 32;
 const MAX_OUTPUT_BYTES = 1024 * 1024;
 const encoder = new TextEncoder();
 
-export type JsonTableErrorCode = 'empty' | 'size' | 'syntax' | 'duplicate' | 'depth' | 'shape' | 'rows' | 'columns';
+export type JsonTableErrorCode = 'empty' | 'size' | 'syntax' | 'duplicate' | 'depth' | 'shape' | 'rows' | 'columns' | 'choices';
 export class JsonTableError extends Error {
   constructor(readonly code: JsonTableErrorCode) {
     super(code);
@@ -99,10 +99,37 @@ function plainCell(text: string) {
   return encodeSpaces(safe.slice(0, first)) + safe.slice(first, last) + encodeSpaces(safe.slice(last));
 }
 
-export function jsonToMarkdown(raw: string): { markdown: string; rows: number; columns: number } {
+function parseInput(raw: string): JsonValue {
   if (raw.length > JSON_TABLE_MAX_BYTES || encoder.encode(raw).byteLength > JSON_TABLE_MAX_BYTES) throw new JsonTableError('size');
   if (!raw.trim()) throw new JsonTableError('empty');
-  const parsed = parse(raw.replace(/^\uFEFF/, ''));
+  return parse(raw.replace(/^\uFEFF/, ''));
+}
+
+export type JsonArrayChoice = { path: string[]; label: string; rows: number };
+export function findJsonRecordArrays(raw: string): JsonArrayChoice[] {
+  const choices: JsonArrayChoice[] = [];
+  function walk(node: JsonValue, path: string[]) {
+    if (Array.isArray(node)) {
+      if (node.length && node.every(item => item instanceof Map) &&
+          node.some(item => item instanceof Map && item.size > 0)) {
+        choices.push({ path, label: '$' + path.map(key => '[' + JSON.stringify(key) + ']').join(''), rows: node.length });
+        if (choices.length > 50) throw new JsonTableError('choices');
+      }
+    } else if (node instanceof Map) {
+      for (const [key, value] of node) walk(value, [...path, key]);
+    }
+  }
+  const parsed = parseInput(raw);
+  if (parsed instanceof Map) walk(parsed, []);
+  return choices;
+}
+
+export function jsonToMarkdown(raw: string, path: readonly string[] = []): { markdown: string; rows: number; columns: number } {
+  let parsed: JsonValue | undefined = parseInput(raw);
+  for (const key of path) {
+    if (!(parsed instanceof Map)) throw new JsonTableError('shape');
+    parsed = parsed.get(key);
+  }
   if (!Array.isArray(parsed) || !parsed.length) throw new JsonTableError('shape');
   if (parsed.length > JSON_TABLE_MAX_ROWS) throw new JsonTableError('rows');
 
