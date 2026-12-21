@@ -177,9 +177,11 @@ const wrappedCellStyles = DECL + '<styleSheet xmlns="' + SHEET + '">'
   + '<xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment wrapText="1"/></xf></cellXfs>'
   + '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>';
 
-async function writeWorkbook(sheets: MarkdownWorksheet[], wrapLines = false) {
+const hasCellLineBreak = (cell: string) => /[\r\n]/.test(cell);
+
+async function writeWorkbook(sheets: MarkdownWorksheet[]) {
   const zip = new JSZip();
-  const hasWrappedCells = wrapLines && sheets.some(sheet => sheet.rows.some(row => row.some(cell => cell.includes('\n'))));
+  const hasWrappedCells = sheets.some(sheet => sheet.rows.some(row => row.some(hasCellLineBreak)));
   zip.file('[Content_Types].xml', DECL + '<Types xmlns="' + TYPES + '">'
     + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
     + '<Default Extension="xml" ContentType="application/xml"/>'
@@ -202,7 +204,7 @@ async function writeWorkbook(sheets: MarkdownWorksheet[], wrapLines = false) {
       const row = i + 1;
       return '<row r="' + row + '">' + cells.map((cell, col) =>
         '<c r="' + columnLabel(col) + row + '"'
-        + (hasWrappedCells && cell.includes('\n') ? ' s="1"' : '')
+        + (hasWrappedCells && hasCellLineBreak(cell) ? ' s="1"' : '')
         + ' t="inlineStr"><is><t xml:space="preserve">' + xmlText(cell)
         + '</t></is></c>').join('') + '</row>';
     }).join('');
@@ -228,7 +230,7 @@ export async function textGridToXlsx(rows: string[][]) {
 export async function markdownTableToXlsx(input: string) {
   const rows = parseMarkdownTable(input);
   const columns = rows[0].length;
-  return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }], true), rows, columns };
+  return { bytes: await writeWorkbook([{ name: 'Markdown', rows, columns }]), rows, columns };
 }
 
 function workbookTables(input: string, locale: 'ko' | 'en', allowTrailingBlanks: boolean) {
@@ -265,7 +267,7 @@ export function canFillMarkdownTableTrailingCells(input: string) {
 
 export async function markdownTablesToXlsx(input: string, locale: 'ko' | 'en' = 'ko', allowTrailingBlanks = false) {
   const { sheets, paddedCells } = workbookTables(input, locale, allowTrailingBlanks);
-  return { bytes: await writeWorkbook(sheets, true), sheets, paddedCells };
+  return { bytes: await writeWorkbook(sheets), sheets, paddedCells };
 }
 
 // Reuse validated preview cells, not clipped UI text or the old workbook package.
@@ -283,5 +285,5 @@ export async function markdownPreviewSheetToXlsx(
   if (rows.length * columns > MARKDOWN_XLSX_MAX_CELLS) throw new TableExportError('cellCount');
   for (const row of rows) for (const cell of row) checkXmlText(cell);
   const name = (locale === 'en' ? 'Table ' : '표 ') + (index + 1);
-  return writeWorkbook([{ name, rows, columns }], true);
+  return writeWorkbook([{ name, rows, columns }]);
 }
