@@ -5,7 +5,7 @@ import type { EnglishToolSearchEntry } from '@/lib/english-tool-search';
 import { EnglishHomeMarkdownPreview } from '@/components/growth/english-home-markdown-preview';
 import { EnglishToolShell } from '@/components/growth/english-tool-shell';
 import { ToolFavoriteButton, ToolFavoritesPanel, ToolFavoritesProvider } from '@/components/growth/tool-favorites';
-import { localePaths, localizedAlternates, toolCatalogPaths } from '@/lib/locale-paths';
+import { localePaths, localizedAlternates, toolCatalogPaths, toolSectionPaths } from '@/lib/locale-paths';
 
 import '../(ko)/tools/markdown-to-pdf/print.css';
 
@@ -47,6 +47,7 @@ const tools = [
       [localePaths.markdownViewer.en, 'Markdown viewer', 'Open or paste Markdown to preview it or download HTML to read offline.'],
       [localePaths.markdownTableToXlsx.en, 'Markdown tables to Excel', 'Paste Markdown tables and download a workbook with one sheet per table.'],
       [localePaths.markdownToText.en, 'Markdown to plain text', 'Paste a copied Markdown answer or open an .md file to copy plain text or download a .txt.'],
+      [toolSectionPaths.markdownTextBatch.en, 'Batch Markdown to TXT', 'Convert up to ten Markdown files to individual TXT files or a ZIP without uploading them.'],
       [localePaths.markdownToPptx.en, 'Markdown to PowerPoint', 'Paste a Markdown outline and download a 16:9 editable .pptx.'],
       [localePaths.markdownToWord.en, 'Markdown to Word', 'Paste Markdown or open a .md file. Download an editable .docx with optional clickable HTTPS links.'],
       [localePaths.markdownBatchToHancom.en, 'Markdown to Hancom HWPX', 'Paste Markdown or convert up to ten files to editable HWPX.'],

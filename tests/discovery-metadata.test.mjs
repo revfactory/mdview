@@ -563,7 +563,7 @@ test('English home groups every English converter by intended output and links d
   const content = [...elements(enHome.default())];
   const sections = content.filter(node => node.type === 'section');
   assert.deepEqual(sections.map(node => node.props.id), ['to-markdown', 'from-markdown', 'hancom-to-word']);
-  const expectedPaths = Object.values(localeModule.localePaths).map(value => value.en).filter(path => path.startsWith('/en/tools/'));
+  const expectedPaths = Object.values({ ...localeModule.localePaths, ...localeModule.toolSectionPaths }).map(value => value.en).filter(path => path.startsWith('/en/tools/'));
   const toolPaths = sections.flatMap(node => [...elements(node)].map(n => n.props.href).filter(Boolean));
   const editorLink = content.find(node => node.props.href === localeModule.localePaths.home.ko && node.props.hrefLang === 'ko');
   assert.equal(editorLink.props.prefetch, false);
@@ -974,4 +974,19 @@ test('both Hancom batch pages link to a separate opt-in sample with no initial a
     assert.match(html, /id="hancom-batch-example"/);
     assert.doesNotMatch(html, /download=/);
   }
+});
+
+test('the real English catalog finds batch Markdown TXT at the existing page section without changing its canonical', () => {
+  const finder = [...elements(enHome.default())].find(node => node.props.entries?.[0]?.description);
+  const { searchEnglishTools } = load('../src/lib/english-tool-search.ts', { './locale-paths': localeModule });
+  const routes = query => Array.from(searchEnglishTools(finder.props.entries, query), item => item.route);
+  const base = localeModule.localePaths.markdownToText.en;
+  const batch = localeModule.toolSectionPaths.markdownTextBatch.en;
+  assert.equal(batch, base + '#markdown-text-batch');
+  for (const query of ['batch md to txt', 'bulk Markdown files to plain text', 'multiple Markdown files to TXT in one ZIP']) {
+    assert.deepEqual(routes(query), [batch], query);
+  }
+  assert.deepEqual(routes('md to txt'), [base]);
+  assert.ok(!routes('batch txt to md').includes(batch));
+  assert.ok(!routes('batch md to txt with clickable links').includes(batch));
 });
