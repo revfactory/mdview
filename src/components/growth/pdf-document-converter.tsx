@@ -12,7 +12,7 @@ import { convertDirectPdf, describeDirectPdfFailure, directPdfMetaError, directP
 import { pdfColumnNotice, pdfCoverageNotice } from '@/lib/pdf-to-markdown';
 import { parsePdfWordRange } from '@/lib/pdf-word-range';
 import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
-import { ocrHandoffRange, ocrMissingTextRange } from '@/lib/pdf-scan-output';
+import { ocrHandoffRange, ocrMissingTextRange, SCAN_MAX_BYTES } from '@/lib/pdf-scan-output';
 import { localePaths } from '@/lib/locale-paths';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 
@@ -205,6 +205,10 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       if (result.kind === 'ready') {
         makeOutput(new Blob([result.bytes], { type: target.mime }), 'native', name.replace(/\.md$/, `.${format}`), result.hasFallback, password !== undefined);
         setNotice(t(`변환이 완료되었습니다. ${label} 파일을 받을 수 있습니다.`, `Your ${englishLabel} file is ready to download.`));
+        // Headers can pass text extraction even if the body is an image. Give
+        // the user an optional recovery with the same file/range, never OCR it automatically.
+        const scanRange = password === undefined && file.size <= SCAN_MAX_BYTES ? ocrHandoffRange(range) : null;
+        if (scanRange) setScanSource({ file, range: scanRange });
         target.ready();
       } else {
         recovery(false);
@@ -258,6 +262,7 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
     </a>;
   }
 
+  const nativeWithoutPassword = outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf;
   const visibleDownloads = [output, downloads.recovery ? downloads.native : undefined]
     .filter((result): result is Output => result !== undefined);
 
@@ -350,14 +355,21 @@ export function PdfDocumentConverter({ format, locale = 'ko' }: { format: keyof 
       </p>
       {columnNotice && <p role="status" className="text-sm">{columnNotice}</p>}
       {error && <p role="alert" className="rounded-lg border border-red-500/50 px-3 py-2 text-sm">{error}</p>}
-      {scanSource && <button type="button" ref={scanOpenButton} aria-expanded={scanOpen}
-        aria-controls={scanPanelId} disabled={scanOpen || !!stage}
-        onClick={event => { scanKeyboard.current = event.detail === 0; setScanOpen(true); }}
-        className="guide-button guide-button-secondary w-fit">
-        {t('선택한 PDF에서 글자 인식 (OCR)', 'Recognize text in the selected PDF')}
-      </button>}
-      {(showOcr || (english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf)) && <p className="text-sm">
-        {english && outputIsCurrent && output?.kind === 'native' && !output.fromPasswordProtectedPdf && 'Only seeing page numbers or headers? The body may be scanned. '}
+      {scanSource && <div className="grid gap-1">
+        {nativeWithoutPassword && <p className="text-sm" id={`${target.prefix}-ocr-body-help`}>{t(
+          '제목이나 쪽 번호만 옮겨졌다면 본문이 스캔 이미지일 수 있습니다.',
+          'Only seeing page numbers or headers? The body may be scanned.',
+        )}</p>}
+        <button type="button" ref={scanOpenButton} aria-expanded={scanOpen}
+          aria-controls={scanPanelId} aria-describedby={nativeWithoutPassword ? `${target.prefix}-ocr-body-help` : undefined}
+          disabled={scanOpen || !!stage}
+          onClick={event => { scanKeyboard.current = event.detail === 0; setScanOpen(true); }}
+          className="guide-button guide-button-secondary w-fit">
+          {t('선택한 PDF에서 글자 인식 (OCR)', 'Recognize text in the selected PDF')}
+        </button>
+      </div>}
+      {(showOcr || (english && nativeWithoutPassword && !scanSource)) && <p className="text-sm">
+        {english && nativeWithoutPassword && 'Only seeing page numbers or headers? The body may be scanned. '}
         <Link href={localePaths.scannedPdfToMarkdown[locale]} prefetch={false} className="guide-editor-link"
         {...(english ? { target: '_blank', rel: 'noopener noreferrer' } : {})}>
         {t('스캔 PDF 글자 인식 (OCR) ↗', 'Open scanned PDF OCR (new tab)')}
