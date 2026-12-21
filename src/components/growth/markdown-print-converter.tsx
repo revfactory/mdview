@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
 import { CopyMarkdownResult } from './copy-markdown-result';
@@ -71,8 +71,12 @@ export function renderPrintElements(nodes: PrintNode[], english: boolean, ids?: 
 }
 
 type Status = 'reading' | 'preparing';
-type FileReplacement = { text: string; name: string };
-type FenceChoice = { inner: string; original: string; replacement?: FileReplacement };
+type PreviewReplacement = { text: string; name?: string };
+type FenceChoice = { inner: string; original: string; replacement?: PreviewReplacement };
+
+const subscribeToClipboard = () => () => {};
+const canReadClipboard = () => typeof navigator.clipboard?.readText === 'function';
+const serverClipboardCapability = () => false;
 
 const viewerExample = {
   en: '# Meeting notes\n\n## Next steps\n\n- Review the draft\n\n| Code | Status |\n| --- | --- |\n| 00123 | Ready |',
@@ -107,6 +111,34 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   const worker = useRef<Worker | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const generation = useRef(0);
+  const clipboardAvailable = useSyncExternalStore(subscribeToClipboard, canReadClipboard, serverClipboardCapability);
+  const clipboardPending = useRef(false);
+  const [readingClipboard, setReadingClipboard] = useState(false);
+
+  async function previewClipboard() {
+    if (!viewer || input || status || fence || legacyFile || clipboardPending.current) return;
+    const id = generation.current;
+    clipboardPending.current = true;
+    setReadingClipboard(true);
+    setError('');
+    try {
+      const plain = await navigator.clipboard.readText();
+      if (id !== generation.current) return;
+      const text = plain.replace(/\r\n?/g, '\n');
+      if (!text.trim()) {
+        setError(english ? 'The clipboard has no text to preview.' : '클립보드에 미리 볼 텍스트가 없습니다.');
+        return;
+      }
+      prepareText(text, { text });
+    } catch {
+      if (id === generation.current) setError(english
+        ? 'Could not read the clipboard. Paste directly into the text box.'
+        : '클립보드를 읽지 못했습니다. 입력란에 직접 붙여넣어 주세요.');
+    } finally {
+      clipboardPending.current = false;
+      setReadingClipboard(false);
+    }
+  }
 
   function stop() {
     worker.current?.terminate();
@@ -222,7 +254,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     prepareText(input);
   }
 
-  function prepareText(text: string, replacement?: FileReplacement) {
+  function prepareText(text: string, replacement?: PreviewReplacement) {
     const keepPrevious = replacement !== undefined;
     if (!text.trim()) {
       reset(keepPrevious);
@@ -242,7 +274,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     }
     preview(text, replacement);
   }
-  function preview(text: string, replacement?: FileReplacement) {
+  function preview(text: string, replacement?: PreviewReplacement) {
     const keepPrevious = replacement !== undefined;
     const id = reset(keepPrevious);
     function fail(message: string) {
@@ -330,6 +362,12 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
           <p id="md-print-input-limit" className="text-sm">{english ? (allowPrint ? 'Up to 256 KB of UTF-8 text. Typing, previewing and printing do not save or upload your input.' : 'Up to 256 KB of UTF-8 text. Typing and previewing do not save or upload your input.') : 'UTF-8 기준 최대 256 KB입니다. 입력·미리보기·인쇄만으로는 저장하거나 업로드하지 않습니다.'}</p>
           <div className="flex flex-wrap gap-3">
             <button className="guide-button guide-button-primary" type="submit" disabled={!!status || !!legacyFile} aria-disabled={!!fence || undefined}>{viewer ? (english ? 'Preview Markdown' : '마크다운 미리보기') : (english ? 'Create print preview' : '인쇄 미리보기 만들기')}</button>
+            {viewer && clipboardAvailable && !input && !status && !legacyFile && !fence && (
+              <button className="guide-button guide-button-secondary" type="button" data-md-preview-clipboard
+                disabled={readingClipboard} onClick={() => void previewClipboard()}>
+                {readingClipboard ? (english ? 'Reading clipboard…' : '클립보드 읽는 중…') : (english ? 'Preview clipboard text' : '클립보드 텍스트 미리보기')}
+              </button>
+            )}
             {viewer && !input.trim() && !status && !legacyFile && <button className="guide-button guide-button-secondary" type="button" onClick={() => {
               const sample = viewerExample[locale];
               setViewerExampleSelected(true);
@@ -340,9 +378,12 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
             {status && <button className="guide-button guide-button-secondary" type="button" onClick={() => { reset(viewer || status === 'reading'); }}>{english ? 'Cancel' : '취소'}</button>}
           </div>
           {fence && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-print-fence-choice">
-            <p id="md-print-fence-choice" role="status">{fence.replacement !== undefined
+            <p id="md-print-fence-choice" role="status">{fence.replacement?.name !== undefined
               ? (english ? 'The new file is a single Markdown code block. Choose how to preview it, or cancel to keep your previous view.'
                 : '새 파일 전체가 마크다운 코드 블록입니다. 미리보기 방식을 고르거나 취소해 이전 화면을 유지하세요.')
+              : fence.replacement
+                ? (english ? 'The clipboard text is a single Markdown code block. Choose how to preview it, or cancel to keep your previous view.'
+                  : '클립보드 텍스트 전체가 마크다운 코드 블록입니다. 미리보기 방식을 고르거나 취소해 이전 화면을 유지하세요.')
               : (english ? 'The entire input is a tagged Markdown code block. Preview its contents with formatting, or keep it as a code block. Your input stays unchanged.'
                 : '입력 전체가 마크다운 코드 블록입니다. 안쪽 내용에 제목·표 서식을 적용하거나 코드 블록 그대로 볼 수 있습니다. 입력 원문은 바뀌지 않습니다.')}</p>
             <div className="flex flex-wrap gap-2">
