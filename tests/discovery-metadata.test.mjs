@@ -175,7 +175,8 @@ const koPptxExport = load('../src/app/(ko)/tools/markdown-to-pptx/page.tsx', {
   ...guideImports, ...pptxExportImports, '../../guides/guides.css': {},
 });
 const enPptxExport = load('../src/app/en/tools/markdown-to-pptx/page.tsx', { ...englishPageImports, ...pptxExportImports });
-const textExportImports = { '@/components/growth/markdown-text-converter': { MarkdownTextConverter:'section' } };
+const textExportImports = { '@/components/growth/markdown-text-converter': { MarkdownTextConverter:'section' },
+  '@/components/growth/markdown-text-batch-converter': { MarkdownTextBatchConverter: 'section' } };
 const koTextExport = load('../src/app/(ko)/tools/markdown-to-text/page.tsx', {
   ...guideImports, ...textExportImports, '../../guides/guides.css': {},
 });
