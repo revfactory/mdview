@@ -355,6 +355,27 @@ test('an explicit level-zero Word restart sets the start of a whole flat list in
   }
 });
 
+test('Word decimal lists using a closing parenthesis retain the delimiter and restart in Markdown', async () => {
+  const definitions = bulletDefinitions({format: 'decimal', marker: '%1)', levelExtras: [wp('start', '1')],
+    numExtras: [el('lvlOverride', [wp('startOverride', '9')], '', {ilvl: '0'})]});
+  const second = numberedParagraph('다음');
+  second.children[1].children.push(el('br'), el('t', [], 'continuation'));
+  const blocks = [p('Before'), numberedParagraph('첫 00123'), second, p('After')];
+  for (const options of [{headerLocale: 'ko'}, {headerLocale: 'en', strictContent: true, preserveSimpleDecimalLists: true}]) {
+    const out = await convertBody(blocks, options, {definitions});
+    assert.deepEqual(out, {
+      markdown: 'Before\n\n9) 첫 00123\n10) 다음  \n    continuation\n\nAfter\n',
+      omitted: [], addedTableHeaders: false,
+    });
+    const list = new Marked({gfm: true}).lexer(out.markdown).find(t => t.type === 'list');
+    assert.equal(list.start, 9);
+    assert.equal(list.items.length, 2);
+  }
+  const strict = await convertBody(blocks, {strictContent: true}, {definitions});
+  assert.doesNotMatch(strict.markdown, /^9[).] /m);
+  assert.ok(strict.omitted.includes('format'));
+});
+
 test('decimal numbering is never guessed for reused IDs, ambiguous overrides or the strict Office path', async () => {
   const list = [numberedParagraph('First'), numberedParagraph('Second')];
   const opts = {format: 'decimal', marker: '%1.', levelExtras: [wp('start', '9')]};
@@ -372,7 +393,7 @@ test('decimal numbering is never guessed for reused IDs, ambiguous overrides or 
     const out = await convertBody(blocks, options, {definitions});
     assert.match(out.markdown, /First/);
     assert.match(out.markdown, /Second/);
-    assert.doesNotMatch(out.markdown, /^\d+\. /m);
+    assert.doesNotMatch(out.markdown, /^\d+[.)] /m);
     assert.ok(out.omitted.includes('format'));
   }
 });

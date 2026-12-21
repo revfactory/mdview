@@ -18,6 +18,7 @@ const maxOutput = 1024 * 1024;
 const maxNotes = 128;
 const maxNoteText = 64 * 1024;
 type NoteKind = 'footnote' | 'endnote';
+type FlatListKind = true | { start: number; delimiter: '.' | ')' };
 
 type Omitted = 'format' | 'objects' | 'table' | 'revision';
 export type DocxMarkdownResult = { markdown: string; omitted: Omitted[]; addedTableHeaders: boolean };
@@ -154,7 +155,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
   const preserveDecimalLists = options.preserveSimpleDecimalLists ?? !options.strictContent;
 
   function flatListDefinitions() {
-    const result = new Map<string, true | number>();
+    const result = new Map<string, FlatListKind>();
     if (!listParts) return result;
     const declarations = [...types.children].filter(e => e.namespaceURI === typeNs && e.localName === 'Override' &&
       e.getAttribute('PartName')?.toLowerCase() === '/word/numbering.xml');
@@ -170,7 +171,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
           !['numbering.xml', '/word/numbering.xml'].includes(numberingRel[0].getAttribute('Target') ?? '')) return result;
       const defs = parse(listParts.numberingXml);
       if (!tag(defs, 'numbering')) return result;
-      const abstracts = new Map<string, true | number | undefined>();
+      const abstracts = new Map<string, FlatListKind | undefined>();
       for (const def of all(defs, 'abstractNum')) {
         const id = def.getAttributeNS(ns, 'abstractNumId') ?? '';
         if (!hasNumericId(id)) continue;
@@ -181,14 +182,15 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         const supported = !abstracts.has(id) && levels.length === 1 &&
           !child(def, 'numStyleLink') && !child(def, 'styleLink') && !child(level, 'lvlPicBulletId') &&
           format.length === 1 && marker.length === 1;
-        let kind: true | number | undefined;
+        let kind: FlatListKind | undefined;
         if (supported && val(format[0]) === 'bullet' && simpleBulletGlyphs.has(val(marker[0]))) kind = true;
+        const pattern = val(marker?.[0]);
         if (supported && preserveDecimalLists && !options.renderRectangularTable && !options.renderSpannedTable &&
-            all(def, 'lvl').length === 1 && val(format[0]) === 'decimal' && val(marker[0]) === '%1.' &&
+            all(def, 'lvl').length === 1 && val(format[0]) === 'decimal' && (pattern === '%1.' || pattern === '%1)') &&
             !child(level, 'pStyle') && !child(level, 'lvlRestart') && !child(format[0], 'format')) {
           const starts = all(level, 'start');
           const start = val(starts[0]);
-          if (starts.length === 1 && hasNumericId(start)) kind = Number(start);
+          if (starts.length === 1 && hasNumericId(start)) kind = { start: Number(start), delimiter: pattern === '%1)' ? ')' : '.' };
         }
         abstracts.set(id, kind);
       }
@@ -207,10 +209,10 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         if (overrides.some(o => o.children.length !== 1 || !tag(o.children[0], 'startOverride') ||
             o.children[0].children.length !== 0 || !hasNumericId(val(o.children[0])) ||
             !/^[0-8]$/.test(o.getAttributeNS(ns, 'ilvl') ?? ''))) continue;
-        if (typeof kind === 'number' && overrides.length) {
+        if (kind !== true && overrides.length) {
           // An instance can restart a simple decimal list without replacing its format.
           if (overrides.length !== 1 || overrides[0].getAttributeNS(ns, 'ilvl') !== '0') continue;
-          result.set(id, Number(val(overrides[0].children[0])));
+          result.set(id, { ...kind, start: Number(val(overrides[0].children[0])) });
         } else result.set(id, kind);
       }
       return result;
@@ -653,7 +655,7 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       if (!e) { frames.pop(); continue; }
       if (tag(e, 'numId')) {
         const id = val(e);
-        if (typeof listDefinitions.get(id) === 'number') orderedUses.set(id, (orderedUses.get(id) ?? 0) + 1);
+        if (typeof listDefinitions.get(id) === 'object') orderedUses.set(id, (orderedUses.get(id) ?? 0) + 1);
       }
       if (e.children.length) frames.push({ parent: e, index: 0 });
     }
@@ -668,18 +670,18 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
       while (i < children.length && hasDirectNumbering(children[i])) run.push(children[i++]);
       const id = flatListId(e);
       const kind = listDefinitions.get(id);
-      const safeOrdered = typeof kind === 'number' && orderedUses.get(id) === run.length &&
-        kind + run.length - 1 <= 999_999_999 &&
+      const safeOrdered = !!kind && kind !== true && orderedUses.get(id) === run.length &&
+        kind.start + run.length - 1 <= 999_999_999 &&
         run.every(p => {
           const props = child(p, 'pPr');
           return !child(props, 'pPrChange') && !child(props, 'pStyle') &&
             !child(child(props, 'rPr'), 'vanish');
         });
-      if (id && (kind === true || safeOrdered) && run.every(p => flatListId(p) === id)) {
+      if (id && kind && (kind === true || safeOrdered) && run.every(p => flatListId(p) === id)) {
         const items = run.map(p => paragraph(p, '  \n', true));
         if (items.every(Boolean)) {
           add(items.map((text, index) => {
-            const marker = kind === true ? '- ' : `${Number(kind) + index}. `;
+            const marker = kind === true ? '- ' : `${kind.start + index}${kind.delimiter} `;
             return marker + text.replace(/\n/g, '\n' + ' '.repeat(marker.length));
           }).join('\n'));
           continue;
