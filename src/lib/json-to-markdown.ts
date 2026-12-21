@@ -1,0 +1,135 @@
+// Turn JSON records into an inert GFM table without rounding number tokens
+// or silently accepting duplicate field names. No evaluations or I/O.
+export const JSON_TABLE_MAX_BYTES = 256 * 1024;
+export const JSON_TABLE_MAX_ROWS = 500;
+export const JSON_TABLE_MAX_COLUMNS = 50;
+const MAX_DEPTH = 32;
+const MAX_OUTPUT_BYTES = 1024 * 1024;
+const encoder = new TextEncoder();
+
+export type JsonTableErrorCode = 'empty' | 'size' | 'syntax' | 'duplicate' | 'depth' | 'shape' | 'rows' | 'columns';
+export class JsonTableError extends Error {
+  constructor(readonly code: JsonTableErrorCode) {
+    super(code);
+  }
+}
+
+type JsonNumber = { digits: string };
+type JsonObject = Map<string, JsonValue>;
+type JsonValue = null | boolean | string | JsonNumber | JsonObject | JsonValue[];
+
+function parse(source: string): JsonValue {
+  let i = 0;
+  const space = /[ \t\r\n]*/y;
+  // Each token has definite bounds. Strings are unescaped using the native
+  // parser; number literals are retained as written instead of becoming Number.
+  const quoted = /"(?:[^"\\\u0000-\u001f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*"/y;
+  const scalar = /true|false|null|-?(?:0|[1-9][0-9]*)(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?/y;
+  const syntax = (): never => { throw new JsonTableError('syntax'); };
+  const skip = () => { space.lastIndex = i; space.exec(source); i = space.lastIndex; };
+  const take = (ch: string) => {
+    skip();
+    if (source[i] !== ch) return false;
+    i++;
+    return true;
+  };
+  function readString() {
+    quoted.lastIndex = i;
+    const match = quoted.exec(source);
+    if (!match) return syntax();
+    i = quoted.lastIndex;
+    return JSON.parse(match[0]) as string;
+  }
+  function value(depth: number): JsonValue {
+    if (depth > MAX_DEPTH) throw new JsonTableError('depth');
+    skip();
+    if (take('{')) {
+      const obj: JsonObject = new Map();
+      if (take('}')) return obj;
+      do {
+        skip();
+        const key = readString();
+        if (obj.has(key)) throw new JsonTableError('duplicate');
+        if (!take(':')) return syntax();
+        obj.set(key, value(depth + 1));
+      } while (take(','));
+      return take('}') ? obj : syntax();
+    }
+    if (take('[')) {
+      const items: JsonValue[] = [];
+      if (take(']')) return items;
+      do { items.push(value(depth + 1)); } while (take(','));
+      return take(']') ? items : syntax();
+    }
+    if (source[i] === '"') return readString();
+    scalar.lastIndex = i;
+    const match = scalar.exec(source);
+    if (!match) return syntax();
+    i = scalar.lastIndex;
+    switch (match[0]) {
+      case 'true': return true;
+      case 'false': return false;
+      case 'null': return null;
+      default: return { digits: match[0] };
+    }
+  }
+  const parsed = value(0);
+  skip();
+  if (i !== source.length) return syntax();
+  return parsed;
+}
+
+function asJson(value: JsonValue): string {
+  if (value instanceof Map) return '{' + [...value].map(([key, v]) => JSON.stringify(key) + ':' + asJson(v)).join(',') + '}';
+  if (Array.isArray(value)) return '[' + value.map(asJson).join(',') + ']';
+  if (value !== null && typeof value === 'object') return value.digits;
+  return JSON.stringify(value);
+}
+
+function plainCell(text: string) {
+  const visible = /[\u0000-\u001f\u007f-\u009f\uD800-\uDFFF]/u.test(text) ? JSON.stringify(text)
+    .replace(/[\u007f-\u009f]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')) : text;
+  // Leave no pipes, markup, native link syntax or bare URL/email autolinks.
+  const safe = visible.replace(/[!$&*@<>\x60_~\\|\[\]():]/g, c => '&#' + c.charCodeAt(0) + ';')
+    .replace(/www\./gi, m => m.slice(0, -1) + '&#46;');
+  const first = safe.length - safe.trimStart().length;
+  if (first === safe.length) return [...safe].map(c => '&#' + c.charCodeAt(0) + ';').join('');
+  const last = safe.trimEnd().length;
+  const encodeSpaces = (part: string) => [...part].map(c => '&#' + c.charCodeAt(0) + ';').join('');
+  return encodeSpaces(safe.slice(0, first)) + safe.slice(first, last) + encodeSpaces(safe.slice(last));
+}
+
+export function jsonToMarkdown(raw: string): { markdown: string; rows: number; columns: number } {
+  if (raw.length > JSON_TABLE_MAX_BYTES || encoder.encode(raw).byteLength > JSON_TABLE_MAX_BYTES) throw new JsonTableError('size');
+  if (!raw.trim()) throw new JsonTableError('empty');
+  const parsed = parse(raw.replace(/^\uFEFF/, ''));
+  if (!Array.isArray(parsed) || !parsed.length) throw new JsonTableError('shape');
+  if (parsed.length > JSON_TABLE_MAX_ROWS) throw new JsonTableError('rows');
+
+  const columns = new Set<string>();
+  const records: JsonObject[] = [];
+  for (const item of parsed) {
+    if (!(item instanceof Map)) throw new JsonTableError('shape');
+    for (const key of item.keys()) {
+      columns.add(key);
+      if (columns.size > JSON_TABLE_MAX_COLUMNS) throw new JsonTableError('columns');
+    }
+    records.push(item);
+  }
+  if (!columns.size) throw new JsonTableError('shape');
+  const headers = [...columns];
+  const line = (cells: string[]) => '| ' + cells.join(' | ') + ' |\n';
+  const lines = [line(headers.map(plainCell)), line(headers.map(() => '---'))];
+  let bytes = encoder.encode(lines.join('')).byteLength;
+  if (bytes > MAX_OUTPUT_BYTES) throw new JsonTableError('size');
+  for (const record of records) {
+    const row = line(headers.map(key => {
+      const v = record.get(key);
+      return v === undefined ? '' : plainCell(typeof v === 'string' ? v : asJson(v));
+    }));
+    bytes += encoder.encode(row).byteLength;
+    if (bytes > MAX_OUTPUT_BYTES) throw new JsonTableError('size');
+    lines.push(row);
+  }
+  return { markdown: lines.join(''), rows: records.length, columns: headers.length };
+}

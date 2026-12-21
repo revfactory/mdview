@@ -353,3 +353,11 @@ test('multiple Markdown files to TXT resolves to the ZIP section, not the single
   assert.ok(!searchConversionTools('마크다운 → TXT','docx').some(tool => tool.route === batch));
   assert.ok(!findConversionTools('markdown','text').some(tool => tool.route === batch));
 });
+
+test('JSON array conversion is discoverable without implying reverse or spreadsheet conversion', () => {
+  const routes = q => searchConversionTools(q).map(tool => tool.route);
+  assert.deepEqual(routes('JSON → 마크다운 표'), ['/tools/json-to-markdown']);
+  assert.deepEqual(routes('JSON을 마크다운 표로 변환'), ['/tools/json-to-markdown']);
+  assert.deepEqual(routes('마크다운 → JSON'), []);
+  assert.deepEqual(routes('JSON → 엑셀'), []);
+});

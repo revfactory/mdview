@@ -1,0 +1,131 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import { CopyMarkdownResult } from './copy-markdown-result';
+import { JSON_TABLE_MAX_BYTES, JsonTableError, jsonToMarkdown, type JsonTableErrorCode } from '@/lib/json-to-markdown';
+import type { ToolLocale } from '@/lib/locale-paths';
+
+const examples = {
+  en: '[\n  {"status": "Ready", "code": "00123", "count": 0},\n  {"status": "Review", "code": "00456", "note": "No upload"}\n]',
+  ko: '[\n  {"상태": "완료", "코드": "00123", "개수": 0},\n  {"상태": "검토", "코드": "00456", "메모": "파일 업로드 없음"}\n]',
+};
+const errors: Record<JsonTableErrorCode, [string, string]> = {
+  empty: ['Paste JSON or choose a UTF-8 .json file.', 'JSON을 붙여넣거나 UTF-8 .json 파일을 선택하세요.'],
+  syntax: ['Check the JSON syntax, including commas and double quotes.', '쉼표와 큰따옴표를 포함해 JSON 문법을 확인하세요.'],
+  duplicate: ['An object has duplicate field names. Keep one value per name before converting.', '한 객체 안에 이름이 같은 필드가 있습니다. 이름마다 값 하나만 남겨 주세요.'],
+  shape: ['Supply a nonempty array of objects with at least one field. If your response wraps a list, copy just that list.', '필드가 하나 이상 있는 객체 배열을 넣으세요. 응답이 배열을 감싸고 있다면 배열 부분만 복사하세요.'],
+  size: ['Use up to 256 KiB of JSON and split any result larger than 1 MiB.', 'JSON은 256 KiB 이하로 넣고, 결과가 1 MiB를 넘으면 입력을 나눠 주세요.'],
+  rows: ['Use up to 500 records at a time.', '한 번에 레코드 500개까지 넣을 수 있습니다.'],
+  columns: ['Use up to 50 distinct field names across the records.', '전체 레코드에서 서로 다른 필드 이름을 50개 이하로 줄여 주세요.'],
+  depth: ['The JSON is too deeply nested. Select a smaller array of records.', 'JSON 구조가 너무 깊습니다. 더 단순한 레코드 배열을 골라 주세요.'],
+};
+type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string };
+const field = 'block min-w-0 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 font-mono text-sm';
+
+export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
+  const t = (en: string, ko: string) => locale === 'en' ? en : ko;
+  const [input, setInput] = useState('');
+  const [filename, setFilename] = useState('');
+  const [result, setResult] = useState<Result>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
+  const active = useRef(false);
+  const reading = useRef(false);
+  const download = useRef('');
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+      if (download.current) URL.revokeObjectURL(download.current);
+      download.current = '';
+    };
+  }, []);
+
+  async function readFile(file: File) {
+    if (reading.current) return;
+    reading.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      if (!/\.json$/i.test(file.name) || file.size > JSON_TABLE_MAX_BYTES) {
+        setError(t('Choose a .json file up to 256 KiB. The previous input was kept.', '256 KiB 이하의 .json 파일을 선택하세요. 이전 입력은 그대로입니다.'));
+        setFailed(true);
+        return;
+      }
+      const bytes = await file.arrayBuffer();
+      if (!active.current) return;
+      const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      setFilename(file.name);
+      setInput(source);
+      setFailed(false);
+    } catch {
+      if (active.current) {
+        setFailed(true);
+        setError(t('Could not read the file as UTF-8. The previous input was kept.', 'UTF-8로 읽을 수 없습니다. 이전 입력은 그대로입니다.'));
+      }
+    } finally {
+      reading.current = false;
+      if (active.current) setBusy(false);
+    }
+  }
+
+  function convert() {
+    if (reading.current) return;
+    setError('');
+    try {
+      const data = jsonToMarkdown(input);
+      const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
+      if (download.current) URL.revokeObjectURL(download.current);
+      download.current = url;
+      setResult({ ...data, source: input, name: 'json-table.md', url });
+      setFailed(false);
+    } catch (cause) {
+      setFailed(true);
+      setError(cause instanceof JsonTableError ? t(...errors[cause.code]) :
+        t('Could not convert this JSON. Your previous result is unchanged.', '이 JSON을 변환하지 못했습니다. 이전 결과는 그대로입니다.'));
+    }
+  }
+
+  return (
+    <section className="guide-section grid min-w-0 gap-4" aria-labelledby="json-converter-title">
+      <h2 id="json-converter-title">{t('Convert your JSON', 'JSON 변환하기')}</h2>
+      <form onSubmit={event => { event.preventDefault(); convert(); }} className="grid min-w-0 gap-3">
+        <label className="grid gap-1">{t('Open a UTF-8 .json file', 'UTF-8 .json 파일 열기')}
+          <input className={field} type="file" accept=".json,application/json" disabled={busy} onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void readFile(file);
+          }} />
+        </label>
+        {filename && <p className="break-all text-sm">{t('Input from: ', '입력 파일: ')}<bdi>{filename}</bdi></p>}
+        <label className="grid gap-1">{t('Or paste a JSON array', '또는 JSON 배열 붙여넣기')}
+          <textarea className={field} id="json-table-input" rows={8} spellCheck={false} disabled={busy} value={input}
+            aria-describedby="json-table-limits" onChange={event => { setInput(event.currentTarget.value); setFilename(''); setError(''); setFailed(false); }} />
+        </label>
+        <p className="text-sm" id="json-table-limits">{t('Up to 256 KiB, 500 rows and 50 columns. Your input stays in this tab.', '최대 256 KiB, 500행, 50열입니다. 입력은 이 탭 밖으로 전송하지 않습니다.')}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="submit" className="guide-button guide-button-primary" disabled={busy || !input.trim()}>
+            {t('Convert to Markdown table', '마크다운 표로 변환')}
+          </button>
+          <button type="button" className="guide-button guide-button-secondary" disabled={busy || !!input.trim()}
+            onClick={() => { setInput(examples[locale]); setFilename(''); setError(''); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
+        </div>
+      </form>
+      {busy && <p role="status">{t('Reading your file…', '파일을 읽는 중입니다…')}</p>}
+      {error && <p role="alert" className="guide-note">{error}</p>}
+      {result && <div className="grid min-w-0 gap-2">
+        <p role="status" className="text-sm">{failed || input !== result.source
+          ? t('Showing the previous result. Convert again to update it.', '이전 변환 결과입니다. 새 입력을 변환하면 바뀝니다.')
+          : t(result.rows + ' rows · ' + result.columns + ' columns', result.rows + '행 · ' + result.columns + '열')}</p>
+        <label className="grid gap-1">{t('Markdown table result', '마크다운 표 결과')}
+          <textarea className={field} id="json-table-output" rows={8} spellCheck={false} readOnly value={result.markdown} />
+        </label>
+        <div className="flex flex-wrap items-start gap-2">
+          <a className="guide-button guide-button-secondary" data-json-md-download href={result.url} download={result.name}>{t('Download .md', '.md 다운로드')}</a>
+          <CopyMarkdownResult key={result.url} markdown={result.markdown} locale={locale} />
+        </div>
+      </div>}
+    </section>
+  );
+}
