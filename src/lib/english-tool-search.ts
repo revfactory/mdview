@@ -1,7 +1,8 @@
-import { localePaths } from './locale-paths';
+import { localePaths, toolSectionPaths } from './locale-paths';
 
 export const ENGLISH_TOOL_SEARCH_LIMIT = 120;
-type EnglishToolRoute = Exclude<(typeof localePaths)[keyof typeof localePaths]['en'], '/en'>;
+const markdownTextBatchRoute = toolSectionPaths.markdownTextBatch.en;
+type EnglishToolRoute = Exclude<(typeof localePaths)[keyof typeof localePaths]['en'], '/en'> | typeof markdownTextBatchRoute;
 export type EnglishToolSearchEntry = { route: EnglishToolRoute; title: string; description: string };
 type Terms = { from: string; to: string; task?: string };
 type Direction = { from: string[]; to: string[] };
@@ -47,6 +48,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.csvToXlsx.en]: { from: 'csv tsv txt', to: excel, task: 'delimiter leading zeros text semicolon' },
   [localePaths.htmlToMarkdown.en]: { from: 'html markup', to: markdown, task: 'paste snippet headings tables' },
   [localePaths.markdownToText.en]: { from: markdown, to: 'plain text txt', task: 'strip remove formatting copy' },
+  [markdownTextBatchRoute]: { from: [markdown, ...batchModifiers].join(' '), to: ['plain text txt one zip', ...batchModifiers].join(' ') },
   [localePaths.markdownToPptx.en]: { from: markdown + ' outline draft', to: 'powerpoint ppt pptx slide slides presentation deck editable', task: 'export create' },
   [localePaths.pptxToMarkdown.en]: { from: 'powerpoint pptx slides presentation speaker notes', to: markdown + ' speaker notes', task: 'extract slide tables presentation' },
   [localePaths.hancomBatchToMarkdown.en]: { from: hancom, to: markdown, task: 'batch bundle zip korean' },
@@ -342,6 +344,12 @@ export function searchEnglishTools(entries: readonly EnglishToolSearchEntry[], v
       && query.some(token => token === 'csv' || token === 'tsv')
       && !query.some(token => ['mixed', 'batch', 'zip', 'combine', 'pdf', 'word', 'docx', 'xlsx', 'pptx', 'hwp', 'hwpx'].includes(token))) return false;
     const vocabulary = terms[entry.route];
+    if (entry.route === markdownTextBatchRoute) {
+      const input = direction?.from ?? query;
+      const output = direction?.to ?? query;
+      if (!input.some(isMarkdown) || !output.some(token => token === 'txt' || token === 'text')
+        || ![...input, ...output].some(token => batchOrZipMarkers.has(token))) return false;
+    }
     if (entry.route === localePaths.pdfBatchToHancom.en) {
       const input = direction?.from ?? query;
       const target = direction?.to ?? query;

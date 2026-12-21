@@ -41,6 +41,11 @@ export const localePaths = {
   markdownBatchToWord: { ko: '/tools/markdown-batch-to-docx', en: '/en/tools/markdown-batch-to-docx' },
 } as const;
 
+// In-page tools are discoverable and can be favorited without new canonical URLs.
+export const toolSectionPaths = {
+  markdownTextBatch: { ko: `${localePaths.markdownToText.ko}#markdown-text-batch`, en: `${localePaths.markdownToText.en}#markdown-text-batch` },
+} as const;
+
 type Page = keyof typeof localePaths;
 export function localizedAlternates(page: Page, locale: ToolLocale) {
   const paths = localePaths[page];

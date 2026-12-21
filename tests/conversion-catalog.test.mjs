@@ -262,7 +262,7 @@ test('TXT file requests distinguish actual downloads from copied PDF text', () =
   for (const query of ['사진 → TXT', 'JPG to .txt', '이미지를 TXT로 저장']) {
     assert.deepEqual(routes(query), ['/tools/image-to-text'], query);
   }
-  assert.deepEqual(findConversionTools('', 'txt').map(tool => tool.route), ['/tools/markdown-to-text','/tools/image-to-text']);
+  assert.deepEqual(findConversionTools('', 'txt').map(tool => tool.route), ['/tools/markdown-to-text','/tools/markdown-to-text#markdown-text-batch','/tools/image-to-text']);
   assert.deepEqual(findConversionTools('pdf','txt').map(tool => tool.route), []);
   assert.deepEqual(routes('PDF에서 글자 추출'), ['/tools/pdf-to-markdown','/tools/scanned-pdf-to-markdown']);
 });
@@ -342,4 +342,14 @@ test('TXT plus another supported document family routes only to the mixed Markdo
   for (const query of ['스캔 PDF와 TXT → 마크다운', 'TXT와 ZIP → 마크다운', 'TXT와 PDF → Word']) {
     assert.ok(!searchConversionTools(query).some(x => x.from === 'mixed-documents'), query);
   }
+});
+
+test('multiple Markdown files to TXT resolves to the ZIP section, not the single converter', () => {
+  const batch = '/tools/markdown-to-text#markdown-text-batch';
+  for (const query of ['여러 마크다운 → TXT', '마크다운을 TXT로 일괄 변환', '마크다운 파일 TXT 일괄 변환', 'batch md to txt zip']) {
+    assert.deepEqual(searchConversionTools(query).map(tool => tool.route), [batch], query);
+  }
+  assert.ok(!searchConversionTools('TXT → 마크다운 ZIP').some(tool => tool.route === batch));
+  assert.ok(!searchConversionTools('마크다운 → TXT','docx').some(tool => tool.route === batch));
+  assert.ok(!findConversionTools('markdown','text').some(tool => tool.route === batch));
 });
