@@ -345,7 +345,17 @@ test('a simple Word decimal list retains its starting number and continuation in
   }
 });
 
-test('decimal numbering is never guessed for reused IDs, overrides or the strict Office path', async () => {
+test('an explicit level-zero Word restart sets the start of a whole flat list in single and batch Markdown', async () => {
+  const definitions = bulletDefinitions({format: 'decimal', marker: '%1.', levelExtras: [wp('start', '1')],
+    numExtras: [el('lvlOverride', [wp('startOverride', '12')], '', {ilvl: '0'})]});
+  for (const options of [{headerLocale: 'ko'}, {headerLocale: 'en', strictContent: true, preserveSimpleDecimalLists: true}]) {
+    const out = await convertBody([numberedParagraph('00123 재개'), numberedParagraph('Second')], options, {definitions});
+    assert.deepEqual(out, {markdown: '12. 00123 재개\n13. Second\n', omitted: [], addedTableHeaders: false});
+    assert.equal(new Marked({gfm: true}).lexer(out.markdown)[0].start, 12);
+  }
+});
+
+test('decimal numbering is never guessed for reused IDs, ambiguous overrides or the strict Office path', async () => {
   const list = [numberedParagraph('First'), numberedParagraph('Second')];
   const opts = {format: 'decimal', marker: '%1.', levelExtras: [wp('start', '9')]};
   for (const [blocks, options, definitions] of [
@@ -354,7 +364,10 @@ test('decimal numbering is never guessed for reused IDs, overrides or the strict
     [list, {strictContent: true}, bulletDefinitions(opts)],
     [list, {}, bulletDefinitions({...opts, marker: '(%1)'})],
     [list, {}, bulletDefinitions({...opts, levelExtras: [wp('start', '999999999')]})],
-    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '2')], '', {ilvl: '0'})]})],
+    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '2')], '', {ilvl: '1'})]})],
+    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '2'), el('lvl')], '', {ilvl: '0'})]})],
+    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '2')], '', {ilvl: '0'}), el('lvlOverride', [wp('startOverride', '3')], '', {ilvl: '0'})]})],
+    [list, {}, bulletDefinitions({...opts, numExtras: [el('lvlOverride', [wp('startOverride', '999999999')], '', {ilvl: '0'})]})],
   ]) {
     const out = await convertBody(blocks, options, {definitions});
     assert.match(out.markdown, /First/);

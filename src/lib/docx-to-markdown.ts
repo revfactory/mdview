@@ -204,11 +204,14 @@ export async function docxToMarkdown(buffer: ArrayBuffer, signal?: AbortSignal, 
         // A start override by itself does not change an unnumbered bullet.
         // An overridden level might supply a different glyph or list type.
         const overrides = all(num, 'lvlOverride');
-        if (kind !== true && overrides.length) continue;
         if (overrides.some(o => o.children.length !== 1 || !tag(o.children[0], 'startOverride') ||
-            !hasNumericId(val(o.children[0])) ||
+            o.children[0].children.length !== 0 || !hasNumericId(val(o.children[0])) ||
             !/^[0-8]$/.test(o.getAttributeNS(ns, 'ilvl') ?? ''))) continue;
-        result.set(id, kind);
+        if (typeof kind === 'number' && overrides.length) {
+          // An instance can restart a simple decimal list without replacing its format.
+          if (overrides.length !== 1 || overrides[0].getAttributeNS(ns, 'ilvl') !== '0') continue;
+          result.set(id, Number(val(overrides[0].children[0])));
+        } else result.set(id, kind);
       }
       return result;
     } catch {
