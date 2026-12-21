@@ -12,7 +12,10 @@ function moduleUrl(name, deps = {}) {
 const { checkTextBatch, convertTextBatch, TEXT_BATCH_BYTES } = await import(moduleUrl('markdown-text-batch', {
   './hwp-batch': moduleUrl('hwp-batch'),
   './markdown-print-input': moduleUrl('markdown-print-input'),
-  './text-import-encoding': moduleUrl('text-import-encoding'),
+  './markdown-print-file': moduleUrl('markdown-print-file', {
+    './markdown-print-input': moduleUrl('markdown-print-input'),
+    './text-import-encoding': moduleUrl('text-import-encoding'),
+  }),
 }));
 const file = (name, data) => new File([data], name);
 const ready = text => ({ text, hasFallback: false });
@@ -60,4 +63,21 @@ test('cancellation stops subsequent reads; unusable output does not consume rema
     return ready(value);
   } }), { name: 'AbortError' });
   assert.deepEqual(attempts, ['ok']);
+});
+
+test('retries only selected legacy files without guessing, even with duplicate names', async () => {
+  const ko = file('notes.md', Uint8Array.of(0x23, 0x20, 0xc7, 0xd1, 0xb1, 0xdb));
+  const en = file('notes.md', Uint8Array.of(0x23, 0x20, 0x43, 0x61, 0x66, 0xe9, 0x20, 0x80));
+  const utf8 = file('utf8.md', '# 이미 정상');
+  const badBom = file('invalid.md', Uint8Array.of(0xef, 0xbb, 0xbf, 0xff));
+  const control = file('control.md', Uint8Array.of(0xe9, 0x7f));
+  const run = (files, encodings) => convertTextBatch(files, {signal:signal(), encodings, write:async text=>ready(text.slice(2))});
+  const initially = await run([ko,en,utf8,badBom,control]);
+  assert.deepEqual(initially.map(r=>r.canTryLegacy??false), [true,true,false,false,true]);
+  const justKorean = await run([ko,en], new Map([[0,'euc-kr']]));
+  assert.equal(new TextDecoder().decode(justKorean[0].bytes), '한글');
+  assert.equal(justKorean[1].error, 'encoding');
+  const all = await run([ko,en,utf8,badBom,control], new Map([[0,'euc-kr'],[1,'windows-1252'],[2,'windows-1252'],[3,'windows-1252'],[4,'windows-1252']]));
+  assert.deepEqual(all.map(r=>r.outputName??r.error), ['notes.txt','notes (2).txt','utf8.txt','encoding','encoding']);
+  assert.deepEqual(all.slice(0,3).map(r=>new TextDecoder().decode(r.bytes)), ['한글','Café €','이미 정상']);
 });
