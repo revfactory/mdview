@@ -4,6 +4,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 import { createBatchDownloadUrls } from '@/lib/batch-download-urls';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
 import { checkTextBatch, convertTextBatch, type BatchTextError, type BatchTextRow } from '@/lib/markdown-text-batch';
+import type { PrintLegacyEncoding } from '@/lib/markdown-print-file';
 import { prepareMarkdownText } from '@/lib/markdown-text-browser';
 
 type Failed = Extract<BatchTextRow, { error: BatchTextError }>;
@@ -13,7 +14,7 @@ type Published = { entries: Download[]; zip?: string };
 const failures: Record<BatchTextError, readonly [string, string]> = {
   format: ['.md 또는 .markdown만 변환합니다.', 'Use .md or .markdown.'],
   size: ['파일 또는 읽은 텍스트가 256 KiB를 넘습니다.', 'The file or decoded UTF-8 text exceeds 256 KiB.'],
-  encoding: ['읽을 수 없는 인코딩입니다. 단일 변환에서 파일을 열어 보세요.', 'Unsupported encoding. Try opening it in the single-file converter.'],
+  encoding: ['선택한 인코딩으로 읽을 수 없습니다.', 'The file could not be read with the selected encoding.'],
   empty: ['변환할 글자가 없습니다.', 'No text to convert.'],
   invalid: ['마크다운으로 읽을 수 없습니다.', 'Could not read this as Markdown.'],
   limit: ['구조가 복잡합니다. 파일을 나눠 보세요.', 'Content is too complex. Try splitting the file.'],
@@ -27,6 +28,8 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
   const [published, setPublished] = useState<Published>();
   const [current, setCurrent] = useState(false);
   const [issues, setIssues] = useState<Failed[]>([]);
+  const [retryable, setRetryable] = useState<number[]>([]);
+  const [encodings, setEncodings] = useState<ReadonlyMap<number, PrintLegacyEncoding>>(new Map());
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [error, setError] = useState('');
@@ -50,6 +53,8 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
       return;
     }
     setFiles(next);
+    setRetryable([]);
+    setEncodings(new Map());
     setError('');
     setStatus('');
     setCurrent(false);
@@ -76,7 +81,7 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
     setIssues([]);
     setError('');
     try {
-      const rows = await convertTextBatch(files, { signal,
+      const rows = await convertTextBatch(files, { signal, encodings,
         write: (markdown, active) => prepareMarkdownText(markdown, false, active),
         onProgress: (done, total) => setStatus(t(total + '개 중 ' + done + '개 처리', 'Processed ' + done + ' of ' + total + ' files')),
       });
@@ -109,6 +114,8 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
         setCurrent(true);
         if (ready.length > 1 && !archiveUrl) setError(t('ZIP을 만들지 못했습니다. 아래에서 TXT 파일을 하나씩 받으세요.', 'ZIP unavailable. Download the TXT files individually below.'));
       }
+      setRetryable(previous => rows.flatMap((row, index) =>
+        (('error' in row && row.canTryLegacy) || previous.includes(index)) ? [index] : []));
       setIssues(failed);
       setStatus(t('TXT ' + ready.length + '개 준비, ' + failed.length + '개 변환 실패.', ready.length + ' TXT files ready; ' + failed.length + ' not converted.'));
     } catch {
@@ -145,8 +152,33 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
         '최대 10개 · 파일당 256 KiB · 합계 1 MiB. UTF-8 또는 BOM이 있는 UTF-16을 지원합니다. 파일은 업로드하지 않습니다.',
         'Up to 10 files, 256 KiB each, 1 MiB total. Supports UTF-8 and UTF-16 with a BOM. Files are not uploaded.')}</p>
       {files.length > 0 && <ul className="list-disc space-y-1 pl-5" aria-label={t('선택한 마크다운 파일', 'Selected Markdown files')}>
-        {files.map((file, index) => <li key={index} className="break-all"><bdi>{file.name}</bdi></li>)}
+        {files.map((file, index) => <li key={index} className="break-all">
+          <bdi>{file.name}</bdi>
+          {retryable.includes(index) && <label className="mt-1 flex w-fit flex-wrap items-center gap-2 text-sm">
+            {t('이 파일의 인코딩', 'Encoding for this file')} <span className="sr-only"><bdi>{file.name}</bdi> ({index + 1})</span>
+            <select data-markdown-text-batch-encoding={index} disabled={busy} value={encodings.get(index) ?? ''}
+              className="max-w-full rounded-md border border-[var(--color-border)] p-2 text-base"
+              onChange={event => {
+                const value = event.currentTarget.value;
+                setEncodings(previous => {
+                  const next = new Map(previous);
+                  if (value === 'euc-kr' || value === 'windows-1252') next.set(index, value);
+                  else next.delete(index);
+                  return next;
+                });
+                setCurrent(false);
+                setStatus(t('인코딩을 바꿨습니다. 다시 변환을 눌러 주세요.', 'Encoding changed. Convert again to apply it.'));
+              }}>
+              <option value="">{t('기본 (UTF-8 / UTF-16 BOM)', 'Default (UTF-8 / UTF-16 BOM)')}</option>
+              <option value="euc-kr">{t('한국어 Windows (CP949)', 'Korean Windows (CP949)')}</option>
+              <option value="windows-1252">{t('서유럽 Windows (1252)', 'Western Windows (1252)')}</option>
+            </select>
+          </label>}
+        </li>)}
       </ul>}
+      {retryable.length > 0 && <p className="text-sm">{t(
+        '파일의 원래 인코딩을 아는 경우에만 해당 파일의 옵션을 선택한 뒤 다시 변환하세요. 다른 파일의 인코딩은 바뀌지 않습니다.',
+        'If you know the original encoding, choose it for that file and convert again. Other files keep their own encoding choices.')}</p>}
       <div className="flex flex-wrap gap-2">
         <button type="submit" className="guide-button guide-button-primary disabled:opacity-50" disabled={!files.length || busy}>
           {t('TXT 일괄 변환', 'Convert files to TXT')}</button>
@@ -157,7 +189,7 @@ export function MarkdownTextBatchConverter({ locale }: { locale: 'ko' | 'en' }) 
     <p role="status">{status}</p>
     {error && <p role="alert" className="guide-note">{error}</p>}
     {issues.length > 0 && <ul aria-label={t('변환하지 못한 파일', 'Files not converted')} className="list-disc space-y-1 pl-5">
-      {issues.map((row, i) => <li key={i} className="break-all"><bdi>{row.fileName}</bdi>: {t(...failures[row.error])}</li>)}
+      {issues.map((row, i) => <li key={i} className="break-all"><bdi>{row.fileName}</bdi>: {row.canTryLegacy ? t('UTF-8로 읽지 못했습니다. 위에서 인코딩을 선택해 다시 변환할 수 있습니다.', 'Could not read as UTF-8. Choose an encoding above to retry.') : t(...failures[row.error])}</li>)}
     </ul>}
     {published && <div className="grid gap-2">
       {!current && <p className="guide-note">{t('이전 변환 결과입니다.', 'These are from the previous conversion.')}</p>}
