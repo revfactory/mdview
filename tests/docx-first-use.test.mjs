@@ -76,15 +76,16 @@ test('single-file UTF-16 import and rejected replacements preserve content until
     stateIndex = refIndex = 0;
     return Converter({ locale: 'en' });
   }
-  function find(node, type) {
+  function find(node, type, id) {
     if (!node) return;
-    if (node.type === type) return node;
+    if (node.type === type && (!id || node.props.id === id)) return node;
     for (const child of React.Children.toArray(node.props?.children)) {
-      const element = find(child, type);
+      const element = find(child, type, id);
       if (element) return element;
     }
   }
-  const source = () => find(render(), 'textarea');
+  const source = () => find(render(), 'textarea', 'docx-source');
+  const preview = () => find(render(), 'textarea', 'docx-legacy-preview');
   const name = () => find(render(), 'bdi')?.props.children;
   const edit = value => source().props.onChange({ currentTarget: { value } });
   const currentTarget = { files: [new File([Buffer.from([0xff, 0xfe]), Buffer.from('# April', 'utf16le')], 'april.md')], value: 'april.md' };
@@ -122,9 +123,16 @@ test('single-file UTF-16 import and rejected replacements preserve content until
   assert.ok(findButton(render(), 'Convert to Word').props.disabled);
   findButton(render(), 'Cancel').props.onClick();
   assert.equal(name(), 'april.md');
-  assert.equal(findButton(render(), 'Open as Windows Korean (CP949)'), undefined);
+  assert.equal(findButton(render(), 'Preview as Windows Korean (CP949)'), undefined);
   await chooseLegacy();
-  findButton(render(), 'Open as Windows Korean (CP949)').props.onClick();
+  findButton(render(), 'Preview as Western European Windows (1252)').props.onClick();
+  assert.equal(source().props.value, '# April');
+  assert.equal(name(), 'april.md');
+  assert.equal(preview().props.value, 'ÇÑ±Û');
+  findButton(render(), 'Preview as Windows Korean (CP949)').props.onClick();
+  assert.equal(source().props.value, '# April');
+  assert.equal(preview().props.value, '한글');
+  findButton(render(), 'Use this text').props.onClick();
   assert.equal(source().props.value, '한글');
   assert.equal(name(), 'legacy.txt');
 
@@ -136,7 +144,18 @@ test('single-file UTF-16 import and rejected replacements preserve content until
     find(render(), 'input').props.onChange({ currentTarget: { files: [file], value: file.name } });
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(source().props.value, '한글');
-    findButton(render(), 'Open as Western European Windows (1252)').props.onClick();
+    if (fileName === 'western.txt') {
+      findButton(render(), 'Preview as Windows Korean (CP949)').props.onClick();
+      assert.equal(findButton(render(), 'Use this text'), undefined);
+      assert.ok(state.some(value => typeof value === 'string' && value.includes('without choosing the file again')));
+    }
+    findButton(render(), 'Preview as Western European Windows (1252)').props.onClick();
+    assert.equal(source().props.value, '한글');
+    if (fileName === 'western.txt') findButton(render(), 'Use this text').props.onClick();
+    else {
+      assert.equal(findButton(render(), 'Use this text'), undefined);
+      findButton(render(), 'Cancel').props.onClick();
+    }
     assert.equal(source().props.value, expectedText);
     assert.equal(name(), fileName === 'binary-legacy.txt' ? 'legacy.txt' : 'western.txt');
   }

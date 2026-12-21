@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { analytics } from '@/lib/analytics';
-import { decodeImportedText, decodeLegacyText } from '@/lib/text-import-encoding';
+import { readBoundedMarkdownFile, type MarkdownLegacyEncoding } from '@/lib/text-import-encoding';
 import { docxConverterMessages, type ToolLocale } from '@/lib/docx-converter-messages';
 import { checkDocxInput, DOCX_FILE_PATTERN, DOCX_MAX_INPUT, DOCX_MIME, docxFilename, docxMarkdownFence, docxBodyWithoutFrontMatter } from '@/lib/docx-input';
 
@@ -25,7 +25,7 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
   const [ready, setReady] = useState<Ready>();
   const [exampleReady, setExampleReady] = useState<Ready>();
   const [stale, setStale] = useState(false);
-  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string; preview?: { encoding: MarkdownLegacyEncoding; text: string } }>();
   const generation = useRef(0);
   const worker = useRef<Worker | null>(null);
   const objectUrl = useRef<string | null>(null);
@@ -88,16 +88,11 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     try {
       const bytes = await file.arrayBuffer();
       if (id !== generation.current) return;
-      const reading = decodeImportedText(bytes);
-      if (reading.kind === 'needs-encoding') {
-        setLegacyFile({ bytes, name: file.name });
-        return;
-      }
-      if (reading.kind !== 'decoded') {
-        setError(copy.fileUnreadable);
-        return;
-      }
-      acceptText(reading.text, file.name);
+      const reading = readBoundedMarkdownFile(bytes, DOCX_MAX_INPUT);
+      if ('text' in reading) acceptText(reading.text, file.name);
+      else if (reading.canTryLegacy) setLegacyFile({ bytes, name: file.name });
+      else setError(reading.error === 'empty' ? copy.fileEmpty
+        : reading.error === 'limit' ? copy.fileLimitKept : copy.fileUnreadable);
     } catch {
       if (id === generation.current) setError(copy.fileUnreadable);
     } finally {
@@ -124,26 +119,24 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
     setNotice(copy.loaded);
   }
 
-  function readLegacy(encoding: 'euc-kr' | 'windows-1252') {
+  function readLegacy(encoding: MarkdownLegacyEncoding) {
     if (!legacyFile) return;
     const { bytes, name } = legacyFile;
-    restartOperation();
-    const reading = decodeLegacyText(bytes, encoding);
-    if (reading.kind !== 'decoded') {
-      setError(copy.fileUnreadable);
+    const reading = readBoundedMarkdownFile(bytes, DOCX_MAX_INPUT, encoding);
+    if ('error' in reading) {
+      setLegacyFile({ bytes, name });
+      setError(reading.error === 'limit' ? copy.fileLimitKept : reading.error === 'empty' ? copy.fileEmpty : copy.legacyRetry);
       return;
     }
-    // A single-byte decoder can otherwise treat binary data as text.
-    if (encoding === 'windows-1252') {
-      for (let i = 0; i < reading.text.length; i++) {
-        const code = reading.text.charCodeAt(i);
-        if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)) {
-          setError(copy.fileUnreadable);
-          return;
-        }
-      }
-    }
-    acceptText(reading.text, name);
+    setError('');
+    setLegacyFile({ bytes, name, preview: { encoding, text: reading.text } });
+  }
+
+  function useLegacyPreview() {
+    if (!legacyFile?.preview) return;
+    const { name, preview } = legacyFile;
+    restartOperation();
+    acceptText(preview.text, name);
   }
 
   function convert(event: FormEvent<HTMLFormElement>) {
@@ -250,6 +243,11 @@ export function DocxConverter({ locale = 'ko', favorite }: { locale?: ToolLocale
               setNotice(copy.cancelled);
             }}>{copy.cancel}</button>
           </div>
+          {legacyFile.preview && <div className="grid gap-2">
+            <label htmlFor="docx-legacy-preview" className="font-semibold">{copy.legacyPreview}: {legacyFile.preview.encoding === 'euc-kr' ? 'CP949' : 'Windows-1252'}</label>
+            <textarea id="docx-legacy-preview" className={field + ' font-mono'} rows={5} readOnly value={legacyFile.preview.text} />
+            <button type="button" className="guide-button guide-button-primary w-fit" onClick={useLegacyPreview}>{copy.legacyApply}</button>
+          </div>}
         </div>}
       </div>
       <div>
