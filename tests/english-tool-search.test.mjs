@@ -468,3 +468,10 @@ test('finds the supported mixed plain-text file workflow without offering unrela
     assert.ok(!routes(query).includes('mixed-batch-to-markdown'), query);
   }
 });
+
+test('finds JSON to Markdown tables, not JSON-to-Excel or Markdown-to-JSON', () => {
+  assert.deepEqual(routes('json to markdown table'), ['json-to-markdown']);
+  assert.deepEqual(routes('json array to md'), ['json-to-markdown']);
+  assert.deepEqual(routes('markdown to json'), []);
+  assert.deepEqual(routes('json to excel'), []);
+});

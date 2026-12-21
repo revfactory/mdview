@@ -5,6 +5,7 @@ export const sourceFormats = [
   { id: 'ods', label: 'LibreOffice Calc (.ods)' },
   { id: 'pdf', label: '텍스트 PDF' },
   { id: 'scan', label: '스캔 PDF' },
+  { id: 'json-source', label: 'JSON (.json)' },
   { id: 'html-source', label: 'HTML 소스' },
   { id: 'markdown', label: '마크다운 (.md)' },
   { id: 'excel', label: '엑셀 (.xlsx)' },
@@ -59,6 +60,7 @@ export const conversionTools = [
   { from: 'markdown', to: 'docx', route: '/tools/markdown-to-docx', target: 'Word (.docx)', title: '마크다운 → Word', description: '마크다운을 붙여넣거나 파일을 선택해 Word로 받습니다.' },
   { from: 'markdown', to: 'docx-zip', route: '/tools/markdown-batch-to-docx', target: 'Word (.docx ZIP)', title: '여러 마크다운 → Word 일괄 변환', description: '마크다운 파일 최대 10개를 각각 Word로 변환하고 ZIP으로 받습니다.' },
   { from: 'markdown', to: 'hwpx', route: '/tools/markdown-to-hwpx-batch', target: '한글 (.hwpx ZIP)', title: '마크다운 → 한글', description: '마크다운 파일을 한 개 이상 선택해 HWPX ZIP으로 받습니다.' },
+  { from: 'json-source', to: 'markdown', route: '/tools/json-to-markdown', target: '마크다운 표 (.md)', title: 'JSON → 마크다운 표', description: 'JSON 객체 배열을 붙여넣거나 .json 파일을 열어 표로 복사하거나 .md를 받습니다.' },
   { from: 'html-source', to: 'markdown', route: '/tools/html-to-markdown', target: '마크다운 (.md)', title: 'HTML → 마크다운', description: '웹 주소 대신 HTML 소스를 붙여넣어 마크다운으로 복사하거나 .md를 받습니다.' },
   { from: 'markdown', to: 'plain-text', route: markdownTextRoute, target: '일반 텍스트 (.txt)', title: '마크다운 → 일반 텍스트', description: '서식 표시를 뺀 글을 복사하거나 TXT 파일로 받습니다.' },
   { from: 'markdown', to: 'txt-zip', route: markdownTextBatchRoute, target: '텍스트 파일 (.txt ZIP)', title: '여러 마크다운 → TXT 일괄 변환', description: '마크다운 파일 최대 10개를 각각 일반 텍스트로 변환해 ZIP으로 받습니다.' },
@@ -109,6 +111,7 @@ const sourceSearchAliases: Record<SourceFormat, string> = {
   csv: 'csv tsv 복사 붙여넣기 표',
   pptx: '파워포인트 ppt pptx powerpoint 슬라이드 발표자료',
   image: '이미지 사진 캡처 screenshot image ocr png jpg jpeg webp',
+  'json-source': 'json 객체 배열',
   'html-source': 'html 소스 코드 마크업 붙여넣기',
   'mixed-documents': '혼합 여러형식 회의자료 회의록 묶음 mixed',
 };
@@ -286,6 +289,11 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
       if (fromFormat.length && toFormat.length && matchesSide(fromFormat, sourceSearchAliases.markdown)
         && matchesSide(toFormat, outcomeSearchAliases.docx)) {
         return base.filter(tool => tool.route === '/tools/markdown-to-docx');
+      }
+      if (from.includes('json') && matchesSide(from, sourceSearchAliases['json-source'])
+        && to.some(token => ['마크다운', 'markdown', 'md'].includes(token))
+        && matchesSide(to, '마크다운 markdown md 표 표로 table tables')) {
+        return base.filter(tool => tool.route === '/tools/json-to-markdown');
       }
       const sourceMatches = (tool: CatalogEntry) => matchesSide(from, sourceSearchAliases[tool.from]) ||
         (tool.from === 'scan' && from.includes('스캔') && matchesSide(from, '스캔 pdf')) ||

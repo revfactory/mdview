@@ -187,6 +187,12 @@ const koHtml = load('../src/app/(ko)/tools/html-to-markdown/page.tsx', {
   ...guideImports, ...htmlImport, '../../guides/guides.css': {},
 });
 const enHtml = load('../src/app/en/tools/html-to-markdown/page.tsx', { ...englishPageImports, ...htmlImport });
+const jsonTableImport = { '@/components/growth/json-table-converter': { JsonTableConverter: 'section' } };
+const koJsonTable = load('../src/app/(ko)/tools/json-to-markdown/page.tsx', {
+  ...guideImports, ...jsonTableImport, '../../guides/guides.css': {},
+});
+const enJsonTable = load('../src/app/en/tools/json-to-markdown/page.tsx', { ...englishPageImports, ...jsonTableImport });
+
 
 
 
@@ -267,6 +273,9 @@ const pages = [
   { path: '/en/tools/markdown-to-text', metadata: enTextExport.metadata },
   { path: '/tools/html-to-markdown', metadata: koHtml.metadata },
   { path: '/en/tools/html-to-markdown', metadata: enHtml.metadata },
+  { path: '/tools/json-to-markdown', metadata: koJsonTable.metadata },
+  { path: '/en/tools/json-to-markdown', metadata: enJsonTable.metadata },
+
   { path: '/tools/markdown-to-pptx', metadata: koPptxExport.metadata },
   { path: '/en/tools/markdown-to-pptx', metadata: enPptxExport.metadata },
   { path: '/en/tools/markdown-batch-to-docx', metadata: enMarkdownWordBatch.metadata },
@@ -989,4 +998,13 @@ test('the real English catalog finds batch Markdown TXT at the existing page sec
   assert.deepEqual(routes('md to txt'), [base]);
   assert.ok(!routes('batch txt to md').includes(batch));
   assert.ok(!routes('batch md to txt with clickable links').includes(batch));
+});
+
+test('JSON table converter has reciprocal locale routes, including true JSON source intent', () => {
+  const ko = absolute('/tools/json-to-markdown'), en = absolute('/en/tools/json-to-markdown');
+  for (const [route, canonical] of [[koJsonTable, ko], [enJsonTable, en]]) {
+    assert.equal(route.metadata.alternates.canonical, canonical);
+    assert.deepEqual({ ...route.metadata.alternates.languages }, { ko, en, 'x-default': ko });
+    assert.match(route.metadata.title, /JSON/);
+  }
 });
