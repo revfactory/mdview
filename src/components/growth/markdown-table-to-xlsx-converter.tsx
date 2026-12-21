@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ChangeEvent, type DragEvent } from 'react';
 import { analytics } from '@/lib/analytics';
 import { hasLocalFiles, readLocalFileDrop } from '@/lib/local-file-drop';
-import { decodeImportedText } from '@/lib/text-import-encoding';
+import { readBoundedMarkdownFile, type MarkdownLegacyEncoding } from '@/lib/text-import-encoding';
 import { markdownTableXlsxDownloadName } from '@/lib/markdown-table-xlsx-download-name';
 import type { ToolLocale } from '@/lib/locale-paths';
 import type { MarkdownWorksheet, TableExportProblem } from '@/lib/markdown-table-to-xlsx';
@@ -52,6 +52,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState('');
+  const [legacyFile, setLegacyFile] = useState<{ bytes: ArrayBuffer; name: string }>();
   const [unwrapped, setUnwrapped] = useState<string>();
   const [canPad, setCanPad] = useState<{ markdown: string; fromFence: boolean }>();
   const [result, setResult] = useState<Result>();
@@ -60,7 +61,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   const [packing, setPacking] = useState(false);
   const singleUrl = useRef<string | null>(null);
   const active = result?.sheets[sheetIndex];
-  const previous = !!result && (busy || result.source !== source || result.sourceName !== sourceName);
+  const previous = !!result && (busy || !!legacyFile || result.source !== source || result.sourceName !== sourceName);
   const generation = useRef(0);
   const url = useRef<string | null>(null);
 
@@ -92,6 +93,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setError('');
     setUnwrapped(undefined);
     setCanPad(undefined);
+    setLegacyFile(undefined);
     setSource(text);
     setSourceName(name);
   }
@@ -115,7 +117,22 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     void openFile(selection.files[0]);
   }
 
+  function fileProblem(problem: 'encoding' | 'empty' | 'limit') {
+    if (problem === 'limit') return errors.inputSize + inputKept;
+    if (problem === 'empty') return t('This file has no text.', '파일에 텍스트가 없습니다.') + inputKept;
+    return t('Could not read this file. Try the other encoding or save a UTF-8 copy.',
+      '파일을 읽지 못했습니다. 다른 인코딩을 고르거나 UTF-8 사본으로 저장해 다시 시도하세요.') + inputKept;
+  }
+
+  function openLegacy(encoding: MarkdownLegacyEncoding) {
+    if (!legacyFile || busy || packing) return;
+    const decoded = readBoundedMarkdownFile(legacyFile.bytes, MARKDOWN_TABLE_MAX_BYTES, encoding);
+    if ('error' in decoded) { setError(fileProblem(decoded.error)); return; }
+    update(decoded.text, legacyFile.name);
+  }
+
   async function openFile(file: File) {
+    setLegacyFile(undefined);
     if (!/\.(md|markdown|txt)$/i.test(file.name)) {
       setError(t('Choose an .md, .markdown, or .txt file.', '.md, .markdown, .txt 파일을 선택하세요.') + inputKept);
       return;
@@ -128,20 +145,17 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
     setBusy(true);
     setError('');
     try {
-      const decoded = decodeImportedText(await file.arrayBuffer());
+      const bytes = await file.arrayBuffer();
       if (id !== generation.current) return;
-      if (decoded.kind !== 'decoded') throw new Error('Invalid text encoding');
-      if (!decoded.text.trim()) {
-        setError(t('This file has no text.', '파일에 텍스트가 없습니다.') + inputKept);
-        return;
-      }
-      if (markdownExceedsXlsxInputLimit(decoded.text)) {
-        setError(errors.inputSize + inputKept);
+      const decoded = readBoundedMarkdownFile(bytes, MARKDOWN_TABLE_MAX_BYTES);
+      if ('error' in decoded) {
+        if (decoded.canTryLegacy) setLegacyFile({ bytes, name: file.name });
+        else setError(fileProblem(decoded.error));
         return;
       }
       update(decoded.text, file.name);
     } catch {
-      if (id === generation.current) setError(t('Could not read this file. Save it as UTF-8 or UTF-16 with a BOM and try again.', '파일을 읽지 못했습니다. UTF-8 또는 BOM이 있는 UTF-16으로 저장한 뒤 다시 시도하세요.') + inputKept);
+      if (id === generation.current) setError(fileProblem('encoding'));
     } finally {
       if (id === generation.current) setBusy(false);
     }
@@ -153,7 +167,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
   }
 
   async function makeWorkbook(markdown: string, fromFence = false, fillTrailingBlanks = false) {
-    if (busy || packing) return;
+    if (busy || packing || legacyFile) return;
     const id = ++generation.current;
     setError('');
     setUnwrapped(undefined);
@@ -243,6 +257,20 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
             'Choose or drop one .md, .markdown, or .txt file. Use UTF-8 or UTF-16 with a BOM. Both the file and its decoded UTF-8 text must fit within 256 KiB.',
             '.md, .markdown, .txt 파일 하나를 선택하거나 이곳에 놓으세요. UTF-8 또는 BOM이 있는 UTF-16을 지원하며 원본 파일과 읽은 텍스트(UTF-8 기준)는 각각 최대 256 KB입니다.',
           )}</p>
+          {legacyFile && <div className="guide-note grid gap-2" role="group" aria-labelledby="md-table-legacy-title">
+            <p id="md-table-legacy-title" className="break-all" role="status"><bdi>{legacyFile.name}</bdi>: {t(
+              'Not valid UTF-8. Choose the encoding used to save the file. Your previous input and workbook are unchanged.',
+              'UTF-8로 읽을 수 없습니다. 파일을 저장할 때 사용한 인코딩을 골라 주세요. 이전 입력과 엑셀 파일은 그대로입니다.',
+            )}</p>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="guide-button guide-button-secondary" data-md-table-legacy="euc-kr"
+                onClick={() => openLegacy('euc-kr')}>{t('Open as Windows Korean (CP949)', 'Windows 한글(CP949)로 열기')}</button>
+              <button type="button" className="guide-button guide-button-secondary" data-md-table-legacy="windows-1252"
+                onClick={() => openLegacy('windows-1252')}>{t('Open as Western Windows (Windows-1252)', '서유럽 Windows(1252)로 열기')}</button>
+              <button type="button" className="guide-button guide-button-secondary" data-md-table-legacy-cancel
+                onClick={() => { setLegacyFile(undefined); setError(''); }}>{t('Cancel', '취소')}</button>
+            </div>
+          </div>}
         </div>
         <div>
           <label htmlFor="md-table-source" className="block font-semibold">{t('Markdown source', '마크다운 표 원문')}</label>
@@ -270,7 +298,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           '셀 안에서 줄을 바꾸려면 <br>을 넣으세요. 인라인 코드 안에서는 문자 그대로 남습니다.',
         )}</p>
         <p id="md-table-limits" className="text-sm">{t('Up to 12 tables and 256 KiB · 501 rows including the header and 50 columns per table · 50,000 cells total · all cells are text', '최대 12개 표·256 KB · 표마다 제목 포함 501행·50열 · 통합 최대 50,000셀 · 모든 셀은 텍스트')}</p>
-        <button type="submit" disabled={busy || packing} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
+        <button type="submit" disabled={busy || packing || !!legacyFile} className="guide-button guide-button-primary justify-self-start disabled:opacity-50">{t('Create Excel workbook', '엑셀 파일 만들기')}</button>
       </form>
       <p role="status">{packing ? t('Creating the selected worksheet…', '선택한 시트 파일을 만드는 중입니다…') : busy ? t('Working…', '처리 중입니다.') : result && active && !previous ? (result.sheets.length > 1
         ? t(result.sheets.length + ' tables converted to ' + result.sheets.length + ' sheets.', '표 ' + result.sheets.length + '개를 시트 ' + result.sheets.length + '개로 변환했습니다.')
@@ -281,7 +309,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           'Your Markdown is wrapped in one code block. Convert the tables inside without changing the original text.',
           '마크다운 전체가 코드 블록 하나로 감싸져 있습니다. 원문은 그대로 두고 블록 안의 표를 변환할 수 있습니다.',
         )}</p>
-        <button type="button" data-md-table-fence-export disabled={busy || packing}
+        <button type="button" data-md-table-fence-export disabled={busy || packing || !!legacyFile}
           className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
           onClick={() => void makeWorkbook(unwrapped, true)}>{t('Convert tables inside the code block', '코드 블록 안의 표 변환')}</button>
       </div>}
@@ -290,7 +318,7 @@ export function MarkdownTableToXlsxConverter({ locale = 'ko' }: { locale?: ToolL
           'Some rows have fewer cells than the header. You can add empty cells at the end of those rows in Excel, without changing the Markdown.',
           '제목보다 칸이 적은 행이 있습니다. 마크다운 원문은 그대로 두고, 엑셀에서 해당 행의 오른쪽만 빈 셀로 채울 수 있습니다.',
         )}</p>
-        <button type="button" data-md-table-pad-export disabled={busy || packing}
+        <button type="button" data-md-table-pad-export disabled={busy || packing || !!legacyFile}
           className="guide-button guide-button-secondary justify-self-start disabled:opacity-50"
           onClick={() => void makeWorkbook(canPad.markdown, canPad.fromFence, true)}>{t('Fill trailing blanks and convert', '오른쪽 빈 셀을 채워 변환')}</button>
       </div>}

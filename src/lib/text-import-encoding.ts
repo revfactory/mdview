@@ -34,3 +34,27 @@ function decodeText(bytes: ArrayBuffer, legacy?: DelimitedLegacyEncoding): Decod
     return marked || legacy ? { kind: 'unsupported' } : { kind: 'needs-encoding' };
   }
 }
+
+export type MarkdownLegacyEncoding = 'euc-kr' | 'windows-1252';
+
+function hasNonTextControl(text: string): boolean {
+  for (let i = 0; i < text.length; i++) {
+    const code = text.charCodeAt(i);
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) return true;
+  }
+  return false;
+}
+
+export function readBoundedMarkdownFile(bytes: ArrayBuffer, maxBytes: number, legacy?: MarkdownLegacyEncoding):
+  { text: string } | { error: 'encoding' | 'empty' | 'limit'; canTryLegacy?: true } {
+  if (bytes.byteLength > maxBytes) return { error: 'limit' };
+  const auto = decodeImportedText(bytes);
+  // An explicit legacy choice must never override UTF-8 or a declared BOM.
+  const decoded = legacy && auto.kind === 'needs-encoding' ? decodeLegacyText(bytes, legacy) : auto;
+  if (decoded.kind === 'needs-encoding') return { error: 'encoding', canTryLegacy: true };
+  if (decoded.kind !== 'decoded' || (legacy && hasNonTextControl(decoded.text))
+    || (legacy === 'windows-1252' && auto.kind === 'needs-encoding' && /[\u0080-\u009f]/u.test(decoded.text))) return { error: 'encoding' };
+  if (!decoded.text.trim()) return { error: 'empty' };
+  if (decoded.text.length > maxBytes || new TextEncoder().encode(decoded.text).byteLength > maxBytes) return { error: 'limit' };
+  return { text: decoded.text };
+}
