@@ -6,7 +6,7 @@ const form = readFileSync(new URL('../src/components/growth/json-table-converter
 const hook = readFileSync(new URL('../src/hooks/use-open-converted-markdown.ts', import.meta.url), 'utf8');
 
 test('only a current, bounded JSON result can be handed off to the editor by explicit action', () => {
-  assert.match(form, /const previous = !!result && \(failed \|\| input !== result\.source \|\| selected\?\.label !== result\.label\)/);
+  assert.match(form, /const previous = !!result && \(failed \|\| input !== result\.source \|\| selected\?\.label !== result\.label\s*\|\| result\.range\?\.first !== range\?\.first \|\| result\.range\?\.last !== range\?\.last/);
   assert.match(form, /result\.markdown\.length > IMPORT_CHUNK_THRESHOLD \|\| \(result\.rows \+ 1\) \* result\.columns > editorCellLimit/);
   assert.match(form, /disabled=\{busy \|\| opening \|\| previous \|\| tooLargeForEditor\}/);
   assert.match(form, /onClick=\{\(\) => \{ if \(!reading\.current && !locked\.current && !previous && !tooLargeForEditor\) void openInEditor\(result\)/);
