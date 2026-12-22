@@ -131,6 +131,10 @@ function parseJsonLines(raw: string): JsonObject[] {
 
 export type JsonArrayChoice = { path: string[]; label: string; rows: number };
 export function findJsonRecordArrays(raw: string): JsonArrayChoice[] {
+  return recordArrays(parseInput(raw));
+}
+
+function recordArrays(parsed: JsonValue): JsonArrayChoice[] {
   const choices: JsonArrayChoice[] = [];
   function walk(node: JsonValue, path: string[]) {
     if (Array.isArray(node)) {
@@ -143,9 +147,17 @@ export function findJsonRecordArrays(raw: string): JsonArrayChoice[] {
       for (const [key, value] of node) walk(value, [...path, key]);
     }
   }
-  const parsed = parseInput(raw);
   if (parsed instanceof Map) walk(parsed, []);
   return choices;
+}
+
+export function inspectJsonObject(raw: string) {
+  const parsed = parseInput(raw);
+  if (!(parsed instanceof Map) || !parsed.size) throw new JsonTableError('shape');
+  const choices = recordArrays(parsed);
+  return choices.length
+    ? { kind: 'choices' as const, choices }
+    : { kind: 'table' as const, table: recordTable([parsed]) };
 }
 
 export type JsonRecordRange = { first: number; last: number };
@@ -169,8 +181,10 @@ export function jsonToMarkdown(raw: string, path: readonly string[] = [], range?
   if (range ? !validJsonRecordRange(range, parsed.length) : parsed.length > JSON_TABLE_MAX_ROWS) {
     throw new JsonTableError('rows', parsed.length);
   }
-  const chosen = range ? parsed.slice(range.first - 1, range.last) : parsed;
+  return recordTable(range ? parsed.slice(range.first - 1, range.last) : parsed);
+}
 
+function recordTable(chosen: JsonObject[]) {
   const columns = new Set<string>();
   const records: JsonObject[] = [];
   for (const item of chosen) {
