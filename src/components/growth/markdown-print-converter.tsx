@@ -95,6 +95,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   const [input, setInput] = useState('');
   const [viewerExampleSelected, setViewerExampleSelected] = useState(false);
   const [ready, setReady] = useState<PrintDocument>();
+  const [formattedCopySource, setFormattedCopySource] = useState<string>();
   const [metadataOmitted, setMetadataOmitted] = useState(false);
   const printableBody = useMemo(() => !viewer && ready ? docxBodyWithoutFrontMatter(input) : undefined, [input, ready, viewer]);
   const [previewId, setPreviewId] = useState(0);
@@ -205,7 +206,10 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   function reset(keepReady = false) {
     stop();
     setStatus(undefined);
-    if (!keepReady) setReady(undefined);
+    if (!keepReady) {
+      setReady(undefined);
+      setFormattedCopySource(undefined);
+    }
     setFence(undefined);
     setLegacyFile(undefined);
     setError('');
@@ -307,6 +311,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
   }
   function preview(text: string, replacement?: PreviewReplacement, omitMetadata = false) {
     const keepPrevious = replacement !== undefined;
+    const original = replacement?.text ?? input;
     const id = reset(keepPrevious);
     function fail(message: string) {
       if (id !== generation.current) return;
@@ -334,6 +339,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
         }
         setReady(data);
         setMetadataOmitted(omitMetadata);
+        if (viewer) setFormattedCopySource(text !== original ? text : undefined);
         // Do not reset the language on a rejected replacement. Only a new
         // successful preview starts with the interface language again.
         if (viewer) {
@@ -502,7 +508,7 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
                   ? 'Download the source shown in the input box as a UTF-8 file. This does not save it to MDView’s document list.'
                   : '입력란의 원문을 UTF-8 파일로 내려받습니다. MDView 문서 목록에는 저장하지 않습니다.'}</p>
               </div>
-              <ViewerCopyControl content={input} filename={sourceFilename} locale={locale}
+              <ViewerCopyControl content={input} formattedContent={formattedCopySource} filename={sourceFilename} locale={locale}
                 disabled={!!status || !!fence || !!legacyFile} />
             </>}
             {markdownError && <p role="alert">{markdownError}</p>}

@@ -6,21 +6,29 @@ import { useRef, useState } from 'react';
 import { markdownExportFilename } from '@/lib/docx-input';
 import { OPEN_DOCUMENTS_HREF } from '@/lib/entry-actions';
 
-export function ViewerCopyControl({ content, filename, locale, disabled }: {
-  content: string; filename?: string; locale: 'ko' | 'en'; disabled: boolean;
+type SavedCopy = { id: string; content: string; filename?: string };
+
+export function ViewerCopyControl({ content, formattedContent, filename, locale, disabled }: {
+  content: string; formattedContent?: string; filename?: string; locale: 'ko' | 'en'; disabled: boolean;
 }) {
   const english = locale === 'en';
   const router = useRouter();
   const locked = useRef(false);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState<{ id: string; content: string; filename?: string }>();
+  const [savedCopies, setSavedCopies] = useState<Partial<Record<'source' | 'formatted', SavedCopy>>>({});
+  const [selection, setSelection] = useState<{ original: string; formatted: string; filename?: string }>();
   const [opening, setOpening] = useState(false);
   const [openError, setOpenError] = useState(false);
   const [error, setError] = useState(false);
-  const sameCopy = saved !== undefined && saved.content === content && saved.filename === filename;
+  const useFormatted = !!formattedContent && selection?.original === content
+    && selection.formatted === formattedContent && selection.filename === filename;
+  const variant = useFormatted ? 'formatted' : 'source';
+  const chosenContent = useFormatted ? formattedContent : content;
+  const saved = savedCopies[variant];
+  const sameCopy = saved !== undefined && saved.content === chosenContent && saved.filename === filename;
 
   async function save() {
-    if (disabled || locked.current || sameCopy || !content.trim()) return;
+    if (disabled || locked.current || sameCopy || !chosenContent.trim()) return;
     locked.current = true;
     setSaving(true);
     setError(false);
@@ -29,9 +37,11 @@ export function ViewerCopyControl({ content, filename, locale, disabled }: {
       // in another tab, or replace the user's current editor document.
       const { saveMarkdownBatch } = await import('@/db/markdown-batch-import');
       const name = markdownExportFilename(filename ?? (english ? 'Markdown copy' : '마크다운 사본'), 'md');
-      const [id] = await saveMarkdownBatch([{ name, title: name.slice(0, -3), content }]);
+      const stem = name.slice(0, -3);
+      const title = useFormatted ? stem + (english ? ' (formatted)' : ' (서식 적용)') : stem;
+      const [id] = await saveMarkdownBatch([{ name, title, content: chosenContent }]);
       setOpenError(false);
-      setSaved({ id, content, filename });
+      setSavedCopies(previous => ({ ...previous, [variant]: { id, content: chosenContent, filename } }));
     } catch {
       setError(true);
     } finally {
@@ -67,9 +77,22 @@ export function ViewerCopyControl({ content, filename, locale, disabled }: {
   return <div className="mt-4 grid gap-2" aria-labelledby="md-view-copy-help">
     <p id="md-view-copy-help" className="text-sm">
       {english
-        ? 'Save a separate copy of the Markdown source in this browser. The original file and any document being edited stay unchanged. The document list and editor are in Korean.'
-        : '마크다운 원문을 이 브라우저의 문서 목록에 별도 사본으로 저장합니다. 원본 파일과 편집 중인 문서는 그대로입니다.'}
+        ? 'Save a separate copy in this browser. The original file and any document being edited stay unchanged. The document list and editor are in Korean.'
+        : '이 브라우저의 문서 목록에 별도 사본으로 저장합니다. 원본 파일과 편집 중인 문서는 그대로입니다.'}
     </p>
+    {formattedContent !== undefined && <label className="grid w-fit gap-1 text-sm font-medium">
+      {english ? 'What to save in the copy' : '사본에 저장할 내용'}
+      <select className="min-h-11 rounded-lg border p-2" value={variant} data-viewer-copy-variant
+        disabled={disabled || saving || opening} onChange={event => {
+          if (locked.current) return;
+          setSelection(event.target.value === 'formatted' ? { original: content, formatted: formattedContent, filename } : undefined);
+          setError(false);
+          setOpenError(false);
+        }}>
+        <option value="source">{english ? 'Original Markdown, including code fences' : '코드 표시를 포함한 원문'}</option>
+        <option value="formatted">{english ? 'Formatted contents, without the outer code fence' : '미리보기의 안쪽 내용만 (바깥 코드 표시 제외)'}</option>
+      </select>
+    </label>}
     <div className="flex flex-wrap items-center gap-3">
       <button type="button" data-viewer-save-copy aria-describedby="md-view-copy-help"
         className="guide-button guide-button-secondary disabled:opacity-50"
