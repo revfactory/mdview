@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { IMPORT_CHUNK_THRESHOLD } from '@/lib/import-document';
-import { JSON_TABLE_MAX_BYTES, JSON_TABLE_MAX_ROWS, JsonTableError, jsonToMarkdown, findJsonRecordArrays, validJsonRecordRange, type JsonRecordRange, type JsonTableFormat, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
+import { JSON_TABLE_MAX_BYTES, JSON_TABLE_MAX_ROWS, JsonTableError, jsonToMarkdown, inspectJsonObject, validJsonRecordRange, type JsonRecordRange, type JsonTableFormat, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
@@ -19,7 +19,7 @@ const errors: Record<JsonTableErrorCode, [string, string]> = {
   empty: ['Paste JSON or choose a UTF-8 .json file.', 'JSON을 붙여넣거나 UTF-8 .json 파일을 선택하세요.'],
   syntax: ['Check the JSON syntax, including commas and double quotes.', '쉼표와 큰따옴표를 포함해 JSON 문법을 확인하세요.'],
   duplicate: ['An object has duplicate field names. Keep one value per name before converting.', '한 객체 안에 이름이 같은 필드가 있습니다. 이름마다 값 하나만 남겨 주세요.'],
-  shape: ['Supply a nonempty array of objects with at least one field. If your response wraps a list, copy just that list.', '필드가 하나 이상 있는 객체 배열을 넣으세요. 응답이 배열을 감싸고 있다면 배열 부분만 복사하세요.'],
+  shape: ['Supply a JSON object with at least one field or a nonempty list of such objects.', '필드가 하나 이상 있는 JSON 객체 또는 객체 배열을 넣으세요.'],
   size: ['Use up to 256 KiB of JSON and split any result larger than 1 MiB.', 'JSON은 256 KiB 이하로 넣고, 결과가 1 MiB를 넘으면 입력을 나눠 주세요.'],
   rows: ['Use up to 500 records at a time.', '한 번에 레코드 500개까지 넣을 수 있습니다.'],
   columns: ['Use up to 50 distinct field names across the records.', '전체 레코드에서 서로 다른 필드 이름을 50개 이하로 줄여 주세요.'],
@@ -117,14 +117,13 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
     setError('');
     clearOpenError();
     try {
-      if (findArrays) {
-        const found = findJsonRecordArrays(input);
-        if (!found.length) throw new JsonTableError('shape');
-        setChoices(found);
+      if (!canConvertChoice || (requiresRange && !range)) return;
+      const inspected = findArrays ? inspectJsonObject(input) : undefined;
+      if (inspected?.kind === 'choices') {
+        setChoices(inspected.choices);
         return;
       }
-      if (!canConvertChoice || (requiresRange && !range)) return;
-      const data = jsonToMarkdown(input, selected?.path, range, format);
+      const data = inspected?.table ?? jsonToMarkdown(input, selected?.path, range, format);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (download.current) URL.revokeObjectURL(download.current);
       download.current = url;
@@ -170,7 +169,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
               setFormat(event.currentTarget.value === 'jsonl' ? 'jsonl' : 'json');
               resetChoices(); setError(''); clearOpenError(); setFailed(false);
             }}>
-            <option value="json">{t('JSON array or API response', 'JSON 배열 또는 API 응답')}</option>
+            <option value="json">{t('JSON object, array or API response', 'JSON 객체·배열 또는 API 응답')}</option>
             <option value="jsonl">JSON Lines (.jsonl / .ndjson)</option>
           </select>
         </label>
@@ -216,8 +215,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         </fieldset>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="guide-button guide-button-primary" disabled={busy || opening || !input.trim() || !canConvertChoice || (requiresRange && !range)}>
-            {findArrays
-              ? t('Find arrays', '배열 찾기') : t('Convert to Markdown table', '마크다운 표로 변환')}
+            {t('Convert to Markdown table', '마크다운 표로 변환')}
           </button>
           <button type="button" className="guide-button guide-button-secondary" disabled={busy || opening || !!input.trim()}
             onClick={() => { resetChoices(); setInput((format === 'jsonl' ? jsonLinesExamples : examples)[locale]); setFilename(''); setError(''); clearOpenError(); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>

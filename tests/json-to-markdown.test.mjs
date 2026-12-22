@@ -6,7 +6,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/json-to-markdown.ts', import.meta.url), 'utf8');
 const js = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
-const { jsonToMarkdown, findJsonRecordArrays, JSON_TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
+const { jsonToMarkdown, findJsonRecordArrays, inspectJsonObject, JSON_TABLE_MAX_BYTES } = await import('data:text/javascript;base64,' + Buffer.from(js).toString('base64'));
 
 test('creates first-seen columns, fills only missing values with blank and preserves number tokens', () => {
   const { markdown, rows, columns } = jsonToMarkdown('\uFEFF[{"b":9007199254740993,"1":"00123","a":false}, {"a":null,"2":1e+400,"b":-0}, {"a":""}]');
@@ -166,4 +166,24 @@ test('JSON Lines range counts only nonblank records and enforces the existing ro
   assert.equal(r.markdown, '| n |\n| --- |\n| 502 |\n| 503 |\n');
   const tooMany = Object.fromEntries(Array.from({length: 51}, (_, i) => ['key'+i,i]));
   assert.throws(() => jsonToMarkdown(JSON.stringify(tooMany), [], undefined, 'jsonl'), {code:'columns'});
+});
+
+test('a standalone object converts directly without adding array brackets or changing nested values', () => {
+  const r = inspectJsonObject('\uFEFF{\n"코드":"00123","id":9007199254740999,"nested":{"score":1.10,"tags":["ok"]}\n}');
+  assert.equal(r.kind, 'table');
+  assert.equal(r.table.rows, 1);
+  assert.equal(r.table.columns, 3);
+  assert.deepEqual(r.table.preview.rows[0], ['00123', '9007199254740999', '{"score":1.10,"tags":["ok"]}']);
+  assert.match(r.table.markdown, /00123 \| 9007199254740999/);
+});
+
+test('object inspection still requires an explicit choice for wrapped record arrays and rejects empty or invalid objects', () => {
+  const raw = '{"meta":"keep out","records":[{"id":"00123"}],"other":[{"id":"omit"}]}';
+  const r = inspectJsonObject(raw);
+  assert.equal(r.kind, 'choices');
+  assert.deepEqual(r.choices.map(item => item.path), [['records'], ['other']]);
+  assert.doesNotMatch(jsonToMarkdown(raw, r.choices[0].path).markdown, /keep out|omit/);
+  assert.throws(() => inspectJsonObject('{}'), {code:'shape'});
+  assert.throws(() => inspectJsonObject('{"id":1,"id":2}'), {code:'duplicate'});
+  assert.throws(() => inspectJsonObject(JSON.stringify(Object.fromEntries(Array.from({length:51},(_,i)=>['f'+i,i])))), {code:'columns'});
 });
