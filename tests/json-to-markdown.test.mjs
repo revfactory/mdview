@@ -140,3 +140,30 @@ test('explicit range does not bypass whole-input syntax, shape, duplicate or byt
   assert.throws(() => jsonToMarkdown('[{"id":1},]', [], range), {code:'syntax'});
   assert.throws(() => jsonToMarkdown('[{"id":1},{"long":"'+'x'.repeat(262144)+'"}]', [], range), {code:'size'});
 });
+
+test('JSON Lines consumes LF or CRLF with blank lines, preserving exact tokens and text', () => {
+  const raw = '\uFEFF{"코드":"00123","id":9007199254740999}\r\n\t \r\n{"코드":"00200","id":1.10e+8,"note":"A\\nB"}\n';
+  const r = jsonToMarkdown(raw, [], undefined, 'jsonl');
+  assert.equal(r.rows, 2);
+  assert.equal(r.columns, 3);
+  assert.equal(r.markdown, '| 코드 | id | note |\n| --- | --- | --- |\n| 00123 | 9007199254740999 |  |\n| 00200 | 1.10e+8 | "A&#92;nB" |\n');
+  assert.throws(() => jsonToMarkdown(raw), { code: 'syntax' });
+  assert.equal(jsonToMarkdown('{"only":1}', [], undefined, 'jsonl').rows, 1);
+});
+
+test('JSON Lines reports physical source line on bad records, including outside a selected range', () => {
+  for (const [invalid, code] of [['[{}]', 'shape'], ['{"a":01}', 'syntax'], ['{"a":1,"a":2}', 'duplicate'], ['{"n":'+ '['.repeat(34)+'0'+']'.repeat(34)+'}', 'depth']]) {
+    assert.throws(() => jsonToMarkdown('{"n":1}\n\n'+invalid, [], {first:1,last:1}, 'jsonl'), { code, lineNumber: 3 });
+  }
+  assert.throws(() => jsonToMarkdown('한'.repeat(JSON_TABLE_MAX_BYTES), [], undefined, 'jsonl'), { code: 'size' });
+});
+
+test('JSON Lines range counts only nonblank records and enforces the existing row and column bounds', () => {
+  const raw = Array.from({length: 503}, (_, i) => '{"n":'+(i+1)+'}').join('\n\n');
+  assert.throws(() => jsonToMarkdown(raw, [], undefined, 'jsonl'), { code: 'rows', recordCount: 503 });
+  assert.throws(() => jsonToMarkdown(raw, [], {first:1,last:501}, 'jsonl'), { code: 'rows', recordCount: 503 });
+  const r = jsonToMarkdown(raw, [], {first:502,last:503}, 'jsonl');
+  assert.equal(r.markdown, '| n |\n| --- |\n| 502 |\n| 503 |\n');
+  const tooMany = Object.fromEntries(Array.from({length: 51}, (_, i) => ['key'+i,i]));
+  assert.throws(() => jsonToMarkdown(JSON.stringify(tooMany), [], undefined, 'jsonl'), {code:'columns'});
+});

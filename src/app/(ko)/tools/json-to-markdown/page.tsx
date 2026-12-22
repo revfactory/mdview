@@ -5,7 +5,7 @@ import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
 
 const title = 'JSON 마크다운 표 변환 | MDView';
-const description = 'JSON 배열이나 API 응답을 붙여넣거나 .json 파일을 열어 GitHub용 마크다운 표로 바꾸세요. 긴 숫자와 앞자리 0을 보존합니다. 업로드 없이 복사하거나 .md로 저장합니다.';
+const description = 'JSON 배열이나 API 응답을 붙여넣거나 .json·.jsonl·.ndjson 파일을 열어 GitHub용 마크다운 표로 바꾸세요. 긴 숫자와 앞자리 0을 보존합니다. 업로드 없이 복사하거나 .md로 저장합니다.';
 const alternates = localizedAlternates('jsonToMarkdown', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -36,6 +36,7 @@ export default function JsonToMarkdownPage() {
         <h2>어떤 JSON을 넣을 수 있나요?</h2>
         <p>배열 안 객체 하나가 표의 한 행이 됩니다. 필드는 처음 등장한 순서로 열을 만들고, 없는 필드는 빈 칸으로 남깁니다. null은 글자 그대로 표시하고, 긴 숫자나 문자열 앞자리 0은 입력대로 유지합니다. 중첩 값은 한 칸 안에 JSON 텍스트로 표시합니다.</p>
         <p>API 응답 전체를 붙여넣어도 됩니다. 객체에 배열이 감싸여 있다면 ‘배열 찾기’를 누른 뒤 변환할 배열을 직접 고르세요. 같은 객체 안의 중복 필드는 조용히 덮어쓰지 않고 알려 드립니다.</p>
+        <p>JSON Lines는 .jsonl·.ndjson 파일을 열거나 입력 형식에서 직접 선택한 뒤 붙여넣으세요. 빈 줄을 제외하고 한 줄에 JSON 객체 하나가 있어야 합니다.</p>
         <p>이미 CSV나 스프레드시트라면 <Link href={localePaths.csvToMarkdown.ko} className="guide-editor-link">CSV·엑셀 표 변환</Link>으로 바로 바꿀 수 있습니다.</p>
       </section>
     </main>
