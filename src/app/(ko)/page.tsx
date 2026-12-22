@@ -461,7 +461,9 @@ export default function Home() {
             return;
           }
           const newId = await duplicatePlainDocument(id);
+          // A newer selection may still be waiting for its save barrier.
           if (useEditorStore.getState().activeDocumentId === previousSelection &&
+              selectionRequest.current === previousSelectionRequest &&
               plainInteraction.current === previousInteraction) actions.setActiveDocument(newId);
           else useToastStore.getState().actions.addToast('문서 목록에 복사본을 만들었습니다.', 'success');
           analytics.documentDuplicate();
