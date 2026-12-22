@@ -15,3 +15,10 @@ test('only a current, bounded JSON result can be handed off to the editor by exp
   assert.match(hook, /await createImportedDocument\(result\.markdown,/);
   assert.doesNotMatch(hook, /source === 'json'[^\n]*analytics/);
 });
+
+test('changing the JSON input format invalidates only the editor action for the previous result', () => {
+  assert.match(form, /result\.format !== format/);
+  assert.match(form, /jsonToMarkdown\(input, selected\?\.path, range, format\)/);
+  assert.match(form, /format === 'json' && !choices\.length/);
+  assert.match(form, /setFormat\(\/\\\.\(jsonl\|ndjson\)\$\/i\.test\(file\.name\)/);
+});

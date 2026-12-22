@@ -9,7 +9,7 @@ const encoder = new TextEncoder();
 
 export type JsonTableErrorCode = 'empty' | 'size' | 'syntax' | 'duplicate' | 'depth' | 'shape' | 'rows' | 'columns' | 'choices';
 export class JsonTableError extends Error {
-  constructor(readonly code: JsonTableErrorCode, readonly recordCount?: number) {
+  constructor(readonly code: JsonTableErrorCode, readonly recordCount?: number, readonly lineNumber?: number) {
     super(code);
   }
 }
@@ -102,10 +102,31 @@ function plainCell(visible: string) {
   return encodeSpaces(safe.slice(0, first)) + safe.slice(first, last) + encodeSpaces(safe.slice(last));
 }
 
-function parseInput(raw: string): JsonValue {
+function boundedSource(raw: string): string {
   if (raw.length > JSON_TABLE_MAX_BYTES || encoder.encode(raw).byteLength > JSON_TABLE_MAX_BYTES) throw new JsonTableError('size');
   if (!raw.trim()) throw new JsonTableError('empty');
-  return parse(raw.replace(/^\uFEFF/, ''));
+  return raw.replace(/^\uFEFF/, '');
+}
+
+function parseInput(raw: string): JsonValue {
+  return parse(boundedSource(raw));
+}
+
+function parseJsonLines(raw: string): JsonObject[] {
+  const source = boundedSource(raw);
+  const records: JsonObject[] = [];
+  for (const [index, line] of source.split('\n').entries()) {
+    if (/^[ \t\r]*$/.test(line)) continue;
+    try {
+      const record = parse(line);
+      if (!(record instanceof Map)) throw new JsonTableError('shape');
+      records.push(record);
+    } catch (cause) {
+      if (cause instanceof JsonTableError) throw new JsonTableError(cause.code, undefined, index + 1);
+      throw cause;
+    }
+  }
+  return records;
 }
 
 export type JsonArrayChoice = { path: string[]; label: string; rows: number };
@@ -135,8 +156,10 @@ export function validJsonRecordRange(range: JsonRecordRange, rows: number): bool
     && range.last - range.first + 1 <= JSON_TABLE_MAX_ROWS;
 }
 
-export function jsonToMarkdown(raw: string, path: readonly string[] = [], range?: JsonRecordRange) {
-  let parsed: JsonValue | undefined = parseInput(raw);
+export type JsonTableFormat = 'json' | 'jsonl';
+
+export function jsonToMarkdown(raw: string, path: readonly string[] = [], range?: JsonRecordRange, format: JsonTableFormat = 'json') {
+  let parsed: JsonValue | undefined = format === 'jsonl' ? parseJsonLines(raw) : parseInput(raw);
   for (const key of path) {
     if (!(parsed instanceof Map)) throw new JsonTableError('shape');
     parsed = parsed.get(key);

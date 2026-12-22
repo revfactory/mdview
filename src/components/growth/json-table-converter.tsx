@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CopyMarkdownResult } from './copy-markdown-result';
 import { useOpenConvertedMarkdown } from '@/hooks/use-open-converted-markdown';
 import { IMPORT_CHUNK_THRESHOLD } from '@/lib/import-document';
-import { JSON_TABLE_MAX_BYTES, JSON_TABLE_MAX_ROWS, JsonTableError, jsonToMarkdown, findJsonRecordArrays, validJsonRecordRange, type JsonRecordRange, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
+import { JSON_TABLE_MAX_BYTES, JSON_TABLE_MAX_ROWS, JsonTableError, jsonToMarkdown, findJsonRecordArrays, validJsonRecordRange, type JsonRecordRange, type JsonTableFormat, type JsonArrayChoice, type JsonTableErrorCode } from '@/lib/json-to-markdown';
 import type { ToolLocale } from '@/lib/locale-paths';
 
 const examples = {
@@ -22,7 +22,7 @@ const errors: Record<JsonTableErrorCode, [string, string]> = {
   choices: ['There are more than 50 lists. Paste a smaller part of the response.', '배열이 50개를 넘습니다. 응답의 일부만 붙여넣어 주세요.'],
   depth: ['The JSON is too deeply nested. Select a smaller array of records.', 'JSON 구조가 너무 깊습니다. 더 단순한 레코드 배열을 골라 주세요.'],
 };
-type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string; label?: string; range?: JsonRecordRange };
+type Result = ReturnType<typeof jsonToMarkdown> & { url: string; name: string; source: string; label?: string; range?: JsonRecordRange; format: JsonTableFormat };
 // Bound direct editor handoff separately from conversion and download.
 const editorCellLimit = 2_000;
 const field = 'block min-w-0 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-3 font-mono text-sm';
@@ -33,6 +33,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
   const t = (en: string, ko: string) => locale === 'en' ? en : ko;
   const { opening, locked, openInEditor, openError, clearOpenError, discardSavedResult } = useOpenConvertedMarkdown('json', locale);
   const [input, setInput] = useState('');
+  const [format, setFormat] = useState<JsonTableFormat>('json');
   const [filename, setFilename] = useState('');
   const [result, setResult] = useState<Result>();
   const [busy, setBusy] = useState(false);
@@ -50,7 +51,8 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
   const range = requiresRange && validJsonRecordRange(requestedRange, rowCount) ? requestedRange : undefined;
   const previous = !!result && (failed || input !== result.source || selected?.label !== result.label
     || result.range?.first !== range?.first || result.range?.last !== range?.last
-    || (requiresRange && !range));
+    || result.format !== format || (requiresRange && !range));
+  const findArrays = format === 'json' && !choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{');
   const tooLargeForEditor = !!result && (result.markdown.length > IMPORT_CHUNK_THRESHOLD || (result.rows + 1) * result.columns > editorCellLimit);
   const canConvertChoice = !choices.length || !!selected;
   function resetRange() {
@@ -82,8 +84,8 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
     setError('');
     clearOpenError();
     try {
-      if (!/\.json$/i.test(file.name) || file.size > JSON_TABLE_MAX_BYTES) {
-        setError(t('Choose a .json file up to 256 KiB. The previous input was kept.', '256 KiB 이하의 .json 파일을 선택하세요. 이전 입력은 그대로입니다.'));
+      if (!/\.(json|jsonl|ndjson)$/i.test(file.name) || file.size > JSON_TABLE_MAX_BYTES) {
+        setError(t('Choose a .json, .jsonl or .ndjson file up to 256 KiB. The previous input was kept.', '256 KiB 이하의 .json, .jsonl 또는 .ndjson 파일을 선택하세요. 이전 입력은 그대로입니다.'));
         setFailed(true);
         return;
       }
@@ -92,6 +94,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
       const source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
       resetChoices();
       setFilename(file.name);
+      setFormat(/\.(jsonl|ndjson)$/i.test(file.name) ? 'jsonl' : 'json');
       setInput(source);
       setFailed(false);
     } catch {
@@ -110,19 +113,19 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
     setError('');
     clearOpenError();
     try {
-      if (!selected && !choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{')) {
+      if (findArrays) {
         const found = findJsonRecordArrays(input);
         if (!found.length) throw new JsonTableError('shape');
         setChoices(found);
         return;
       }
       if (!canConvertChoice || (requiresRange && !range)) return;
-      const data = jsonToMarkdown(input, selected?.path, range);
+      const data = jsonToMarkdown(input, selected?.path, range, format);
       const url = URL.createObjectURL(new Blob([data.markdown], { type: 'text/markdown;charset=utf-8' }));
       if (download.current) URL.revokeObjectURL(download.current);
       download.current = url;
       discardSavedResult();
-      setResult({ ...data, source: input, name: range ? `json-rows-${range.first}-${range.last}.md` : 'json-table.md', label: selected?.label, range, url });
+      setResult({ ...data, source: input, name: range ? `${format}-rows-${range.first}-${range.last}.md` : `${format}-table.md`, label: selected?.label, range, format, url });
       setFailed(false);
     } catch (cause) {
       setFailed(true);
@@ -130,6 +133,14 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
           cause.recordCount !== undefined && cause.recordCount > JSON_TABLE_MAX_ROWS) {
         setRootRowCount(cause.recordCount);
         resetRange();
+        return;
+      }
+      if (cause instanceof JsonTableError && format === 'jsonl' && cause.lineNumber !== undefined) {
+        const prefix = t(`Line ${cause.lineNumber}: `, `${cause.lineNumber}번째 줄: `);
+        const issue = cause.code === 'shape'
+          ? t('Use one JSON object per line.', '한 줄에 JSON 객체 하나를 넣으세요.')
+          : t(...errors[cause.code]);
+        setError(prefix + issue);
         return;
       }
       setError(cause instanceof JsonTableError ? t(...errors[cause.code]) :
@@ -141,14 +152,25 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
     <section className="guide-section grid min-w-0 gap-4" aria-labelledby="json-converter-title">
       <h2 id="json-converter-title">{t('Convert your JSON', 'JSON 변환하기')}</h2>
       <form onSubmit={event => { event.preventDefault(); convert(); }} className="grid min-w-0 gap-3">
-        <label className="grid gap-1">{t('Open a UTF-8 .json file', 'UTF-8 .json 파일 열기')}
-          <input className={field} type="file" accept=".json,application/json" disabled={busy || opening} onChange={event => {
+        <label className="grid gap-1">{t('Open a UTF-8 JSON or JSON Lines file', 'UTF-8 JSON 또는 JSON Lines 파일 열기')}
+          <input className={field} type="file" accept=".json,.jsonl,.ndjson,application/json,application/x-ndjson" disabled={busy || opening} onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (file) void readFile(file);
           }} />
         </label>
         {filename && <p className="break-all text-sm">{t('Input from: ', '입력 파일: ')}<bdi>{filename}</bdi></p>}
+        <label className="grid gap-1">{t('Input format', '입력 형식')}
+          <select id="json-table-format" className={field} value={format} disabled={busy || opening}
+            onChange={event => {
+              setFormat(event.currentTarget.value === 'jsonl' ? 'jsonl' : 'json');
+              resetChoices(); setError(''); clearOpenError(); setFailed(false);
+            }}>
+            <option value="json">{t('JSON array or API response', 'JSON 배열 또는 API 응답')}</option>
+            <option value="jsonl">JSON Lines (.jsonl / .ndjson)</option>
+          </select>
+        </label>
+        {format === 'jsonl' && <p className="text-sm">{t('Use one object per line. Blank lines are ignored; row ranges count records, not physical lines.', '한 줄에 객체 하나를 넣으세요. 빈 줄은 건너뛰며, 행 범위는 파일 줄 번호가 아니라 레코드 순서로 셉니다.')}</p>}
         <label className="grid gap-1">{t('Or paste JSON', '또는 JSON 붙여넣기')}
           <textarea className={field} id="json-table-input" rows={8} spellCheck={false} disabled={busy || opening} value={input}
             aria-describedby="json-table-limits" onChange={event => { resetChoices(); setInput(event.currentTarget.value); setFilename(''); setError(''); clearOpenError(); setFailed(false); }} />
@@ -173,8 +195,8 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         {requiresRange && <fieldset className="guide-note grid min-w-0 gap-2" disabled={busy || opening}>
           <legend className="font-semibold">{t('Choose a JSON row range', 'JSON 변환 행 범위 선택')}</legend>
           <p className="text-sm" id="json-range-help" role="status">{t(
-            `This array has ${rowCount} rows. Enter a start and end from 1 to ${rowCount}; include at most ${JSON_TABLE_MAX_ROWS} rows. No rows are silently dropped.`,
-            `배열에 ${rowCount}행이 있습니다. 1~${rowCount} 사이의 시작·끝 행을 입력하세요. 한 번에 최대 ${JSON_TABLE_MAX_ROWS}행이고, 선택 없이 잘라내지 않습니다.`,
+            `There are ${rowCount} records. Enter a start and end from 1 to ${rowCount}; include at most ${JSON_TABLE_MAX_ROWS} rows. No rows are silently dropped.`,
+            `레코드가 ${rowCount}행 있습니다. 1~${rowCount} 사이의 시작·끝 행을 입력하세요. 한 번에 최대 ${JSON_TABLE_MAX_ROWS}행이고, 선택 없이 잘라내지 않습니다.`,
           )}</p>
           <div className="grid grid-cols-2 gap-2">
             <label className="grid min-w-0 gap-1">{t('First row', '시작 행')}
@@ -190,11 +212,11 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
         </fieldset>}
         <div className="flex flex-wrap gap-2">
           <button type="submit" className="guide-button guide-button-primary" disabled={busy || opening || !input.trim() || !canConvertChoice || (requiresRange && !range)}>
-            {!choices.length && input.replace(/^\uFEFF/, '').trimStart().startsWith('{')
+            {findArrays
               ? t('Find arrays', '배열 찾기') : t('Convert to Markdown table', '마크다운 표로 변환')}
           </button>
           <button type="button" className="guide-button guide-button-secondary" disabled={busy || opening || !!input.trim()}
-            onClick={() => { resetChoices(); setInput(examples[locale]); setFilename(''); setError(''); clearOpenError(); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
+            onClick={() => { resetChoices(); setFormat('json'); setInput(examples[locale]); setFilename(''); setError(''); clearOpenError(); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
         </div>
       </form>
       {busy && <p role="status">{t('Reading your file…', '파일을 읽는 중입니다…')}</p>}
@@ -205,7 +227,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
           : t(result.rows + ' rows · ' + result.columns + ' columns', result.rows + '행 · ' + result.columns + '열')}</p>
         {result.range && <p className="text-sm">{t(
           `Source rows ${result.range.first}–${result.range.last} only`,
-          `원본 배열의 ${result.range.first}~${result.range.last}행만 포함`,
+          `원본의 ${result.range.first}~${result.range.last}행만 포함`,
         )}</p>}
         <h3 id="json-preview-title" className="font-semibold">{t('Table preview', '표 미리보기')}</h3>
         <p id="json-preview-size" className="text-sm">
