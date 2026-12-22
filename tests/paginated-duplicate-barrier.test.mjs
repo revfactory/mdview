@@ -23,7 +23,8 @@ const code = ts.transpileModule(`exports.duplicate = ${callback.getText(source)}
 const deferred = () => Promise.withResolvers();
 
 function harness({ id = 'original', active = 'original', kind = 'markdown', flushPage = async () => true,
-  pageSave = async () => {}, sourceSave = async () => {}, pdfSave = async () => 'copy' } = {}) {
+  pageSave = async () => {}, sourceSave = async () => {}, pdfSave = async () => 'copy',
+  plainSave = async () => 'copy', chunked = kind === 'markdown' } = {}) {
   let activeDocumentId = active;
   const selectionRequest = { current: 0 };
   const exports = {};
@@ -40,10 +41,12 @@ function harness({ id = 'original', active = 'original', kind = 'markdown', flus
     require: name => {
       if (name === '@/db/files') return { getStoredFile: async () => ({ name: 'local.pdf', blob: new Blob(['fixture']) }) };
       assert.equal(name, '@/db');
-      return { db: { documents: { get: async () => ({ kind, title: 'original', tags: [], isChunked: kind === 'markdown' }) } } };
+      return { db: { documents: { get: async () => ({ kind, title: 'original', tags: [], isChunked: chunked }) } } };
     },
     duplicateSavedPages: async id => events.push(['copy', id]),
     createPdfDocument: pdfSave,
+    duplicatePlainDocument: plainSave,
+    awaitDocumentSaves: async () => {},
     awaitPageSaves: pageSave,
     awaitPaginatedSource: sourceSave,
     useToastStore: { getState: () => ({ actions: { addToast: (_, type) => events.push(['toast', type]) } }) },
@@ -51,7 +54,7 @@ function harness({ id = 'original', active = 'original', kind = 'markdown', flus
     console: { error: (...args) => events.push(['unexpected error', ...args]) },
     actions: { setActiveDocument: id => { activeDocumentId = id; events.push(['select', id]); } },
   });
-  return { duplicate: exports.duplicate, pageSaveControls, events, select: id => {
+  return { duplicate: exports.duplicate, pageSaveControls, events, requestSelection: () => ++selectionRequest.current, select: id => {
     selectionRequest.current++;
     activeDocumentId = id;
   } };
@@ -117,4 +120,33 @@ test('a newer navigation wins even if selection returns to the original PDF whil
   write.resolve('copy');
   await copying;
   assert.deepEqual(a.events, [['toast', 'success'], ['analytics']]);
+});
+
+test('plain Markdown duplicate leaves a later pending navigation in control even before it changes the active ID', async () => {
+  const begun = deferred(), write = deferred();
+  const a = harness({ chunked: false, plainSave: () => { begun.resolve(); return write.promise; } });
+  const copying = a.duplicate('original');
+  await begun.promise;
+  a.requestSelection();
+  write.resolve('copy');
+  await copying;
+  assert.deepEqual(a.events, [['toast', 'success'], ['analytics']]);
+});
+
+test('plain Markdown duplicate does not take over after navigating away and back', async () => {
+  const begun = deferred(), write = deferred();
+  const a = harness({ chunked: false, plainSave: () => { begun.resolve(); return write.promise; } });
+  const copying = a.duplicate('original');
+  await begun.promise;
+  a.select('other');
+  a.select('original');
+  write.resolve('copy');
+  await copying;
+  assert.deepEqual(a.events, [['toast', 'success'], ['analytics']]);
+});
+
+test('plain Markdown duplicate still opens its copy when no later navigation is requested', async () => {
+  const a = harness({ chunked: false });
+  await a.duplicate('original');
+  assert.deepEqual(a.events, [['select', 'copy'], ['analytics']]);
 });
