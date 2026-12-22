@@ -5,7 +5,7 @@ export const sourceFormats = [
   { id: 'ods', label: 'LibreOffice Calc (.ods)' },
   { id: 'pdf', label: '텍스트 PDF' },
   { id: 'scan', label: '스캔 PDF' },
-  { id: 'json-source', label: 'JSON (.json)' },
+  { id: 'json-source', label: 'JSON·JSON Lines (.json, .jsonl, .ndjson)' },
   { id: 'html-source', label: 'HTML 소스' },
   { id: 'markdown', label: '마크다운 (.md)' },
   { id: 'excel', label: '엑셀 (.xlsx)' },
@@ -111,7 +111,7 @@ const sourceSearchAliases: Record<SourceFormat, string> = {
   csv: 'csv tsv 복사 붙여넣기 표',
   pptx: '파워포인트 ppt pptx powerpoint 슬라이드 발표자료',
   image: '이미지 사진 캡처 screenshot image ocr png jpg jpeg webp',
-  'json-source': 'json 객체 배열',
+  'json-source': 'json jsonl ndjson lines 객체 배열',
   'html-source': 'html 소스 코드 마크업 붙여넣기',
   'mixed-documents': '혼합 여러형식 회의자료 회의록 묶음 mixed',
 };
@@ -290,7 +290,7 @@ export function searchConversionTools(query: string, source = '', outcome = '') 
         && matchesSide(toFormat, outcomeSearchAliases.docx)) {
         return base.filter(tool => tool.route === '/tools/markdown-to-docx');
       }
-      if (from.includes('json') && matchesSide(from, sourceSearchAliases['json-source'])
+      if (from.some(token => ['json', 'jsonl', 'ndjson'].includes(token)) && matchesSide(from, sourceSearchAliases['json-source'])
         && to.some(token => ['마크다운', 'markdown', 'md'].includes(token))
         && matchesSide(to, '마크다운 markdown md 표 표로 table tables')) {
         return base.filter(tool => tool.route === '/tools/json-to-markdown');

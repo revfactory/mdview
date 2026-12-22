@@ -11,6 +11,10 @@ const examples = {
   en: '[\n  {"status": "Ready", "code": "00123", "count": 0},\n  {"status": "Review", "code": "00456", "note": "No upload"}\n]',
   ko: '[\n  {"상태": "완료", "코드": "00123", "개수": 0},\n  {"상태": "검토", "코드": "00456", "메모": "파일 업로드 없음"}\n]',
 };
+const jsonLinesExamples = {
+  en: '{"status":"Ready","code":"00123","count":0}\n{"status":"Review","code":"00456","note":"No upload"}',
+  ko: '{"상태":"완료","코드":"00123","개수":0}\n{"상태":"검토","코드":"00456","메모":"파일 업로드 없음"}',
+};
 const errors: Record<JsonTableErrorCode, [string, string]> = {
   empty: ['Paste JSON or choose a UTF-8 .json file.', 'JSON을 붙여넣거나 UTF-8 .json 파일을 선택하세요.'],
   syntax: ['Check the JSON syntax, including commas and double quotes.', '쉼표와 큰따옴표를 포함해 JSON 문법을 확인하세요.'],
@@ -216,7 +220,7 @@ export function JsonTableConverter({ locale }: { locale: ToolLocale }) {
               ? t('Find arrays', '배열 찾기') : t('Convert to Markdown table', '마크다운 표로 변환')}
           </button>
           <button type="button" className="guide-button guide-button-secondary" disabled={busy || opening || !!input.trim()}
-            onClick={() => { resetChoices(); setFormat('json'); setInput(examples[locale]); setFilename(''); setError(''); clearOpenError(); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
+            onClick={() => { resetChoices(); setInput((format === 'jsonl' ? jsonLinesExamples : examples)[locale]); setFilename(''); setError(''); clearOpenError(); setFailed(false); }}>{t('Fill with an example', '예제 채우기')}</button>
         </div>
       </form>
       {busy && <p role="status">{t('Reading your file…', '파일을 읽는 중입니다…')}</p>}

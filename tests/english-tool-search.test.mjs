@@ -475,3 +475,10 @@ test('finds JSON to Markdown tables, not JSON-to-Excel or Markdown-to-JSON', () 
   assert.deepEqual(routes('markdown to json'), []);
   assert.deepEqual(routes('json to excel'), []);
 });
+
+test('English searches route JSONL and NDJSON source formats without advertising reverse export', () => {
+  for (const q of ['.jsonl to markdown table', 'NDJSON to Markdown without uploading', 'newline delimited JSON into Markdown']) {
+    assert.deepEqual(routes(q), ['json-to-markdown'], q);
+  }
+  for (const q of ['Markdown to JSONL', 'NDJSON to CSV', 'batch JSONL to Markdown ZIP']) assert.deepEqual(routes(q), [], q);
+});
