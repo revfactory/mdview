@@ -361,3 +361,12 @@ test('JSON array conversion is discoverable without implying reverse or spreadsh
   assert.deepEqual(routes('마크다운 → JSON'), []);
   assert.deepEqual(routes('JSON → 엑셀'), []);
 });
+
+test('Korean tool search finds JSON Lines only for a supported direction and active filters', () => {
+  const routes = (q, source, outcome) => searchConversionTools(q, source, outcome).map(x => x.route);
+  for (const q of ['.JSONL → 마크다운 표', 'NDJSON을 마크다운 표로 변환', 'JSON Lines → Markdown']) {
+    assert.deepEqual(routes(q), ['/tools/json-to-markdown'], q);
+    assert.deepEqual(routes(q, 'csv'), [], q);
+  }
+  for (const q of ['마크다운 → NDJSON', 'NDJSON → CSV', '여러 JSONL → 마크다운 ZIP']) assert.deepEqual(routes(q), [], q);
+});

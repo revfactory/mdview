@@ -22,3 +22,8 @@ test('changing the JSON input format invalidates only the editor action for the 
   assert.match(form, /format === 'json' && !choices\.length/);
   assert.match(form, /setFormat\(\/\\\.\(jsonl\|ndjson\)\$\/i\.test\(file\.name\)/);
 });
+
+test('example input keeps the explicitly selected format and does not overwrite nonempty input', () => {
+  assert.match(form, /disabled=\{busy \|\| opening \|\| !!input\.trim\(\)\}/);
+  assert.match(form, /setInput\(\(format === 'jsonl' \? jsonLinesExamples : examples\)\[locale\]\)/);
+});

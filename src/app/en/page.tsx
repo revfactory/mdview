@@ -30,7 +30,7 @@ const tools = [
       [localePaths.scannedPdfToMarkdown.en, 'Scanned PDF OCR to Markdown, Word or HWPX', 'Recognize scanned text and download Markdown, editable Word, or Hancom HWPX without uploading the PDF.'],
       [localePaths.odtToMarkdown.en, 'ODT to Markdown', 'Convert a LibreOffice or OpenOffice Writer document to .md without uploading it.'],
       [localePaths.odsToMarkdown.en, 'Calc ODS to Markdown', 'Download one LibreOffice or OpenOffice sheet as a Markdown table, or several as a ZIP.'],
-      [localePaths.jsonToMarkdown.en, 'JSON to Markdown table', 'Paste an array of objects or open a JSON file to copy a table or download Markdown.'],
+      [localePaths.jsonToMarkdown.en, 'JSON to Markdown table', 'Open JSON, JSONL, or NDJSON, or paste records to copy a table or download Markdown.'],
       [localePaths.htmlToMarkdown.en, 'HTML to Markdown', 'Paste HTML code and copy Markdown or download a .md without loading a web page.'],
       [localePaths.wordToMarkdown.en, 'Word to Markdown', 'Extract text and simple tables from a .docx file, or try a sample.'],
       [localePaths.wordBatchToMarkdown.en, 'Batch Word to Markdown', 'Convert up to ten .docx files and download their Markdown files in one ZIP.'],

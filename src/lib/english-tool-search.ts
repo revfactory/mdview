@@ -46,7 +46,7 @@ const terms: Record<EnglishToolRoute, Terms> = {
   [localePaths.xlsxToMarkdown.en]: { from: excel + ' sheet worksheet', to: markdown, task: 'extract table sheets worksheets' },
   [localePaths.csvToMarkdown.en]: { from: 'csv tsv cells spreadsheet table pasted copied', to: markdown, task: 'paste delimiters columns' },
   [localePaths.csvToXlsx.en]: { from: 'csv tsv txt', to: excel, task: 'delimiter leading zeros text semicolon' },
-  [localePaths.jsonToMarkdown.en]: { from: 'json array objects records', to: markdown + ' table tables', task: 'api response paste' },
+  [localePaths.jsonToMarkdown.en]: { from: 'json jsonl ndjson lines newline delimited array objects records', to: markdown + ' table tables', task: 'api response paste' },
   [localePaths.htmlToMarkdown.en]: { from: 'html markup', to: markdown, task: 'paste snippet headings tables' },
   [localePaths.markdownToText.en]: { from: markdown, to: 'plain text txt', task: 'strip remove formatting copy' },
   [markdownTextBatchRoute]: { from: [markdown, ...batchModifiers].join(' '), to: ['plain text txt one zip', ...batchModifiers].join(' ') },
