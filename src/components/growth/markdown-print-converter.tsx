@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ChangeEvent, type DragEvent, type FormEvent, type ReactNode } from 'react';
 import { PreviewTextFind } from './preview-text-find';
 import { ViewerCopyControl } from './viewer-copy-control';
 import { CopyMarkdownResult } from './copy-markdown-result';
@@ -83,7 +83,9 @@ const viewerExample = {
   ko: '# 회의 요약\n\n## 다음 할 일\n\n- 초안 검토\n\n| 코드 | 상태 |\n| --- | --- |\n| 00123 | 완료 |',
 };
 
-export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPrint = true }: { locale?: 'ko' | 'en'; mode?: 'print' | 'view'; allowPrint?: boolean }) {
+export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPrint = true, initialPreviewFile }: {
+  locale?: 'ko' | 'en'; mode?: 'print' | 'view'; allowPrint?: boolean; initialPreviewFile?: File;
+}) {
   const english = locale === 'en';
   const viewer = mode === 'view';
   const previewHeading = viewer ? (english ? 'Markdown preview' : '마크다운 미리보기') : (english ? 'Print preview' : '인쇄 미리보기');
@@ -267,6 +269,13 @@ export function MarkdownPrintConverter({ locale = 'ko', mode = 'print', allowPri
     if (autoPreview) prepareText(text, { text, name });
     else { setReady(undefined); setInput(text); }
   }
+
+  const previewInitialFile = useEffectEvent((file: File) => {
+    if (viewer) void readFile(file);
+  });
+  useEffect(() => {
+    if (initialPreviewFile) previewInitialFile(initialPreviewFile);
+  }, [initialPreviewFile]);
 
   function readLegacyFile(encoding: PrintLegacyEncoding) {
     if (!legacyFile) return;
