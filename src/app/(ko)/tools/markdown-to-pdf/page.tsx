@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { MarkdownPrintConverter } from '@/components/growth/markdown-print-converter';
 import '../../guides/guides.css';
@@ -46,6 +47,7 @@ export default function MarkdownPdfPage() {
           <p>편집 가능한 파일이 필요하면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">Word 변환</Link>,
             PDF에서 글자를 가져오려면 <Link href="/tools/pdf-to-markdown" className="guide-editor-link">PDF → 마크다운 변환</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="markdown-to-pdf" className="md-print-screen" />
       </main>
       <SiteFooter locale="ko" />
     </div>

@@ -75,6 +75,22 @@
 .guide-hwpx-example table { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 13px; }
 .guide-hwpx-example th, .guide-hwpx-example td { padding: 5px 7px; text-align: start; border: 1px solid var(--color-border); }
 
+.guide-tool-notes h3 { word-break: keep-all; }
+.guide-example-panes { grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; margin-top: 20px; }
+.guide-example-panes pre { max-width: 100%; overflow-x: auto; }
+.guide-example-doc > * + * { margin-top: 10px; }
+.guide-example-doc p, .guide-example-doc li { color: var(--color-text); font-size: 14px; line-height: 1.65; }
+.guide-example-doc p + p { margin-top: 6px; }
+.guide-example-doc .guide-example-heading { font-size: 16px; font-weight: 700; }
+.guide-example-doc * + .guide-example-heading { margin-top: 16px; }
+.guide-example-doc .guide-example-aside { color: var(--color-text-secondary); font-size: 13px; }
+.guide-example-doc ul { list-style: disc; padding-left: 20px; }
+.guide-example-doc ol { list-style: decimal; padding-left: 22px; }
+.guide-example-table { overflow-x: auto; }
+.guide-example-table table { width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.6; }
+.guide-example-table th, .guide-example-table td { padding: 6px 8px; border: 1px solid var(--color-border); text-align: start; vertical-align: top; white-space: pre-line; word-break: keep-all; overflow-wrap: break-word; }
+.guide-example-table th { font-weight: 650; background: var(--color-sidebar); }
+
 .guide-question + .guide-question { margin-top: 24px; }
 .guide-bottom-cta { margin-top: 40px; padding-top: 32px; border-top: 1px solid var(--color-border); }
 .guide-bottom-cta h2 { font-size: 22px; font-weight: 700; margin-bottom: 18px; }

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { HtmlSourceConverter } from '@/components/growth/html-source-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -39,6 +40,7 @@ export default function KoreanHtmlToMarkdownPage() {
           <p>제목, 목록, 인용, 코드와 단순 표를 옮깁니다. 링크는 표시 글자만 남기며 이미지, 폼, 스크립트, 스타일은 옮기지 않습니다. 이미지를 불러오거나 HTML을 화면에 실행하지 않습니다.</p>
           <p>결과의 모양을 확인하려면 <Link href={localePaths.markdownViewer.ko} className="guide-editor-link">마크다운 뷰어</Link>에 복사해 붙여넣으세요. 이 페이지의 결과는 자동으로 넘어가지 않습니다.</p>
         </section>
+        <ToolNotes tool="html-to-markdown" />
       </main>
       <SiteFooter locale="ko" />
     </div>

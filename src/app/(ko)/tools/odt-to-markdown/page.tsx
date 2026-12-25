@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { OdtImportConverter } from '@/components/growth/odt-import-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -35,6 +36,7 @@ export default function KoreanOdtToMarkdown() {
         <p>암호나 변경 내용 추적이 있는 파일은 지원하지 않습니다. Writer에서 원본을 복사한 뒤 필요한 내용을 확정한 복사본을 변환하세요.</p>
         <p>Word 파일은 <Link className="guide-editor-link" href={localePaths.wordToMarkdown.ko}>Word → 마크다운 변환기</Link>에서 열 수 있습니다.</p>
       </section>
+      <ToolNotes tool="odt-to-markdown" />
     </main>
     <SiteFooter locale="ko" />
   </div>;

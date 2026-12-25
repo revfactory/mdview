@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { DelimitedXlsxConverter } from '@/components/growth/delimited-xlsx-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -43,6 +44,7 @@ export default function CsvToXlsxPage() {
           <p>예전 한글·일본어 파일이 UTF-8로 읽히지 않으면 CP949 또는 Shift_JIS를 고르고 미리보기를 확인하세요. 이미 엑셀에서 사라진 앞자리 0이나 원래 수식은 복원하지 못합니다.</p>
           <p>마크다운 표로 받을 때는 <Link href={localePaths.csvToMarkdown.ko} className="guide-editor-link">CSV·엑셀 표 → 마크다운</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="csv-to-xlsx" />
       </main>
       <SiteFooter locale="ko" />
     </div>

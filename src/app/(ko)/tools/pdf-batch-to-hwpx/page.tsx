@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
@@ -41,6 +42,7 @@ export default function PdfHwpxBatchPage() {
           <p>필요한 페이지만 고르려면 <Link href="/tools/pdf-to-hwpx" prefetch={false} className="guide-editor-link">PDF → 한글 단일 변환</Link>,
             이미지에서 글자를 읽으려면 <Link href="/tools/scanned-pdf-to-markdown" prefetch={false} className="guide-editor-link">스캔 PDF 글자 인식</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="pdf-batch-to-hwpx" />
       </main>
       <SiteFooter locale="ko" />
     </div>

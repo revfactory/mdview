@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { MarkdownPrintConverter } from '@/components/growth/markdown-print-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -38,6 +39,7 @@ export default function MarkdownViewerPage() {
           <p>긴 문서에서 필요한 부분은 미리보기의 ‘본문에서 찾기’로 찾으세요. 일치하는 내용을 표시하고 이전·다음 결과로 이동할 수 있습니다.</p>
           <p>나중에 수정하려면 미리보기에서 ‘편집용 사본 저장’을 누르세요. 현재 브라우저의 문서 목록에 원문 사본을 추가하며, 원본 파일과 편집 중인 문서는 바꾸지 않습니다.</p>
         </section>
+        <ToolNotes tool="markdown-viewer" className="md-print-screen" />
       </main>
       <SiteFooter locale="ko" />
     </div>

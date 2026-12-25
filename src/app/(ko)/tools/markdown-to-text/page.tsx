@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { MarkdownTextBatchConverter } from '@/components/growth/markdown-text-batch-converter';
 import { MarkdownTextConverter } from '@/components/growth/markdown-text-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -43,6 +44,7 @@ export default function MarkdownTextPage() {
           <p>서식을 유지하고 싶다면 <Link href={localePaths.markdownViewer.ko} className="guide-editor-link">마크다운 뷰어</Link>를 이용하세요.</p>
           <p>표의 셀을 직접 편집하려면 <Link href={localePaths.markdownBatchToHancom.ko + '#paste-markdown'} prefetch={false} className="guide-editor-link">한글 HWPX로 변환</Link>하세요. 이 페이지의 입력은 옮겨지지 않습니다.</p>
         </section>
+        <ToolNotes tool="markdown-to-text" />
       </main>
       <SiteFooter locale="ko" />
     </div>

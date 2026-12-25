@@ -25,7 +25,7 @@ const guideModule = load('../src/lib/guides.ts');
 const localeModule = load('../src/lib/locale-paths.ts');
 const hancomMarkdownExample = load('../src/components/growth/hancom-markdown-batch-example.tsx');
 const siteFooter = load('../src/components/growth/site-footer.tsx', { '@/lib/locale-paths': localeModule, 'next/link': 'a' });
-const guideImports = { '@/components/growth/site-footer': siteFooter, './site-footer': siteFooter, '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
+const guideImports = { '@/components/growth/site-footer': siteFooter, './site-footer': siteFooter, '@/components/growth/tool-notes': { ToolNotes: 'aside' }, '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
   '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' },
   '@/components/growth/hancom-markdown-batch-example': hancomMarkdownExample,
   '@/components/growth/hwpx-paste-converter': { HwpxPasteConverter: 'section' }, };

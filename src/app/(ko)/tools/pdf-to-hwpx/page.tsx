@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
@@ -42,6 +43,7 @@ export default function PdfHwpxPage() {
           <p>선택한 범위에 글자를 추출할 수 없는 페이지가 하나라도 있으면 한글 파일을 만들지 않습니다. 글자가 있는 페이지만 지정하거나 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식 (OCR)</Link>을 이용하세요.</p>
           <p>원본은 25 MB·2,000페이지 이하, 한 번에 변환하는 범위는 최대 200페이지입니다. 다른 파일이 필요하면 <Link href="/tools/pdf-to-docx" prefetch={false} className="guide-editor-link">PDF → Word</Link> 또는 <Link href="/tools/pdf-to-markdown" prefetch={false} className="guide-editor-link">PDF → 마크다운</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="pdf-to-hwpx" />
       </main>
       <SiteFooter locale="ko" />
     </div>

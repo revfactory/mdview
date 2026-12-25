@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { HwpxPasteConverter } from '@/components/growth/hwpx-paste-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -42,6 +43,7 @@ export default function HwpxBatchPage() {
           <p>제목, 본문, 목록, 기본 표를 A4 문서로 옮기는 용도입니다. 외부 주소나 상대 경로의 그림은 가져오지 않습니다. 복잡한 서식은 결과를 열어 확인하세요.</p>
           <p>문서 서식을 직접 조정하려면 <Link href="/guides/markdown-to-hwpx" className="guide-editor-link">개별 변환 안내</Link>를 이용하세요. 반대로 변환하려면 <Link href="/tools/hwp-batch" className="guide-editor-link">한글 → 마크다운 일괄 변환</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="markdown-to-hwpx-batch" />
       </main>
       <SiteFooter locale="ko" />
     </div>
