@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ScanConverter } from './converter';
 import '../../guides/guides.css';
@@ -40,6 +41,7 @@ export default function ScannedPdfPage() {
           <p>확인이 필요한 페이지만 다시 인식할 수 있습니다. 기본은 선택 가능한 PDF 글자를 우선 읽습니다. 페이지 번호나 머리말만 복사되고 본문이 이미지라면 ‘텍스트가 있어도 페이지 전체 OCR’을 켜세요. 선택한 페이지를 이미지로 다시 읽으며, 기존 텍스트와 OCR 결과를 합쳐 중복시키지 않습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

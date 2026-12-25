@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { MarkdownPptxConverter } from '@/components/growth/markdown-pptx-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -41,7 +43,9 @@ export default function MarkdownPptxPage() {
           <p>단순한 발표 초안을 만드는 도구입니다. 표·코드·HTML은 글자로 옮기고, 이미지와 링크 주소는 넣지 않습니다. 원래 디자인, 인라인 강조, 발표자 노트는 복원하지 않습니다.</p>
           <p>이미 PowerPoint 파일이 있다면 <Link href={localePaths.pptxToMarkdown.ko} className="guide-editor-link">PowerPoint → 마크다운</Link> 도구를 이용하세요.</p>
         </section>
+        <ToolNotes tool="markdown-to-pptx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

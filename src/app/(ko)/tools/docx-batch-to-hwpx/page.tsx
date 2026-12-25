@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
@@ -41,7 +43,9 @@ export default function WordHwpxBatchPage() {
           <p>파일 한 개는 <Link href="/tools/docx-to-hwpx" prefetch={false} className="guide-editor-link">Word → HWPX 단일 변환</Link>에서,
           반대 방향은 <Link href="/tools/hwp-batch-to-docx" prefetch={false} className="guide-editor-link">한글 → Word 일괄 변환</Link>에서 처리할 수 있습니다.</p>
         </section>
+        <ToolNotes tool="docx-batch-to-hwpx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

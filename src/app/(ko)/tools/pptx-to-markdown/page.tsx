@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PptxImportConverter } from '@/components/growth/pptx-import-converter';
 import '../../guides/guides.css';
@@ -46,6 +47,7 @@ export default function PptxToMarkdownPage() {
           <p>이미지 속 글자가 필요하다면 <Link href="/tools/image-to-text" className="guide-editor-link">이미지 글자 추출 도구</Link>를 이용하세요. 이 도구는 파일을 서버로 보내지 않으며 내려받기만 할 때는 편집기 문서를 만들지 않습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

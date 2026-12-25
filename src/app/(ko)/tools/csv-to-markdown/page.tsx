@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { TableConverter } from '@/components/growth/delimited-table-converter';
 import '../../guides/guides.css';
@@ -42,6 +43,7 @@ export default function TableConverterPage() {
           <p>엑셀에서 탭으로 구분된 텍스트(.txt)로 저장한 파일도 열 수 있습니다. .tsv는 탭, .txt는 자동 감지가 기본입니다. .xlsx 파일 전체는 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일 변환</Link>에서 시트를 골라 바꿀 수 있습니다. 수식과 셀 서식은 계산하거나 재현하지 않습니다. 파일과 텍스트는 서버에 전송하지 않습니다. 편집기에서 열기를 선택한 경우에만 변환 결과를 현재 브라우저에 저장합니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

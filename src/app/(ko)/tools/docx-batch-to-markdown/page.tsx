@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import '../../guides/guides.css';
@@ -44,7 +46,9 @@ export default function DocxMarkdownBatchPage() {
             정상 변환 결과는 위에서 문서 목록에 바로 추가할 수 있습니다. ZIP을 풀어 여러 결과를 편집하려면 <Link href="/guides/markdown-batch-import" prefetch={false} className="guide-editor-link">마크다운 여러 파일 가져오기</Link>를 이용하세요.
             편집기의 파일 크기 및 합계 제한은 변환 도구와 다릅니다.</p>
         </section>
+        <ToolNotes tool="docx-batch-to-markdown" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

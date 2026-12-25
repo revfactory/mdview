@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { LocalDocumentBatchConverter } from '@/components/growth/local-document-batch';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
@@ -66,6 +67,7 @@ export default function MixedMarkdownBatchPage() {
             {' '}<Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 시트 변환</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

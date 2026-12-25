@@ -40,10 +40,10 @@ vm.runInNewContext(worker, { self, exports: {}, require: name => {
   if (name === 'marked') return { marked: workerParser };
   return require(name);
 } });
-const { default: GuidePage } = loadSource(read('../src/app/(ko)/guides/[slug]/page.tsx'), {
+const { default: GuidePage } = loadSource(read('../src/app/(ko-guide)/guides/[slug]/page.tsx'), {
   '@/lib/guides': guideModule, 'next/link': 'a',
-  '../hwpx-guide-example': loadSource(read('../src/app/(ko)/guides/hwpx-guide-example.tsx')),
-  '../pdf-guide-example': { PdfGuideExample: 'figure' },
+  '@/components/growth/adsense-script': { AdsenseScript: () => null }, '@/app/(ko)/guides/hwpx-guide-example': loadSource(read('../src/app/(ko)/guides/hwpx-guide-example.tsx')),
+  '@/app/(ko)/guides/pdf-guide-example': { PdfGuideExample: 'figure' },
   'next/navigation': { notFound() { throw new Error('unexpected missing guide'); } },
 });
 const renderGuide = async slug => renderToStaticMarkup(await GuidePage({ params: Promise.resolve({ slug }) }));

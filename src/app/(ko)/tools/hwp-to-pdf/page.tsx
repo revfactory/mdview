@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import { HancomPrintConverter } from '@/components/growth/hancom-print-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
@@ -58,5 +59,6 @@ export default function HancomPrintPage() {
           기기에 ‘PDF로 저장’ 메뉴가 없으면 데스크톱 브라우저를 이용해 주세요.</p>
       </section>
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

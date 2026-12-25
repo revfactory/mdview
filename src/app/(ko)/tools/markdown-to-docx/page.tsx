@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { GUIDE_SITE_URL } from '@/lib/guides';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { DocxConverter } from '@/components/growth/docx-converter';
@@ -48,6 +49,7 @@ export default function DocxPage() {
           <p>한컴오피스용 .hwpx가 필요하면 <Link href="/guides/markdown-to-hwpx" className="guide-editor-link">마크다운 → 한글 변환</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

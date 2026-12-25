@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { MarkdownTableToXlsxConverter } from '@/components/growth/markdown-table-to-xlsx-converter';
 import '../../guides/guides.css';
@@ -40,7 +42,9 @@ export default function MarkdownTableToXlsxPage() {
           <p>앞자리 0이 있는 코드와 날짜 문자열을 그대로 유지하기 위해 모든 셀을 텍스트로 저장합니다. 수식은 만들지 않으며 글꼴, 정렬, 색상은 옮기지 않습니다.</p>
           <p>반대 변환은 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일을 마크다운으로</Link>에서 할 수 있습니다.</p>
         </section>
+        <ToolNotes tool="markdown-table-to-xlsx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

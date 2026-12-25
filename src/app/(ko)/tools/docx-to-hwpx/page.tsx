@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { WordHwpxConverter } from './converter';
 import '../../guides/guides.css';
@@ -40,7 +42,9 @@ export default function WordHwpxPage() {
           <p>중첩 표, 한 행 전체가 다른 행의 셀로 덮인 표, 그림 또는 변경 내용 추적 등 옮기지 못하는 요소를 발견하면 HWPX 대신 읽어낸 마크다운을 제공합니다. 이 도구는 .hwpx를 만들며, 예전 .hwp로 저장하지는 않습니다.</p>
           <p>반대 방향은 <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word</Link>, 텍스트만 필요하면 <Link href="/tools/docx-to-markdown" className="guide-editor-link">Word → 마크다운</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="docx-to-hwpx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

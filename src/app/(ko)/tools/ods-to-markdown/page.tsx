@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { OdsConverter } from '@/components/growth/ods-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -35,6 +37,8 @@ export default function KoreanOdsToMarkdown() {
         <p>숨긴 시트는 표시하지 않으며, 암호 파일, 병합 셀, 숨김·그룹 행이나 열, 연결 시트는 지원하지 않습니다. 필요한 셀만 새 시트로 옮기면 다시 시도할 수 있습니다.</p>
         <p>Excel 파일은 <Link className="guide-editor-link" href={localePaths.xlsxToMarkdown.ko}>엑셀 → 마크다운</Link>을 이용하세요.</p>
       </section>
+      <ToolNotes tool="ods-to-markdown" />
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

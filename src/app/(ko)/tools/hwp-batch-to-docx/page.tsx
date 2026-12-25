@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpWordBatchConverter } from './converter';
 import '../../guides/guides.css';
@@ -41,7 +43,9 @@ export default function HwpWordBatchPage() {
           <p>파일 하나만 바꾸려면 <Link href="/tools/hwp-to-docx" prefetch={false} className="guide-editor-link">한글 → Word 단일 변환</Link>을,
             본문만 필요하면 <Link href="/tools/hwp-batch" prefetch={false} className="guide-editor-link">한글 일괄 마크다운 변환</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="hwp-batch-to-docx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

@@ -47,9 +47,18 @@ export const toolSectionPaths = {
   markdownTextBatch: { ko: `${localePaths.markdownToText.ko}#markdown-text-batch`, en: `${localePaths.markdownToText.en}#markdown-text-batch` },
 } as const;
 
-type Page = keyof typeof localePaths;
+// Pages about the service itself. Kept apart from the tool catalog.
+export const sitePaths = {
+  about: { ko: '/about', en: '/en/about' },
+  contact: { ko: '/contact', en: '/en/contact' },
+  privacy: { ko: '/privacy', en: '/en/privacy' },
+} as const;
+
+type Page = keyof typeof localePaths | keyof typeof sitePaths;
 export function localizedAlternates(page: Page, locale: ToolLocale) {
-  const paths = localePaths[page];
+  const paths = page in sitePaths
+    ? sitePaths[page as keyof typeof sitePaths]
+    : localePaths[page as keyof typeof localePaths];
   const ko = new URL(paths.ko, SITE_ORIGIN).href;
   const en = new URL(paths.en, SITE_ORIGIN).href;
   return { canonical: locale === 'ko' ? ko : en, languages: { ko, en, 'x-default': ko } };

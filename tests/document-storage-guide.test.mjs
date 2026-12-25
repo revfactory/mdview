@@ -20,11 +20,11 @@ function loadSource(source, overrides = {}) {
   return context.exports;
 }
 const guideModule = loadSource(read('../src/lib/guides.ts'));
-const { default: GuidePage } = loadSource(read('../src/app/(ko)/guides/[slug]/page.tsx'), {
+const { default: GuidePage } = loadSource(read('../src/app/(ko-guide)/guides/[slug]/page.tsx'), {
   '@/lib/guides': guideModule,
   'next/link': ({ children, ...props }) => React.createElement('a', props, children),
-  '../hwpx-guide-example': loadSource(read('../src/app/(ko)/guides/hwpx-guide-example.tsx')),
-  '../pdf-guide-example': { PdfGuideExample: 'figure' },
+  '@/components/growth/adsense-script': { AdsenseScript: () => null }, '@/app/(ko)/guides/hwpx-guide-example': loadSource(read('../src/app/(ko)/guides/hwpx-guide-example.tsx')),
+  '@/app/(ko)/guides/pdf-guide-example': { PdfGuideExample: 'figure' },
   'next/navigation': { notFound() { throw new Error('not found'); } },
 });
 const renderGuide = async slug => renderToStaticMarkup(await GuidePage({ params: Promise.resolve({ slug }) }));

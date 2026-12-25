@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { JsonTableConverter } from '@/components/growth/json-table-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -39,6 +41,8 @@ export default function JsonToMarkdownPage() {
         <p>JSON Lines는 .jsonl·.ndjson 파일을 열거나 입력 형식에서 직접 선택한 뒤 붙여넣으세요. 빈 줄을 제외하고 한 줄에 JSON 객체 하나가 있어야 합니다.</p>
         <p>이미 CSV나 스프레드시트라면 <Link href={localePaths.csvToMarkdown.ko} className="guide-editor-link">CSV·엑셀 표 변환</Link>으로 바로 바꿀 수 있습니다.</p>
       </section>
+      <ToolNotes tool="json-to-markdown" />
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

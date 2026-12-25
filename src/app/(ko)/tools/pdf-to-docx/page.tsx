@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
@@ -42,7 +44,9 @@ export default function PdfWordPage() {
           <p>선택한 범위에 글자를 추출할 수 없는 페이지가 있으면 Word 파일을 만들지 않습니다. 글자가 있는 페이지만 선택하거나, 이미지에서 글자를 찾으려면 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식 (OCR)</Link>을 이용하세요.</p>
           <p>원본은 25 MB·2,000페이지 이하, 한 번에 변환하는 범위는 최대 200페이지입니다. 마크다운으로 받거나 브라우저에서 편집하려면 <Link href="/tools/pdf-to-markdown" className="guide-editor-link">PDF → 마크다운</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="pdf-to-docx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

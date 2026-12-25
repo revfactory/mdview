@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ImageTextConverter } from './converter';
 import '../../guides/guides.css';
@@ -40,6 +42,8 @@ export default function ImageTextPage() {
         <p>움직이는 WebP는 글자가 있는 장면을 정지 이미지로 저장한 뒤 인식해 보세요.</p>
         <p>원본이 PDF라면 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 쓰세요.</p>
       </section>
+      <ToolNotes tool="image-to-text" />
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

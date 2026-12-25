@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { GUIDE_SITE_URL } from '@/lib/guides';
 import { toolCatalogPaths } from '@/lib/locale-paths';
 import { ToolFinder } from './tool-finder';
@@ -36,6 +37,7 @@ export default function ToolsPage() {
         </header>
         <ToolFinder />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

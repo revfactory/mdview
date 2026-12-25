@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpWordConverter } from './converter';
 import '../../guides/guides.css';
@@ -43,7 +45,9 @@ export default function HwpWordPage() {
           <p>여러 파일을 한꺼번에 읽으려면 <Link href="/tools/hwp-batch" className="guide-editor-link">한글 일괄 마크다운 변환</Link>을 이용하세요.
             이미 마크다운이 있다면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word</Link>로 바꿀 수 있습니다.</p>
         </section>
+        <ToolNotes tool="hwp-to-docx" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

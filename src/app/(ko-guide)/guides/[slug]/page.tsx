@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
-import { PdfGuideExample } from '../pdf-guide-example';
-import { HwpxGuideExample } from '../hwpx-guide-example';
+import { AdsenseScript } from '@/components/growth/adsense-script';
+import { PdfGuideExample } from '@/app/(ko)/guides/pdf-guide-example';
+import { HwpxGuideExample } from '@/app/(ko)/guides/hwpx-guide-example';
 import { getGuide, guideActionHref, guideMarkdownImportHref, guidePasteHref, guides, GUIDE_SITE_URL } from '@/lib/guides';
 interface GuidePageProps { params: Promise<{ slug: string }> }
 export const dynamicParams = false;
@@ -46,6 +47,7 @@ export default async function GuidePage({ params }: GuidePageProps) {
   };
   return (
     <>
+      <AdsenseScript />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(breadcrumbs).replace(/</g, '\\u003c') }} />
       <nav aria-label="현재 위치" className="guide-breadcrumb"><Link href="/guides">사용 가이드</Link><span aria-hidden="true">/</span><span>{guide.title}</span></nav>
       <article>
@@ -71,12 +73,15 @@ export default async function GuidePage({ params }: GuidePageProps) {
                 <div className="guide-example-own"><Link className="guide-button" href={guideActionHref(guide)}>내 한글 파일로 변환하기<span aria-hidden="true">↗</span></Link></div>
               )}{section.links && <ul className="guide-bullets">{section.links.map((link) => <li key={link.href}><a href={link.href} target={link.sameTab ? undefined : "_blank"} rel={link.sameTab ? undefined : "noopener noreferrer"} className="text-[var(--color-accent)] underline underline-offset-4">{link.label}{!link.sameTab && " (새 탭)"}</a></li>)}</ul>}{section.bullets && <ul className="guide-bullets">{section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}</ul>}</section>)}
             <section id="questions" className="guide-section"><h2>자주 묻는 질문</h2>{guide.questions.map((item) => <div key={item.question} className="guide-question"><h3>{item.question}</h3><p>{item.answer}</p></div>)}</section>
-            <aside className="guide-note"><h2>브라우저에서 처리하고, 중요한 문서는 따로 백업하세요</h2><p>MDView의 HWP·HWPX 변환은 브라우저에서 실행되고, 편집 문서는 브라우저의 로컬 저장소에 저장됩니다. 외부 이미지 주소를 포함하면 해당 서버로 이미지 요청이 발생할 수 있고, 사이트는 외부 글꼴과 방문 통계 서비스를 사용합니다. 로컬 저장은 클라우드 백업을 의미하지 않으므로 중요한 문서는 파일로 내려받아 보관하세요.</p></aside>
+            <aside className="guide-note"><h2>브라우저에서 처리하고, 중요한 문서는 따로 백업하세요</h2><p>MDView의 HWP·HWPX 변환은 브라우저에서 실행되고, 편집 문서는 브라우저의 로컬 저장소에 저장됩니다. 외부 이미지 주소를 포함하면 해당 서버로 이미지 요청이 발생할 수 있고, 사이트는 외부 글꼴과 방문 통계 서비스를 사용합니다. 광고는 사용 가이드 글에만 실으며, Google 애드센스가 쿠키와 접속 정보를 사용할 수 있습니다. 문서의 내용은 광고나 통계 서비스로 보내지 않습니다. 로컬 저장은 클라우드 백업을 의미하지 않으므로 중요한 문서는 파일로 내려받아 보관하세요. 어떤 정보가 어디로 전달되는지는 <Link href="/privacy" prefetch={false} className="guide-editor-link">개인정보처리방침</Link>에 정리했습니다.</p></aside>
             <div className="guide-bottom-cta"><h2>이제 문서로 직접 해보세요</h2><div className="guide-actions">{entryLinks}</div></div>
           </div>
         </div>
       </article>
-      <section className="guide-related" aria-labelledby="related-guides"><h2 id="related-guides">이어서 보면 좋은 가이드</h2><div className="guide-grid">{guide.related.map(getGuide).filter((related) => related !== undefined).map((related) => <Link key={related.slug} href={`/guides/${related.slug}`} className="guide-card"><h3>{related.title}</h3><p>{related.description}</p><span className="guide-card-action">가이드 읽기 ↗</span></Link>)}</div></section>
+      <section className="guide-related" aria-labelledby="related-guides"><h2 id="related-guides">이어서 보면 좋은 가이드</h2><div className="guide-grid">{guide.related.map(getGuide).filter((related) => related !== undefined).map((related) => (
+        // A plain anchor starts a new document, so ads placed in this article are not carried into the next one.
+        <a key={related.slug} href={`/guides/${related.slug}`} className="guide-card"><h3>{related.title}</h3><p>{related.description}</p><span className="guide-card-action">가이드 읽기 ↗</span></a>
+      ))}</div></section>
     </>
   );
 }

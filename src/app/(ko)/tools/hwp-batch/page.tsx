@@ -1,6 +1,7 @@
 import { HancomMarkdownBatchExample } from '@/components/growth/hancom-markdown-batch-example';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpBatchConverter } from './converter';
 import '../../guides/guides.css';
@@ -50,6 +51,7 @@ export default function HwpBatchPage() {
         </section>
         <p className="guide-section">한글 파일 한 개를 Word로 바꾸려면 <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word 변환</Link>을 이용하세요.</p>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

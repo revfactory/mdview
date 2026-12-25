@@ -1,5 +1,5 @@
 import type { MetadataRoute } from 'next';
-import { localePaths } from '@/lib/locale-paths';
+import { localePaths, sitePaths } from '@/lib/locale-paths';
 import { guides, GUIDE_SITE_URL } from '@/lib/guides';
 export default function sitemap(): MetadataRoute.Sitemap {
   return [
@@ -74,6 +74,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
     { url: GUIDE_SITE_URL + '/tools/markdown-table-to-xlsx', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + '/tools/csv-to-markdown', changeFrequency: 'monthly', priority: 0.8 },
     { url: GUIDE_SITE_URL + localePaths.csvToXlsx.ko, changeFrequency: 'monthly', priority: 0.8 },
+    ...Object.values(sitePaths).flatMap(({ ko, en }) => [ko, en])
+      .map((path) => ({ url: GUIDE_SITE_URL + path, changeFrequency: 'yearly' as const, priority: 0.3 })),
     ...guides.map((guide) => ({ url: `${GUIDE_SITE_URL}/guides/${guide.slug}`, changeFrequency: 'monthly' as const, priority: 0.8 })),
   ];
 }

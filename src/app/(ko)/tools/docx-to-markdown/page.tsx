@@ -1,5 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
+import { ToolNotes } from '@/components/growth/tool-notes';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { DocxImportConverter } from './converter';
 import '../../guides/guides.css';
@@ -44,7 +46,9 @@ export default function DocxImportPage() {
           <p>한글 파일이 필요하면 <Link href="/tools/docx-to-hwpx" className="guide-editor-link">Word → 한글 HWPX 변환</Link>을 이용하세요.</p>
           <p>반대로 Word 파일을 만들려면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word 변환</Link>을 이용하세요.</p>
         </section>
+        <ToolNotes tool="docx-to-markdown" />
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }
