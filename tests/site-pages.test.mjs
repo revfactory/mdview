@@ -68,7 +68,7 @@ test('the privacy policy names each outside service in use and links the Google 
   for (const path of ['/privacy', '/en/privacy']) {
     const page = pages[path];
     const services = all(page, 'tbody th').map(cell => cell.textContent);
-    assert.deepEqual(services, ['Vercel', 'Google Analytics', 'jsDelivr']);
+    assert.deepEqual(services, ['Vercel', 'Google Analytics', path === '/privacy' ? 'Google 애드센스' : 'Google AdSense', 'jsDelivr']);
     const links = hrefs(page).join('\n');
     for (const target of ['policies.google.com/technologies/partner-sites', 'adssettings.google.com', 'optout.aboutads.info', 'tools.google.com/dlpage/gaoptout']) {
       assert.ok(links.includes(target), `${path}: ${target}`);

@@ -5,7 +5,7 @@ import { localizedAlternates, sitePaths } from '@/lib/locale-paths';
 import { siteInfo } from '@/lib/site-info';
 
 const title = 'Privacy Policy | MDView';
-const description = 'Where MDView keeps your documents, what Vercel, Google Analytics and jsDelivr receive when you visit, and how to change cookie and ad settings.';
+const description = 'Where MDView keeps your documents, what Vercel, Google and jsDelivr receive when you visit, and how to change cookie and ad settings.';
 const alternates = localizedAlternates('privacy', 'en');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -32,7 +32,7 @@ export default function EnglishPrivacyPage() {
           <ul className="guide-bullets">
             <li>The contents of documents you open or convert are not sent to an MDView server. Conversions run in your browser.</li>
             <li>There are no accounts. MDView does not ask for your name, email address, password or payment details.</li>
-            <li>Connection details such as your IP address and browser type do reach the outside services listed below, which deliver the pages and count visits.</li>
+            <li>Connection details such as your IP address and browser type do reach the outside services listed below, which deliver the pages, count visits and show ads.</li>
           </ul>
         </section>
         <section className="guide-section">
@@ -49,6 +49,7 @@ export default function EnglishPrivacyPage() {
               <tbody>
                 <tr><th scope="row">Vercel</th><td>Hosting. Delivers pages and files.</td><td>IP address, requested page address, browser and device details</td></tr>
                 <tr><th scope="row">Google Analytics</th><td>Counts visits and feature use.</td><td>Page address and title, referring page, screen size, language, browser and operating system, types of actions such as scrolling or a completed conversion, and an approximate location derived from the IP address. It stores cookies (_ga and cookies starting with _ga_) to tell visits apart.</td></tr>
+                <tr><th scope="row">Google AdSense</th><td>Shows ads on the Korean guide articles. No other page loads it.</td><td>IP address, page address, browser details, cookies and advertising identifiers. See “Advertising and cookies” below.</td></tr>
                 <tr><th scope="row">jsDelivr</th><td>Delivers the Pretendard font on Korean pages.</td><td>IP address, browser details, and the site that requested the font. English pages do not load this font.</td></tr>
               </tbody>
             </table>
@@ -59,7 +60,7 @@ export default function EnglishPrivacyPage() {
         </section>
         <section className="guide-section" id="ads">
           <h2>3. Advertising and cookies</h2>
-          <p>MDView is preparing to show Google AdSense ads on its Korean guide articles. No page loads ad code yet. Once ads start, the following applies.</p>
+          <p>The Korean guide articles load Google AdSense code. Opening one may send your IP address, the page address and browser details to Google even if no ad appears.</p>
           <ul className="guide-bullets">
             <li>Third-party vendors, including Google, use cookies to serve ads based on your prior visits to this website or other websites.</li>
             <li>Google’s use of advertising cookies enables it and its partners to serve ads based on your visits to this site and other sites on the internet.</li>

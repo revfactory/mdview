@@ -33,8 +33,8 @@ const notFound = new Error('not found');
 const { PdfGuideExample } = load('../src/app/(ko)/guides/pdf-guide-example.tsx', {
   '@/lib/analytics': { analytics: { pdfExampleComplete() { throw new Error('static rendering must not emit a completion'); } } },
 });
-const detail = load('../src/app/(ko)/guides/[slug]/page.tsx', {
-  ...guideImports, '../hwpx-guide-example': load('../src/app/(ko)/guides/hwpx-guide-example.tsx'), '../pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
+const detail = load('../src/app/(ko-guide)/guides/[slug]/page.tsx', {
+  ...guideImports, '@/components/growth/adsense-script': { AdsenseScript: () => null }, '@/app/(ko)/guides/hwpx-guide-example': load('../src/app/(ko)/guides/hwpx-guide-example.tsx'), '@/app/(ko)/guides/pdf-guide-example': { PdfGuideExample }, 'next/navigation': { notFound() { throw notFound; } },
 });
 const index = load('../src/app/(ko)/guides/page.tsx', guideImports);
 const batch = load('../src/app/(ko)/tools/hwp-batch/page.tsx', {

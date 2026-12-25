@@ -6,7 +6,7 @@ import { siteInfo } from '@/lib/site-info';
 import '../guides/guides.css';
 
 const title = '개인정보처리방침 | MDView';
-const description = 'MDView에서 문서가 저장되는 곳, 접속할 때 Vercel·Google Analytics·jsDelivr로 전달되는 정보, 쿠키와 광고 설정을 바꾸는 방법을 설명합니다.';
+const description = 'MDView에서 문서가 저장되는 곳, 접속할 때 Vercel·Google·jsDelivr로 전달되는 정보, 쿠키와 광고 설정을 바꾸는 방법을 설명합니다.';
 const alternates = localizedAlternates('privacy', 'ko');
 export const metadata: Metadata = {
   title, description, alternates,
@@ -32,7 +32,7 @@ export default function PrivacyPage() {
         <ul className="guide-bullets">
           <li>열거나 변환하는 문서의 내용은 MDView 서버로 보내지 않습니다. 변환은 이용자의 브라우저에서 실행됩니다.</li>
           <li>회원가입이 없습니다. 이름, 이메일 주소, 비밀번호, 결제 정보를 받지 않습니다.</li>
-          <li>페이지를 보여 주고 이용 통계를 내는 과정에서 IP 주소와 브라우저 정보 같은 접속 정보는 아래의 외부 서비스로 전달됩니다.</li>
+          <li>페이지를 보여 주고 이용 통계를 내고 광고를 싣는 과정에서 IP 주소와 브라우저 정보 같은 접속 정보는 아래의 외부 서비스로 전달됩니다.</li>
         </ul>
       </section>
       <section className="guide-section">
@@ -49,6 +49,7 @@ export default function PrivacyPage() {
             <tbody>
               <tr><th scope="row">Vercel</th><td>사이트 호스팅. 페이지와 파일을 전달합니다.</td><td>IP 주소, 요청한 페이지 주소, 브라우저와 기기 정보</td></tr>
               <tr><th scope="row">Google Analytics</th><td>방문 수와 기능 이용 횟수를 셉니다.</td><td>방문한 페이지의 주소와 제목, 이전 페이지, 화면 크기, 언어, 브라우저와 운영체제, 스크롤이나 ‘변환 완료’ 같은 동작의 종류, IP 주소에서 추정한 대략적인 지역. 방문을 구분하려고 쿠키(_ga, _ga_로 시작하는 쿠키)를 저장합니다.</td></tr>
+              <tr><th scope="row">Google 애드센스</th><td>사용 가이드 글에 광고를 싣습니다. 다른 화면에서는 불러오지 않습니다.</td><td>IP 주소, 페이지 주소, 브라우저 정보, 쿠키와 광고용 식별자. 아래 ‘광고와 쿠키’에서 설명합니다.</td></tr>
               <tr><th scope="row">jsDelivr</th><td>한국어 화면의 글꼴(Pretendard)을 불러옵니다.</td><td>IP 주소, 브라우저 정보, 글꼴을 요청한 사이트 주소</td></tr>
             </tbody>
           </table>
@@ -59,7 +60,7 @@ export default function PrivacyPage() {
       </section>
       <section className="guide-section" id="ads">
         <h2>3. 광고와 쿠키</h2>
-        <p>MDView는 사용 가이드의 본문 페이지에 Google 애드센스 광고를 실을 준비를 하고 있습니다. 아직 어느 페이지에서도 광고 코드를 불러오지 않습니다. 광고를 시작하면 다음 내용이 적용됩니다.</p>
+        <p>사용 가이드의 본문 페이지는 Google 애드센스 코드를 불러옵니다. 그 페이지를 열면 광고가 보이지 않더라도 Google에 IP 주소, 페이지 주소, 브라우저 정보가 전달될 수 있습니다.</p>
         <ul className="guide-bullets">
           <li>Google을 비롯한 제3자 광고 사업자는 쿠키를 사용해, 이용자가 이 사이트나 다른 사이트를 방문한 기록을 바탕으로 광고를 보여 줍니다.</li>
           <li>Google은 광고 쿠키를 이용해 Google과 파트너가 이 사이트와 인터넷의 다른 사이트 방문 기록에 맞는 광고를 보여 줄 수 있게 합니다.</li>

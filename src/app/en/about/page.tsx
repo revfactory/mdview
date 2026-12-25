@@ -42,7 +42,7 @@ export default function EnglishAboutPage() {
         <section className="guide-section">
           <h2>How it is built and run</h2>
           <p>The source code is public under the Apache-2.0 license in the <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="guide-editor-link">GitHub repository (new tab)</a>, so anyone can check how files are handled. Changes are recorded by version in the <a href={`${REPOSITORY_URL}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer" className="guide-editor-link">changelog (new tab)</a>.</p>
-          <p>Ads are planned only for the Korean guide articles, not for the editor or the converters.</p>
+          <p>Ads appear only on the Korean guide articles. The editor and the converters contain no ad code.</p>
           <p>MDView is not an official tool of Hancom, Microsoft or Google.</p>
           <p>Operator: {siteInfo.operator.en}<br />Questions: <Link href={sitePaths.contact.en} className="guide-editor-link">how to get in touch</Link></p>
         </section>

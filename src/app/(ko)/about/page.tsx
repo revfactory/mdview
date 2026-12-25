@@ -43,7 +43,7 @@ export default function AboutPage() {
       <section className="guide-section">
         <h2>어떻게 만들고 운영하나요?</h2>
         <p>프로그램 코드는 Apache-2.0 라이선스로 <a href={REPOSITORY_URL} target="_blank" rel="noopener noreferrer" className="guide-editor-link">GitHub 저장소(새 탭)</a>에 공개되어 있습니다. 누구나 문서를 어떻게 처리하는지 확인할 수 있고, 바뀐 내용은 버전별 <a href={`${REPOSITORY_URL}/blob/main/CHANGELOG.md`} target="_blank" rel="noopener noreferrer" className="guide-editor-link">변경 기록(새 탭)</a>에 남깁니다.</p>
-        <p>광고는 사용 가이드의 본문 페이지에만 실을 계획입니다. 편집기와 변환 도구 화면에는 넣지 않습니다.</p>
+        <p>광고는 사용 가이드의 본문 페이지에만 싣습니다. 편집기와 변환 도구 화면에는 광고 코드를 넣지 않습니다.</p>
         <p>MDView는 한컴오피스, Microsoft Office, Google Docs의 공식 도구가 아닙니다.</p>
         <p>운영자: {siteInfo.operator.ko}<br />문의: <Link href={sitePaths.contact.ko} className="guide-editor-link">문의 방법 보기</Link></p>
       </section>
