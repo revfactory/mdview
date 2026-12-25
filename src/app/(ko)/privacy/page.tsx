@@ -48,7 +48,7 @@ export default function PrivacyPage() {
             <thead><tr><th scope="col">서비스</th><th scope="col">쓰는 이유</th><th scope="col">전달되는 정보</th></tr></thead>
             <tbody>
               <tr><th scope="row">Vercel</th><td>사이트 호스팅. 페이지와 파일을 전달합니다.</td><td>IP 주소, 요청한 페이지 주소, 브라우저와 기기 정보</td></tr>
-              <tr><th scope="row">Google Analytics</th><td>방문 수와 기능 이용 횟수를 셉니다.</td><td>방문한 페이지의 주소와 제목, 이전 페이지, 화면 크기, 언어, 브라우저와 운영체제, 스크롤이나 ‘변환 완료’ 같은 동작의 종류, IP 주소에서 추정한 대략적인 지역. 방문을 구분하려고 쿠키(_ga, _ga_로 시작하는 쿠키)를 저장합니다.</td></tr>
+              <tr><th scope="row">Google Analytics</th><td>방문 수와 기능 이용 횟수를 셉니다.</td><td>방문한 페이지의 주소와 제목, 이전 페이지, 화면 크기, 언어, 브라우저와 운영체제, 기기 종류와 모델, 스크롤이나 ‘변환 완료’ 같은 동작의 종류, IP 주소에서 추정한 대략적인 지역(도시 수준까지 추정될 수 있습니다). 방문을 구분하려고 쿠키(_ga, _ga_로 시작하는 쿠키)를 저장합니다.</td></tr>
               <tr><th scope="row">Google 애드센스</th><td>사용 가이드 글에 광고를 싣습니다. 다른 화면에서는 불러오지 않습니다.</td><td>IP 주소, 페이지 주소, 브라우저 정보, 쿠키와 광고용 식별자. 아래 ‘광고와 쿠키’에서 설명합니다.</td></tr>
               <tr><th scope="row">jsDelivr</th><td>한국어 화면의 글꼴(Pretendard)을 불러옵니다.</td><td>IP 주소, 브라우저 정보, 글꼴을 요청한 사이트 주소</td></tr>
             </tbody>
@@ -80,7 +80,7 @@ export default function PrivacyPage() {
       </section>
       <section className="guide-section">
         <h2>5. 보관 기간</h2>
-        <p>브라우저에 저장된 문서와 설정은 이용자가 지울 때까지 남습니다. Google Analytics 쿠키는 브라우저에 따라 최장 2년 동안 남습니다. Google Analytics에 쌓인 이용 기록의 보관 기간은 {siteInfo.analyticsRetention.ko}입니다. Vercel과 jsDelivr의 접속 기록은 각 회사의 방침에 따라 보관됩니다.</p>
+        <p>브라우저에 저장된 문서와 설정은 이용자가 지울 때까지 남습니다. Google Analytics 쿠키는 브라우저에 따라 최장 2년 동안 남습니다. {siteInfo.analyticsRetention.ko} Vercel과 jsDelivr의 접속 기록은 각 회사의 방침에 따라 보관됩니다.</p>
       </section>
       <section className="guide-section">
         <h2>6. 문의와 방침 변경</h2>

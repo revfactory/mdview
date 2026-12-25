@@ -48,7 +48,7 @@ export default function EnglishPrivacyPage() {
               <thead><tr><th scope="col">Service</th><th scope="col">Purpose</th><th scope="col">Information received</th></tr></thead>
               <tbody>
                 <tr><th scope="row">Vercel</th><td>Hosting. Delivers pages and files.</td><td>IP address, requested page address, browser and device details</td></tr>
-                <tr><th scope="row">Google Analytics</th><td>Counts visits and feature use.</td><td>Page address and title, referring page, screen size, language, browser and operating system, types of actions such as scrolling or a completed conversion, and an approximate location derived from the IP address. It stores cookies (_ga and cookies starting with _ga_) to tell visits apart.</td></tr>
+                <tr><th scope="row">Google Analytics</th><td>Counts visits and feature use.</td><td>Page address and title, referring page, screen size, language, browser and operating system, device type and model, types of actions such as scrolling or a completed conversion, and an approximate location derived from the IP address, which can be as specific as your city. It stores cookies (_ga and cookies starting with _ga_) to tell visits apart.</td></tr>
                 <tr><th scope="row">Google AdSense</th><td>Shows ads on the Korean guide articles. No other page loads it.</td><td>IP address, page address, browser details, cookies and advertising identifiers. See “Advertising and cookies” below.</td></tr>
                 <tr><th scope="row">jsDelivr</th><td>Delivers the Pretendard font on Korean pages.</td><td>IP address, browser details, and the site that requested the font. English pages do not load this font.</td></tr>
               </tbody>
@@ -80,7 +80,7 @@ export default function EnglishPrivacyPage() {
         </section>
         <section className="guide-section">
           <h2>5. How long information is kept</h2>
-          <p>Documents and settings in your browser stay until you delete them. Google Analytics cookies last up to two years, depending on the browser. Retention period for usage records in Google Analytics: {siteInfo.analyticsRetention.en}. Vercel and jsDelivr keep connection records under their own policies.</p>
+          <p>Documents and settings in your browser stay until you delete them. Google Analytics cookies last up to two years, depending on the browser. {siteInfo.analyticsRetention.en} Vercel and jsDelivr keep connection records under their own policies.</p>
         </section>
         <section className="guide-section">
           <h2>6. Contact and changes</h2>
