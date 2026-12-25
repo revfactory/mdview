@@ -88,10 +88,14 @@ test('the privacy policy names each outside service in use and links the Google 
       assert.ok(links.includes(target), `${path}: ${target}`);
     }
   }
-  // The table follows the code: these are the only third-party hosts the layouts load.
-  assert.match(read('../src/app/(ko)/layout.tsx'), /cdn\.jsdelivr\.net/);
-  assert.doesNotMatch(read('../src/app/en/layout.tsx'), /jsdelivr/);
-  assert.match(read('../src/lib/analytics-bootstrap.ts'), /googletagmanager\.com/);
+  // The table follows the code: these are the only outside hosts the layouts and their scripts name.
+  const own = ['www.mdview.kr', 'schema.org'];
+  const hosts = file => [...new Set(Array.from(read(file).matchAll(/https?:\/\/([\w.-]+)/g), match => match[1]))].filter(host => !own.includes(host));
+  assert.deepEqual(hosts('../src/app/(ko)/layout.tsx'), ['cdn.jsdelivr.net']);
+  assert.deepEqual(hosts('../src/app/(ko-guide)/layout.tsx'), []);
+  assert.deepEqual(hosts('../src/app/en/layout.tsx'), []);
+  assert.deepEqual(hosts('../src/lib/analytics-bootstrap.ts'), ['www.googletagmanager.com']);
+  assert.deepEqual(hosts('../src/components/growth/adsense-script.tsx'), ['pagead2.googlesyndication.com']);
 });
 
 test('guides, every Korean tool, English pages and the editor all lead to the site pages', () => {
