@@ -39,6 +39,7 @@ import { DropdownMenu, type DropdownMenuItem } from '@/components/ui/dropdown-me
 import { PromptDialog, ConfirmDialog, AlertDialog } from '@/components/ui/dialog';
 import type { WorkspaceExportOption } from '@/lib/workspace-export-selection';
 import { analytics } from '@/lib/analytics';
+import { SiteInfoLinks } from '@/components/growth/site-footer';
 
 type ViewId = 'all' | 'recent';
 
@@ -555,6 +556,9 @@ export function Sidebar({
           </button>
         </Tooltip>
       </div>
+
+      <SiteInfoLinks locale="ko" newTab className="flex shrink-0 flex-wrap gap-x-3 px-4 pb-2 text-[11px] text-[var(--color-text-muted)]"
+        linkClassName="py-1 hover:text-[var(--color-accent)] hover:underline" />
 
       <PromptDialog
         open={folderPromptOpen}

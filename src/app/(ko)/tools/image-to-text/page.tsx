@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { ImageTextConverter } from './converter';
 import '../../guides/guides.css';
@@ -41,5 +42,6 @@ export default function ImageTextPage() {
         <p>원본이 PDF라면 <Link href="/tools/scanned-pdf-to-markdown" className="guide-editor-link">스캔 PDF 글자 인식</Link>을 쓰세요.</p>
       </section>
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

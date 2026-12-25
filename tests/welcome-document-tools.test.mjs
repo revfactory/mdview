@@ -36,6 +36,7 @@ function render() {
     '@/lib/mixed-markdown-source': mixedExports,
     '@/lib/hwp-batch': { HWP_BATCH_MAX_FILE_BYTES: 20 * 1024 * 1024 },
     './tool-favorites-storage': { useToolFavoritesSnapshot: () => '' },
+    './site-footer': { SiteInfoLinks: () => null },
     './paste-markdown-form': { PasteMarkdownForm: () => React.createElement('details', { id: 'qa-paste' }) },
   };
   new Function('exports', 'require', js)(exported, path => mocks[path] ?? require(path));

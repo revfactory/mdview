@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { MarkdownPrintConverter } from '@/components/growth/markdown-print-converter';
 import '../../guides/guides.css';
@@ -46,6 +47,7 @@ export default function MarkdownPdfPage() {
             PDF에서 글자를 가져오려면 <Link href="/tools/pdf-to-markdown" className="guide-editor-link">PDF → 마크다운 변환</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

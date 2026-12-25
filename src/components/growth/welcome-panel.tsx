@@ -17,6 +17,7 @@ import { isPdfFileName, validatePdfFileMeta } from '@/lib/pdf-file';
 import { MARKDOWN_BATCH_LIMITS, MarkdownBatchError, validateMarkdownBatchFiles } from '@/lib/markdown-batch-import';
 import { isMixedMarkdownConvertible, isMixedMarkdownSource, MIXED_MARKDOWN_ACCEPT } from '@/lib/mixed-markdown-source';
 import { PasteMarkdownForm } from './paste-markdown-form';
+import { SiteInfoLinks } from './site-footer';
 import { useToolFavoritesSnapshot } from './tool-favorites-storage';
 
 interface WelcomePanelProps {
@@ -308,6 +309,8 @@ export function WelcomePanel({ onStart, onPasteMarkdown, onWelcomeMarkdownFile, 
       <div className="mt-3 grid gap-3 sm:grid-cols-2">{guides.map((guide) => (
         <Link key={guide.href} href={guide.href} className="group rounded-xl border border-[var(--color-border)] p-4 transition-colors hover:bg-[var(--color-surface)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"><h3 className="flex items-center justify-between gap-2 text-sm font-medium">{guide.title}<ArrowRight className="h-4 w-4 shrink-0 text-[var(--color-text-muted)]" aria-hidden="true" /></h3><p className="mt-2 text-xs leading-6 text-[var(--color-text-secondary)]">{guide.description}</p></Link>
       ))}</div>
+      <SiteInfoLinks locale="ko" className="mt-8 flex flex-wrap gap-x-5 gap-y-1 border-t border-[var(--color-border)] pt-4 text-xs text-[var(--color-text-secondary)]"
+        linkClassName="inline-flex min-h-8 items-center underline underline-offset-4 hover:text-[var(--color-accent)]" />
       {importModal?.kind === 'word' && createPortal(
         <Modal open title="Word 문서를 마크다운으로 열기" size="lg" dismissible={!wordSaving} onClose={closeImport}>
           <Suspense fallback={<p role="status">Word 변환 도구를 불러오는 중입니다.</p>}>

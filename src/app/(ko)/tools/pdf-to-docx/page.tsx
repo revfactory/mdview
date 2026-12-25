@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfDocumentConverter } from '@/components/growth/pdf-document-converter';
 import '../../guides/guides.css';
@@ -43,6 +44,7 @@ export default function PdfWordPage() {
           <p>원본은 25 MB·2,000페이지 이하, 한 번에 변환하는 범위는 최대 200페이지입니다. 마크다운으로 받거나 브라우저에서 편집하려면 <Link href="/tools/pdf-to-markdown" className="guide-editor-link">PDF → 마크다운</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

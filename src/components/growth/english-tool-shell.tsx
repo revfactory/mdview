@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { localePaths } from '@/lib/locale-paths';
+import { SiteFooter } from './site-footer';
 
 export function EnglishToolShell({ koHref, children, print = false }: { koHref: string; children: React.ReactNode; print?: boolean }) {
   return (
@@ -12,6 +13,7 @@ export function EnglishToolShell({ koHref, children, print = false }: { koHref: 
         </nav>
       </header>
       <main id="main-content" className="guide-container guide-main">{children}</main>
+      <SiteFooter locale="en" />
     </div>
   );
 }

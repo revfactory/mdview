@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { WordHwpxConverter } from './converter';
 import '../../guides/guides.css';
@@ -41,6 +42,7 @@ export default function WordHwpxPage() {
           <p>반대 방향은 <Link href="/tools/hwp-to-docx" className="guide-editor-link">한글 → Word</Link>, 텍스트만 필요하면 <Link href="/tools/docx-to-markdown" className="guide-editor-link">Word → 마크다운</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

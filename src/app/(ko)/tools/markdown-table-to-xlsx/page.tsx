@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { MarkdownTableToXlsxConverter } from '@/components/growth/markdown-table-to-xlsx-converter';
 import '../../guides/guides.css';
@@ -41,6 +42,7 @@ export default function MarkdownTableToXlsxPage() {
           <p>반대 변환은 <Link href="/tools/xlsx-to-markdown" className="guide-editor-link">엑셀 파일을 마크다운으로</Link>에서 할 수 있습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

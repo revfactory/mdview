@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { PdfRangeExample } from '@/components/growth/pdf-range-example';
 import { PdfDirectConverter } from '@/components/growth/pdf-direct-converter';
@@ -50,6 +51,7 @@ export default function PdfDirectPage() {
           <p>PDF를 보면서 내용을 편집하거나 더 큰 파일을 열려면 <Link href="/guides/pdf-to-markdown" className="guide-editor-link">MDView 편집 안내</Link>를 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { JsonTableConverter } from '@/components/growth/json-table-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -40,5 +41,6 @@ export default function JsonToMarkdownPage() {
         <p>이미 CSV나 스프레드시트라면 <Link href={localePaths.csvToMarkdown.ko} className="guide-editor-link">CSV·엑셀 표 변환</Link>으로 바로 바꿀 수 있습니다.</p>
       </section>
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

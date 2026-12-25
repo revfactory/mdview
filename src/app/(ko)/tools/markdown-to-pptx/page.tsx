@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { MarkdownPptxConverter } from '@/components/growth/markdown-pptx-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -42,6 +43,7 @@ export default function MarkdownPptxPage() {
           <p>이미 PowerPoint 파일이 있다면 <Link href={localePaths.pptxToMarkdown.ko} className="guide-editor-link">PowerPoint → 마크다운</Link> 도구를 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

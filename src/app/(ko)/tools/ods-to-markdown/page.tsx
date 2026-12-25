@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { OdsConverter } from '@/components/growth/ods-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -36,5 +37,6 @@ export default function KoreanOdsToMarkdown() {
         <p>Excel 파일은 <Link className="guide-editor-link" href={localePaths.xlsxToMarkdown.ko}>엑셀 → 마크다운</Link>을 이용하세요.</p>
       </section>
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

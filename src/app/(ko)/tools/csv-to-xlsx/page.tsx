@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { ResultToolFavorite } from '@/components/growth/result-tool-favorite';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { DelimitedXlsxConverter } from '@/components/growth/delimited-xlsx-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -43,6 +44,7 @@ export default function CsvToXlsxPage() {
           <p>마크다운 표로 받을 때는 <Link href={localePaths.csvToMarkdown.ko} className="guide-editor-link">CSV·엑셀 표 → 마크다운</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

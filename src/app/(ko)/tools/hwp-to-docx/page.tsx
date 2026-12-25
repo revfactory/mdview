@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpWordConverter } from './converter';
 import '../../guides/guides.css';
@@ -44,6 +45,7 @@ export default function HwpWordPage() {
             이미 마크다운이 있다면 <Link href="/tools/markdown-to-docx" className="guide-editor-link">마크다운 → Word</Link>로 바꿀 수 있습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

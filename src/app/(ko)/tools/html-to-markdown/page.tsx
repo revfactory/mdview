@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { HtmlSourceConverter } from '@/components/growth/html-source-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -39,6 +40,7 @@ export default function KoreanHtmlToMarkdownPage() {
           <p>결과의 모양을 확인하려면 <Link href={localePaths.markdownViewer.ko} className="guide-editor-link">마크다운 뷰어</Link>에 복사해 붙여넣으세요. 이 페이지의 결과는 자동으로 넘어가지 않습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

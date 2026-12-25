@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import { HwpWordBatchConverter } from './converter';
 import '../../guides/guides.css';
@@ -42,6 +43,7 @@ export default function HwpWordBatchPage() {
             본문만 필요하면 <Link href="/tools/hwp-batch" prefetch={false} className="guide-editor-link">한글 일괄 마크다운 변환</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

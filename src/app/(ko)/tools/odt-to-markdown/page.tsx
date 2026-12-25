@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { OdtImportConverter } from '@/components/growth/odt-import-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -35,5 +36,6 @@ export default function KoreanOdtToMarkdown() {
         <p>Word 파일은 <Link className="guide-editor-link" href={localePaths.wordToMarkdown.ko}>Word → 마크다운 변환기</Link>에서 열 수 있습니다.</p>
       </section>
     </main>
+    <SiteFooter locale="ko" />
   </div>;
 }

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { MarkdownPrintConverter } from '@/components/growth/markdown-print-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -38,6 +39,7 @@ export default function MarkdownViewerPage() {
           <p>나중에 수정하려면 미리보기에서 ‘편집용 사본 저장’을 누르세요. 현재 브라우저의 문서 목록에 원문 사본을 추가하며, 원본 파일과 편집 중인 문서는 바꾸지 않습니다.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

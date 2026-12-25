@@ -58,6 +58,7 @@ async function mounted(run, documents = fixtures, folders = tree, recent = docum
     '@/components/ui/dropdown-menu': dropdown,
     '@/components/ui/dialog': { PromptDialog: () => null, ConfirmDialog: () => null, AlertDialog: () => null },
     '@/lib/analytics': { analytics: {} },
+    '@/components/growth/site-footer': { SiteInfoLinks: () => null },
   });
   const container = window.document.getElementById('root');
   const { createRoot } = require('react-dom/client');

@@ -24,7 +24,8 @@ function load(path, overrides = {}) {
 const guideModule = load('../src/lib/guides.ts');
 const localeModule = load('../src/lib/locale-paths.ts');
 const hancomMarkdownExample = load('../src/components/growth/hancom-markdown-batch-example.tsx');
-const guideImports = { '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
+const siteFooter = load('../src/components/growth/site-footer.tsx', { '@/lib/locale-paths': localeModule, 'next/link': 'a' });
+const guideImports = { '@/components/growth/site-footer': siteFooter, './site-footer': siteFooter, '@/lib/locale-paths': localeModule, '@/lib/guides': guideModule, 'next/link': 'a',
   '@/components/growth/result-tool-favorite': { ResultToolFavorite: 'aside' },
   '@/components/growth/hancom-markdown-batch-example': hancomMarkdownExample,
   '@/components/growth/hwpx-paste-converter': { HwpxPasteConverter: 'section' }, };
@@ -243,6 +244,12 @@ const enMarkdownXlsx = load('../src/app/en/tools/markdown-table-to-xlsx/page.tsx
   ...englishPageImports, '@/components/growth/markdown-table-to-xlsx-converter': { MarkdownTableToXlsxConverter: 'section' },
 });
 const enXlsx = load('../src/app/en/tools/xlsx-to-markdown/page.tsx', englishPageImports);
+const sitePageImports = { ...guideImports, '../guides/guides.css': {}, '@/lib/site-info': load('../src/lib/site-info.ts'),
+  '@/components/growth/site-page-shell': { KoreanSitePageShell: 'main' }, '@/components/growth/english-tool-shell': { EnglishToolShell: 'main' } };
+const sitePages = ['about', 'contact', 'privacy'].flatMap(name => [
+  { path: `/${name}`, metadata: load(`../src/app/(ko)/${name}/page.tsx`, sitePageImports).metadata },
+  { path: `/en/${name}`, metadata: load(`../src/app/en/${name}/page.tsx`, sitePageImports).metadata },
+]);
 const sitemap = load('../src/app/sitemap.ts', guideImports).default();
 const robots = load('../src/app/robots.ts').default();
 const site = 'https://www.mdview.kr';
@@ -250,6 +257,7 @@ const params = slug => ({ params: Promise.resolve({ slug }) });
 const pages = [
   { path: '/', metadata: root.metadata },
   { path: '/en', metadata: enHome.metadata },
+  ...sitePages,
   { path: '/en/tools/hwp-to-docx', metadata: enHancomSingle.metadata },
   { path: '/en/tools/hwp-batch-to-docx', metadata: enHancom.metadata },
   { path: '/en/tools/hwp-batch-to-markdown', metadata: enHancomMarkdown.metadata },
@@ -864,7 +872,7 @@ test('both Markdown-to-HWPX pages link to a separate paste input without changin
   for (const [page, locale] of [[reverseBatch, 'ko'], [enMarkdownHwpxBatch, 'en']]) {
     const nodes = [...elements(page.default())];
     assert.ok(nodes.some(node => node.props.href === '#paste-markdown'));
-    assert.equal(nodes.filter(node => node.props.locale === locale).length, 2);
+    assert.equal(nodes.filter(node => node.props.locale === locale && node.type !== siteFooter.SiteFooter).length, 2);
   }
   const { HwpxPasteConverter } = load('../src/components/growth/hwpx-paste-converter.tsx', {
     '@/lib/hwpx-batch': { HWPX_BATCH_MAX_FILE_BYTES: 256 * 1024 },

@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { SiteFooter } from '@/components/growth/site-footer';
 import { MarkdownWordBatchConverter } from '@/components/growth/markdown-word-batch-converter';
 import { localePaths, localizedAlternates } from '@/lib/locale-paths';
 import '../../guides/guides.css';
@@ -40,6 +41,7 @@ export default function MarkdownWordBatchPage() {
           <p>한 파일을 바꾸거나 원문을 붙여넣으려면 <Link href={localePaths.markdownToWord.ko} className="guide-editor-link">마크다운 → Word 단일 변환</Link>을 이용하세요.</p>
         </section>
       </main>
+      <SiteFooter locale="ko" />
     </div>
   );
 }

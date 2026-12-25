@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { SiteInfoLinks } from '@/components/growth/site-footer';
 import './guides.css';
 export default function GuidesLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -9,7 +10,7 @@ export default function GuidesLayout({ children }: { children: React.ReactNode }
         <div className="guide-nav-links"><Link href="/guides">가이드 모음</Link><Link href="/" className="guide-editor-link">에디터 열기 ↗</Link></div>
       </nav></header>
       <main id="guide-content" className="guide-container guide-main">{children}</main>
-      <footer className="guide-container guide-footer"><p>MDView · 한글 문서와 마크다운 사이를 더 편리하게</p><Link href="/">에디터로 돌아가기</Link></footer>
+      <footer className="guide-container guide-footer"><p>MDView · 한글 문서와 마크다운 사이를 더 편리하게</p><div className="guide-footer-links"><Link href="/">에디터로 돌아가기</Link><SiteInfoLinks locale="ko" className="guide-footer-links" /></div></footer>
     </div>
   );
 }
