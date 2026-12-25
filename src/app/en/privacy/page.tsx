@@ -84,7 +84,7 @@ export default function EnglishPrivacyPage() {
         </section>
         <section className="guide-section">
           <h2>6. Contact and changes</h2>
-          <p>Operator and privacy contact: {siteInfo.operator.en}<br />Privacy email: {siteInfo.contactEmail.en}</p>
+          <p>Operator and privacy contact: {siteInfo.operator.en}<br />Privacy email: <a href={`mailto:${siteInfo.contactEmail.en}`} className="guide-editor-link">{siteInfo.contactEmail.en}</a></p>
           <p>Use this contact to ask about access, deletion or an objection to processing. MDView has no member records, so it may not be possible to find entries that belong to you. For everything else, see the <Link href={sitePaths.contact.en} className="guide-editor-link">contact page</Link>.</p>
           <p>If the services or the information they receive change, this page and its effective date will be updated.</p>
         </section>

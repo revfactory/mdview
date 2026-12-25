@@ -49,7 +49,7 @@ export default function EnglishContactPage() {
         </section>
         <section className="guide-section">
           <h2>No GitHub account, or a private question</h2>
-          <p>Email: {siteInfo.contactEmail.en}<br />Operator: {siteInfo.operator.en}</p>
+          <p>Email: <a href={`mailto:${siteInfo.contactEmail.en}`} className="guide-editor-link">{siteInfo.contactEmail.en}</a><br />Operator: {siteInfo.operator.en}</p>
           <p>Privacy requests go to the same address. The <Link href={sitePaths.privacy.en} className="guide-editor-link">privacy policy</Link> lists what is processed.</p>
         </section>
       </div>

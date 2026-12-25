@@ -54,14 +54,28 @@ test('every internal link on the site pages leads to a page that exists', () => 
   }
 });
 
-test('operator facts come from one file, stay marked until confirmed, and no mail address is published', () => {
+test('operator facts come from one file, match the maker card in the editor and leave no unfinished marker', () => {
+  const { operator, contactEmail, privacyEffectiveDate, analyticsRetention } = info.siteInfo;
   for (const [path, page] of Object.entries(pages)) {
     const language = path.startsWith('/en') ? 'en' : 'ko';
-    assert.ok(page.body.textContent.includes(info.siteInfo.operator[language]), path);
-    if (info.siteInfo.contactEmail[language] === info.UNCONFIRMED[language]) {
-      assert.doesNotMatch(page.body.innerHTML, /[\w.+-]+@[\w-]+\.[a-z]{2,}|mailto:/i, path);
+    const text = page.body.textContent;
+    assert.doesNotMatch(text, /확인 필요|to be confirmed|\bTBD\b|\bundefined\b/i, path);
+    assert.ok(text.includes(operator[language]), path);
+    const mail = hrefs(page).filter(href => href.startsWith('mailto:'));
+    assert.deepEqual(mail, path.endsWith('/about') ? [] : [`mailto:${contactEmail[language]}`], path);
+    if (path.endsWith('/privacy')) {
+      assert.ok(text.includes(privacyEffectiveDate[language]), path);
+      assert.ok(text.includes(analyticsRetention[language]), path);
     }
   }
+  const sidebar = read('../src/components/layout/sidebar.tsx');
+  assert.ok(sidebar.includes(`>${operator.ko}</p>`));
+  assert.ok(sidebar.includes(`mailto:${contactEmail.ko}`));
+  assert.equal(contactEmail.en, contactEmail.ko);
+  // Both languages must state the same day.
+  const [, year, month, day] = /^(\d{4})년 (\d{1,2})월 (\d{1,2})일$/.exec(privacyEffectiveDate.ko);
+  const english = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' }).format(Date.UTC(year, month - 1, day));
+  assert.equal(privacyEffectiveDate.en, english);
 });
 
 test('the privacy policy names each outside service in use and links the Google choices', () => {

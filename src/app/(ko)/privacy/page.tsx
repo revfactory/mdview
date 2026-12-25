@@ -84,7 +84,7 @@ export default function PrivacyPage() {
       </section>
       <section className="guide-section">
         <h2>6. 문의와 방침 변경</h2>
-        <p>운영자 및 개인정보 문의 담당: {siteInfo.operator.ko}<br />개인정보 문의 이메일: {siteInfo.contactEmail.ko}</p>
+        <p>운영자 및 개인정보 문의 담당: {siteInfo.operator.ko}<br />개인정보 문의 이메일: <a href={`mailto:${siteInfo.contactEmail.ko}`} className="guide-editor-link">{siteInfo.contactEmail.ko}</a></p>
         <p>정보의 열람, 삭제, 처리 정지를 요청하거나 이 방침에 대해 물어볼 때 위 연락처를 이용하세요. MDView는 회원 정보가 없어 요청한 분의 기록을 찾지 못할 수 있습니다. 일반 문의는 <Link href={sitePaths.contact.ko} className="guide-editor-link">문의 페이지</Link>를 참고하세요.</p>
         <p>사용하는 서비스나 전달되는 정보가 달라지면 이 페이지를 고치고 시행일을 바꿉니다.</p>
       </section>

@@ -49,7 +49,7 @@ export default function ContactPage() {
       </section>
       <section className="guide-section">
         <h2>GitHub 계정이 없거나 공개하기 어려운 문의</h2>
-        <p>이메일: {siteInfo.contactEmail.ko}<br />운영자: {siteInfo.operator.ko}</p>
+        <p>이메일: <a href={`mailto:${siteInfo.contactEmail.ko}`} className="guide-editor-link">{siteInfo.contactEmail.ko}</a><br />운영자: {siteInfo.operator.ko}</p>
         <p>개인정보와 관련된 문의도 이 연락처로 받습니다. 처리하는 정보의 종류는 <Link href={sitePaths.privacy.ko} className="guide-editor-link">개인정보처리방침</Link>에 있습니다.</p>
       </section>
     </KoreanSitePageShell>
