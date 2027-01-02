@@ -29,6 +29,11 @@ updates:
           - "@types/*"
       dev-dependencies:
         dependency-type: development
+        # A major release that the lint or test tools do not support yet must not
+        # hold back every other update, so majors arrive as their own pull requests.
+        update-types:
+          - minor
+          - patch
     commit-message:
       prefix: chore
       include: scope
