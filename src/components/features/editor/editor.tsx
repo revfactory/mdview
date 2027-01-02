@@ -75,6 +75,9 @@ export function Editor({ content, onChange, onVisualEdit, editable = true, onEdi
         heading: {
           levels: [1, 2, 3, 4, 5, 6],
         },
+        // Our TrailingNode below replaces the bundled one, which also edits the
+        // document on focus and moves the caret of the first click.
+        trailingNode: false,
       }),
       Table.configure({
         resizable: true,

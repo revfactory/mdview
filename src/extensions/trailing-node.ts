@@ -10,7 +10,12 @@ export const TrailingNode = Extension.create({
     return [
       new Plugin({
         key: pluginKey,
-        appendTransaction: (_, __, state) => {
+        appendTransaction: (transactions, __, state) => {
+          // A click focuses the editor before the browser reports the new caret.
+          // Changing the document at that moment resets the caret to the top, so
+          // wait for the selection (or edit) that follows.
+          if (transactions.every(tr => !tr.docChanged && tr.getMeta('focus'))) return null;
+
           const { doc, tr, schema } = state;
           const shouldInsert = pluginKey.getState(state);
 
@@ -23,7 +28,10 @@ export const TrailingNode = Extension.create({
           const type = schema.nodes.paragraph;
           if (!type) return null;
 
-          return tr.insert(endPos, type.create());
+          tr.insert(endPos, type.create());
+          // Without an edit this is editor-only structure, not a step to undo.
+          if (!transactions.some(transaction => transaction.docChanged)) tr.setMeta('addToHistory', false);
+          return tr;
         },
         state: {
           init: (_, state) => {
