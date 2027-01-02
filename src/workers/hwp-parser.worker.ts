@@ -1,13 +1,15 @@
 /// <reference lib="webworker" />
 
 import * as CFB from 'cfb';
-import pako from 'pako';
+import { Inflate, inflate, inflateRaw } from 'pako';
+import { isSmallEmbeddedRaster } from '../lib/embedded-raster';
 
 declare const self: DedicatedWorkerGlobalScope;
 
 interface ParseMessage {
   type: 'parse';
   file: ArrayBuffer;
+  batchTextOnly?: boolean;
   options?: {
     preserveStyles: boolean;
     convertTables: boolean;
@@ -22,10 +24,15 @@ interface ProgressResponse {
   message: string;
 }
 
-interface CompleteResponse {
-  type: 'complete';
+interface ParsedHwp {
   content: string;
   warnings: string[];
+  hasNestedTables: boolean;
+  omittedPictures?: true;
+}
+
+interface CompleteResponse extends ParsedHwp {
+  type: 'complete';
 }
 
 interface ErrorResponse {
@@ -39,8 +46,8 @@ function postProgress(percent: number, message: string) {
   self.postMessage({ type: 'progress', percent, message } as WorkerResponse);
 }
 
-function postComplete(content: string, warnings: string[]) {
-  self.postMessage({ type: 'complete', content, warnings } as WorkerResponse);
+function postComplete(result: ParsedHwp) {
+  self.postMessage({ type: 'complete', ...result } as WorkerResponse);
 }
 
 function postError(error: string) {
@@ -63,6 +70,8 @@ const HWPTAG_PARA_TEXT = 67;
 const HWPTAG_CTRL_HEADER = 71;
 const HWPTAG_LIST_HEADER = 72;
 const HWPTAG_TABLE = 77;  // HWPTAG_BEGIN(16) + 61
+// Hancom HWP 5.0 rev 1.3, table 57: HWPTAG_BEGIN(16) + 69.
+const HWPTAG_BODY_PICTURE = 85;
 
 function parseRecords(data: Uint8Array): HwpRecord[] {
   const records: HwpRecord[] = [];
@@ -233,11 +242,11 @@ function extractBinDataImages(
       // Try decompression if it looks compressed
       if (isCompressed || (rawData.length > 2 && (rawData[0] & 0x0f) === 0x08)) {
         try {
-          const decompressed = pako.inflate(rawData);
+          const decompressed = inflate(rawData);
           rawData = decompressed;
         } catch {
           try {
-            const decompressed = pako.inflateRaw(rawData);
+            const decompressed = inflateRaw(rawData);
             rawData = decompressed;
           } catch {
             // Use raw data as-is (might not be compressed)
@@ -288,6 +297,12 @@ interface DocNode {
   cellRowSpan?: number;
   imageDataUrl?: string;
   _originalContent?: DocNode[]; // Preserved for container table unwrapping
+}
+
+function hasNestedDocTables(nodes: readonly DocNode[], insideTable = false): boolean {
+  return nodes.some(node =>
+    (node.type === 'table' && insideTable) ||
+    hasNestedDocTables(node.children, insideTable || node.type === 'table'));
 }
 
 function buildDocTree(records: HwpRecord[], imageMap?: Map<string, string>): DocNode[] {
@@ -831,13 +846,41 @@ function docTreeToMarkdown(nodes: DocNode[]): string {
   return lines.join('\n').trim();
 }
 
+const BATCH_EXPANSION_LIMIT = 20 * 1024 * 1024;
+const BATCH_SECTION_LIMIT = 128;
+const BATCH_ZIP_ENTRY_LIMIT = 2048;
+const BATCH_MARKDOWN_LIMIT = 4 * 1024 * 1024;
+
+class BatchDocumentLimit extends Error {
+  constructor() { super('일괄 변환에서 처리할 수 있는 문서 크기를 넘었습니다.'); }
+}
+
+function boundedInflate(raw: Uint8Array, limit: number, rawFormat: boolean): Uint8Array {
+  const inflator = new Inflate({ raw: rawFormat, chunkSize: 64 * 1024 });
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  inflator.onData = (chunk) => {
+    size += chunk.byteLength;
+    if (size > limit) throw new BatchDocumentLimit();
+    chunks.push(chunk);
+  };
+  if (!inflator.push(raw, true) || inflator.err || !inflator.ended) throw new Error('본문 압축을 풀지 못했습니다.');
+  const output = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    output.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return output;
+}
+
 // =============================================
 // HWP Binary Parser (main entry)
 // =============================================
 
 function parseHwpBinary(
-  buffer: ArrayBuffer
-): { content: string; warnings: string[] } {
+  buffer: ArrayBuffer, batchTextOnly = false
+): ParsedHwp {
   const warnings: string[] = [];
 
   postProgress(10, 'HWP 파일 구조 분석 중...');
@@ -865,7 +908,7 @@ function parseHwpBinary(
   postProgress(20, '이미지 데이터 추출 중...');
 
   // Extract images from BinData/ entries
-  const imageMap = extractBinDataImages(cfb, isCompressed, warnings);
+  const imageMap = batchTextOnly ? new Map<string, string>() : extractBinDataImages(cfb, isCompressed, warnings);
   if (imageMap.size > 0) {
     postProgress(25, `이미지 ${imageMap.size}개 추출 완료`);
   }
@@ -884,9 +927,14 @@ function parseHwpBinary(
     throw new Error('HWP 파일에서 본문 섹션을 찾을 수 없습니다.');
   }
 
+  if (batchTextOnly && sectionPaths.length > BATCH_SECTION_LIMIT) throw new BatchDocumentLimit();
   sectionPaths.sort();
 
   const allMarkdown: string[] = [];
+  const tableStructure = { hasNestedTables: false };
+  let omittedPictures = false;
+  let expandedRemaining = BATCH_EXPANSION_LIMIT;
+  let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
   for (let si = 0; si < sectionPaths.length; si++) {
     const sectionEntry = CFB.find(cfb, sectionPaths[si]);
@@ -900,11 +948,13 @@ function parseHwpBinary(
 
     if (isCompressed) {
       try {
-        sectionData = pako.inflate(raw);
-      } catch {
+        sectionData = batchTextOnly ? boundedInflate(raw, expandedRemaining, false) : inflate(raw);
+      } catch (error) {
+        if (error instanceof BatchDocumentLimit) throw error;
         try {
-          sectionData = pako.inflateRaw(raw);
-        } catch {
+          sectionData = batchTextOnly ? boundedInflate(raw, expandedRemaining, true) : inflateRaw(raw);
+        } catch (error) {
+          if (batchTextOnly) throw error;
           warnings.push(`섹션 ${si} 압축 해제 실패, 원본 데이터 사용`);
           sectionData = raw;
         }
@@ -913,13 +963,22 @@ function parseHwpBinary(
       sectionData = raw;
     }
 
+    if (batchTextOnly) {
+      expandedRemaining -= sectionData.byteLength;
+      if (expandedRemaining < 0) throw new BatchDocumentLimit();
+    }
     postProgress(percent + 10, '레코드 파싱 중...');
 
     const records = parseRecords(sectionData);
+    if (batchTextOnly && !omittedPictures) {
+      omittedPictures = records.some(record => record.tagId === HWPTAG_BODY_PICTURE);
+    }
     const docTree = buildDocTree(records, imageMap);
+    if (batchTextOnly && !tableStructure.hasNestedTables) tableStructure.hasNestedTables = hasNestedDocTables(docTree);
     const markdown = docTreeToMarkdown(docTree);
 
     if (markdown) {
+      if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
       allMarkdown.push(markdown);
     }
   }
@@ -943,29 +1002,233 @@ function parseHwpBinary(
   }
 
   postProgress(100, '변환 완료');
-  return { content, warnings };
+  return { content, warnings, ...tableStructure, ...(omittedPictures ? { omittedPictures: true } : {}) };
 }
 
 // =============================================
 // HWPX (ZIP-based) parser
 // =============================================
 
+// Narrow OWPML metadata reader. Read only direct declarations under the
+// standard header path, with no entity expansion or alternate markup branches.
+const MAX_OUTLINE_HEADER_BYTES = 2 * 1024 * 1024;
+const MAX_TAG_LENGTH = 8192;
+const MAX_DEPTH = 64;
+const pathToProperties = ['hh:head', 'hh:refList', 'hh:paraProperties'];
+const headingNamespace = new Set([
+  'http://www.hancom.co.kr/hwpml/2011/head',
+  'http://www.owpml.org/owpml/2021/head',
+]);
+
+function attrs(raw: string): Map<string, string> | null {
+  const out = new Map<string, string>();
+  const pattern = /\s+([A-Za-z_][\w.:-]*)\s*=\s*(?:"([^"]*)"|'([^']*)')/gy;
+  while (pattern.lastIndex < raw.length) {
+    const cursor = pattern.lastIndex;
+    const match = pattern.exec(raw);
+    if (!match) return raw.slice(cursor).trim() === '' ? out : null;
+    if (out.has(match[1])) return null;
+    out.set(match[1], match[2] ?? match[3]);
+  }
+  return out;
+}
+
+function readOutlineLevels(xml: string): Map<string, number> {
+  const none = () => new Map<string, number>();
+  if (xml.length > MAX_OUTLINE_HEADER_BYTES) return none();
+  const levels = none(), seen = new Set<string>();
+  const tags: string[] = [];
+  let cursor = 0, rootSeen = false;
+  let shape: { id: string; count: number; level?: number } | undefined;
+  while (cursor < xml.length) {
+    const start = xml.indexOf('<', cursor);
+    if (start < 0) break;
+    const close = xml.startsWith('<!--', start) ? '-->' :
+      xml.startsWith('<![CDATA[', start) ? ']]>' :
+      xml.startsWith('<?', start) ? '?>' : '';
+    if (close) {
+      const end = xml.indexOf(close, start + (close === '-->' ? 4 : close === ']]>' ? 9 : 2));
+      if (end < 0) return none();
+      cursor = end + close.length;
+      continue;
+    }
+    if (xml.startsWith('<!', start)) return none(); // DTD and entity declarations
+    let quote = '', end = start + 1;
+    for (; end < xml.length && end - start <= MAX_TAG_LENGTH; end++) {
+      const ch = xml[end];
+      if (quote) { if (ch === quote) quote = ''; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '>') break;
+      else if (ch === '<') return none();
+    }
+    if (xml[end] !== '>' || quote || end - start > MAX_TAG_LENGTH) return none();
+    cursor = end + 1;
+    const token = xml.slice(start + 1, end);
+    if (token.startsWith('/')) {
+      const tag = token.slice(1).trim();
+      if (tags.pop() !== tag) return none();
+      if (tag === 'hh:paraPr' && tags.length === 3 && shape) {
+        if (shape.count === 1 && shape.level !== undefined) levels.set(shape.id, shape.level);
+        shape = undefined;
+      }
+      continue;
+    }
+    const match = /^([A-Za-z_][\w.:-]*)(?=\s|\/|$)/.exec(token);
+    if (!match || tags.length >= MAX_DEPTH) return none();
+    const tag = match[1];
+    const empty = token.endsWith('/');
+    const fields = attrs(token.slice(tag.length, empty ? -1 : token.length));
+    if (!fields) return none();
+    if (!tags.length) {
+      if (rootSeen || tag !== 'hh:head' || !headingNamespace.has(fields.get('xmlns:hh') ?? '')) return none();
+      rootSeen = true;
+    } else if (fields.has('xmlns:hh')) {
+      // Don't reinterpret a nested element from an unknown namespace.
+      return none();
+    }
+    if (tags.length === 3 && pathToProperties.every((t, i) => tags[i] === t) && tag === 'hh:paraPr') {
+      const id = fields.get('id') ?? '';
+      if (!/^\d{1,10}$/.test(id) || seen.has(id)) return none();
+      seen.add(id);
+      if (!empty) shape = { id, count: 0 };
+    } else if (shape && tags.length === 4 && tag === 'hh:heading') {
+      shape.count++;
+      const level = fields.get('level') ?? '';
+      // Markdown has six heading levels; don't coerce deeper/unknown levels.
+      if (fields.get('type') === 'OUTLINE' && /^[0-5]$/.test(level)) shape.level = Number(level) + 1;
+    }
+    if (!empty) tags.push(tag);
+  }
+  return rootSeen && !tags.length ? levels : none();
+}
+
+// JSZip public stream API (older bundled types omit internalStream).
+type ZipTextStream = {
+  on(event: 'data', callback: (chunk: Uint8Array) => void): ZipTextStream;
+  on(event: 'error', callback: () => void): ZipTextStream;
+  on(event: 'end', callback: () => void): ZipTextStream;
+  pause(): void;
+  resume(): void;
+};
+function readBoundedOutlineHeader(file: unknown): Promise<string | undefined> {
+  return new Promise((resolve) => {
+    const source = file as { internalStream?: (type: 'uint8array') => ZipTextStream } | null;
+    if (!source?.internalStream) { resolve(undefined); return; }
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let parts: string[] = [];
+    let count = 0;
+    let finished = false;
+    try {
+      const stream = source.internalStream('uint8array');
+      const fail = () => {
+        if (finished) return;
+        finished = true;
+        parts = [];
+        stream.pause();
+        resolve(undefined);
+      };
+      stream.on('data', (chunk) => {
+        if (finished) return;
+        count += chunk.byteLength;
+        if (count > MAX_OUTLINE_HEADER_BYTES) { fail(); return; }
+        try { parts.push(decoder.decode(chunk, { stream: true })); } catch { fail(); }
+      }).on('error', fail).on('end', () => {
+        if (finished) return;
+        try {
+          const result = parts.join('') + decoder.decode();
+          finished = true;
+          parts = [];
+          resolve(result);
+        } catch { fail(); }
+      }).resume();
+    } catch {
+      resolve(undefined);
+    }
+  });
+}
+
+function readBatchZipText(file: unknown, budget: { remaining: number }): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const source = file as { internalStream: (type: 'uint8array') => ZipTextStream };
+    const stream = source.internalStream('uint8array');
+    const decoder = new TextDecoder();
+    const parts: string[] = [];
+    let finished = false;
+    stream.on('data', (bytes) => {
+      if (finished) return;
+      budget.remaining -= bytes.byteLength;
+      if (budget.remaining < 0) {
+        finished = true;
+        parts.length = 0;
+        stream.pause();
+        reject(new BatchDocumentLimit());
+        return;
+      }
+      parts.push(decoder.decode(bytes, { stream: true }));
+    }).on('error', () => {
+      if (!finished) reject(new Error('본문 압축을 풀지 못했습니다.'));
+    }).on('end', () => {
+      if (!finished) resolve(parts.join('') + decoder.decode());
+    }).resume();
+  });
+}
+
+function paragraphOutlineLevel(attributes: string, levels: ReadonlyMap<string, number>): number {
+  if (!levels.size || attributes.length > MAX_TAG_LENGTH) return 0;
+  const ref = attrs(attributes)?.get('paraPrIDRef') ?? '';
+  return levels.get(ref) ?? 0;
+}
+
+// Walk bounded section markup, not ZIP filenames: previews, unused resources,
+// comments and CDATA are not pictures contained in the original body.
+function hasHwpxBodyPicture(xml: string): boolean {
+  const starts = /<!--|<!\[CDATA\[|<\?|<([A-Za-z_][\w:.-]*)(?=[\s/>])/g;
+  let match: RegExpExecArray | null;
+  while ((match = starts.exec(xml))) {
+    if (!match[1]) {
+      const end = match[0] === '<!--' ? '-->' : match[0] === '<?' ? '?>' : ']]>';
+      const index = xml.indexOf(end, starts.lastIndex);
+      if (index < 0) return false;
+      starts.lastIndex = index + end.length;
+      continue;
+    }
+    let quote = '';
+    let i = starts.lastIndex;
+    for (; i < xml.length; i++) {
+      const ch = xml[i];
+      if (quote) { if (ch === quote) quote = ''; }
+      else if (ch === '"' || ch === "'") quote = ch;
+      else if (ch === '>') break;
+      else if (ch === '<') break;
+    }
+    starts.lastIndex = i + Number(xml[i] === '>');
+    if (xml[i] === '>' && /^(?:hp:pic|(?:hc|hp|dr):img|dr:pict|pic:pic)$/.test(match[1])) return true;
+  }
+  return false;
+}
+
 async function parseHwpx(
-  buffer: ArrayBuffer
-): Promise<{ content: string; warnings: string[] }> {
+  buffer: ArrayBuffer, batchTextOnly = false
+): Promise<ParsedHwp> {
   const warnings: string[] = [];
   const { default: JSZip } = await import('jszip');
 
   postProgress(10, 'HWPX 파일 압축 해제 중...');
   const zip = await JSZip.loadAsync(buffer);
+  if (batchTextOnly && Object.keys(zip.files).length > BATCH_ZIP_ENTRY_LIMIT) throw new BatchDocumentLimit();
+  const budget = { remaining: BATCH_EXPANSION_LIMIT };
+  let markdownRemaining = BATCH_MARKDOWN_LIMIT;
 
   postProgress(20, 'HWPX 이미지 추출 중...');
 
   // Extract images from BinData/ directory in the ZIP
   const hwpxImageMap = new Map<string, string>();
+  // Cell images are emitted as HTML, not Markdown image syntax. Keep their
+  // admission identical to the visual editor's bounded raster policy.
+  const cellImageUrls = new Set<string>();
   const binDataFiles: string[] = [];
   zip.forEach((relativePath) => {
-    if (/BinData\//i.test(relativePath) && !/\/$/.test(relativePath)) {
+    if (!batchTextOnly && /BinData\//i.test(relativePath) && !/\/$/.test(relativePath)) {
       binDataFiles.push(relativePath);
     }
   });
@@ -995,6 +1258,7 @@ async function parseHwpx(
 
       const base64 = uint8ArrayToBase64(binData);
       const dataUrl = `data:${mime};base64,${base64}`;
+      if (isSmallEmbeddedRaster(dataUrl)) cellImageUrls.add(dataUrl);
 
       // Store with multiple key formats for flexible matching
       const fileName = binPath.split('/').pop() || '';
@@ -1038,7 +1302,7 @@ async function parseHwpx(
   if (sectionFiles.length === 0) {
     const allXml = zip.file(/\.xml$/i);
     for (const f of allXml) {
-      const content = await f.async('text');
+      const content = batchTextOnly ? await readBatchZipText(f, budget) : await f.async('text');
       if (content.includes('<hp:t>') || content.includes('<hp:p>')) {
         sectionFiles.push(f.name);
       }
@@ -1049,17 +1313,26 @@ async function parseHwpx(
     throw new Error('HWPX 파일에서 본문 섹션을 찾을 수 없습니다.');
   }
 
+  if (batchTextOnly && sectionFiles.length > BATCH_SECTION_LIMIT) throw new BatchDocumentLimit();
   sectionFiles.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   postProgress(60, '텍스트 변환 중...');
 
   const allMarkdown: string[] = [];
+  const tableStructure = { hasNestedTables: false };
+  let omittedPictures = false;
+  const header = await readBoundedOutlineHeader(zip.file('Contents/header.xml'));
+  const outlineLevels = header === undefined ? new Map<string, number>() : readOutlineLevels(header);
 
   for (const sectionPath of sectionFiles) {
     const file = zip.file(sectionPath);
     if (!file) continue;
-    const xmlContent = await file.async('text');
-    const markdown = parseHwpxXml(xmlContent, hwpxImageMap);
-    if (markdown) allMarkdown.push(markdown);
+    const xmlContent = batchTextOnly ? await readBatchZipText(file, budget) : await file.async('text');
+    if (batchTextOnly && !omittedPictures) omittedPictures = hasHwpxBodyPicture(xmlContent);
+    const markdown = parseHwpxXml(xmlContent, hwpxImageMap, cellImageUrls, outlineLevels, batchTextOnly ? tableStructure : undefined);
+    if (markdown) {
+      if (batchTextOnly && (markdownRemaining -= markdown.length + 7) < 0) throw new BatchDocumentLimit();
+      allMarkdown.push(markdown);
+    }
   }
 
   postProgress(100, '변환 완료');
@@ -1073,11 +1346,13 @@ async function parseHwpx(
   // Guard: strip base64 images if content is too large
   const MAX_CONTENT_LENGTH = 2 * 1024 * 1024;
   if (hwpxContent.length > MAX_CONTENT_LENGTH) {
-    hwpxContent = hwpxContent.replace(/!\[([^\]]*)\]\(data:[^)]+\)/g, '![$1](이미지 제외됨)');
+    hwpxContent = hwpxContent
+      .replace(/!\[([^\]]*)\]\(data:[^)]+\)/g, '![$1](이미지 제외됨)')
+      .replace(/<img src="data:image\/[a-z]+;base64,[A-Za-z0-9+/=]+" alt="이미지">/g, '<p>이미지 제외됨</p>');
     warnings.push('문서가 매우 커서 일부 이미지가 제외되었습니다.');
   }
 
-  return { content: hwpxContent, warnings };
+  return { content: hwpxContent, warnings, ...tableStructure, ...(omittedPictures ? { omittedPictures: true } : {}) };
 }
 
 /**
@@ -1117,6 +1392,7 @@ function findBalancedTags(xml: string, tagName: string): { start: number; end: n
             end: endPos,
             content: xml.substring(startPos, endPos),
           });
+          openPattern.lastIndex = endPos;
         }
         searchPos = nextClose + closeTag.length;
       }
@@ -1126,26 +1402,111 @@ function findBalancedTags(xml: string, tagName: string): { start: number; end: n
   return results;
 }
 
-function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
+// Nested tables are still flattened into their containing cell. Keep
+// their text/pictures there, but don't let inner cell spans shape the outer grid.
+function hwpxCellBodies(xml: string): { textBody: string; geometryBody: string } {
+  if (!/<hp:tbl(?=[\s>])/.test(xml)) return { textBody: xml, geometryBody: xml };
+  const nestedTables = hwpxBlockSpans(xml).tbl;
+  const text: string[] = [];
+  const geometry: string[] = [];
+  let start = 0;
+  for (const nested of nestedTables) {
+    const surrounding = xml.slice(start, nested.start);
+    text.push(surrounding, '<hp:t> </hp:t>', xml.slice(nested.start, nested.end).replace(/<\/hp:tc>/g, '</hp:tc><hp:t> </hp:t>'));
+    geometry.push(surrounding, ' ');
+    start = nested.end;
+  }
+  const tail = xml.slice(start);
+  text.push(tail);
+  geometry.push(tail);
+  return { textBody: text.join(''), geometryBody: geometry.join('') };
+}
+
+/**
+ * Keep admitted pictures between the text runs that surround them. The XML's
+ * own attributes never become HTML: the only src comes from the raster map.
+ */
+function renderHwpxCellImages(xml: string, imageMap: Map<string, string>, allowedUrls: Set<string>): string | undefined {
+  if (allowedUrls.size === 0) return;
+  const tokens = /<hp:t>([\s\S]*?)<\/hp:t>|<(?:hc|hp|dr):img\b([^>]*)>/g;
+  const parts: string[] = [];
+  let text = '';
+  let foundImage = false;
+  const flushText = () => {
+    const escaped = escapeHtml(decodeXmlText(text));
+    if (escaped.trim()) parts.push(`<p>${escaped}</p>`);
+    text = '';
+  };
+  for (const match of xml.matchAll(tokens)) {
+    if (match[1] !== undefined) {
+      text += replaceHwpxLineBreaks(match[1], ' ');
+      continue;
+    }
+    const ref = match[2].match(/(?:^|\s)(?:binaryItemIDRef|binItemIDRef)\s*=\s*["']([^"']+)["']/)?.[1];
+    if (!ref) continue;
+    const url = imageMap.get(ref) || imageMap.get(ref.replace(/^BinData\//, ''))
+      || imageMap.get(ref.replace(/\.\w+$/, ''));
+    if (!url || !allowedUrls.has(url)) continue;
+    flushText();
+    parts.push(`<img src="${url}" alt="이미지">`);
+    foundImage = true;
+  }
+  if (!foundImage) return;
+  flushText();
+  return parts.join('');
+}
+
+// Track the outer spans, not cell paragraphs/tables already inside a span.
+function hwpxBlockSpans(xml: string) {
+  type Block = { start: number; end: number; opening: string };
+  const spans = { p: [] as Block[], tbl: [] as Block[] };
+  const depth = { p: 0, tbl: 0 };
+  const starts = { p: { start: 0, opening: '' }, tbl: { start: 0, opening: '' } };
+  const tokens = /<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[\s\S]*?(?:\?>|$)|<(\/?)hp:(p|tbl)(?=[\s/>])(?:[^'"<>]|"[^"<]*"|'[^'<]*')*>/g;
+  for (const match of xml.matchAll(tokens)) {
+    const block = match[2] as keyof typeof spans | undefined;
+    if (!block || match[0].endsWith('/>')) continue;
+    if (match[1]) {
+      if (depth[block] > 0 && --depth[block] === 0) {
+        spans[block].push({ ...starts[block], end: match.index + match[0].length });
+      }
+    } else if (depth[block]++ === 0) {
+      starts[block] = { start: match.index, opening: match[0] };
+    }
+  }
+  return spans;
+}
+
+function parseHwpxXml(xml: string, imageMap: Map<string, string>, cellImageUrls: Set<string>,
+  outlineLevels: ReadonlyMap<string, number>, tableStructure?: Pick<ParsedHwp, 'hasNestedTables'>): string {
   const lines: string[] = [];
 
   // Split XML into text and table segments using balanced tag matching
   let lastIndex = 0;
   const segments: { type: 'text' | 'table'; content: string }[] = [];
 
-  // Find all table positions using balanced tag finder
-  const tablePositions = findBalancedTags(xml, 'hp:tbl');
-
-  // Build segments
-  for (const tp of tablePositions) {
-    if (tp.start > lastIndex) {
-      segments.push({ type: 'text', content: xml.substring(lastIndex, tp.start) });
+  const { p: paragraphs, tbl: tablePositions } = hwpxBlockSpans(xml);
+  let paragraphIndex = 0;
+  let prefix = '';
+  for (const table of tablePositions) {
+    // Tables can sit inside a paragraph/run. Wrap each adjacent fragment so
+    // the paragraph reader keeps its text and outline properties in place.
+    while (paragraphIndex < paragraphs.length && paragraphs[paragraphIndex].end <= table.start) paragraphIndex++;
+    const paragraph = paragraphs[paragraphIndex];
+    const crossesTable = paragraph && paragraph.start < table.start && table.end < paragraph.end;
+    const content = xml.slice(table.start, table.end);
+    if (tableStructure && !tableStructure.hasNestedTables && /<hp:tbl(?=[\s>/])/.test(content.slice(1))) {
+      tableStructure.hasNestedTables = true;
     }
-    segments.push({ type: 'table', content: tp.content });
-    lastIndex = tp.end;
+    if (table.start > lastIndex) {
+      segments.push({ type: 'text', content: prefix + xml.slice(lastIndex, table.start) + (crossesTable ? '</hp:p>' : '') });
+    }
+    segments.push({ type: 'table', content });
+    prefix = crossesTable ? paragraph.opening : '';
+    lastIndex = table.end;
   }
   if (lastIndex < xml.length) {
-    segments.push({ type: 'text', content: xml.substring(lastIndex) });
+    segments.push({ type: 'text', content: prefix + xml.slice(lastIndex) });
   }
 
   for (const segment of segments) {
@@ -1153,11 +1514,13 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
       // Parse table with merge detection
       interface HwpxCell {
         text: string;
+        imageHtml?: string;
         colspan: number;
         rowspan: number;
       }
       const parsedRows: HwpxCell[][] = [];
       let hasComplexMerge = false;
+      let hasCellImages = false;
 
       const trTags = findBalancedTags(segment.content, 'hp:tr');
       for (const trTag of trTags) {
@@ -1169,8 +1532,10 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
           // Extract attributes from the opening <hp:tc ...> tag
           const tcOpenMatch = tcContent.match(/^<hp:tc([^>]*)>/);
           const tcAttrs = tcOpenMatch ? tcOpenMatch[1] : '';
-          const tcBody = tcContent;
-          const cellText = extractHwpxText(tcBody);
+          const { textBody, geometryBody } = hwpxCellBodies(tcContent);
+          const cellText = extractHwpxText(textBody);
+          const imageHtml = renderHwpxCellImages(textBody, imageMap, cellImageUrls);
+          if (imageHtml) hasCellImages = true;
 
           // Parse colspan/rowspan from <hp:cellAddr> or <hp:cellSpan> or tc attributes
           let colspan = 1;
@@ -1183,26 +1548,28 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
           if (rowspanMatch) rowspan = parseInt(rowspanMatch[1], 10);
 
           // Also check for <hp:cellSpan> inside the tc body
-          const cellSpanMatch = tcBody.match(/<hp:cellSpan[^>]*\bcol\s*=\s*["']?(\d+)["']?[^>]*\brow\s*=\s*["']?(\d+)["']?/);
+          const cellSpanMatch = geometryBody.match(/<hp:cellSpan[^>]*\bcol\s*=\s*["']?(\d+)["']?[^>]*\brow\s*=\s*["']?(\d+)["']?/);
           if (cellSpanMatch) {
             colspan = parseInt(cellSpanMatch[1], 10) || 1;
             rowspan = parseInt(cellSpanMatch[2], 10) || 1;
           }
 
           // Check for colSpan/rowSpan attributes in <hp:cellAddr> or similar elements
-          const spanAttrMatch = tcBody.match(/colSpan\s*=\s*["']?(\d+)["']?/);
-          const rSpanAttrMatch = tcBody.match(/rowSpan\s*=\s*["']?(\d+)["']?/);
+          const spanAttrMatch = geometryBody.match(/colSpan\s*=\s*["']?(\d+)["']?/);
+          const rSpanAttrMatch = geometryBody.match(/rowSpan\s*=\s*["']?(\d+)["']?/);
           if (spanAttrMatch) colspan = parseInt(spanAttrMatch[1], 10) || 1;
           if (rSpanAttrMatch) rowspan = parseInt(rSpanAttrMatch[1], 10) || 1;
 
           if (colspan > 1 || rowspan > 1) hasComplexMerge = true;
 
-          row.push({ text: cellText, colspan, rowspan });
+          row.push({ text: cellText, imageHtml, colspan, rowspan });
         }
         if (row.length > 0) parsedRows.push(row);
       }
 
       if (parsedRows.length > 0) {
+        // A Markdown table must be separated from the preceding prose.
+        if (lines.length > 0 && lines[lines.length - 1] !== '') lines.push('');
         // Also detect complexity by cell count vs expected grid
         if (!hasComplexMerge) {
           const maxCols = Math.max(...parsedRows.map(r =>
@@ -1213,8 +1580,9 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
           if (actualCells !== expectedCells) hasComplexMerge = true;
         }
 
-        if (hasComplexMerge) {
-          // Render as HTML table
+        if (hasComplexMerge || hasCellImages) {
+          // GFM cells cannot preserve the order of block images and text.
+          // Use an HTML table for picture cells or merged spans.
           lines.push('<table>');
           for (const row of parsedRows) {
             lines.push('  <tr>');
@@ -1223,7 +1591,7 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
               if (cell.colspan > 1) attrs.push(`colspan="${cell.colspan}"`);
               if (cell.rowspan > 1) attrs.push(`rowspan="${cell.rowspan}"`);
               const attrStr = attrs.length > 0 ? ' ' + attrs.join(' ') : '';
-              lines.push(`    <td${attrStr}>${escapeHtml(decodeXmlText(cell.text))}</td>`);
+              lines.push(`    <td${attrStr}>${cell.imageHtml ?? escapeHtml(decodeXmlText(cell.text))}</td>`);
             }
             lines.push('  </tr>');
           }
@@ -1233,7 +1601,7 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
           // Simple table: render as GFM markdown
           const maxCols = Math.max(...parsedRows.map((r) => r.length));
           const rows: string[][] = parsedRows.map(r =>
-            r.map(c => c.text.replace(/~/g, '\\~').replace(/\|/g, '\\|').replace(/\n/g, ' '))
+            r.map(c => escapeHwpxTableCell(decodeXmlText(c.text)))
           );
           // Normalize rows
           for (const row of rows) {
@@ -1253,6 +1621,7 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
       // Parse paragraphs
       let pMatch;
       const pRegex = /<hp:p[\s>]([\s\S]*?)<\/hp:p>/g;
+      const paragraphStart = /^<hp:p(?=[\s>])((?:[^'"<>]|"[^"]*"|'[^']*')*)>/;
       while ((pMatch = pRegex.exec(segment.content)) !== null) {
         const paraContent = pMatch[1];
 
@@ -1317,10 +1686,21 @@ function parseHwpxXml(xml: string, imageMap?: Map<string, string>): string {
           }
         }
 
-        const text = extractHwpxText(paraContent);
+        const text = extractHwpxText(paraContent, headingLevel ? ' ' : '  \n');
+        // Keep legacy inline heading handling unchanged. Recognize only
+        // single-line text with a real explicit outline property reference.
+        let outlineLevel = 0;
+        if (!headingLevel && outlineLevels.size && !/[\r\n]/.test(text)) {
+          const attributes = paragraphStart.exec(pMatch[0].slice(0, MAX_TAG_LENGTH))?.[1];
+          if (attributes !== undefined) outlineLevel = paragraphOutlineLevel(attributes, outlineLevels);
+        }
 
         if (text.trim() === '') {
           lines.push('');
+        } else if (outlineLevel > 0) {
+          const label = escapeMarkdownTilde(text).replace(/(^|[ \t])(#+)([ \t]*)$/, (_all, space: string, hashes: string, tail: string) =>
+            space + hashes.replaceAll('#', '\\#') + tail);
+          lines.push(`${'#'.repeat(outlineLevel)} ${label}`);
         } else if (headingLevel > 0) {
           lines.push(`${'#'.repeat(headingLevel)} ${escapeMarkdownTilde(text)}`);
         } else {
@@ -1345,12 +1725,26 @@ function decodeXmlText(text: string): string {
   });
 }
 
-function extractHwpxText(xml: string): string {
+// HWPX stores cell text, not Markdown. Escape original backslashes as well as
+// separators so GFM sees an odd run before any pipe and keeps the next cell.
+function escapeHwpxTableCell(text: string): string {
+  return text.replace(/[\\|~*_`\[\]<>$&]/g, (char) => '\\' + char).replace(/\r?\n/g, ' ');
+}
+
+// Hancom stores manual breaks inline inside text runs. Translate only the
+// exact empty control, not escaped text, comments or CDATA that mention it.
+// Prose uses a Markdown hard break; a table cell must stay on the same row.
+function replaceHwpxLineBreaks(text: string, replacement: string): string {
+  return text.replace(/<!--[\s\S]*?(?:-->|$)|<!\[CDATA\[[\s\S]*?(?:\]\]>|$)|<\?[^]*?(?:\?>|$)|<hp:lineBreak[ \t\r\n]*\/>/g,
+    match => match.startsWith('<hp:') ? replacement : match);
+}
+
+function extractHwpxText(xml: string, lineBreak = ' '): string {
   const parts: string[] = [];
   const tRegex = /<hp:t>([\s\S]*?)<\/hp:t>/g;
   let m;
   while ((m = tRegex.exec(xml)) !== null) {
-    if (m[1]) parts.push(m[1]);
+    if (m[1]) parts.push(replaceHwpxLineBreaks(m[1], lineBreak));
   }
   return parts.join('');
 }
@@ -1360,7 +1754,7 @@ function extractHwpxText(xml: string): string {
 // =============================================
 
 self.onmessage = async (e: MessageEvent<ParseMessage>) => {
-  const { type, file } = e.data;
+  const { type, file, batchTextOnly } = e.data;
 
   if (type !== 'parse') {
     postError(`알 수 없는 메시지 타입: ${type}`);
@@ -1376,19 +1770,19 @@ self.onmessage = async (e: MessageEvent<ParseMessage>) => {
       view[2] === 0x11 &&
       view[3] === 0xe0;
 
-    let result: { content: string; warnings: string[] };
+    let result: ParsedHwp;
 
     if (isZip) {
-      result = await parseHwpx(file);
+      result = await parseHwpx(file, batchTextOnly === true);
     } else if (isOle) {
-      result = parseHwpBinary(file);
+      result = parseHwpBinary(file, batchTextOnly === true);
     } else {
       throw new Error(
         '지원하지 않는 파일 형식입니다. HWP 또는 HWPX 파일을 선택해주세요.'
       );
     }
 
-    postComplete(result.content, result.warnings);
+    postComplete(result);
   } catch (err) {
     const message =
       err instanceof Error ? err.message : '알 수 없는 오류가 발생했습니다.';

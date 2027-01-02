@@ -58,6 +58,7 @@ async function mounted(run, documents = fixtures, folders = tree, recent = docum
     '@/components/ui/dropdown-menu': dropdown,
     '@/components/ui/dialog': { PromptDialog: () => null, ConfirmDialog: () => null, AlertDialog: () => null },
     '@/lib/analytics': { analytics: {} },
+    '@/components/growth/site-footer': { SiteInfoLinks: () => null },
   });
   const container = window.document.getElementById('root');
   const { createRoot } = require('react-dom/client');
@@ -142,4 +143,35 @@ test('recent-view search respects its own collection without leaking older folde
     await c.click(c.button('모든 문서'));
     await c.search('Gamma'); assert.deepEqual(titles(c), ['Gamma 문서 열기']);
   }, fixtures, tree, fixtures.slice(0, 2));
+});
+
+test('an open document keeps a separate conversion catalog link without sharing editor data', async () => {
+  await mounted(async ({ container }) => {
+    const link = container.querySelector('a[aria-label="문서 변환 도구 (새 탭)"]');
+    assert.ok(link);
+    assert.equal(link.getAttribute('href'), '/tools');
+    assert.equal(link.getAttribute('target'), '_blank');
+    assert.deepEqual(link.getAttribute('rel').split(' ').sort(), ['noopener', 'noreferrer']);
+  });
+});
+
+test('sidebar finds composed queries in decomposed file titles and excerpts without renaming them', async () => {
+  const title = '회의 메모 café'.normalize('NFD');
+  const nfdDocs = [{ ...fixtures[0], title, excerpt: '추가 검토 완료'.normalize('NFD') }];
+  await mounted(async c => {
+    await c.search('회의 메모'); assert.deepEqual(titles(c), [title + ' 문서 열기']);
+    await c.search('CAFÉ'); assert.deepEqual(titles(c), [title + ' 문서 열기']);
+    await c.search('검토 완료'); assert.deepEqual(titles(c), [title + ' 문서 열기']);
+    await c.click(c.documentsShown()[0]);
+    assert.deepEqual(c.selected, ['beta']);
+    assert.equal(nfdDocs[0].title, title);
+  }, nfdDocs, []);
+});
+
+test('decomposed queries find normal composed names in the existing results scope', async () => {
+  const composed = [{ ...fixtures[0], title: '한글 café' }];
+  await mounted(async c => {
+    await c.search('한글 café'.normalize('NFD'));
+    assert.deepEqual(titles(c), ['한글 café 문서 열기']);
+  }, composed, []);
 });

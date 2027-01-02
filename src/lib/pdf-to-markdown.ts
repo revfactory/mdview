@@ -1,6 +1,6 @@
 /**
  * pdf.js 가 돌려준 페이지별 텍스트 조각을 마크다운으로 조립한다.
- * PDF에는 문단·제목 구조가 없으므로 글자 위치와 크기로 추정한다.
+ * 명시적 태그가 검증된 표 이외의 문단·제목 구조는 글자 위치와 크기로 추정한다.
  * - 같은 높이(y)의 조각은 한 줄로 합친다.
  * - 줄 간격이 평소보다 넓거나 글자 크기가 바뀌면 문단을 나눈다.
  * - 본문보다 큰 글자로 된 짧은 줄은 제목(#, ##, ###)으로 만든다.
@@ -20,8 +20,16 @@ export interface PdfTextItem {
   hasEOL: boolean;
 }
 
+export interface PdfPageTable {
+  start: number;
+  end: number;
+  rows: PdfTextItem[][][];
+}
+
 export interface PdfPageText {
   items: PdfTextItem[];
+  tables?: PdfPageTable[];
+  columnCenter?: number;
 }
 
 interface Line {
@@ -41,26 +49,141 @@ interface Block {
 
 const BULLET_GLYPH = /^([•●○◦▪▫■□◆◇▶▷►‣⁃∙ㆍ])\s*(.*)$/;
 const BULLET_ASCII = /^([-–*·])\s+(.*)$/;
-const PAGE_NUMBER_PATTERNS = [
-  /^[-–—]?\s*\d{1,4}\s*[-–—]?$/,
-  /^\d{1,4}\s*\/\s*\d{1,4}$/,
-  /^(?:page|p\.)\s*\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i,
-  /^\d{1,4}\s*(?:쪽|페이지)$/,
-];
 const MAX_HEADING_LENGTH = 100;
 
-export function pdfPagesToMarkdown(pages: PdfPageText[]): string {
-  const pageLines = pages.map((page) => stripPageNumbers(buildLines(page.items)));
-  const bodySize = dominantFontSize(pageLines.flat());
+export interface PdfMarkdownResult {
+  markdown: string;
+  noTextPageCount: number;
+  firstNoTextPages: number[];
+  twoColumnPages?: number;
+  reviewedColumnPages?: number;
+}
+
+export function pdfPagesToMarkdownResult(pages: PdfPageText[], firstPage = 1, twoColumns = false, pageHeadingLocale?: 'ko' | 'en'): PdfMarkdownResult {
+  let twoColumnPages = 0;
+  let reviewedColumnPages = 0;
+  // PDF text extraction does not identify page-number fields. Preserve ambiguous
+  // numeric lines, including at the beginning and end of a page.
+  const segments = pages.map(({ items, tables = [], columnCenter }) => {
+    if (twoColumns && items.some(item => item.str.trim())) {
+      reviewedColumnPages++;
+      // Keep exact tagged table order, and do not guess on rotated/unknown geometry.
+      const parts = !tables.length && columnCenter !== undefined ? splitTwoColumnPage(items, columnCenter) : undefined;
+      if (parts) {
+        twoColumnPages++;
+        return parts.map(lines => ({ lines }));
+      }
+    }
+    const blocks: ({ lines: Line[] } | { table: PdfPageTable })[] = [];
+    let start = 0;
+    for (const table of tables) {
+      blocks.push({ lines: buildLines(items.slice(start, table.start)) }, { table });
+      start = table.end;
+    }
+    blocks.push({ lines: buildLines(items.slice(start)) });
+    return blocks;
+  });
+  const bodySize = dominantFontSize(segments.flatMap(page => page.flatMap(part => 'lines' in part ? part.lines : [])));
   const sections: string[] = [];
 
-  for (const lines of pageLines) {
-    const blocks = buildBlocks(lines, bodySize);
-    const rendered = renderBlocks(blocks);
-    if (rendered) sections.push(rendered);
+  let noTextPageCount = 0;
+  const firstNoTextPages: number[] = [];
+  for (const [index, blocks] of segments.entries()) {
+    const rendered = blocks.map(part => 'table' in part ? renderPdfTable(part.table)
+      : renderBlocks(buildBlocks(part.lines, bodySize))).filter(Boolean).join('\n\n');
+    if (rendered) {
+      const page = index + firstPage;
+      const heading = pageHeadingLocale === 'ko' ? `## PDF ${page}페이지` : `## PDF page ${page}`;
+      sections.push(pageHeadingLocale ? `${heading}\n\n${rendered}` : rendered);
+    }
+    else {
+      noTextPageCount++;
+      if (firstNoTextPages.length < 6) firstNoTextPages.push(index + firstPage);
+    }
   }
 
-  return sections.join('\n\n').trim();
+  return { markdown: sections.join('\n\n').trim(), noTextPageCount, firstNoTextPages,
+    ...(twoColumns ? { twoColumnPages, reviewedColumnPages } : {}) };
+}
+
+export function pdfPagesToMarkdown(pages: PdfPageText[]): string {
+  return pdfPagesToMarkdownResult(pages).markdown;
+}
+
+export function pdfCoverageNotice({ noTextPageCount, firstNoTextPages }: PdfMarkdownResult, locale: 'ko' | 'en' = 'ko'): string | undefined {
+  if (!noTextPageCount) return;
+  const remaining = noTextPageCount - firstNoTextPages.length;
+  const list = firstNoTextPages.join(', ');
+  if (locale === 'en') return `No text found on page${noTextPageCount === 1 ? '' : 's'} ${list}${remaining ? ` and ${remaining} more` : ''}. Check these pages in the original PDF.`;
+  return remaining
+    ? `${list}페이지 외 ${remaining}개 페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`
+    : `${list}페이지에서 추출된 텍스트가 없습니다. 원본과 비교해 확인해 주세요.`;
+}
+
+/** Opt-in recovery for classic left-to-right PDFs, not a general layout detector. */
+function splitTwoColumnPage(items: PdfTextItem[], center: number): Line[][] | undefined {
+  const visible = items.filter(item => item.str.trim());
+  if (!Number.isFinite(center) || visible.length < 8 || visible.length > 12000 ||
+      visible.some(i => ![i.x, i.y, i.width, i.fontSize].every(Number.isFinite) || i.width < 0)) return;
+  const sizes = visible.map(i => i.fontSize).filter(s => s > 0).sort((a, b) => a - b);
+  const size = sizes[Math.floor(sizes.length / 2)] || 10;
+  const gutter = Math.max(6, size * .55);
+  const where = (i: PdfTextItem) => i.x + i.width <= center - gutter ? 'left' : i.x >= center + gutter ? 'right' : 'wide';
+  const geometry = (source: PdfTextItem[]) => {
+    const rows: { y: number; items: PdfTextItem[] }[] = [];
+    for (const item of [...source].sort((a, b) => b.y - a.y || a.x - b.x)) {
+      const last = rows.at(-1);
+      if (last && last.y - item.y <= size * .32) last.items.push(item);
+      else rows.push({ y: item.y, items: [item] });
+    }
+    return rows;
+  };
+
+  const rows = geometry(visible);
+  const kinds = rows.map(row => {
+    const locations = new Set(row.items.map(where));
+    return { wide: locations.has('wide'), pair: locations.has('left') && locations.has('right') && !locations.has('wide') };
+  });
+  const paired = kinds.flatMap((kind, index) => kind.pair ? [index] : []);
+  // Four shared baselines and sustained prose on both sides eliminate sparse headings and most tables.
+  if (paired.length < 4) return;
+  let start = paired[0];
+  let end = paired.at(-1)!;
+  if (kinds.slice(start, end + 1).some(kind => kind.wide)) return;
+  const sameBand = (a: number, b: number) => rows[a].y - rows[b].y <= size * 2.5;
+  while (start > 0 && !kinds[start - 1].wide && sameBand(start - 1, start)) start--;
+  while (end + 1 < rows.length && !kinds[end + 1].wide && sameBand(end, end + 1)) end++;
+  const band = rows.slice(start, end + 1);
+  const letterCount = (row: typeof rows[number], side: 'left' | 'right') =>
+    row.items.filter(i => where(i) === side).reduce((sum, i) => sum + i.str.trim().length, 0);
+  if (band.filter(row => letterCount(row, 'left') >= 18).length < 4 ||
+      band.filter(row => letterCount(row, 'right') >= 18).length < 4) return;
+
+  // Keep all nonblank content and significant spaces. Never split a text item at the gutter.
+  const topY = rows[start].y + size * .32;
+  const bottomY = rows[end].y - size * .32;
+  const top: PdfTextItem[] = [], left: PdfTextItem[] = [], right: PdfTextItem[] = [], bottom: PdfTextItem[] = [];
+  for (const i of items) {
+    if (i.y > topY) top.push(i);
+    else if (i.y < bottomY) bottom.push(i);
+    else if (where(i) === 'left') left.push(i);
+    else if (where(i) === 'right') right.push(i);
+    else if (i.str.trim()) return;
+  }
+  const lines = (column: PdfTextItem[]) => buildLines(geometry(column).flatMap(row => {
+    row.items.sort((a, b) => a.x - b.x);
+    return row.items.map((i, index) => ({ ...i, hasEOL: index === row.items.length - 1 }));
+  }));
+  return [buildLines(top), lines(left), lines(right), buildLines(bottom)];
+}
+
+export function pdfColumnNotice(result: PdfMarkdownResult, locale: 'ko' | 'en' = 'ko'): string | undefined {
+  if (result.twoColumnPages === undefined || !result.reviewedColumnPages) return;
+  const n = result.twoColumnPages, total = result.reviewedColumnPages;
+  if (!n) return locale === 'en' ? 'No clear two-column layout was found. The original extraction order was kept.' : '두 단을 확실하게 구분할 수 없어 기존 변환 순서를 유지했습니다.';
+  return locale === 'en'
+    ? `Read the left column before the right on ${n} of ${total} text pages. Other pages kept their original extraction order.`
+    : `텍스트가 있는 ${total}페이지 중 ${n}페이지를 왼쪽 단부터 읽었습니다. 나머지는 기존 변환 순서를 유지했습니다.`;
 }
 
 function normalizeSpaces(text: string): string {
@@ -124,18 +247,6 @@ function buildLines(items: PdfTextItem[]): Line[] {
   }
   flush();
   return lines;
-}
-
-function isPageNumber(text: string): boolean {
-  return PAGE_NUMBER_PATTERNS.some((pattern) => pattern.test(text));
-}
-
-/** 페이지 맨 위·맨 아래에 홀로 놓인 쪽 번호를 지운다. */
-function stripPageNumbers(lines: Line[]): Line[] {
-  const result = [...lines];
-  if (result.length && isPageNumber(result[result.length - 1].text)) result.pop();
-  if (result.length && isPageNumber(result[0].text)) result.shift();
-  return result;
 }
 
 function dominantFontSize(lines: Line[]): number {
@@ -233,15 +344,19 @@ function buildBlocks(lines: Line[], bodySize: number): Block[] {
 
 function joinLines(lines: string[]): string {
   let result = '';
+  let previous = '';
   for (const line of lines) {
     if (!result) {
       result = line;
-    } else if (/[A-Za-z]-$/.test(result) && /^[a-z]/.test(line)) {
-      // 영문 단어가 하이픈으로 줄을 넘긴 경우 하이픈을 지우고 붙인다.
-      result = result.slice(0, -1) + line;
+    } else if (/[A-Za-z]-$/.test(previous) && /^[a-z]/.test(line)) {
+      // An existing hyphen in the same token is a reason to retain the line-end
+      // hyphen (end-to-/end). Otherwise keep the ordinary inter-/national rule.
+      const compound = /[A-Za-z0-9]-[A-Za-z0-9]+-$/.test(previous);
+      result = (compound ? result : result.slice(0, -1)) + line;
     } else {
       result += ` ${line}`;
     }
+    previous = line;
   }
   return result;
 }
@@ -277,4 +392,14 @@ function renderBlocks(blocks: Block[]): string {
     prevType = block.type;
   }
   return output;
+}
+
+function renderPdfTable(table: PdfPageTable): string {
+  const row = (cells: string[]) => `| ${cells.join(' | ')} |`;
+  const cells = table.rows.map(items => row(items.map(cell => {
+    const text = buildLines(cell).map(line => line.text).join(' ');
+    // An entity cannot be mistaken for a column separator next to a literal backslash.
+    return escapeMarkdownInline(text).replace(/\|/g, '&#124;');
+  })));
+  return [cells[0], row(table.rows[0].map(() => '---')), ...cells.slice(1)].join('\n');
 }

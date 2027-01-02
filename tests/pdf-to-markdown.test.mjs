@@ -5,7 +5,7 @@ import ts from 'typescript';
 
 const source = readFileSync(new URL('../src/lib/pdf-to-markdown.ts', import.meta.url), 'utf8');
 const compiled = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 } }).outputText;
-const { pdfPagesToMarkdown, escapeMarkdownInline, escapeMarkdownBlockStart } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
+const { pdfPagesToMarkdownResult, pdfCoverageNotice, pdfPagesToMarkdown, escapeMarkdownInline, escapeMarkdownBlockStart } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString('base64')}`);
 
 /** 한 줄에 조각 하나씩 놓는 합성 페이지. y는 위에서 아래로 줄어든다. */
 function page(lines, { top = 800, lineGap = 14 } = {}) {
@@ -49,16 +49,32 @@ test('items on the same baseline form one line with spaces only across real gaps
   assert.equal(pdfPagesToMarkdown([{ items }]), 'Hello world!');
 });
 
-test('removes lone page numbers at the top or bottom of a page but keeps numbers in body text', () => {
+test('preserves numeric IDs, totals and ratios at page boundaries', () => {
   const md = pdfPagesToMarkdown([
-    page(['- 1 -', '본문 A', '2024년 매출은 15억 원입니다.', '1 / 2']),
-    page(['본문 B', 'Page 2 of 2']),
+    page(['2751', '접수 번호는 위에, 집계 결과는 아래에 있습니다.', '48']),
+    page(['달성 비율', '1 / 2']),
   ]);
-  assert.equal(md, '본문 A 2024년 매출은 15억 원입니다.\n\n본문 B');
+  assert.equal(md, '2751 접수 번호는 위에, 집계 결과는 아래에 있습니다. 48\n\n달성 비율 1 / 2');
+});
+
+test('keeps a page containing only a numeric value', () => {
+  assert.equal(pdfPagesToMarkdown([page(['7092'])]), '7092');
+});
+
+test('keeps apparent page markers because they cannot be distinguished from source content', () => {
+  const md = pdfPagesToMarkdown([page(['- 1 -', '본문', 'Page 1 of 2'])]);
+  assert.equal(md, '- 1 - 본문 Page 1 of 2');
 });
 
 test('rejoins English words hyphenated across lines', () => {
   assert.equal(pdfPagesToMarkdown([page(['An inter-', 'national standard'])]), 'An international standard');
+});
+
+test('preserves a hyphen in a compound already containing a hyphen before the line break', () => {
+  assert.equal(pdfPagesToMarkdown([page(['Keep the end-to-', 'end reference in the exported document.'])]),
+    'Keep the end-to-end reference in the exported document.');
+  assert.equal(pdfPagesToMarkdown([page(['• Use the state-of-the-', 'art process.', '• Compare the inter-', 'national results.'])]),
+    '- Use the state-of-the-art process.\n- Compare the international results.');
 });
 
 test('escapes source text so it is not reinterpreted as Markdown, math or HTML', () => {
@@ -101,4 +117,92 @@ test('entity-looking PDF text remains literal through the Markdown renderer', as
     const escapedHtml = text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
     assert.equal(marked.parse(md), `<p>${escapedHtml}</p>\n`);
   }
+});
+
+
+test('records only one-based pages with no rendered text without altering Markdown or numeric lines', () => {
+  const pages = [page(['FIRST']), page([]), page(['  ']), page(['2']), page(['LAST'])];
+  const result = pdfPagesToMarkdownResult(pages);
+  assert.deepEqual(result.firstNoTextPages, [2, 3]);
+  assert.equal(result.noTextPageCount, 2);
+  assert.equal(result.markdown, 'FIRST\n\n2\n\nLAST');
+  assert.equal(result.markdown, pdfPagesToMarkdown(pages));
+  assert.match(pdfCoverageNotice(result), /2, 3페이지에서 추출된 텍스트가 없습니다/);
+});
+
+test('counts all skipped pages while bounding the visible examples and leaves all-text output unmarked', () => {
+  const blank = pdfPagesToMarkdownResult(Array.from({ length: 12 }, () => page([])));
+  assert.equal(blank.markdown, '');
+  assert.deepEqual(blank.firstNoTextPages, [1, 2, 3, 4, 5, 6]);
+  assert.equal(blank.noTextPageCount, 12);
+  assert.match(pdfCoverageNotice(blank), /외 6개 페이지/);
+  assert.equal(pdfCoverageNotice(pdfPagesToMarkdownResult([page(['1']), page(['2'])])), undefined);
+});
+
+test('selected range reports source page numbers, not relative positions', () => {
+  const result = pdfPagesToMarkdownResult([page([]), page(['선택 본문']), page([])], 17);
+  assert.equal(result.markdown, '선택 본문');
+  assert.deepEqual(result.firstNoTextPages, [17, 19]);
+  assert.match(pdfCoverageNotice(result), /17, 19페이지/);
+});
+
+const columns = () => {
+  const span = { str: 'A full-width heading for both columns', x: 175, y: 740, width: 270, fontSize: 18, hasEOL: true };
+  const pair = Array.from({ length: 5 }, (_, j) => [
+    { str: `LEFT${j + 1} Body phrase in left column`, x: 50, y: 690 - j * 14, width: 190, fontSize: 10, hasEOL: true },
+    { str: `RIGHT${j + 1} Different body phrase on right`, x: 335, y: 690 - j * 14, width: 210, fontSize: 10, hasEOL: true },
+  ]).flat();
+  const footer = { str: 'Ref 00123', x: 115, y: 57, width: 55, fontSize: 9, hasEOL: true };
+  return { items: [span, ...pair, footer], columnCenter: 306 };
+};
+
+test('explicit two-column recovery reads all left lines before right, keeping title and footer exactly once', () => {
+  const p = columns();
+  const original = pdfPagesToMarkdownResult([p]);
+  assert.ok(original.markdown.indexOf('RIGHT1') < original.markdown.indexOf('LEFT2'));
+  const recovered = pdfPagesToMarkdownResult([p], 1, true);
+  assert.equal(recovered.twoColumnPages, 1);
+  assert.equal(recovered.reviewedColumnPages, 1);
+  const source = recovered.markdown;
+  assert.ok(source.indexOf('left column') < source.indexOf('RIGHT1'));
+  assert.ok(source.indexOf('LEFT5') < source.indexOf('RIGHT1'));
+  assert.ok(source.indexOf('RIGHT5') < source.indexOf('Ref 00123'));
+  assert.match(source, /^# A full-width heading/);
+  assert.deepEqual(source.match(/(?:LEFT|RIGHT)\d/g), ['LEFT1','LEFT2','LEFT3','LEFT4','LEFT5','RIGHT1','RIGHT2','RIGHT3','RIGHT4','RIGHT5']);
+  assert.equal(source.match(/00123/g).length, 1);
+  assert.deepEqual(pdfPagesToMarkdownResult([p]), original);
+});
+test('ambiguous, sparse or tagged-table pages keep default extraction, including digit-only content', () => {
+  const p = columns();
+  const wideInside = { str: 'crossing text', x: 276, y: 662, width: 70, fontSize: 10, hasEOL: true };
+  const ambiguous = { ...p, items: p.items.toSpliced(6, 0, wideInside) };
+  const shortTable = { ...p, items: p.items.map(i => ({ ...i, str: i.str.split(' ')[0] })) };
+  const tableCell = str => ({ str, x: 50, y: 675, width: 40, fontSize: 10, hasEOL: true });
+  const table = { ...p, tables: [{ start: 0, end: 0, rows: [[[tableCell('ID')]],[[tableCell('00123')]]] }] };
+  for (const candidate of [ambiguous, { ...p, columnCenter: undefined }, shortTable, table]) {
+    const original = pdfPagesToMarkdownResult([candidate]);
+    const output = pdfPagesToMarkdownResult([candidate], 1, true);
+    assert.equal(output.twoColumnPages, 0);
+    assert.equal(output.reviewedColumnPages, 1);
+    assert.equal(output.markdown, original.markdown);
+  }
+  const mixed = pdfPagesToMarkdownResult([p, page(['42']), { items: [] }], 8, true);
+  assert.equal(mixed.twoColumnPages, 1);
+  assert.equal(mixed.reviewedColumnPages, 2);
+  assert.deepEqual(mixed.firstNoTextPages, [10]);
+  assert.ok(mixed.markdown.endsWith('42'));
+});
+
+test('opt-in PDF page headings keep the original range positions and skip empty pages', () => {
+  const pages = [page(['Second sheet']), page([]), page(['Fourth sheet'])];
+  const baseline = pdfPagesToMarkdownResult(pages, 2);
+  assert.equal(baseline.markdown, 'Second sheet\n\nFourth sheet');
+  const ko = pdfPagesToMarkdownResult(pages, 2, false, 'ko');
+  assert.equal(ko.markdown, '## PDF 2페이지\n\nSecond sheet\n\n## PDF 4페이지\n\nFourth sheet');
+  const en = pdfPagesToMarkdownResult(pages, 2, false, 'en');
+  assert.equal(en.markdown, '## PDF page 2\n\nSecond sheet\n\n## PDF page 4\n\nFourth sheet');
+  assert.deepEqual(en.firstNoTextPages, [3]);
+  assert.equal(en.noTextPageCount, 1);
+  assert.match(pdfCoverageNotice(en, 'en'), /page 3/);
+  assert.equal(pdfPagesToMarkdownResult([page([])], 7, false, 'en').markdown, '');
 });

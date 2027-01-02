@@ -13,27 +13,58 @@
 
 [한국어](README.md) | **English**
 
-<br />
-
-<img src="public/banner.png" alt="MDView Banner" width="800" />
-
 </div>
 
 ## 🖼 Use MDView online
 
-[Open the MDView editor](https://mdview.kr/) without installation or an account. Import HWP/HWPX files, then export Markdown or HWPX.
+[Open MDView’s English tools](https://www.mdview.kr/en?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_home) or go straight to [Markdown to Word](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word). These converters run in your browser. No installation, account, or document upload is required.
 
-The interface and these task guides are in Korean:
+For editable Hangul documents, [convert Markdown to HWPX in English](https://www.mdview.kr/en/tools/markdown-batch-to-hwpx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hwpx_batch_zip). Paste text or choose up to ten files; download the results individually or as a ZIP.
 
-- [Convert HWP/HWPX to Markdown](https://mdview.kr/guides/hwp-to-markdown)
-- [Export Markdown as HWPX](https://mdview.kr/guides/markdown-to-hwpx)
-- [Save Markdown as PDF](https://mdview.kr/guides/markdown-to-pdf)
-- [Editor and local storage guide](https://mdview.kr/guides/markdown-editor)
-- [Markdown syntax reference: headings, lists, tables, and code](https://mdview.kr/guides/markdown-cheatsheet)
+### More English conversion tools
+
+- [Save one Korean HWP/HWPX file as PDF in English](https://www.mdview.kr/en/tools/hwp-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_to_pdf) · Preview text and basic tables, then save via your browser’s print dialog.
+- [Convert one Korean HWP/HWPX file to editable Word](https://www.mdview.kr/en/tools/hwp-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_word)
+- [Batch convert Korean HWP/HWPX files to editable Word in English](https://www.mdview.kr/en/tools/hwp-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_batch_word)
+- [Convert mixed office and meeting files to Markdown](https://www.mdview.kr/en/tools/mixed-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_mixed_meeting_files) · Mix up to 10 HWP/HWPX, text PDF, Word, PowerPoint, spreadsheet files, or plain-text TXT notes (50 MiB total). Download separate files, a ZIP, or one Markdown bundle when all results can be combined.
+- [Preview Markdown or download a standalone HTML copy](https://www.mdview.kr/en/tools/markdown-viewer?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_viewer)
+- [Preview and save Markdown as PDF](https://www.mdview.kr/en/tools/markdown-to-pdf?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_pdf)
+- [Convert CSV, TSV, or a pasted table to Excel .xlsx](https://www.mdview.kr/en/tools/csv-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_csv_paste_to_excel) · Paste copied cells without creating a CSV first. Values such as `00123` stay as text.
+- [Convert CSV, TSV, or pasted spreadsheet cells to Markdown tables](https://www.mdview.kr/en/tools/csv-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_csv_to_markdown)
+- [Convert Excel .xlsx sheets to Markdown tables in English](https://www.mdview.kr/en/tools/xlsx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_xlsx_to_markdown)
+- **LibreOffice or OpenOffice to Markdown**: [Convert a Writer document (.odt)](https://www.mdview.kr/en/tools/odt-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_odt_to_markdown) or [convert one sheet from a Calc spreadsheet (.ods)](https://www.mdview.kr/en/tools/ods-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_ods_to_markdown). No need to export to Word or Excel first.
+- [Convert Markdown tables to Excel .xlsx in English](https://www.mdview.kr/en/tools/markdown-table-to-xlsx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_table_to_xlsx)
+- [Extract text from screenshots or photos in English](https://www.mdview.kr/en/tools/image-to-text?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_image_ocr)
+- [Convert PowerPoint .pptx slide text and simple tables to Markdown](https://www.mdview.kr/en/tools/pptx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_pptx_to_markdown)
+- **Word ↔ Markdown**: [Convert DOCX to Markdown in English](https://www.mdview.kr/en/tools/docx-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_docx_to_markdown) · [Convert Markdown to DOCX in English](https://www.mdview.kr/en/tools/markdown-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_markdown_to_word)
+- [Turn multiple Obsidian or Markdown notes into editable Word files](https://www.mdview.kr/en/tools/markdown-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_obsidian_batch_word) · Choose up to ten files and download individual .docx files or a ZIP.
+- [Convert multiple Word .docx files to Markdown ZIP](https://www.mdview.kr/en/tools/docx-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_docx_batch_markdown)
+- [Convert several text PDFs to Word in one ZIP](https://www.mdview.kr/en/tools/pdf-batch-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_pdf_batch_to_word) with separate results for each PDF.
+- [Convert a text PDF or selected pages to editable Word](https://www.mdview.kr/en/tools/pdf-to-docx?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_pdf_to_word) without uploading the PDF.
+- [Convert a text PDF or selected pages to Markdown](https://www.mdview.kr/en/tools/pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_pdf_range_convert) · Try the built-in sample on the same page without choosing a file.
+- [Convert multiple text PDFs to Markdown ZIP](https://www.mdview.kr/en/tools/pdf-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_pdf_batch_markdown)
+- [Extract Korean and English text from scanned PDFs as .md](https://www.mdview.kr/en/tools/scanned-pdf-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_scanned_pdf_ocr)
+- [Convert HWP/HWPX files to Markdown ZIP or one source bundle](https://www.mdview.kr/en/tools/hwp-batch-to-markdown?utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=english_hancom_batch_markdown)
+
+### Korean editor and guides
+
+[Open the Korean editor](https://mdview.kr/) to edit documents and keep working in the current browser. The following editor pages and guides are in Korean:
+
+- [Open multiple Markdown files at once](https://www.mdview.kr/guides/markdown-batch-import).
+- [Open a PDF in the editor](https://mdview.kr/?action=import-pdf&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=pdf_quick_open) · [PDF conversion guide](https://mdview.kr/guides/pdf-to-markdown) · [Sample PDF](https://mdview.kr/guides/pdf-to-markdown#conversion-example).
+- [Open an HWP or HWPX file in the editor](https://mdview.kr/?action=import-hwp&utm_source=github&utm_medium=referral&utm_campaign=mdview_readme&utm_content=hwp_quick_open) · [HWP to Markdown guide](https://mdview.kr/guides/hwp-to-markdown).
+- [Export Markdown as HWPX in the editor](https://mdview.kr/guides/markdown-to-hwpx) · [Editable example](https://mdview.kr/guides/markdown-to-hwpx#chatgpt-to-hwpx).
+- [Meeting and presentation conversion guide](https://www.mdview.kr/guides/meeting-files-to-markdown).
+- [Edit HWP/HWPX content and save as PDF](https://www.mdview.kr/guides/hwp-to-pdf) · [Markdown to PDF saving guide](https://mdview.kr/guides/markdown-to-pdf).
+- [Editor and local storage guide](https://mdview.kr/guides/markdown-editor) · [Markdown syntax reference](https://mdview.kr/guides/markdown-cheatsheet).
 
 Documents are stored in the current browser. Export important files as backups and check complex tables, images, and formatting after conversion. Export to the binary `.hwp` format is not supported.
 
 If saved documents are missing, check both [mdview.kr](https://mdview.kr/) and [www.mdview.kr](https://www.mdview.kr/) on the device and browser profile used to create them. The two addresses have separate storage and do not sync documents automatically. Do not clear site data while checking, and export important documents once you find them. See the [document storage and backup guide (Korean)](https://mdview.kr/guides/markdown-editor#document-storage).
+
+<div align="center">
+  <img src="public/banner.png" alt="MDView Banner" width="800" />
+</div>
 
 ## 📖 Overview
 
@@ -72,15 +103,15 @@ Three core differentiators:
 
 ### Prerequisites
 
-- Node.js 24 LTS (see `.nvmrc`, matching CI and production)
-- npm (or pnpm/yarn)
+- Node.js 24 LTS recommended (CI uses the version in `.nvmrc`)
+- npm (included with Node.js)
 
 ### Install & Run
 
 ```bash
 git clone https://github.com/revfactory/mdview.git
 cd mdview
-npm install
+npm ci
 npm run dev
 ```
 

@@ -26,7 +26,7 @@ function harness(file, name) {
     react: { ...react, default: react }, '@/lib/source-indentation': helpers,
     '@/hooks/use-paginated-chunks': { usePaginatedChunks: () => ({
       getCurrentChunkId: () => 101, currentPage: 0, chunkHtml: '', chunkMarkdown: '', editorRef: { current: null },
-      handleChange: markdown => changes.push(markdown),
+      stageSourceEdit: markdown => changes.push(markdown),
       handleSourceInput: async markdown => { changes.push(markdown); }, publishSourcePreview() {},
     }) }, '@/lib/markdown': { markdownToHtml: value => value },
   };

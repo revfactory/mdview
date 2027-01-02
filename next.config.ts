@@ -6,6 +6,7 @@ const nextConfig: NextConfig = {
     '/': ['./src/workers/**/*'],
   },
   turbopack: {},
+  experimental: { globalNotFound: true },
   webpack: (config, { isServer }) => {
     if (!isServer) {
       config.resolve.fallback = {

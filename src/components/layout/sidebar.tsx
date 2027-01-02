@@ -18,6 +18,8 @@ import {
   Pencil,
   Trash2,
   FileCode,
+  ClipboardPaste,
+  ArrowRightLeft,
 } from 'lucide-react';
 import { SearchInput } from '../ui/search-input';
 import { Tooltip } from '../ui/tooltip';
@@ -35,7 +37,9 @@ import { createFolder, updateFolder, deleteFolder } from '@/db/folders';
 import { updateDocument } from '@/db/documents';
 import { DropdownMenu, type DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { PromptDialog, ConfirmDialog, AlertDialog } from '@/components/ui/dialog';
+import type { WorkspaceExportOption } from '@/lib/workspace-export-selection';
 import { analytics } from '@/lib/analytics';
+import { SiteInfoLinks } from '@/components/growth/site-footer';
 
 type ViewId = 'all' | 'recent';
 
@@ -49,7 +53,9 @@ export interface SidebarProps {
   onImport?: () => void;
   onImportMarkdown?: () => void;
   onImportPdf?: () => void;
+  onPasteMarkdown?: () => void;
   onSettings?: () => void;
+  onWorkspaceExport?: (options: WorkspaceExportOption[]) => void;
 }
 
 function FolderTreeItem({
@@ -219,7 +225,9 @@ export function Sidebar({
   onImport,
   onImportMarkdown,
   onImportPdf,
+  onPasteMarkdown,
   onSettings,
+  onWorkspaceExport,
 }: SidebarProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeView, setActiveView] = useState<ViewId>('all');
@@ -303,6 +311,9 @@ export function Sidebar({
     }
   }, []);
 
+  // Match equivalent text without rewriting imported titles or excerpts.
+  const searchKey = searchQuery.trim().normalize('NFC').toLowerCase();
+
   // Determine which documents to display based on active view
   const displayDocuments = useMemo(() => {
     let docs: typeof allDocuments;
@@ -322,18 +333,17 @@ export function Sidebar({
       : docs;
 
     // Apply search filter - search across ALL docs including folder docs
-    if (searchQuery.trim()) {
-      const q = searchQuery.trim().toLowerCase();
+    if (searchKey) {
       // When searching, show all matching docs regardless of folder
       filtered = (docs).filter(
         (d) =>
-          d.title.toLowerCase().includes(q) ||
-          d.excerpt.toLowerCase().includes(q)
+          d.title.normalize('NFC').toLowerCase().includes(searchKey) ||
+          d.excerpt.normalize('NFC').toLowerCase().includes(searchKey)
       );
     }
 
     return filtered;
-  }, [activeView, allDocuments, recentDocs, searchQuery, hasFolders]);
+  }, [activeView, allDocuments, recentDocs, searchKey, hasFolders]);
 
   const smartViews = [
     { icon: FileText, label: '모든 문서', count: allDocuments?.length ?? 0, id: 'all' as ViewId },
@@ -384,6 +394,25 @@ export function Sidebar({
         </button>
       </div>
 
+      {activeDocumentId && (
+        <div className="px-3 mb-2 shrink-0 space-y-1.5">
+          {onPasteMarkdown && <button
+            type="button"
+            onClick={onPasteMarkdown}
+            className="flex w-full min-h-11! min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2 py-1.5 text-left text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] cursor-pointer"
+          >
+            <ClipboardPaste className="w-4 h-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+            <span className="min-w-0">붙여넣어 새 마크다운 문서 만들기</span>
+          </button>}
+          <a href="/tools" target="_blank" rel="noopener noreferrer" aria-label="문서 변환 도구 (새 탭)"
+            className="flex min-h-11 min-w-0 items-center gap-2 rounded-lg border border-[var(--color-border)] px-2 py-1.5 text-xs font-medium text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]">
+            <ArrowRightLeft className="w-4 h-4 shrink-0 text-[var(--color-accent)]" aria-hidden="true" />
+            <span className="min-w-0">문서 변환 도구</span>
+            <span className="ml-auto shrink-0 text-[var(--color-text-muted)]" aria-hidden="true">↗</span>
+          </a>
+        </div>
+      )}
+
       {/* Search */}
       <div className="px-3 mb-2">
         <SearchInput
@@ -431,7 +460,7 @@ export function Sidebar({
       <div className="flex-1 overflow-y-auto px-3">
         {/* Keep folder state mounted, but show only filtered results during search. */}
         {hasFolders && (
-          <div hidden={Boolean(searchQuery.trim())}>
+          <div hidden={Boolean(searchKey)}>
             <div className="flex items-center justify-between px-2.5 py-1">
               <span className="text-[11px] font-medium text-[var(--color-text-muted)] uppercase tracking-wider">
                 폴더
@@ -482,6 +511,7 @@ export function Sidebar({
           className="flex-1 min-h-[200px]"
         >
           <DocumentList
+            key={JSON.stringify([activeView, searchKey])}
             documents={displayDocuments}
             activeDocumentId={activeDocumentId}
             onSelect={onSelectDocument ?? (() => {})}
@@ -504,6 +534,17 @@ export function Sidebar({
           </button>
         </Tooltip>
         <a href="/guides" target="_blank" rel="noopener noreferrer" className="rounded-lg px-2 py-2 text-xs text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)]" aria-label="사용 가이드 (새 탭)">사용 가이드 ↗</a>
+        {onWorkspaceExport && <button type="button" disabled={!allDocuments}
+          onClick={() => {
+            if (allDocuments) onWorkspaceExport(allDocuments.map(({ id, title, kind, updatedAt }) => ({
+              id, title, kind, updatedAt: updatedAt instanceof Date && Number.isFinite(updatedAt.getTime())
+                ? updatedAt.toLocaleDateString('ko-KR') : undefined,
+            })));
+          }}
+          aria-label="저장 문서 ZIP 내보내기"
+          className="min-h-11 rounded-lg px-2 text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50">
+          문서 백업
+        </button>}
         <div className="flex-1" />
         <Tooltip content={isDark ? '라이트 모드' : '다크 모드'} side="top">
           <button
@@ -515,6 +556,9 @@ export function Sidebar({
           </button>
         </Tooltip>
       </div>
+
+      <SiteInfoLinks locale="ko" newTab className="flex shrink-0 flex-wrap gap-x-3 px-4 pb-2 text-[11px] text-[var(--color-text-muted)]"
+        linkClassName="py-1 hover:text-[var(--color-accent)] hover:underline" />
 
       <PromptDialog
         open={folderPromptOpen}

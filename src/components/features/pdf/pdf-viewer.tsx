@@ -1,6 +1,10 @@
 'use client';
 
 import React, { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
+import { Modal } from '@/components/ui/modal';
+import type { ScanHandoff } from '@/app/(ko)/tools/scanned-pdf-to-markdown/converter';
+import { ocrHandoffRange, SCAN_MAX_BYTES, SCAN_MAX_SOURCE_PAGES, type ScanRange } from '@/lib/pdf-scan-output';
 import { saveAs } from 'file-saver';
 import {
   AlertCircle,
@@ -18,7 +22,6 @@ import type { RenderTask, TextLayer } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { ToolbarButton, Divider } from '@/components/layout/toolbar';
 import { Tooltip } from '@/components/ui/tooltip';
 import { useUIStore } from '@/stores/ui-store';
-import { useToastStore } from '@/stores/toast-store';
 import { getStoredFile } from '@/db/files';
 import { formatFileSize } from '@/lib/pdf-file';
 import {
@@ -36,12 +39,26 @@ import {
 } from '@/lib/pdf-layout';
 import {
   describePdfError,
-  extractPdfMarkdown,
+  extractPdfMarkdownResult,
   loadPdfJs,
   openPdfDocument,
+  pdfAllowsTextCopy,
   type PDFDocumentLoadingTask,
   type PDFDocumentProxy,
 } from '@/lib/pdfjs';
+
+import { pdfCoverageNotice, type PdfMarkdownResult } from '@/lib/pdf-to-markdown';
+import { PDF_DIRECT_MAX_PAGES, type PdfDirectRange } from '@/lib/pdf-direct';
+import { validatePdfReaderRange } from '@/lib/pdf-reader-range';
+
+const ScanConverter = dynamic(
+  () => import('@/app/(ko)/tools/scanned-pdf-to-markdown/converter').then(module => module.ScanConverter),
+  { loading: () => <p role="status">글자 인식 도구를 여는 중입니다.</p> },
+);
+
+type ConvertNotice = { message: string; kind: 'error' | 'info' }
+  | { message: string; kind: 'ocr'; scanRange: ScanRange }
+  | { message: string; kind: 'partial'; result: PdfMarkdownResult; scanRange?: ScanRange; saveFailed?: boolean };
 
 const PAGE_GAP = 16;
 /** iOS Safari 캔버스 면적 상한(4096×4096). 넘으면 빈 캔버스가 된다. */
@@ -53,7 +70,7 @@ interface PdfViewerProps {
   documentId: string;
   title: string;
   /** 추출한 마크다운으로 새 문서를 만든다. 실패하면 reject. */
-  onConvert: (markdown: string) => Promise<void>;
+  onConvert: (result: PdfMarkdownResult) => Promise<void>;
 }
 
 type LoadState =
@@ -62,6 +79,7 @@ type LoadState =
   | { status: 'ready'; pdf: PDFDocumentProxy };
 
 interface StoredPdf {
+  name: string;
   blob: Blob;
   size: number;
 }
@@ -109,6 +127,15 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
   const [range, setRange] = useState<VisibleRange>({ start: 0, end: -1, current: 0 });
   const [pageDraft, setPageDraft] = useState<string | null>(null);
   const [convertProgress, setConvertProgress] = useState<number | null>(null);
+  const [publishingConversion, setPublishingConversion] = useState(false);
+  const [rangeOpen, setRangeOpen] = useState(false);
+  const [bounds, setBounds] = useState({ start: '', end: '' });
+  const [convertNotice, setConvertNotice] = useState<ConvertNotice | null>(null);
+  const [scan, setScan] = useState<ScanHandoff | null>(null);
+  const [checkingScan, setCheckingScan] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const rangeStart = useRef<HTMLInputElement>(null);
+  const rangeTrigger = useRef<HTMLButtonElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const layoutRef = useRef<PageLayout | null>(null);
   const lastScrollRef = useRef({ top: 0, left: 0 });
@@ -129,7 +156,7 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
         const stored = await getStoredFile(documentId);
         if (cancelled) return;
         if (!stored) throw new Error('원본 PDF 파일을 찾지 못했습니다. 브라우저 데이터가 삭제되었을 수 있습니다.');
-        setFile({ blob: stored.blob, size: stored.size });
+        setFile({ name: stored.name, blob: stored.blob, size: stored.size });
 
         const data = new Uint8Array(await stored.blob.arrayBuffer());
         if (cancelled) return;
@@ -259,34 +286,158 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     saveAs(file.blob, `${safeName}.pdf`);
   }, [file, title]);
 
-  const handleConvert = useCallback(async () => {
+  const handleConvert = useCallback(async (pages: PdfDirectRange) => {
     if (!pdf || convertAbortRef.current) return;
     const controller = new AbortController();
     convertAbortRef.current = controller;
     setConvertProgress(0);
-    const { addToast } = useToastStore.getState().actions;
+    setConvertNotice(null);
     try {
-      const markdown = await extractPdfMarkdown(pdf, {
-        signal: controller.signal,
-        onProgress: (done, total) => setConvertProgress(Math.floor((done / total) * 100)),
-      });
+      const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
       if (controller.signal.aborted) return;
-      if (!markdown) {
-        addToast('PDF에서 글자를 찾지 못했습니다. 스캔한 이미지로 된 PDF는 변환할 수 없습니다.', 'error');
+      if (!canCopy) {
+        setConvertNotice({ kind: 'info', message: '이 PDF에서 텍스트 복사가 허용된 것을 확인할 수 없어 마크다운으로 변환하지 않았습니다. 원본은 계속 볼 수 있습니다.' });
         return;
       }
-      await onConvert(markdown);
+      const result = await extractPdfMarkdownResult(pdf, {
+        signal: controller.signal,
+        range: pages,
+        onProgress: (done, total) => {
+          if (!controller.signal.aborted) setConvertProgress(Math.floor((done / total) * 100));
+        },
+      });
+      if (controller.signal.aborted) return;
+      if (!result.markdown || result.noTextPageCount > 0) {
+        const missing = result.firstNoTextPages[0];
+        // Mixed ranges recover the first missing page, not adjacent pages with text.
+        const scanRange = ocrHandoffRange(result.markdown && missing
+          ? { start: missing, end: missing } : pages);
+        const canOfferScan = file && scanRange && file.size <= SCAN_MAX_BYTES && pdf.numPages <= SCAN_MAX_SOURCE_PAGES;
+        const recovery = canOfferScan ? scanRange : undefined;
+        if (result.markdown) {
+          const message = pdfCoverageNotice(result) ?? '일부 페이지는 추출하지 못했습니다.';
+          setConvertNotice({ kind: 'partial', message, result, scanRange: recovery });
+        } else {
+          const message = '이 범위에서 선택할 수 있는 글자를 찾지 못했습니다.';
+          const reason = recovery ? '' : ' 스캔이라면 원본을 25 MB, 2,000페이지 이하로 나누어 글자 인식을 시도해 주세요.';
+          setConvertNotice(recovery ? { kind: 'ocr', message, scanRange: recovery }
+            : { kind: 'info', message: message + reason });
+        }
+        return;
+      }
+      setPublishingConversion(true);
+      await onConvert(result);
     } catch (error) {
       if (controller.signal.aborted) return;
       console.error('PDF to Markdown conversion failed:', error);
-      addToast('마크다운으로 변환하지 못했습니다. 다시 시도해 주세요.', 'error');
+      setConvertNotice({ kind: 'error', message: '마크다운으로 변환하지 못했습니다. 다시 시도해 주세요.' });
     } finally {
-      if (convertAbortRef.current === controller) convertAbortRef.current = null;
-      if (!controller.signal.aborted) setConvertProgress(null);
+      if (convertAbortRef.current === controller) {
+        convertAbortRef.current = null;
+        setConvertProgress(null);
+        setPublishingConversion(false);
+      }
     }
-  }, [pdf, onConvert]);
+  }, [pdf, file, onConvert]);
 
-  useEffect(() => () => convertAbortRef.current?.abort(), []);
+  useEffect(() => () => {
+    const controller = convertAbortRef.current;
+    convertAbortRef.current = null;
+    controller?.abort();
+  }, []);
+
+  useEffect(() => {
+    if (rangeOpen) rangeStart.current?.focus({ preventScroll: true });
+  }, [rangeOpen]);
+
+  function openRange() {
+    if (!pdf) return;
+    if (!bounds.start && !bounds.end) setBounds({ start: '1', end: String(Math.min(pdf.numPages, PDF_DIRECT_MAX_PAGES)) });
+    setRangeOpen(true);
+  }
+
+  function closeRange() {
+    setRangeOpen(false);
+    setConvertNotice(null);
+    setScanError('');
+    rangeTrigger.current?.focus({ preventScroll: true });
+  }
+
+  function submitRange(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!pdf || convertAbortRef.current) return;
+    const result = validatePdfReaderRange(bounds.start, bounds.end, pdf.numPages);
+    if ('error' in result) {
+      setConvertNotice({ kind: 'error', message: result.error });
+      return;
+    }
+    void handleConvert(result.range);
+  }
+
+  function startFullOrChooseRange() {
+    if (!pdf || convertAbortRef.current) return;
+    if (pdf.numPages > PDF_DIRECT_MAX_PAGES || rangeOpen) {
+      if (!rangeOpen) openRange();
+      else rangeStart.current?.focus({ preventScroll: true });
+      return;
+    }
+    void handleConvert({ start: 1, end: pdf.numPages });
+  }
+
+  function cancelConversion() {
+    if (!convertAbortRef.current || publishingConversion) return;
+    convertAbortRef.current.abort();
+    setConvertNotice({ kind: 'info', message: '변환을 취소했습니다. 원본 PDF는 그대로입니다.' });
+  }
+
+  async function openCurrentPageScan() {
+    if (!pdf || !file || scan || convertAbortRef.current) return;
+    setScanError('');
+    const currentPage = range.current + 1;
+    const scanRange = ocrHandoffRange({ start: currentPage, end: currentPage });
+    if (!scanRange || currentPage > pdf.numPages || file.size > SCAN_MAX_BYTES || pdf.numPages > SCAN_MAX_SOURCE_PAGES) {
+      setScanError('글자 인식은 25 MB, 2,000페이지 이하의 PDF를 지원합니다.');
+      return;
+    }
+    const controller = new AbortController();
+    convertAbortRef.current = controller;
+    setCheckingScan(true);
+    try {
+      const canCopy = await pdfAllowsTextCopy(pdf).catch(() => false);
+      if (controller.signal.aborted) return;
+      if (!canCopy) {
+        setScanError('이 PDF에서 복사가 허용된 것을 확인할 수 없어 글자 인식을 열지 않았습니다.');
+        return;
+      }
+      setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: scanRange });
+    } finally {
+      if (convertAbortRef.current === controller) {
+        convertAbortRef.current = null;
+        setCheckingScan(false);
+      }
+    }
+  }
+
+  async function savePartial() {
+    const notice = convertNotice;
+    if (notice?.kind !== 'partial' || convertAbortRef.current) return;
+    const controller = new AbortController();
+    convertAbortRef.current = controller;
+    setConvertProgress(100);
+    setPublishingConversion(true);
+    setConvertNotice({ ...notice, saveFailed: false });
+    try {
+      await onConvert(notice.result);
+    } catch {
+      if (!controller.signal.aborted) setConvertNotice({ ...notice, saveFailed: true });
+    } finally {
+      if (convertAbortRef.current === controller) {
+        convertAbortRef.current = null;
+        setConvertProgress(null);
+        setPublishingConversion(false);
+      }
+    }
+  }
 
   const commitPageDraft = useCallback(() => {
     const page = parsePageInput(pageDraft ?? '', pageCount);
@@ -298,10 +449,37 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
     for (let i = range.start; i <= Math.min(range.end, pageCount - 1); i++) visiblePages.push(i);
   }
   const converting = convertProgress !== null;
+  const busy = converting || checkingScan;
+
+  // One set of actions: first row on narrow screens, after reading controls on desktop.
+  const pdfActions = (
+    <div className="flex items-center gap-0.5 shrink-0">
+      <Tooltip content="글자를 추출해 편집할 수 있는 마크다운 문서를 새로 만듭니다" side="bottom">
+        <button
+          onClick={startFullOrChooseRange}
+          disabled={!pdf || busy}
+          aria-label={converting ? `마크다운으로 변환 중 ${convertProgress}%` : '마크다운으로 변환'}
+          className="flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-md text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+        >
+          {converting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCode className="w-4 h-4" />}
+          <span className="whitespace-nowrap tabular-nums">
+            {converting ? `변환 중 ${convertProgress}%` : '마크다운으로 변환'}
+          </span>
+        </button>
+      </Tooltip>
+      <button type="button" ref={rangeTrigger} disabled={!pdf || busy}
+        aria-label="변환 페이지 범위" aria-expanded={rangeOpen} aria-controls={rangeOpen ? 'pdf-reader-range' : undefined}
+        onClick={rangeOpen ? closeRange : openRange}
+        className="h-11 px-2 rounded-md text-xs whitespace-nowrap text-[var(--color-text)] hover:bg-[var(--color-surface-hover)] disabled:opacity-50">
+        범위
+      </button>
+      <ToolbarButton icon={Download} tooltip="원본 PDF 다운로드" disabled={!file} onClick={handleDownload} />
+    </div>
+  );
 
   return (
     <div className="flex flex-col flex-1 min-w-0 h-full overflow-hidden">
-      <div data-toolbar className="mdview-toolbar flex items-center h-11 px-2 sm:px-3 gap-0.5 border-b border-[var(--color-border)] bg-[var(--color-bg)] shrink-0 relative z-20">
+      <div data-toolbar className={`mdview-toolbar flex items-center px-2 sm:px-3 gap-0.5 border-b border-[var(--color-border)] bg-[var(--color-bg)] shrink-0 relative z-20 ${isMobile ? 'min-h-11 flex-wrap py-1' : 'h-11'}`}>
         <button
           onClick={toggleSidebar}
           aria-label="사이드바 토글"
@@ -322,92 +500,147 @@ export function PdfViewer({ documentId, title, onConvert }: PdfViewerProps) {
           )}
         </div>
 
-        <div className="flex items-center gap-0.5 shrink-0">
-          <ToolbarButton
-            icon={ChevronUp}
-            tooltip="이전 페이지"
-            disabled={!pdf || range.current <= 0}
-            onClick={() => goToPage(range.current)}
-          />
-          <div className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
-            <input
-              aria-label="페이지 번호"
-              inputMode="numeric"
-              disabled={!pdf}
-              value={pageDraft ?? (pageCount ? String(range.current + 1) : '')}
-              onFocus={(e) => {
-                setPageDraft(String(range.current + 1));
-                e.currentTarget.select();
-              }}
-              onChange={(e) => setPageDraft(e.target.value.replace(/\D/g, ''))}
-              onBlur={() => setPageDraft(null)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  commitPageDraft();
-                  e.currentTarget.blur();
-                } else if (e.key === 'Escape') {
-                  e.currentTarget.blur();
-                }
-              }}
-              className="w-10 h-7 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-center text-xs text-[var(--color-text)] tabular-nums outline-none focus:border-[var(--color-accent)] disabled:opacity-40"
+        {isMobile && pdfActions}
+
+        <div className={`flex items-center gap-0.5 ${isMobile ? 'basis-full justify-end border-t border-[var(--color-border)] pt-1' : ''}`}>
+          <div className="flex items-center gap-0.5 shrink-0">
+            <ToolbarButton
+              icon={ChevronUp}
+              tooltip="이전 페이지"
+              disabled={!pdf || range.current <= 0}
+              onClick={() => goToPage(range.current)}
             />
-            <span className="tabular-nums whitespace-nowrap">/ {pageCount || '-'}</span>
-          </div>
-          <ToolbarButton
-            icon={ChevronDown}
-            tooltip="다음 페이지"
-            disabled={!pdf || range.current >= pageCount - 1}
-            onClick={() => goToPage(range.current + 2)}
-          />
-        </div>
-
-        <Divider />
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <ToolbarButton icon={ZoomOut} tooltip="축소" disabled={!pdf} onClick={() => setZoom(stepZoom(zoomPercent, -1))} />
-          {!isMobile && (
-            <Tooltip content="자동 배율" side="bottom">
-              <button
-                onClick={() => setZoom('auto')}
+            <div className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
+              <input
+                aria-label="페이지 번호"
+                inputMode="numeric"
                 disabled={!pdf}
-                aria-label={`현재 배율 ${zoomPercent}%, 자동 배율로 되돌리기`}
-                className="h-8 min-w-[3.25rem] px-1.5 rounded-md text-xs tabular-nums text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {zoomPercent}%
-              </button>
-            </Tooltip>
-          )}
-          <ToolbarButton icon={ZoomIn} tooltip="확대" disabled={!pdf} onClick={() => setZoom(stepZoom(zoomPercent, 1))} />
-          <ToolbarButton
-            icon={MoveHorizontal}
-            tooltip="폭 맞춤"
-            active={zoom === 'page-width'}
-            disabled={!pdf}
-            onClick={() => setZoom((current) => (current === 'page-width' ? 'auto' : 'page-width'))}
-          />
+                value={pageDraft ?? (pageCount ? String(range.current + 1) : '')}
+                onFocus={(e) => {
+                  setPageDraft(String(range.current + 1));
+                  e.currentTarget.select();
+                }}
+                onChange={(e) => setPageDraft(e.target.value.replace(/\D/g, ''))}
+                onBlur={() => setPageDraft(null)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    commitPageDraft();
+                    e.currentTarget.blur();
+                  } else if (e.key === 'Escape') {
+                    e.currentTarget.blur();
+                  }
+                }}
+                className="w-8 sm:w-10 h-7 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] text-center text-xs text-[var(--color-text)] tabular-nums outline-none focus:border-[var(--color-accent)] disabled:opacity-40"
+              />
+              <span className="tabular-nums whitespace-nowrap">/ {pageCount || '-'}</span>
+            </div>
+            <ToolbarButton
+              icon={ChevronDown}
+              tooltip="다음 페이지"
+              disabled={!pdf || range.current >= pageCount - 1}
+              onClick={() => goToPage(range.current + 2)}
+            />
+          </div>
+
+          <Divider />
+
+          <div className="flex items-center gap-0.5 shrink-0">
+            <ToolbarButton icon={ZoomOut} tooltip="축소" disabled={!pdf} onClick={() => setZoom(stepZoom(zoomPercent, -1))} />
+            {!isMobile && (
+              <Tooltip content="자동 배율" side="bottom">
+                <button
+                  onClick={() => setZoom('auto')}
+                  disabled={!pdf}
+                  aria-label={`현재 배율 ${zoomPercent}%, 자동 배율로 되돌리기`}
+                  className="h-8 min-w-[3.25rem] px-1.5 rounded-md text-xs tabular-nums text-[var(--color-text-secondary)] hover:bg-[var(--color-surface-hover)] transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                >
+                  {zoomPercent}%
+                </button>
+              </Tooltip>
+            )}
+            <ToolbarButton icon={ZoomIn} tooltip="확대" disabled={!pdf} onClick={() => setZoom(stepZoom(zoomPercent, 1))} />
+            <ToolbarButton
+              icon={MoveHorizontal}
+              tooltip="폭 맞춤"
+              active={zoom === 'page-width'}
+              disabled={!pdf}
+              onClick={() => setZoom((current) => (current === 'page-width' ? 'auto' : 'page-width'))}
+            />
+          </div>
         </div>
 
-        <Divider />
-
-        <div className="flex items-center gap-0.5 shrink-0">
-          <Tooltip content="글자를 추출해 편집할 수 있는 마크다운 문서를 새로 만듭니다" side="bottom">
-            <button
-              onClick={handleConvert}
-              disabled={!pdf || converting}
-              aria-label={converting ? `마크다운으로 변환 중 ${convertProgress}%` : '마크다운으로 변환'}
-              className="flex items-center justify-center gap-1.5 h-8 px-2 sm:px-2.5 rounded-md text-xs font-medium text-[var(--color-accent)] hover:bg-[var(--color-accent-light)] transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              {converting ? <Loader2 className="w-4 h-4 animate-spin" /> : <FileCode className="w-4 h-4" />}
-              {!isMobile && (
-                <span className="whitespace-nowrap tabular-nums">
-                  {converting ? `변환 중 ${convertProgress}%` : '마크다운으로 변환'}
-                </span>
-              )}
-            </button>
-          </Tooltip>
-          <ToolbarButton icon={Download} tooltip="원본 PDF 다운로드" disabled={!file} onClick={handleDownload} />
-        </div>
+        {!isMobile && <><Divider />{pdfActions}</>}
       </div>
+
+      {(rangeOpen || converting || convertNotice) && <div
+        className="shrink-0 max-h-[40vh] overflow-auto border-b border-[var(--color-border)] bg-[var(--color-bg)] p-3">
+        {rangeOpen && pdf && <form id="pdf-reader-range" aria-label="PDF 변환 범위" onSubmit={submitRange} className="space-y-2">
+          <p id="pdf-reader-range-help" className="text-xs text-[var(--color-text-secondary)]">
+            전체 {pdf.numPages}페이지 중 필요한 범위를 선택하세요. 한 번에 최대 {PDF_DIRECT_MAX_PAGES}페이지를 새 마크다운 문서로 옮깁니다.
+          </p>
+          <div className="flex flex-wrap items-end gap-2">
+            <label className="grid gap-1 text-xs">시작 페이지
+              <input ref={rangeStart} inputMode="numeric" value={bounds.start} disabled={busy}
+                aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, start: e.target.value }); setConvertNotice(null); }}
+                className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
+            </label>
+            <label className="grid gap-1 text-xs">끝 페이지
+              <input inputMode="numeric" value={bounds.end} disabled={busy}
+                aria-describedby="pdf-reader-range-help" onChange={e => { setBounds({ ...bounds, end: e.target.value }); setConvertNotice(null); }}
+                className="h-11 w-20 rounded-md border border-[var(--color-border)] bg-[var(--color-bg)] px-2 text-base" />
+            </label>
+            <button type="button" disabled={busy} onClick={() => {
+              const current = String(range.current + 1);
+              setBounds({ start: current, end: current });
+              setConvertNotice(null);
+            }} className="h-11 px-2 rounded-md border border-[var(--color-border)] text-xs disabled:opacity-50">현재 페이지만</button>
+            <button type="submit" disabled={busy}
+              className="h-11 px-3 rounded-md border border-[var(--color-accent)] text-sm font-semibold text-[var(--color-accent)] disabled:opacity-50">
+              선택 범위 변환
+            </button>
+          </div>
+          <div className="flex flex-wrap items-center gap-x-3">
+            <button type="button" onClick={() => void openCurrentPageScan()} aria-disabled={busy || !file} aria-busy={checkingScan}
+              aria-describedby="pdf-reader-scan-help"
+              className="min-h-11 px-2 text-xs font-semibold text-[var(--color-accent)] underline aria-disabled:opacity-50">
+              현재 페이지 글자 인식
+            </button>
+            <p id="pdf-reader-scan-help" className="text-xs text-[var(--color-text-secondary)]">
+              제목만 복사되면 현재 보는 {range.current + 1}쪽의 본문을 글자 인식으로 읽을 수 있습니다.
+            </p>
+          </div>
+          {scanError && <p role="alert" className="text-xs text-[var(--color-danger)]">{scanError}</p>}
+        </form>}
+        {converting && <div className="flex flex-wrap items-center gap-2 text-sm">
+          <span role="status">{publishingConversion ? '변환한 문서를 저장하는 중입니다.' : 'PDF 변환 중 ' + convertProgress + '%'}</span>
+          {!publishingConversion && <button type="button" onClick={cancelConversion}
+            className="h-11 px-2 rounded-md border border-[var(--color-border)]">변환 취소</button>}
+        </div>}
+        {convertNotice && <div className="flex flex-wrap items-center gap-x-3 py-1 text-sm" role={convertNotice.kind === 'error' ? 'alert' : 'status'}>
+          <span>{convertNotice.message}</span>
+          {(convertNotice.kind === 'ocr' || convertNotice.kind === 'partial') && convertNotice.scanRange && file && <button type="button" disabled={busy} onClick={() => {
+            const rangeToScan = convertNotice.scanRange;
+            if (rangeToScan) setScan({ file: new File([file.blob], file.name, { type: 'application/pdf' }), range: rangeToScan });
+          }} className="inline-flex min-h-11 items-center text-[var(--color-accent)] underline disabled:opacity-50">
+            같은 PDF로 글자 인식 설정
+          </button>}
+          {convertNotice.kind === 'partial' && <>
+            <button type="button" disabled={busy} onClick={() => void savePartial()}
+              className="min-h-11 text-[var(--color-accent)] underline disabled:opacity-50">
+              추출된 글자만 편집하기
+            </button>
+            {convertNotice.scanRange && <p className="basis-full">글자 인식은 {convertNotice.scanRange.start}쪽부터 시작하며 결과는 따로 받을 수 있습니다.</p>}
+            {convertNotice.saveFailed && <p role="alert" className="basis-full">추출된 문서를 저장하지 못했습니다. 다시 시도해 주세요.</p>}
+          </>}
+          <button type="button" disabled={busy} onClick={() => setConvertNotice(null)}
+            className="min-h-11 px-2 text-[var(--color-text-secondary)] underline">안내 닫기</button>
+        </div>}
+      </div>}
+
+      {scan && <Modal open onClose={() => setScan(null)} title="스캔 PDF 글자 인식" size="lg">
+        <p className="guide-note mb-3 text-sm">한 번에 최대 5페이지를 기기에서 처리합니다. 원본 PDF는 바뀌지 않으며, 결과를 보관하려면 닫기 전에 내려받으세요.</p>
+        <ScanConverter handoff={scan} />
+      </Modal>}
 
       <div
         ref={scrollRef}

@@ -12,6 +12,7 @@ function harness(path, extra = {}, globals = {}) {
     useState(initial) { const i = cursor++; if (!(i in slots)) slots[i] = initial; return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next; }]; },
     useRef(initial) { const i = cursor++; return slots[i] ??= { current: initial }; },
     useCallback: fn => fn,
+    useMemo: fn => fn(),
     useEffect(fn) { fn(); },
     useLayoutEffect() {},
   };
@@ -47,7 +48,7 @@ function find(node, predicate) {
 }
 
 function key(key, native = {}, modifiers = {}) {
-  const event = { key, isComposing: false, keyCode: key === 'Enter' ? 13 : 0, ...native, ...modifiers, prevented: false, preventDefault() { this.prevented = true; } };
+  const event = { key, isComposing: false, keyCode: key === 'Enter' ? 13 : 0, ...native, ...modifiers, prevented: false, stopped: false, preventDefault() { this.prevented = true; }, stopPropagation() { this.stopped = true; } };
   event.nativeEvent = event;
   return event;
 }
@@ -91,18 +92,20 @@ for (const state of compositionStates) {
     const props = { open: true, onSelectDocument: id => selected.push(id), onClose: () => closed++ };
     const render = () => find(h.render('QuickOpen', props, true), n => n.props?.role === 'dialog');
     // Inspect after each arrow so accidental down/up changes cannot cancel out.
+    const target = { matches: selector => selector.split(', ').includes('input'), closest: () => null };
     const selectedButton = () => find(render(), n => n.type === 'button' && /\sbg-\[var\(--color-accent-light\)\]/.test(n.props.className));
     const first = selectedButton();
     for (const name of ['ArrowDown', 'ArrowUp', 'Enter', 'Escape']) {
-      const event = key(name, state); render().props.onKeyDown(event); assert.equal(event.prevented, false);
+      const event = key(name, state, { target }); render().props.onKeyDown(event); assert.equal(event.prevented, false); assert.equal(event.stopped, false);
       assert.deepEqual(selectedButton().props.children, first.props.children);
     }
     assert.deepEqual(selected, []); assert.equal(closed, 0);
     render().props.onKeyDown(key('Enter')); assert.deepEqual(selected, ['0']);
-    render().props.onKeyDown(key('ArrowDown'));
-    render().props.onKeyDown(key('ArrowUp', state));
+    render().props.onKeyDown(key('ArrowDown', {}, { target }));
+    render().props.onKeyDown(key('ArrowUp', state, { target }));
     render().props.onKeyDown(key('Enter')); assert.deepEqual(selected, ['0', '1']);
-    render().props.onKeyDown(key('Escape')); assert.equal(closed, 3);
+    const escape = key('Escape'); render().props.onKeyDown(escape);
+    assert.equal(escape.stopped, true); assert.equal(closed, 3);
     assert.equal(h.render('QuickOpen', { ...props, open: false }), null);
   });
 
@@ -149,3 +152,40 @@ for (const state of compositionStates) {
     assert.deepEqual(actionsTaken, ['toggleFocusMode', 'new', 'quick', 'toggleSidebar', 'setViewMode', 'save', 'search', 'toggleFocusMode']);
   });
 }
+
+test('focused file modal does not trigger app document shortcuts', () => {
+  let created = 0;
+  const h = harness('hooks/use-keyboard-shortcuts.ts', { '@/stores/ui-store': { useUIStore: () => ({ actions: {} }) } });
+  h.exports.useKeyboardShortcuts({ onNewDocument: () => created++ });
+  const handler = h.listeners.get('keydown');
+  handler(key('n', {}, { ctrlKey: true, target: { closest: (selector) => selector === '[data-file-modal]' ? {} : null } }));
+  handler(key('n', {}, { ctrlKey: true, defaultPrevented: true }));
+  assert.equal(created, 0);
+  handler(key('n', {}, { ctrlKey: true, target: { closest: () => null } }));
+  assert.equal(created, 1);
+});
+
+test('quick open matches canonical Unicode titles across result batches without rewriting them', () => {
+  const title = '한글 회의록'.normalize('NFD');
+  const titles = [...Array.from({length: 60}, (_, i) => 'Other ' + i), title, 'CAFÉ weekly', 'Plan ①'];
+  const documents = titles.map((title, i) => ({ id: String(i), title, updatedAt: new Date() }));
+  const h = harness('components/features/quick-open/quick-open.tsx', { '@/hooks/use-documents': { useDocuments: () => documents } });
+  const selected = [];
+  const props = { open: true, onClose() {}, onSelectDocument: id => selected.push(id) };
+  const render = () => h.render('QuickOpen', props, true);
+  const input = () => find(render(), n => n.type === 'input');
+  const result = () => find(render(), n => n.props?.['data-quick-open-item'] !== undefined || n.props && 'data-quick-open-item' in n.props);
+  for (const [query,id] of [['한글', '60'], ['한글'.normalize('NFD'), '60'], ['café', '61']]) {
+    input().props.onChange({ target: { value: query } });
+    assert.ok(result(), query);
+    const dialog = find(render(), n => n.props?.role === 'dialog');
+    dialog.props.onKeyDown(key('Enter'));
+    assert.equal(selected.at(-1), id);
+  }
+  for (const query of ['Plan 1', '없는 파일']) {
+    input().props.onChange({ target: { value: query } });
+    assert.equal(result(), undefined);
+  }
+  assert.equal(documents[60].title, title);
+  assert.deepEqual(selected, ['60', '60', '61']);
+});

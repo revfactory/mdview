@@ -6,7 +6,10 @@ import { markedMathExtension, markedFootnoteExtension } from './marked-extension
 let turndownInstance: TurndownService | null = null;
 
 function getTurndownService(): TurndownService {
-  if (turndownInstance) return turndownInstance;
+  return turndownInstance ??= createMarkdownTurndownService();
+}
+
+export function createMarkdownTurndownService(): TurndownService {
 
   const service = new TurndownService({
     headingStyle: 'atx',
@@ -20,6 +23,39 @@ function getTurndownService(): TurndownService {
   });
 
   service.use(gfm);
+
+  // A literal hash run at the end of a visual heading would otherwise
+  // become CommonMark's optional closing delimiter on the next import.
+  service.addRule('literalHeadingClosingHashes', {
+    filter: (node) => /^H[1-6]$/.test(node.nodeName) && /(^|[ \t])#+[ \t]*$/.test(node.textContent ?? ''),
+    replacement: (content, node) => {
+      const text = content.replace(/(^|[ \t])(#+)([ \t]*)$/, (_all, space: string, hashes: string, tail: string) =>
+        space + hashes.replaceAll('#', '\\#') + tail);
+      return `\n\n${'#'.repeat(Number(node.nodeName[1]))} ${text}\n\n`;
+    },
+  });
+
+  // TipTap nests its checkbox inside a label, while the GFM plugin only
+  // recognizes a checkbox directly inside a list item.
+  service.addRule('editorTaskItem', {
+    filter: (node) => node.nodeName === 'LI'
+      && node.getAttribute('data-type') === 'taskItem'
+      && node.parentElement?.getAttribute('data-type') === 'taskList',
+    replacement: (content, node, options) => {
+      const marker = node.getAttribute('data-checked') === 'true' ? '[x]' : '[ ]';
+      const prefix = `${options.bulletListMarker}   `;
+      const text = content.replace(/^\n+|\n+$/g, '');
+      // GFM requires content after the checkbox marker. A non-breaking
+      // space also keeps subsequent paragraphs and nested lists on new lines.
+      const bodyElement = Array.from(node.children).find(child => child.tagName === 'DIV');
+      const firstParagraph = bodyElement?.firstElementChild;
+      const emptyFirstParagraph = firstParagraph?.tagName === 'P' && !firstParagraph.textContent?.trim()
+        && !firstParagraph.children.length;
+      const body = emptyFirstParagraph ? '&nbsp;' + (text ? '\n\n' + text : '') : text;
+      const indented = body.replace(/\n(?=.)/g, `\n${' '.repeat(prefix.length)}`);
+      return `${prefix}${marker} ${indented || '&nbsp;'}${node.nextSibling ? '\n' : ''}`;
+    },
+  });
 
   // Underline -> custom marker
   service.addRule('underline', {
@@ -105,7 +141,6 @@ function getTurndownService(): TurndownService {
     },
   });
 
-  turndownInstance = service;
   return service;
 }
 

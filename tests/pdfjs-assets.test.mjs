@@ -107,6 +107,6 @@ for (const missing of ['legacy/build/pdf.worker.min.mjs', 'cmaps', 'standard_fon
 }
 
 test('development and production builds prepare PDF assets before starting Next.js', () => {
-  assert.equal(manifest.scripts.predev, 'node scripts/copy-pdfjs-assets.mjs');
-  assert.equal(manifest.scripts.prebuild, 'node scripts/copy-pdfjs-assets.mjs');
+  assert.equal(manifest.scripts.predev, 'node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs');
+  assert.equal(manifest.scripts.prebuild, 'node scripts/copy-pdfjs-assets.mjs && node scripts/copy-ocr-assets.mjs');
 });

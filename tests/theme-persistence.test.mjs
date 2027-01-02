@@ -155,7 +155,7 @@ test('missing matchMedia safely defaults to light while preserving explicit dark
 });
 
 test('root wires pre-paint bootstrap and live synchronization; sidebar uses resolved theme and package version', () => {
-  const layout = readFileSync(new URL('../src/app/layout.tsx', import.meta.url), 'utf8');
+  const layout = readFileSync(new URL('../src/app/(ko)/layout.tsx', import.meta.url), 'utf8');
   const sidebar = readFileSync(new URL('../src/components/layout/sidebar.tsx', import.meta.url), 'utf8');
   const sync = readFileSync(new URL('../src/components/layout/theme-sync.tsx', import.meta.url), 'utf8');
   assert.match(layout, /<head>[\s\S]*?__html: THEME_BOOTSTRAP_SCRIPT[\s\S]*?<\/head>/);

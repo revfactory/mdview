@@ -1,0 +1,3 @@
+export const SLIDE_MARKDOWN_MAX_BYTES = 96 * 1024;
+export const SLIDE_EXPORT_MAX_SLIDES = 64;
+export const SLIDE_EXPORT_BODY_LINES = 9;
