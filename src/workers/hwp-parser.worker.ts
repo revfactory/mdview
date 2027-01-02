@@ -766,7 +766,7 @@ function renderAsMarkdownTable(tableNode: DocNode): string {
     const r = cell.cellRow ?? 0;
     const c = cell.cellCol ?? 0;
     if (r < rows && c < cols) {
-      grid[r][c] = cell.text.replace(/~/g, '\\~').replace(/\|/g, '\\|').replace(/\n/g, ' ');
+      grid[r][c] = escapeMarkdownDelimiters(cell.text, /(\\*)([~|])/g).replace(/\n/g, ' ');
     }
   }
 
@@ -798,8 +798,15 @@ function renderAsMarkdownTable(tableNode: DocNode): string {
 // Markdown converter
 // =============================================
 
+// A backslash already in the document would cancel the escape added after it:
+// `\|` became `\\|`, which ends the table cell. Double only that run, so paths
+// and other backslashes stay as written.
+function escapeMarkdownDelimiters(text: string, delimiters: RegExp): string {
+  return text.replace(delimiters, '$1$1\\$2');
+}
+
 function escapeMarkdownTilde(text: string): string {
-  return text.replace(/~/g, '\\~');
+  return escapeMarkdownDelimiters(text, /(\\*)(~)/g);
 }
 
 function docTreeToMarkdown(nodes: DocNode[]): string {
