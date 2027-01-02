@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import vm from 'node:vm';
 import { deflateRawSync, deflateSync } from 'node:zlib';
 import * as CFB from 'cfb';
+import { marked } from 'marked';
 import * as pako from 'pako';
 import ts from 'typescript';
 
@@ -91,4 +92,48 @@ test('batch HWP unused BinData is not reported as an omitted picture', async () 
   assert.equal(result?.type, 'complete', JSON.stringify(result));
   assert.match(result.content, /합성 레거시 한글 문서/);
   assert.equal(result.omittedPictures, undefined);
+});
+
+function tableFixture(rows) {
+  const header = Buffer.alloc(256);
+  header.write('HWP Document File');
+  header.writeUInt32LE(0x05000300, 32);
+  header.writeUInt32LE(1, 36);
+  const anchor = Buffer.concat([Buffer.from([11]), Buffer.alloc(15)]);
+  const paragraph = (level, data) => {
+    const paraHeader = Buffer.alloc(22);
+    paraHeader.writeUInt32LE(data.length / 2);
+    return [record(66, level, paraHeader), record(67, level + 1, data)];
+  };
+  const control = Buffer.alloc(4);
+  control.writeUInt32LE(0x74626c20);
+  const table = Buffer.alloc(8);
+  table.writeUInt16LE(rows.length, 4);
+  table.writeUInt16LE(rows[0].length, 6);
+  const cells = rows.flatMap((row, r) => row.flatMap((text, c) => {
+    const list = Buffer.alloc(16);
+    [c, r, 1, 1].forEach((value, i) => list.writeUInt16LE(value, 8 + i * 2));
+    return [record(72, 2, list), ...paragraph(2, Buffer.from(text, 'utf16le'))];
+  }));
+  const container = CFB.utils.cfb_new();
+  CFB.utils.cfb_add(container, 'FileHeader', header);
+  CFB.utils.cfb_add(container, 'BodyText/Section0', deflateRawSync(Buffer.concat([
+    ...paragraph(0, Buffer.from('C:\\~임시\\~ 폴더', 'utf16le')),
+    ...paragraph(0, anchor), record(71, 1, control), record(77, 2, table), ...cells,
+  ])));
+  return Uint8Array.from(CFB.write(container, { type: 'buffer' })).buffer;
+}
+
+test('HWP text keeps its own backslashes before pipes and tildes without splitting table cells', async () => {
+  const rows = [['경로', '설명'], ['C:\\문서\\|보관', '끝 칸'], ['a\\\\|b', '1~2'], ['C:\\temp', 'x|y']];
+  const [result] = await parse(tableFixture(rows));
+  assert.equal(result?.type, 'complete', JSON.stringify(result));
+  const decode = html => html.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
+  const html = marked.parse(result.content, { gfm: true });
+  assert.deepEqual([...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(row =>
+    [...row[1].matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/g)].map(cell => decode(cell[1]))), rows);
+  assert.doesNotMatch(html, /<del>/);
+  assert.ok(decode(html).startsWith('C:\\~임시\\~ 폴더'));
+  // Backslashes that do not touch a delimiter stay exactly as written.
+  assert.ok(result.content.includes('C:\\temp'));
 });
