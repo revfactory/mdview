@@ -128,12 +128,10 @@ test('HWP text keeps its own backslashes before pipes and tildes without splitti
   const rows = [['경로', '설명'], ['C:\\문서\\|보관', '끝 칸'], ['a\\\\|b', '1~2'], ['C:\\temp', 'x|y']];
   const [result] = await parse(tableFixture(rows));
   assert.equal(result?.type, 'complete', JSON.stringify(result));
-  const decode = html => html.replace(/<[^>]+>/g, '').replace(/&#39;/g, "'").replace(/&amp;/g, '&').trim();
   const html = marked.parse(result.content, { gfm: true });
   assert.deepEqual([...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(row =>
-    [...row[1].matchAll(/<t[hd]>([\s\S]*?)<\/t[hd]>/g)].map(cell => decode(cell[1]))), rows);
-  assert.doesNotMatch(html, /<del>/);
-  assert.ok(decode(html).startsWith('C:\\~임시\\~ 폴더'));
+    [...row[1].matchAll(/<t[hd]>([^<]*)<\/t[hd]>/g)].map(cell => cell[1])), rows);
+  assert.ok(html.includes('<p>C:\\~임시\\~ 폴더</p>'), html);
   // Backslashes that do not touch a delimiter stay exactly as written.
   assert.ok(result.content.includes('C:\\temp'));
 });
