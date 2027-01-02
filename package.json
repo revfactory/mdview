@@ -102,7 +102,7 @@
     "eslint": "^9",
     "eslint-config-next": "16.5.3",
     "fake-indexeddb": "^6.2.9",
-    "shiki": "^4.8.2",
+    "shiki": "^4.8.3",
     "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"
   }
